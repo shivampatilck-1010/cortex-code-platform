@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const TMP_DIR = path.resolve('.tmp-curricula');
 const OUT_DIR = path.resolve('public/courses');
@@ -51,11 +52,11 @@ function sparseClone(repoUrl, targetDir, branch = 'main', customPaths = null) {
       ? customPaths
       : [
           '/**/README.md',
-          '/quiz-app/src/assets/translations/en/**',
           '!**/translations/**',
           '!**/translated_images/**',
           '!**/solution/translations/**',
           '!**/sketchnotes/**',
+          '/quiz-app/src/assets/translations/en/**',
         ];
   execSync(
     `git -C "${targetDir}" sparse-checkout set ${patterns.map((p) => `"${p}"`).join(' ')}`,
@@ -76,6 +77,54 @@ function resolveRepoUrl(rawUrl, rawBase, relDir) {
     ? cleaned.replace(/^\/+/, '')
     : path.posix.normalize(path.posix.join(relDir, cleaned.replace(/^\.\//, '')));
   return `${rawBase}${normalized}`;
+}
+
+export function balanceCodeFences(md) {
+  const lines = String(md || '').split('\n');
+  const out = [];
+  let inFence = false;
+  let fenceChar = '```';
+
+  for (const rawLine of lines) {
+    // Convert single-line triple-backtick inline spans like ```https://...``` into inline backticks
+    const singleLineTriple = rawLine.match(/^(\s*)```([^`\n]+)```\s*$/);
+    if (!inFence && singleLineTriple) {
+      out.push(`${singleLineTriple[1]}\`${singleLineTriple[2].trim()}\``);
+      continue;
+    }
+
+    const fenceMatch = rawLine.match(/^\s*(```+|~~~+)(.*)$/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1].slice(0, 3);
+      const info = fenceMatch[2].trim();
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+        out.push(`${marker}${info}`);
+        continue;
+      }
+      // Closing fence (no info string)
+      if (!info && marker === fenceChar) {
+        inFence = false;
+        out.push(marker);
+        continue;
+      }
+      // If an opening-style fence ```lang appears while still inFence because upstream forgot to close prior fence:
+      if (info && marker === fenceChar) {
+        out.push(fenceChar);
+        out.push(`${marker}${info}`);
+        continue;
+      }
+    }
+
+    out.push(rawLine);
+  }
+
+  if (inFence) {
+    out.push(fenceChar);
+  }
+
+  return out.join('\n');
 }
 
 export function cleanMarkdown(md, repoUrl, relDir, branch = 'main') {
@@ -105,7 +154,41 @@ export function cleanMarkdown(md, repoUrl, relDir, branch = 'main') {
       return `![${stripEmojis(alt)}](${resolveRepoUrl(imgPath, rawBase, relDir)})`;
     });
 
-  return stripEmojis(withoutBadges)
+  // Drop stray orphan closing ``` lines when outside a code block (upstream markdown typos)
+  const sanitizedLines = [];
+  let inBlock = false;
+  for (const ln of withoutBadges.split('\n')) {
+    const singleTriple = ln.match(/^(\s*)```([^`\n]+)```\s*$/);
+    if (!inBlock && singleTriple) {
+      sanitizedLines.push(`${singleTriple[1]}\`${singleTriple[2].trim()}\``);
+      continue;
+    }
+    const fm = ln.match(/^\s*```(.*)$/);
+    if (fm) {
+      const info = fm[1].trim();
+      if (!inBlock && !info) {
+        // Orphan closing fence outside any open code block — drop it cleanly
+        continue;
+      }
+      if (!inBlock) {
+        inBlock = true;
+        sanitizedLines.push(`\`\`\`${info}`);
+      } else if (!info) {
+        inBlock = false;
+        sanitizedLines.push('```');
+      } else {
+        // Upstream forgot to close previous fence before opening a new one
+        sanitizedLines.push('```');
+        sanitizedLines.push(`\`\`\`${info}`);
+      }
+      continue;
+    }
+    sanitizedLines.push(ln);
+  }
+  if (inBlock) sanitizedLines.push('```');
+
+  return stripEmojis(balanceCodeFences(sanitizedLines.join('\n')))
+    .replace(/\\(\$\{)/g, '$1')
     .replace(/^---\s*$/gm, (match, offset) => (offset < 80 ? '' : match))
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -296,17 +379,30 @@ function main() {
     );
   }
 
-  // Also sparse clone OWASP CheatSheetSeries (CC-BY-SA-4.0), CppCoreGuidelines (MIT), TheAlgorithms/Python (MIT), javascript-algorithms (MIT)
+  // Also sparse clone OWASP CheatSheetSeries (CC-BY-SA-4.0), CppCoreGuidelines (MIT), modern-cpp-features (MIT),
+  // javascript-algorithms (MIT), CPython Docs Tutorial (PSF), and PostgreSQL Official Manual (PostgreSQL License)
   sparseClone(
     'https://github.com/OWASP/CheatSheetSeries.git',
     path.join(TMP_DIR, 'owasp-cheatsheets'),
     'master',
     [
+      'LICENSE.md',
       'cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.md',
       'cheatsheets/Password_Storage_Cheat_Sheet.md',
       'cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.md',
       'cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md',
       'cheatsheets/Session_Management_Cheat_Sheet.md',
+      'cheatsheets/Authentication_Cheat_Sheet.md',
+      'cheatsheets/Authorization_Cheat_Sheet.md',
+      'cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md',
+      'cheatsheets/Cryptographic_Storage_Cheat_Sheet.md',
+      'cheatsheets/Input_Validation_Cheat_Sheet.md',
+      'cheatsheets/Transport_Layer_Security_Cheat_Sheet.md',
+      'cheatsheets/HTTP_Headers_Cheat_Sheet.md',
+      'cheatsheets/Deserialization_Cheat_Sheet.md',
+      'cheatsheets/Error_Handling_Cheat_Sheet.md',
+      'cheatsheets/Logging_Cheat_Sheet.md',
+      'cheatsheets/REST_Security_Cheat_Sheet.md',
     ]
   );
 
@@ -314,24 +410,52 @@ function main() {
     'https://github.com/isocpp/CppCoreGuidelines.git',
     path.join(TMP_DIR, 'cpp-guidelines'),
     'master',
-    ['CppCoreGuidelines.md']
+    ['LICENSE', 'CppCoreGuidelines.md']
+  );
+
+  sparseClone(
+    'https://github.com/AnthonyCalandra/modern-cpp-features.git',
+    path.join(TMP_DIR, 'modern-cpp-features'),
+    'master',
+    ['LICENSE', 'CPP11.md', 'CPP14.md', 'CPP17.md', 'CPP20.md']
   );
 
   sparseClone(
     'https://github.com/trekhleb/javascript-algorithms.git',
     path.join(TMP_DIR, 'js-algorithms'),
     'master',
+    ['LICENSE', 'src/data-structures/**/README.md', 'src/algorithms/**/README.md']
+  );
+
+  sparseClone(
+    'https://github.com/python/cpython.git',
+    path.join(TMP_DIR, 'cpython-docs'),
+    'main',
+    ['/LICENSE', '/Doc/tutorial/*.rst']
+  );
+
+  sparseClone(
+    'https://github.com/postgres/postgres.git',
+    path.join(TMP_DIR, 'postgres-docs'),
+    'REL_17_STABLE',
     [
-      'README.md',
-      'src/algorithms/search/binary-search/README.md',
-      'src/data-structures/stack/README.md',
-      'src/data-structures/hash-table/README.md',
-      'src/data-structures/tree/binary-search-tree/README.md',
-      'src/algorithms/graph/breadth-first-search/README.md',
+      'COPYRIGHT',
+      'doc/src/sgml/query.sgml',
+      'doc/src/sgml/advanced.sgml',
+      'doc/src/sgml/ddl.sgml',
+      'doc/src/sgml/dml.sgml',
+      'doc/src/sgml/queries.sgml',
+      'doc/src/sgml/indices.sgml',
+      'doc/src/sgml/mvcc.sgml',
+      'doc/src/sgml/perform.sgml',
     ]
   );
 
   console.log('GitHub curriculum ingestion step finished.');
 }
 
-main();
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isDirectRun) {
+  main();
+}

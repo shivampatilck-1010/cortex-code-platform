@@ -250,7 +250,7 @@ function main(): void {
     assert.equal(pyCourse.slug, 'python-dsa-mastery');
     assert.equal(pyCourse.track, 'Python & DSA');
     assert.equal(pyCourse.level, 'Beginner');
-    assert.equal(pyCourse.modules.length, 5);
+    assert.equal(pyCourse.modules.length, 8);
 
     const pyMod1Quiz = findLessonInCourse(pyCourse, 'py-m1-quiz')?.item as QuizLesson;
     assert.equal(pyMod1Quiz.type, 'quiz');
@@ -315,19 +315,19 @@ function main(): void {
     const pyCourse = getCourseByIdOrSlug('python-dsa')!;
     const flat = flattenCourseLessons(pyCourse);
     const stats = getCourseStats(pyCourse);
-    assert.equal(stats.moduleCount, 5);
-    assert.equal(stats.notesCount, 4);
+    assert.equal(stats.moduleCount, 8);
+    assert.equal(stats.notesCount, 16);
     assert.equal(stats.revisionCount, 1);
-    assert.equal(stats.quizCount, 4);
-    assert.equal(stats.labCount, 4);
+    assert.equal(stats.quizCount, 7);
+    assert.equal(stats.labCount, 6);
     assert.equal(stats.examCount, 2);
     assert.equal(stats.totalItems, flat.length);
-    assert.equal(stats.totalItems, 15);
+    assert.equal(stats.totalItems, 32);
 
     const found = findLessonInCourse(pyCourse, 'py-m2-notes');
     assert.ok(found);
     assert.equal(found.moduleIndex, 1);
-    assert.equal(found.flatIndex, 4);
+    assert.equal(found.flatIndex, 5);
     assert.equal(findLessonInCourse(pyCourse, 'missing-lesson'), undefined);
   });
 
@@ -443,8 +443,8 @@ function main(): void {
 
     const pySummary = computeCourseProgress(state, pyCourse);
     assert.equal(pySummary.completedCount, 3);
-    assert.equal(pySummary.totalCount, 15);
-    assert.equal(pySummary.pct, 20);
+    assert.equal(pySummary.totalCount, 32);
+    assert.equal(pySummary.pct, Math.round((3 / 32) * 100));
     assert.equal(pySummary.resumeLessonId, 'py-m1-exam');
 
     const inProgress = computeInProgressCourses(state, COURSES);
@@ -602,6 +602,54 @@ SELECT dept, name, salary FROM ranked WHERE rn = 1 ORDER BY dept ASC;`;
     assert.equal(
       rows2.map((r) => Object.values(r).join('|')).join('\n'),
       sqlLab2.testCases![0].expectedStdout
+    );
+
+    const sqlLab4 = findLessonInCourse(sqlCourse, 'sql-m4-lab')!.item as LabLesson;
+    const refQuery4 = `${sqlLab4.starterCode}
+SELECT s.id, s.name
+FROM students s
+LEFT JOIN enrollments e ON e.student_id = s.id
+WHERE e.student_id IS NULL
+ORDER BY s.id ASC;`;
+    const db4 = new DatabaseSync(':memory:');
+    const stmts4 = refQuery4
+      .split(/\r?\n/)
+      .filter((ln) => !ln.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = 0; i < stmts4.length - 1; i++) db4.exec(`${stmts4[i]};`);
+    const rows4 = db4.prepare(stmts4[stmts4.length - 1]).all();
+    assert.equal(
+      rows4.map((r) => Object.values(r).join('|')).join('\n'),
+      sqlLab4.testCases![0].expectedStdout
+    );
+
+    const sqlLab5 = findLessonInCourse(sqlCourse, 'sql-m5-lab')!.item as LabLesson;
+    const refQuery5 = `${sqlLab5.starterCode}
+SELECT
+  dept,
+  SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END) AS total_spend,
+  SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved_cnt
+FROM expenses
+GROUP BY dept
+HAVING SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) >= 2
+   AND SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END) >= 500
+ORDER BY total_spend DESC, dept ASC;`;
+    const db5 = new DatabaseSync(':memory:');
+    const stmts5 = refQuery5
+      .split(/\r?\n/)
+      .filter((ln) => !ln.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = 0; i < stmts5.length - 1; i++) db5.exec(`${stmts5[i]};`);
+    const rows5 = db5.prepare(stmts5[stmts5.length - 1]).all();
+    assert.equal(
+      rows5.map((r) => Object.values(r).join('|')).join('\n'),
+      sqlLab5.testCases![0].expectedStdout
     );
   });
 

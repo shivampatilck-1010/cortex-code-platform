@@ -85,7 +85,7 @@ export const CoursePoster: React.FC<CoursePosterProps> = ({ course }) => {
               </div>
             </div>
             <div className="text-[10px] font-semibold text-zinc-950/75">
-              4 IDE Coding Labs · Big-O Mastery
+              6 IDE Coding Labs · Big-O Mastery
             </div>
           </div>
         </div>
