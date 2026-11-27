@@ -1,0 +1,696 @@
+{
+  "id": "python-programming-core",
+  "slug": "python-programming-foundations",
+  "title": "Clean Python Scripting & Control Flow",
+  "track": "Python & DSA",
+  "category": "Programming",
+  "level": "Beginner",
+  "description": "Master clean Python engineering from scratch (PSF Documentation + MIT TheAlgorithms patterns): object references & slicing, LEGB scope & safe defaults, aliasing vs copying, EAFP exceptions & `with` resource hygiene, lazy `yield` pipelines, flashcards, and exam.",
+  "estimatedHours": 16,
+  "instructor": "Prof. Arjun Mehta",
+  "instructorInit": "AM",
+  "featured": true,
+  "following": true,
+  "popularity": 95,
+  "publishedOrder": 8,
+  "poster": {
+    "gradient": "from-[#0D1412] via-[#122D25] to-[#0D1412]",
+    "accentHex": "#10B981",
+    "secondaryHex": "#059669",
+    "badge": "PYTHON 3.14 · CORE",
+    "kicker": "OBJECTS · STREAMS · OOP",
+    "headline": "Clean Python Scripting",
+    "codeSnippet": "PSF + MIT Curricula",
+    "motif": "python"
+  },
+  "attribution": {
+    "sourceName": "Adapted from Python PSF Docs & TheAlgorithms/Python Patterns",
+    "sourceUrl": "https://docs.python.org/3/tutorial/",
+    "license": "PSF License / MIT License"
+  },
+  "modules": [
+    {
+      "id": "pycore-m1",
+      "title": "Python Basics, Control Flow & Functions",
+      "summary": "Object name bindings, slicing, LEGB scope, and eliminating mutable default arguments.",
+      "items": [
+        {
+          "id": "pycore-m1-basics-notes",
+          "type": "notes",
+          "title": "From Scratch: Objects, References, Slicing & Loop Control",
+          "readMins": 11,
+          "markdown": "## 1. Objects, References & Memory Binding in Python\n\nIn static languages like C++, declaring `int x = 5;` allocates an integer container cell labeled `x`. In Python, variables work completely differently: **values live as typed runtime objects on the heap, and variable names act strictly as reference tags pointing to objects**.\n\n- When `a = [1, 2]` runs, Python creates a `list` object in memory and attaches tag `a`.\n- When `b = a` executes next, Python does **not** copy `[1, 2]`! It attaches a second tag `b` to the exact same object (`a is b` evaluates `True`).\n- Reassigning `b = [9]` rebinds tag `b` to a brand new list, leaving `a` untouched. Mutating `b.append(3)`, however, alters the shared object visible through `a`!\n\n## 2. Slicing Mechanics & Step Indexing\n\nZero-indexed sequences (`str`, `list`, `tuple`) support negative indexing from the end (`-1` = last item) and half-open slicing `seq[start:stop:step]` (including `start`, excluding `stop`):\n\n| Expression | Meaning | Result on `\"CortexLearn\"` | Safe Out-of-Bounds? |\n| :--- | :--- | :--- | :--- |\n| `s[0:6]` | Slice indices 0..5 | `\"Cortex\"` | Yes (slices clamp cleanly) |\n| `s[-5:]` | Last 5 characters | `\"Learn\"` | Yes |\n| `s[::2]` | Every 2nd character | `\"CreLan\"` | Yes |\n| `s[::-1]` | Reversed copy | `\"nraeLxetroC\"` | Yes |\n| `s[99]` | Direct single index | Raises `IndexError` | No — check length first |\n\n```python\ntitle = \"   Cortex   Learn   Python   \"\ntokens = title.strip().lower().split()\nfor idx, word in enumerate(tokens, start=1):\n    print(f\"word {idx}: {word} (slug='{ '-'.join(tokens[:idx]) }')\")\n```\n\n## 3. Clean Loop Idioms, Truthiness & Comparisons\n\nAvoid C-style manual index loops (`i = 0; while i < len(arr):`) when iterating Python sequences:\n- Use `for item in items:` when only elements matter.\n- Use `for idx, item in enumerate(items):` when both index and item are needed.\n- Use `for a, b in zip(xs, ys):` when walking paired arrays simultaneously.\n\nAlso guard **truthiness traps**: numeric `0`, empty strings `\"\"`, and `[]` evaluate `False` in boolean `if val:` checks! Whenever `0` or `\"\"` are valid inputs distinct from absent data, always check `if val is not None:`.\n\n## 4. Immutability (`str` vs `list`) & String Join Efficiency\n\nStrings in Python are strictly **immutable**. Writing `s[0] = \"X\"` raises `TypeError`, and repeated loop concatenation `out = out + token` allocates a brand-new string object on every step, copying all previous characters again in **O(n^2)** cumulative time! Whenever assembling text dynamically across loops:\n1. Collect fragments inside a Python `list[str]` using `parts.append(token)` (amortized **O(1)** per append).\n2. Join the final buffer in a single **O(n)** linear pass with `separator.join(parts)`.\n\n## 5. Equality (`==`) vs Object Identity (`is`)\n\nNever compare integers or strings using `a is b`. The `==` operator invokes `__eq__` to test **value equality** (do these two strings contain identical characters?), whereas `is` compares **raw memory addresses** (`id(a) == id(b)`). CPython caches tiny integers `[-5, 256]` internally, creating deceptive illusion bugs where `256 is 256` passes locally while `300 is 300` returns `False` depending on bytecode constant folding! Reserve `is` and `is not` exclusively for singletons: `None`, `True`, and `False`.\n\n### Module 1 Foundations Recap\n- Variables bind labels to heap objects; assignment copies pointers, never deep data structures.\n- Half-open slices `seq[start:stop:step]` clamp safely past sequence bounds instead of raising `IndexError`.\n- Prefer `enumerate`, `zip`, and `\"\".join(parts)` for linear, idiomatic Python."
+        },
+        {
+          "id": "pycore-m1-notes",
+          "type": "notes",
+          "title": "Pure Functions, Default Arguments & LEGB Scope",
+          "readMins": 10,
+          "markdown": "## 1. Pure Functions, Signatures & LEGB Scope Resolution\n\nWriting reliable scripts starts with splitting messy I/O (`sys.stdin`, file paths, HTTP calls) from deterministic, side-effect-free pure functions. Pure helpers accept inputs directly via parameters and compute return values without mutating global variables, making unit verification instantaneous.\n\nPython resolves every bare identifier dynamically following strict **LEGB precedence**:\n1. **Local (L)**: Parameters and variables assigned inside the current `def` block.\n2. **Enclosing (E)**: Variables bound in outer nested closures (`nonlocal`).\n3. **Global (G)**: Module-level definitions (`global`).\n4. **Built-in (B)**: Names preloaded by Python (`len`, `sorted`, `sum`, `int`).\n\nNever shadow built-in names like `list = ...`, `str = ...`, or `dict = ...` inside local scope, as doing so overwrites constructor calls later in the function!\n\n## 2. Avoiding the Classic Mutable Default Argument Bug\n\nOne of Python's most notorious beginner traps arises when placing a mutable literal (`[]`, `{}`, `set()`) directly in a `def` signature. Python evaluates parameter default expressions **exactly ONCE when the `def` block executes at module load**, NOT every time the function is called.\n\n```python\n# BROKEN: bucket=[] is allocated ONCE and shared across ALL calls!\ndef bad_append(tag: str, bucket: list[str] = []) -> list[str]:\n    bucket.append(tag)\n    return bucket\n\n# SAFE: initialize a fresh container inside the body when None\ndef safe_append(tag: str, bucket: list[str] | None = None) -> list[str]:\n    if bucket is None:\n        bucket = []\n    bucket.append(tag)\n    return bucket\n\nprint(\"bad:\", bad_append(\"a\"), bad_append(\"b\"))     # ['a', 'b'] ['a', 'b']!\nprint(\"safe:\", safe_append(\"a\"), safe_append(\"b\"))  # ['a'] ['b']\n```\n\n### Parameter Design Guidelines\n\n| Pattern | Signature Example | Behavior |\n| :--- | :--- | :--- |\n| Safe optional container | `items: list[str] | None = None` | Creates isolated fresh list per omitted invocation |\n| Keyword-only boolean flags | `def parse(text: str, *, strict: bool = True)` | Prevents confusing positional `parse(s, True, False)` calls |\n| Exact whitespace splitting | `raw.split()` | Handles tabs, newlines, and runs of spaces cleanly vs `split(\" \")` |\n\n## 3. Return Contracts, Early Guards & Single-Responsibility Helpers\n\nNotice how flat functions beat deeply nested `if/else` pyramids. Placing **early guard clauses** at the top of a helper (`if not tokens: return \"\"`) eliminates excessive indentation and documents invalid boundary cases immediately before core transformation logic begins.\n\n```python\ndef normalize_slug(raw_title: str, *, max_words: int = 6) -> str:\n    tokens = [part.strip(\"-_\") for part in raw_title.lower().split() if part.strip(\"-_\")]\n    if not tokens:\n        return \"untitled\"\n    return \"-\".join(tokens[:max_words])\n\nprint(normalize_slug(\"  Clean   Python_Core 101  \"))  # clean-python_core-101\n```\n\n## 4. Variadic `*args`, `**kwargs`, and Clean Type Annotations\n\nWhen designing flexible adapters or decorators, `*args` packs arbitrary extra positional inputs into a `tuple`, while `**kwargs` packs keyword arguments into a `dict`. Add explicit parameter and return annotations (`-> list[str]`, `-> int | None`) so IDEs catch type mismatches before runtime! Remember that annotations are documentation and static analysis metadata—CPython itself does not coerce runtime arguments based on type hints unless validated explicitly via Pydantic or runtime checks.\n\n### Module 2 Key Takeaways\n- Keep I/O isolated at application edges so core transformation helpers stay pure and trivially unit-testable.\n- Never leak mutable container defaults across calls; always use `None` sentinel initialization inside the body.\n- Enforce keyword-only boolean options with `*` so call sites read clearly without guessing positional meaning."
+        },
+        {
+          "id": "pycore-m1-quiz",
+          "type": "quiz",
+          "title": "Python Semantics Concept Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "pycore-q1",
+              "prompt": "When does Python evaluate default argument expressions like `def f(x=[]):`?",
+              "options": [
+                "Once when `def` executes",
+                "Every function call",
+                "On exception only",
+                "At module exit"
+              ],
+              "correctIndex": 0,
+              "explanation": "Default expressions bind once at function definition time."
+            },
+            {
+              "id": "pycore-q2",
+              "prompt": "Main memory advantage of generator expression `(x*x for x in range(n))` over `[x*x for ...]`?",
+              "options": [
+                "Allocates C vector upfront",
+                "Yields lazily on demand using O(1) extra memory",
+                "Runs parallel GPU threads",
+                "Caches disk files"
+              ],
+              "correctIndex": 1,
+              "explanation": "Generators hold single frame state rather than `n` computed values."
+            },
+            {
+              "id": "pycore-q3",
+              "prompt": "Result of `\"python\"[1:4]`?",
+              "options": [
+                "\"pyth\"",
+                "\"yth\"",
+                "\"ytho\"",
+                "\"thon\""
+              ],
+              "correctIndex": 1,
+              "explanation": "Slice includes 1, 2, 3 and stops before index 4."
+            },
+            {
+              "id": "pycore-q4-m1",
+              "prompt": "Why prefer `if x is not None:` over `if x:` for optional integer `count`?",
+              "options": [
+                "Valid `count = 0` evaluates falsy in `if count:`",
+                "`is not None` raises error cleanly",
+                "`if count:` fails syntax",
+                "Integers exceed 64 bits"
+              ],
+              "correctIndex": 0,
+              "explanation": "`0` and `\"\"` are valid falsy inputs distinct from `None`."
+            },
+            {
+              "id": "pycore-q5-m1",
+              "prompt": "Order of LEGB scope lookup?",
+              "options": [
+                "Local -> Enclosing -> Global -> Built-in",
+                "Global -> Local -> Built-in",
+                "Loop -> External -> Global",
+                "Built-in -> Local"
+              ],
+              "correctIndex": 0,
+              "explanation": "Innermost local scope overrides enclosing, module global, and built-in symbols."
+            }
+          ]
+        },
+        {
+          "id": "pycore-m1-lab",
+          "type": "lab",
+          "title": "Lab 1: Normalize & Slugify Stdin Tokens",
+          "estimatedMins": 15,
+          "language": "python",
+          "objective": "Read whitespace text from stdin, collapse spaces, lowercase, and join with hyphens `-`.",
+          "steps": [
+            "Read via `sys.stdin.read().strip()`.",
+            "Split cleanly across arbitrary whitespace with `.split()`.",
+            "Join lowercase words using `\"-\".join(...)`."
+          ],
+          "hints": [
+            "Calling `.split()` with no separator splits arbitrary tabs/spaces cleanly."
+          ],
+          "solutionTakeaway": "Argument-free `.split()` removes uneven whitespace hazards cleanly.",
+          "starterCode": "import sys\n\ndef slugify_line(raw: str) -> str:\n    # TODO: split whitespace, lowercase words, join with \"-\"\n    return \"\"\n\nif __name__ == \"__main__\":\n    text = sys.stdin.read().strip()\n    print(slugify_line(text))",
+          "testCases": [
+            {
+              "id": "pycore-tc-1",
+              "input": "Cortex   Learn Python",
+              "expectedStdout": "cortex-learn-python"
+            },
+            {
+              "id": "pycore-tc-2",
+              "input": "Clean   CONTROL   Flow",
+              "expectedStdout": "clean-control-flow"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pycore-m2",
+      "title": "Collections, Aliasing & Mutability",
+      "summary": "Lists, tuples, sets, dicts, nested matrix aliasing bugs, and grouping idioms.",
+      "items": [
+        {
+          "id": "pycore-m2-notes",
+          "type": "notes",
+          "title": "Mutability, Aliasing vs Copying & Hashability",
+          "readMins": 11,
+          "markdown": "## 1. Collections & Structural Mutability in Depth\n\nChoosing the right Python built-in container shapes both runtime performance and correctness guarantees:\n\n| Type | Ordered? | Mutable? | Hashable? | Avg Lookup | Ideal Use Case |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| `list` | Yes | Yes | No | O(1) index / O(n) value | Dynamic stacks, ordered streams |\n| `tuple` | Yes | No | If elements hashable | O(1) index / O(n) value | Fixed records, composite `dict` keys |\n| `set` | Unordered | Yes | Elements hashable | **O(1)** membership | Fast deduplication, set intersection |\n| `dict` | Insertion order | Yes | Keys hashable | **O(1)** lookup/update | Hash maps, indexes, frequency counters |\n\n## 2. Aliasing Pitfall: Nested Matrix Initialization\n\nBecause `[item] * n` replicates references to the exact same object `n` times, initializing a 2D grid as `grid = [[0] * 3] * 4` creates **four aliases to one identical row list**! Updating `grid[0][1] = 9` mutates all four rows silently. Always initialize multi-row buffers using independent list comprehensions:\n\n```python\nwrong = [[0] * 3] * 3\nwrong[0][0] = 99\nprint(\"Aliased matrix:\", wrong)  # [[99, 0, 0], [99, 0, 0], [99, 0, 0]]!\n\nright = [[0] * 3 for _ in range(3)]\nright[0][0] = 99\nprint(\"Independent rows:\", right)  # [[99, 0, 0], [0, 0, 0], [0, 0, 0]]\n```\n\n## 3. Grouping Patterns & Sorting Keys Deterministically\n\nWhen turning unsorted event logs like `student:course` into clean indexed dictionaries, `collections.defaultdict(set)` creates missing buckets automatically on first access and removes duplicate enrollments in O(1). Notice that iterating `sorted(by_course)` guarantees canonical lexicographic output regardless of input ordering.\n\n```python\nfrom collections import Counter, defaultdict\n\nevents = [\n    (\"cs101\", \"ada\"),\n    (\"math204\", \"linus\"),\n    (\"cs101\", \"grace\"),\n    (\"cs101\", \"ada\"),  # duplicate enrollment\n]\n\nrosters: dict[str, set[str]] = defaultdict(set)\nfor course_id, student in events:\n    rosters[course_id].add(student)\n\ncounts = Counter({cid: len(members) for cid, members in rosters.items()})\nfor cid in sorted(rosters):\n    print(f\"{cid}: {sorted(rosters[cid])} (total={counts[cid]})\")\n```\n\n## 4. Shallow vs Deep Copying & Dictionary Merging\n\nCalling `clone = original.copy()` produces a **shallow copy**: outer keys belong to `clone`, yet nested list values inside `original[\"tags\"]` still share the same heap references! Mutating `clone[\"tags\"].append(\"new\")` mutates `original[\"tags\"]` too. Whenever cloning nested state dictionaries safely, call `copy.deepcopy(original)` or construct fresh sub-collections explicitly.\n\nAlso remember Python 3.9+ dict merge syntax `merged = defaults | overrides`: right-hand keys cleanly overwrite matching left-hand keys in one readable expression without mutating `defaults` in place!\n\n### Module 3 Key Takeaways\n1. Reach for `set` whenever checking membership repeatedly inside loops (`O(1)` vs list's `O(n)`).\n2. Initialize 2D grids via list comprehensions (`[[0] * cols for _ in range(rows)]`), never `* rows`.\n3. Use `defaultdict(set)` and `Counter` from `collections` to collapse grouping boilerplate cleanly.\n\n## 5. Safe Lookup Patterns: `.get()` vs Direct Subscript & Set Algebra\n\nAccessing `config[\"timeout\"]` raises an unhandled `KeyError` whenever a key is optional or omitted from parsed configuration JSON. Instead, call `timeout = config.get(\"timeout\", 30)` to supply a clean fallback without inserting anything into `config`. When comparing two cohorts—such as enrolled users `a = {\"ada\", \"linus\"}` versus active users `b = {\"linus\", \"grace\"}`—express mathematical set relations concisely in linear time:\n- `a & b` (**Intersection**): elements present in both sets (`{\"linus\"}`).\n- `a - b` (**Difference**): enrolled users who have not yet activated (`{\"ada\"}`).\n- `a | b` (**Union**): distinct combined membership across both cohorts."
+        },
+        {
+          "id": "pycore-m2-quiz",
+          "type": "quiz",
+          "title": "Collections & Aliasing Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "pycore-q4",
+              "prompt": "What does `g = [[0]*2]*3; g[0][0] = 9; print(g[1][0])` print?",
+              "options": [
+                "0",
+                "9",
+                "IndexError",
+                "None"
+              ],
+              "correctIndex": 1,
+              "explanation": "All 3 rows alias one shared inner list object."
+            },
+            {
+              "id": "pycore-q5",
+              "prompt": "Which cannot serve as a `dict` key?",
+              "options": [
+                "`str`",
+                "`int`",
+                "`tuple`",
+                "`list`"
+              ],
+              "correctIndex": 3,
+              "explanation": "Mutable `list` objects are unhashable."
+            },
+            {
+              "id": "pycore-q-m2-3",
+              "prompt": "Safest way to copy a flat list `src` before sorting in-place?",
+              "options": [
+                "`dst = src`",
+                "`dst = src.copy()` or `list(src)`",
+                "`dst = None`",
+                "`src == dst`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Creates a fresh container referencing items without aliasing outer container."
+            },
+            {
+              "id": "pycore-q-m2-4",
+              "prompt": "Average lookup complexity of `k in my_set`?",
+              "options": [
+                "O(1)",
+                "O(log n)",
+                "O(n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 0,
+              "explanation": "Sets hash items into O(1) expected buckets."
+            },
+            {
+              "id": "pycore-q-m2-5",
+              "prompt": "Why choose `collections.defaultdict(set)` when grouping logs?",
+              "options": [
+                "Auto-creates buckets and deduplicates members per key in O(1)",
+                "Preserves mutable defaults",
+                "Compresses integers",
+                "Bypasses sorting"
+              ],
+              "correctIndex": 0,
+              "explanation": "Eliminates manual empty-bucket initialization boilerplate."
+            }
+          ]
+        },
+        {
+          "id": "pycore-m2-lab",
+          "type": "lab",
+          "title": "Lab 2: Invert Department Enrollment Index",
+          "estimatedMins": 18,
+          "language": "python",
+          "objective": "Read `student:course` pairs, deduplicate, and print `course:student1,student2` sorted alphabetically.",
+          "steps": [
+            "Split on `:` into student and course.",
+            "Collect names inside `defaultdict(set)`.",
+            "Output sorted courses with sorted comma-joined names."
+          ],
+          "hints": [
+            "Sort keys via `sorted(by_course)` and values via `sorted(by_course[c])`."
+          ],
+          "solutionTakeaway": "`defaultdict(set)` + sorting produces canonical lookup tables.",
+          "starterCode": "from collections import defaultdict\nimport sys\n\ndef build_course_roster(lines: list[str]) -> list[str]:\n    # TODO: group unique students per course sorted alphabetically\n    return []\n\nif __name__ == \"__main__\":\n    raw_lines = [ln.strip() for ln in sys.stdin.read().splitlines() if ln.strip()]\n    for out in build_course_roster(raw_lines):\n        print(out)",
+          "testCases": [
+            {
+              "id": "pycore-m2-tc1",
+              "input": "ada:math\nalan:cs\neuler:math\nada:math",
+              "expectedStdout": "cs:alan\nmath:ada,euler"
+            },
+            {
+              "id": "pycore-m2-tc2",
+              "input": "linus:systems\ngrace:compilers\nada:compilers",
+              "expectedStdout": "compilers:ada,grace\nsystems:linus"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pycore-m3",
+      "title": "Exceptions, Streams & Context Hygiene",
+      "summary": "EAFP handling, narrow exception classes, `else` vs `finally`, and `with` contexts.",
+      "items": [
+        {
+          "id": "pycore-m3-notes",
+          "type": "notes",
+          "title": "EAFP Exceptions, Context Managers & Stream Hygiene",
+          "readMins": 10,
+          "markdown": "## 1. Error Philosophy: EAFP vs LBYL\n\nSoftware systems face noisy files, malformed user inputs, and unexpected network drops. Two error-handling philosophies compete across languages:\n- **LBYL (Look Before You Leap)**: Explicitly check preconditions beforehand (`if raw.isdigit(): ...`). Notice simple checks often miss negative numbers (`\"-42\".isdigit()` is `False`!) or race conditions on files (Time-of-Check to Time-of-Use TOCTOU).\n- **EAFP (Easier to Ask Forgiveness than Permission)**: Attempt the operation directly inside a narrow `try:` block and catch the exact failure type (`except ValueError:`).\n\n## 2. Full Anatomy of `try / except / else / finally`\n\nEach branch plays a sharply separated role:\n1. **`try:`**: Minimal lines that might fail for the specific reason you intend to handle.\n2. **`except SpecificError:`**: Recovery branch. **Never write bare `except:`** or overly broad `except Exception:` unless re-raising or logging at an outer server boundary — otherwise typo bugs like `NameError` vanish silently!\n3. **`else:`**: Follow-up logic running **only when `try:` raised no exception**. Keeping post-parse code in `else:` ensures bugs inside processing code are not misclassified as parse errors.\n4. **`finally:`**: Cleanup guaranteed even on early returns or unexpected crashes.\n\n```python\ndef safe_parse_ledger(lines: list[str]) -> tuple[int, int]:\n    total = 0\n    skipped = 0\n    for ln in lines:\n        s = ln.strip()\n        if not s:\n            continue\n        try:\n            amount = int(s)\n        except ValueError:\n            skipped += 1\n        else:\n            total += amount\n    return total, skipped\n\nprint(safe_parse_ledger([\"100\", \"bad\", \"-25\", \"\", \"abc\"]))  # (75, 2)\n```\n\n### Context Managers (`with ...`)\nAlways open files, locks, and temporary resources using `with open(path, encoding=\"utf-8\") as handle:`. Even if an exception aborts mid-loop, Python invokes `handle.__exit__()` automatically to close OS descriptors without handle leaks.\n\n## 3. Custom Exceptions, `raise ... from err`, and Structured Parsing\n\nNotice why production APIs preserve error causality instead of erasing root stack traces:\n\n```python\nclass ConfigParseError(Exception):\n    pass\n\ndef parse_port(raw_value: str) -> int:\n    cleaned = raw_value.strip()\n    try:\n        port = int(cleaned)\n    except ValueError as exc:\n        raise ConfigParseError(f\"Invalid port integer: {cleaned!r}\") from exc\n    if not (1 <= port <= 65535):\n        raise ConfigParseError(f\"Port out of range [1, 65535]: {port}\")\n    return port\n\nfor sample in (\"8080\", \"0\", \"abc\"):\n    try:\n        print(\"Bound port:\", parse_port(sample))\n    except ConfigParseError as err:\n        print(\"Config error:\", err)\n```\n\n### Debugging Checklist for Exception Handling\n| Mistake | Symptom | Clean Fix |\n| :--- | :--- | :--- |\n| Bare `except:` | Catches `KeyboardInterrupt` and typos (`NameError`) | Catch narrow exception tuples `except (ValueError, KeyError):` |\n| Giant `try:` block | Hides which line failed or swallows post-parse bugs | Keep `try:` minimal; put follow-up code inside `else:` |\n| Missing encoding | Windows CP1252 fails reading UTF-8 transcripts | Always pass `encoding=\"utf-8\"` in `open(...)` |\n\n### Module 4 Key Takeaways\n1. Embrace EAFP with specific exception types instead of brittle multi-branch string pre-checks.\n2. Put happy-path follow-up logic inside `else:` and resource cleanup inside `with` or `finally:`.\n3. Chain domain errors using `raise CustomError(...) from exc` so debugging diagnostics keep full tracebacks.\n\n## 4. Cross-Platform Paths With `pathlib` & Strict JSON Decoding\n\nNever concatenate file system paths manually using `folder + \"/\" + filename`, which silently breaks Windows UNC/backslash separators or trailing slashes. Use standard-library `from pathlib import Path` (`data_dir / \"metrics.json\"`) so paths resolve cleanly across Windows, macOS, and Linux containers. When ingesting external JSON configs, wrap `json.loads(raw_text)` inside `try ... except json.JSONDecodeError:` and inspect `data.get(\"field\")` defensively so corrupted payloads produce actionable diagnostics rather than raw stack traces."
+        },
+        {
+          "id": "pycore-m3-quiz",
+          "type": "quiz",
+          "title": "Exceptions & I/O Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "pycore-q6",
+              "prompt": "When does `try ... except ... else:` run its `else:` branch?",
+              "options": [
+                "Only on errors",
+                "Only when `try` raises zero exceptions",
+                "Always like `finally`",
+                "Never"
+              ],
+              "correctIndex": 1,
+              "explanation": "`else` keeps non-failing follow-up logic out of `try`."
+            },
+            {
+              "id": "pycore-q7",
+              "prompt": "Why always wrap file I/O in `with open(p) as f:`?",
+              "options": [
+                "Closes descriptor cleanly even on exceptions",
+                "Compresses bytes",
+                "Bypasses disk permissions",
+                "Skips newlines"
+              ],
+              "correctIndex": 0,
+              "explanation": "Context manager `__exit__` guarantees deterministic resource release."
+            },
+            {
+              "id": "pycore-q-m3-3",
+              "prompt": "Why avoid bare `except:` blocks in parsing helpers?",
+              "options": [
+                "Masks real coding bugs (`NameError`) and catches system signals like `KeyboardInterrupt`",
+                "Doubles file reads",
+                "Forces recursion",
+                "Strings turn immutable"
+              ],
+              "correctIndex": 0,
+              "explanation": "Catch exact expected exceptions (`ValueError`, `KeyError`) only."
+            },
+            {
+              "id": "pycore-q-m3-4",
+              "prompt": "When does `finally:` execute?",
+              "options": [
+                "On success only",
+                "Unconditionally whether `try` succeeded, raised, or returned early",
+                "Only if `else:` is absent",
+                "Never inside generators"
+              ],
+              "correctIndex": 1,
+              "explanation": "`finally` is guaranteed cleanup on exit."
+            },
+            {
+              "id": "pycore-q-m3-5",
+              "prompt": "What does `\"-42\".isdigit()` evaluate to in Python?",
+              "options": [
+                "`True`",
+                "`False` because `-` is not a digit",
+                "`TypeError`",
+                "`42`"
+              ],
+              "correctIndex": 1,
+              "explanation": "EAFP `int(\"-42\")` handles signs safely instead of naive `.isdigit()` checks."
+            }
+          ]
+        },
+        {
+          "id": "pycore-m3-lab",
+          "type": "lab",
+          "title": "Lab 3: Resilient Numeric Stream Ledger",
+          "estimatedMins": 16,
+          "language": "python",
+          "objective": "Sum valid integer lines, count skipped malformed lines, and print `total:<sum> skipped:<count>`.",
+          "steps": [
+            "Ignore blank lines.",
+            "Convert via `int(s)` inside `try / except ValueError`.",
+            "Print formatted total and skipped count."
+          ],
+          "hints": [
+            "Check `if not ln.strip(): continue` before `int()` parsing."
+          ],
+          "solutionTakeaway": "Narrow `except ValueError` isolates bad lines without hiding bugs.",
+          "starterCode": "import sys\n\ndef summarize_ledger(raw: str) -> str:\n    # TODO: return \"total:<sum> skipped:<count>\"\n    return \"total:0 skipped:0\"\n\nif __name__ == \"__main__\":\n    print(summarize_ledger(sys.stdin.read()))",
+          "testCases": [
+            {
+              "id": "pycore-m3-tc1",
+              "input": "120\nbad_entry\n-20\n45\nn/a",
+              "expectedStdout": "total:145 skipped:2"
+            },
+            {
+              "id": "pycore-m3-tc2",
+              "input": "10\n20\n30",
+              "expectedStdout": "total:60 skipped:0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pycore-m4",
+      "title": "Generators, Dataclasses & Object Design",
+      "summary": "Memory-efficient `yield` streaming, single-pass exhaustion safety, and `@dataclass` value types.",
+      "items": [
+        {
+          "id": "pycore-m4-notes",
+          "type": "notes",
+          "title": "Lazy Generators (`yield`) & Dataclasses",
+          "readMins": 10,
+          "markdown": "## 1. Lazy Stream Processing With `yield` Generators\n\nImagine scanning a 5 GB application access log filtering error statuses and computing total latency. Building an intermediate list via list comprehension (`[parse(line) for line in f]`) buffers every row in memory at once. Replacing `def` `return [...]` with **`yield`** pauses execution between elements and resumes right where it left off on the next pull, running in **O(1) peak auxiliary memory**:\n\n```python\nfrom dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass MetricSample:\n    service: str\n    latency_ms: int\n\ndef high_latency_values(samples: list[MetricSample], threshold: int):\n    for item in samples:\n        if item.latency_ms >= threshold:\n            yield item.latency_ms\n\nbatch = [MetricSample(\"api\", 40), MetricSample(\"db\", 210), MetricSample(\"auth\", 155)]\ncount = 0\ntotal = 0\nfor val in high_latency_values(batch, 150):\n    count += 1\n    total += val\nprint(f\"count={count} sum={total}\")\n```\n\n## 2. Watch Out for Single-Pass Iterator Exhaustion!\n\nA Python generator object is a **single-use forward iterator** — NOT a reusable list container. Running `count = len(list(gen))` consumes every yielded element to completion; calling `total = sum(gen)` on the same `gen` immediately returns `0`! Whenever two metrics (like count AND sum) depend on a stream, accumulate both together inside a single `for val in gen:` loop.\n\n## 3. Clean Value Models With `@dataclass`\n\nTraditional boilerplate classes repeat `self.a = a` manually across `__init__`, `__repr__`, and `__eq__`. Applying `@dataclass` (or `@dataclass(frozen=True)` when records should behave as hashable immutable values) generates clean constructors, equality comparisons, and readable string formats automatically while preserving static type hints cleanly.\n\n### Generator Pipeline Composition Example\n\nMultiple generator stages chain cleanly into streaming UNIX-style data pipelines without allocating a single intermediate array:\n\n```python\ndef non_empty_lines(raw_rows):\n    for row in raw_rows:\n        cleaned = row.strip()\n        if cleaned and not cleaned.startswith(\"#\"):\n            yield cleaned\n\ndef parse_scores(lines):\n    for line in lines:\n        name, pts = line.split(\":\")\n        yield name.strip(), int(pts.strip())\n\nraw = [\"# header comment\", \"ada: 98\", \"   \", \"linus: 95\", \"grace: 100\"]\nbest_name, best_score = max(parse_scores(non_empty_lines(raw)), key=lambda pair: pair[1])\nprint(f\"Top scorer: {best_name} ({best_score})\")  # Top scorer: grace (100)\n```\n\n### Mutable vs Frozen `@dataclass` Decisions\n- **Use `@dataclass(frozen=True)`** for events, DTOs, coordinates, and cache keys: instances become immutable AND safely hashable inside `set` / `dict` keys!\n- **Use standard `@dataclass` with `field(default_factory=list)`** when entities accumulate mutable per-instance children without sharing list defaults across instances.\n- **Keep generator pipelines single-pass**: accumulate count, min, max, and sum inside one `for` iteration whenever reading lazy streams.\n\n## 4. Generator Expressions & Safe Dataclass Defaults in Practice\n\nJust as list comprehensions `[x * 2 for x in nums]` build lists eagerly, swapping square brackets for parentheses creates a lazy **generator expression** `sum(x * 2 for x in nums)` using O(1) extra RAM! Notice in functions returning large sums or `any(...)` / `all(...)` short-circuit predicates, Python evaluates generator items strictly until finding the first witness, avoiding scanning remaining elements unnecessarily.\n\n```python\nfrom dataclasses import dataclass, field\n\n@dataclass\nclass TaskQueue:\n    name: str\n    items: list[str] = field(default_factory=list)\n\nq1 = TaskQueue(\"alpha\")\nq2 = TaskQueue(\"beta\")\nq1.items.append(\"job-1\")\nprint(q1.items, q2.items)  # ['job-1'] [] — completely isolated per instance!\n```\n\nNotice how combining `yield` pipelines with typed `@dataclass` domain models transforms fragile ad-hoc script glue into self-documenting, memory-bounded stream processors ready for testing and production monitoring."
+        },
+        {
+          "id": "pycore-m4-quiz",
+          "type": "quiz",
+          "title": "Generators & OOP Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "pycore-q8",
+              "prompt": "What does `sum(g)` return after calling `list(g)` once on a generator?",
+              "options": [
+                "Original sum",
+                "0 (generator already exhausted)",
+                "StopIteration",
+                "MemoryError"
+              ],
+              "correctIndex": 1,
+              "explanation": "Generators yield elements forward once."
+            },
+            {
+              "id": "pycore-q9",
+              "prompt": "Which methods does `@dataclass` synthesize automatically?",
+              "options": [
+                "`__init__`, `__repr__`, `__eq__`",
+                "`__iter__` only",
+                "`__enter__`/`__exit__`",
+                "`__len__` only"
+              ],
+              "correctIndex": 0,
+              "explanation": "Auto-generates initialization, representation, and field equality."
+            },
+            {
+              "id": "pycore-q-m4-3",
+              "prompt": "Benefit of `yield item` over building an intermediate list?",
+              "options": [
+                "O(1) peak memory while streaming arbitrarily huge files",
+                "Automatic multiprocessing",
+                "Caches to disk",
+                "Disables GC"
+              ],
+              "correctIndex": 0,
+              "explanation": "Items process lazily one at a time."
+            },
+            {
+              "id": "pycore-q-m4-4",
+              "prompt": "What does `@dataclass(frozen=True)` add?",
+              "options": [
+                "Read-only immutability (plus hashability if all fields hashable)",
+                "Locks GIL",
+                "Serializes JSON automatically",
+                "Speeds float division"
+              ],
+              "correctIndex": 0,
+              "explanation": "Frozen dataclasses reject attribute reassignment and act safely as dict keys."
+            },
+            {
+              "id": "pycore-q-m4-5",
+              "prompt": "How compute BOTH count and total from one generator safely?",
+              "options": [
+                "Loop twice over `gen`",
+                "Accumulate `count += 1; total += x` inside one single `for x in gen:` pass",
+                "Use `len(gen)` then `sum(gen)`",
+                "Call `gen.reset()`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Generators have no `len()` or `.reset()`; accumulate needed metrics in one pass."
+            }
+          ]
+        },
+        {
+          "id": "pycore-m4-lab",
+          "type": "lab",
+          "title": "Lab 4: Filter & Sum Positive Telemetry Stream",
+          "estimatedMins": 15,
+          "language": "python",
+          "objective": "Filter `metric:value` pairs `>= T` with a generator and print `count=<c> sum=<s>`.",
+          "steps": [
+            "Iterate `stream_above(items, t)` exactly ONCE.",
+            "Accumulate count and sum together.",
+            "Format `count=<c> sum=<s>`."
+          ],
+          "hints": [
+            "Do not iterate `stream_above(...)` twice — combine counters in one `for` loop!"
+          ],
+          "solutionTakeaway": "Single-pass accumulation keeps peak stream memory O(1).",
+          "starterCode": "import sys\n\ndef stream_above(pairs: list[str], threshold: int):\n    for item in pairs:\n        if \":\" not in item:\n            continue\n        _, raw_val = item.split(\":\", 1)\n        val = int(raw_val)\n        if val >= threshold:\n            yield val\n\ndef evaluate_stream(threshold: int, pairs: list[str]) -> str:\n    # TODO: iterate generator once and return \"count=<c> sum=<s>\"\n    return \"count=0 sum=0\"\n\nif __name__ == \"__main__\":\n    lines = [ln.strip() for ln in sys.stdin.read().splitlines() if ln.strip()]\n    if len(lines) >= 2:\n        t = int(lines[0])\n        items = lines[1].split()\n        print(evaluate_stream(t, items))",
+          "testCases": [
+            {
+              "id": "pycore-m4-tc1",
+              "input": "100\napi:45 db:210 auth:100 cache:30",
+              "expectedStdout": "count=2 sum=310"
+            },
+            {
+              "id": "pycore-m4-tc2",
+              "input": "50\nping:10 health:20",
+              "expectedStdout": "count=0 sum=0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pycore-m5",
+      "title": "Quick Python Revision & Final Exam",
+      "summary": "Idiomatic patterns cheat sheet, trap cards, flashcards, and timed Final Exam.",
+      "items": [
+        {
+          "id": "pycore-m5-rev",
+          "type": "revision",
+          "title": "Quick Revision: Python Idioms & Trap Sheet",
+          "estimatedMins": 9,
+          "summaryPoints": [
+            "Initialize mutable default params inside body from `None`.",
+            "Use `with open(...)` and narrow `except ValueError:` handlers.",
+            "Accumulate metrics in one pass when consuming lazy generators."
+          ],
+          "referenceTables": [
+            {
+              "id": "pycore-table",
+              "title": "Python Idioms Reference",
+              "headers": [
+                "Trap",
+                "Clean Fix",
+                "Reason"
+              ],
+              "rows": [
+                [
+                  "`def f(x=[]):`",
+                  "`x = [] if x is None else x`",
+                  "Isolated call state"
+                ],
+                [
+                  "`[[0]*3]*4`",
+                  "`[[0]*3 for _ in range(4)]`",
+                  "No aliased rows"
+                ],
+                [
+                  "`except:`",
+                  "`except ValueError:`",
+                  "Never hides bugs"
+                ]
+              ]
+            }
+          ],
+          "commonMistakes": [
+            {
+              "mistake": "Calling `list(g)` then `sum(g)` on one generator",
+              "whyItFails": "Second pass receives exhausted stream.",
+              "fix": "Accumulate inside one `for` loop."
+            }
+          ],
+          "flashcards": [
+            {
+              "id": "pycore-fc-1",
+              "topicTag": "Scope",
+              "front": "LEGB scope hierarchy?",
+              "back": "Local -> Enclosing -> Global -> Built-in."
+            },
+            {
+              "id": "pycore-fc-2",
+              "topicTag": "Defaults",
+              "front": "When are function default args evaluated?",
+              "back": "Once when `def` runs."
+            },
+            {
+              "id": "pycore-fc-3",
+              "topicTag": "Strings",
+              "front": "Difference between `.split(\" \")` and `.split()`?",
+              "back": "`.split()` trims whitespace and collapses multiple spaces/tabs."
+            },
+            {
+              "id": "pycore-fc-4",
+              "topicTag": "Exceptions",
+              "front": "Role of `else:` after `except:`?",
+              "back": "Runs strictly when `try` completes error-free."
+            }
+          ]
+        },
+        {
+          "id": "pycore-m5-exam",
+          "type": "exam",
+          "title": "Final Certification Exam: Clean Python Scripting",
+          "durationMins": 20,
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "pycore-e1",
+              "prompt": "What happens across two calls to `def push(v, box=[]): box.append(v); return box`?",
+              "options": [
+                "Returns `[1]` then `[2]`",
+                "Shares same default list `[1, 2]`",
+                "Raises TypeError",
+                "Drops `[1]`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Mutable default evaluates once at `def` time."
+            },
+            {
+              "id": "pycore-e2",
+              "prompt": "Safest 2D zero matrix initialization without row aliasing?",
+              "options": [
+                "`[[0]*3]*4`",
+                "`[[0]*3 for _ in range(4)]`",
+                "`tuple([0]*3)*4`",
+                "`dict.fromkeys(range(4), [])`"
+              ],
+              "correctIndex": 1,
+              "explanation": "List comprehension builds distinct inner lists per row."
+            },
+            {
+              "id": "pycore-e3",
+              "prompt": "Result of `\"-\".join(\"  hi   there  \".split())`?",
+              "options": [
+                "\"--hi---there--\"",
+                "\"hi-there\"",
+                "\"[\"hi\", \"there\"]\"",
+                "\"hi there\""
+              ],
+              "correctIndex": 1,
+              "explanation": "Argument-free `.split()` yields `[\"hi\", \"there\"]`."
+            },
+            {
+              "id": "pycore-e4",
+              "prompt": "Why prefer `with open(...)` over manual `.close()`?",
+              "options": [
+                "Releases handle even if an exception exits early",
+                "Disables UTF-8",
+                "Binary only",
+                "Skips buffer flush"
+              ],
+              "correctIndex": 0,
+              "explanation": "Context manager exit runs deterministically."
+            },
+            {
+              "id": "pycore-e5",
+              "prompt": "Container with expected O(1) `x in c` membership?",
+              "options": [
+                "list",
+                "tuple",
+                "set",
+                "str"
+              ],
+              "correctIndex": 2,
+              "explanation": "`set` hashes elements into buckets."
+            },
+            {
+              "id": "pycore-e6",
+              "prompt": "Second iteration over an exhausted generator?",
+              "options": [
+                "Restarts automatically",
+                "Yields nothing",
+                "Raises MemoryError",
+                "Doubles"
+              ],
+              "correctIndex": 1,
+              "explanation": "Generators are single-pass iterators."
+            },
+            {
+              "id": "pycore-e7",
+              "prompt": "What does `\"-5\".isdigit()` evaluate to?",
+              "options": [
+                "`True`",
+                "`False`",
+                "`Error`",
+                "'-5'"
+              ],
+              "correctIndex": 1,
+              "explanation": "Minus sign makes `.isdigit()` False; parse via `int()` + EAFP."
+            },
+            {
+              "id": "pycore-e8",
+              "prompt": "Which block runs EVEN when `return` executes inside `try:`?",
+              "options": [
+                "`else:`",
+                "`finally:`",
+                "`except:`",
+                "None"
+              ],
+              "correctIndex": 1,
+              "explanation": "`finally:` executes unconditionally before stack frame unwinds."
+            },
+            {
+              "id": "pycore-e9",
+              "prompt": "Why use `if x is not None:` rather than `if x:` for numeric flags?",
+              "options": [
+                "Zero `0` evaluates falsy in `if x:`",
+                "Faster CPU math",
+                "Forces float conversion",
+                "Syntax rule"
+              ],
+              "correctIndex": 0,
+              "explanation": "`is not None` differentiates missing values from `0` cleanly."
+            },
+            {
+              "id": "pycore-e10",
+              "prompt": "Effect of `@dataclass(frozen=True)`?",
+              "options": [
+                "Makes attributes read-only after construction",
+                "Compiles C extensions",
+                "Turns dicts into lists",
+                "Runs on GPU"
+              ],
+              "correctIndex": 0,
+              "explanation": "Blocks field mutation cleanly."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

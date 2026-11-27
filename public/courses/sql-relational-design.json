@@ -1,0 +1,584 @@
+{
+  "id": "sql-design",
+  "slug": "sql-relational-design",
+  "title": "SQL & Relational Query Design",
+  "track": "SQL & Data",
+  "category": "Databases & SQL",
+  "level": "Beginner",
+  "description": "Complete relational SQL mastery from scratch (adapted from PostgreSQL Official Documentation Part I & II): schemas & constraints, three-valued NULL logic, INNER vs LEFT JOINs, execution order, HAVING, CTEs, window ranking functions, B-Tree indexes, SQLite labs, flashcards, and timed exam.",
+  "estimatedHours": 14,
+  "instructor": "Marcus Vance",
+  "instructorInit": "MV",
+  "featured": true,
+  "following": false,
+  "popularity": 93,
+  "publishedOrder": 4,
+  "poster": {
+    "gradient": "from-[#090B10] via-[#17161B] to-[#1F1709]",
+    "accentHex": "#EAB308",
+    "secondaryHex": "#D97706",
+    "badge": "SQLITE · POSTGRESQL",
+    "kicker": "SCHEMAS · JOINS · WINDOWING",
+    "headline": "Database Management Systems",
+    "codeSnippet": "SQL + Windowing",
+    "motif": "sql"
+  },
+  "attribution": {
+    "sourceName": "Adapted from PostgreSQL Official Tutorial Part I & II and SQLite Docs",
+    "sourceUrl": "https://www.postgresql.org/docs/current/tutorial.html",
+    "license": "PostgreSQL License"
+  },
+  "modules": [
+    {
+      "id": "sql-m0",
+      "title": "Relational Schemas, Filtering & Sorting",
+      "summary": "Tables, keys, constraints, three-valued NULL rules, COALESCE, and deterministic sorting.",
+      "items": [
+        {
+          "id": "sql-m0-notes",
+          "type": "notes",
+          "title": "From Scratch: Tables, Keys, Constraints & NULL Logic",
+          "readMins": 10,
+          "markdown": "## 1. Intuition: Why Relational Tables & Constraints Exist\n\nBefore SQLite or PostgreSQL returns a single query row, data must live inside structured **Relations (Tables)**. Think of a table like a strict typed ledger: each **column** enforces a fixed domain data type (`INTEGER`, `TEXT`, `NUMERIC`), and every **row** represents one entity record. Unlike spreadsheets where text easily slips into price columns or duplicate IDs break formulas, relational databases push validation directly into **schema constraints**:\n\n- **`PRIMARY KEY`**: Guarantees unique, non-null row identity across the table and automatically builds a fast B-Tree lookup index.\n- **`FOREIGN KEY`**: Ensures child references (`employees.dept_id`) correspond to valid parent rows (`departments.id`), blocking dangling orphans.\n- **`NOT NULL` & `UNIQUE`**: Reject missing mandatory values and accidental duplicates on write.\n- **`CHECK (rating >= 0 AND rating <= 5)`**: Validates row business invariants right inside the storage engine.\n\n## 2. Three-Valued Logic & The Classic `= NULL` Bug\n\nSQL represents unknown or missing data using `NULL`. Crucially, `NULL` is **not zero** and **not an empty string** — it means *\"value unknown\"*. Comparing ANY expression against `NULL` using `=` or `!=` evaluates to `UNKNOWN` rather than `TRUE`! Because `WHERE` retains rows ONLY when the predicate evaluates strictly to `TRUE`, queries like `WHERE category = NULL` silently return zero rows even when nulls exist!\n\n| Expression | Input Value | Evaluates To | Filtered Result in `WHERE` |\n| :--- | :--- | :--- | :--- |\n| `category = NULL` | `NULL` | `UNKNOWN` | **Excluded** |\n| `category != 'Swag'` | `NULL` | `UNKNOWN` | **Excluded!** |\n| `category IS NULL` | `NULL` | `TRUE` | **Included cleanly** |\n| `COALESCE(category, 'General')` | `NULL` | `'General'` | Substitutes fallback cleanly |\n\n```sql\nDROP TABLE IF EXISTS books;\nCREATE TABLE books (\n  id INTEGER PRIMARY KEY,\n  title TEXT NOT NULL,\n  genre TEXT,\n  rating NUMERIC CHECK (rating >= 0 AND rating <= 5)\n);\n\nINSERT INTO books VALUES\n  (1, 'Database Internals', 'Systems', 4.9),\n  (2, 'Designing Data Systems', NULL, 5.0),\n  (3, 'SQL Performance', 'Databases', 4.7);\n\nSELECT\n  title,\n  COALESCE(genre, 'General') AS effective_genre,\n  rating\nFROM books\nWHERE rating >= 4.7\nORDER BY rating DESC, title ASC;\n```\n\n## 3. Deterministic Ordering With Tie-Breakers\n\nIn relational algebra, tables hold an **unordered set/multiset** of tuples. Even if rows happened to print in insertion order during initial tests, query planners, parallel scans, or index lookups reorder rows freely whenever no explicit `ORDER BY` appears. Whenever sorting metrics that can tie (such as `price DESC`), always include a unique deterministic tie-breaker like `, id ASC` or `, name ASC` so pagination and reports remain reproducible!\n\n## 4. Safe Query Idioms & PostgreSQL / SQLite Type Affinity\n\nWhen writing queries across PostgreSQL and SQLite, pay attention to three subtle production habits:\n1. **Strict String Quoting**: Single quotes (`'Databases'`) delimit string literals, whereas double quotes (`\"user_id\"`) delimit column/table identifiers (needed only when reserved words appear). Never wrap strings in double quotes!\n2. **Aggregate Null Semantics**: Aggregates like `AVG(rating)` and `COUNT(genre)` ignore `NULL` values automatically, whereas `COUNT(*)` counts every matching row regardless of null columns. Forgetting that difference skews average calculations silently!\n3. **Integer Division Trap**: Dividing integer columns (`5 / 2`) truncates to integer `2` in both PostgreSQL and SQLite! Multiply by `1.0` (`COUNT(hits) * 1.0 / COUNT(*)`) or `CAST(x AS REAL)` whenever computing ratios and percentages.\n\n### Quick Check Summary\n- Enforce domain integrity in the schema (`PRIMARY KEY`, `NOT NULL`, `CHECK`, `FOREIGN KEY`).\n- Always test missing columns with `IS NULL` / `IS NOT NULL`, never `= NULL`.\n- Always anchor `ORDER BY` lists with a deterministic unique column to avoid tie jitter during `LIMIT`/`OFFSET` pagination."
+        },
+        {
+          "id": "sql-m0-quiz",
+          "type": "quiz",
+          "title": "Schema & NULL Logic Quiz",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "sql-q0",
+              "prompt": "Why does `SELECT * FROM users WHERE deleted_at = NULL;` return zero rows?",
+              "options": [
+                "SQL evaluates `value = NULL` as `UNKNOWN`, never `TRUE`",
+                "`NULL` equals `\"\"`",
+                "Missing `ORDER BY`",
+                "WHERE rejects strings"
+              ],
+              "correctIndex": 0,
+              "explanation": "Use `IS NULL` / `IS NOT NULL` for three-valued null checks."
+            },
+            {
+              "id": "sql-q0b",
+              "prompt": "What does `COALESCE(bonus, 0)` return when `bonus` is `NULL`?",
+              "options": [
+                "`NULL`",
+                "`0`",
+                "`-1`",
+                "`Error`"
+              ],
+              "correctIndex": 1,
+              "explanation": "`COALESCE` outputs its first non-null parameter."
+            },
+            {
+              "id": "sql-q0c",
+              "prompt": "What does `PRIMARY KEY` enforce automatically?",
+              "options": [
+                "Unique + Non-Null identity plus fast index lookup",
+                "Nullable duplicates",
+                "Auto-sort without ORDER BY",
+                "Only text strings"
+              ],
+              "correctIndex": 0,
+              "explanation": "Guarantees entity uniqueness and non-nullability."
+            },
+            {
+              "id": "sql-q0d",
+              "prompt": "Why add a secondary tie-breaker column inside `ORDER BY price DESC, id ASC`?",
+              "options": [
+                "Guarantees deterministic output order when prices tie",
+                "Prevents NULL values",
+                "Disables PRIMARY KEY",
+                "Executes before WHERE"
+              ],
+              "correctIndex": 0,
+              "explanation": "Unordered ties otherwise vary across physical storage scans."
+            },
+            {
+              "id": "sql-q0e",
+              "prompt": "Given `rating` is `NULL`, what does `CHECK (rating >= 0)` evaluate to?",
+              "options": [
+                "Fails constraint",
+                "Passes unless `NOT NULL` is also specified",
+                "Converts NULL to 0",
+                "Deletes row"
+              ],
+              "correctIndex": 1,
+              "explanation": "CHECK constraints only reject rows evaluating to strictly FALSE."
+            }
+          ]
+        },
+        {
+          "id": "sql-m0-lab",
+          "type": "lab",
+          "title": "Lab 1: Schema Filter, COALESCE & Deterministic Sort",
+          "estimatedMins": 14,
+          "language": "sql",
+          "objective": "Query `active = 1 AND price >= 20`, replace missing `category` nulls with `General`, sort `price DESC, name ASC`.",
+          "steps": [
+            "Keep setup DDL intact.",
+            "Filter `WHERE active = 1 AND price >= 20`.",
+            "Use `COALESCE(category, 'General') AS effective_category` and tie-broken `ORDER BY`."
+          ],
+          "hints": [
+            "Select `name, COALESCE(category, 'General') AS effective_category, price`."
+          ],
+          "solutionTakeaway": "`COALESCE` + deterministic tie-break ordering eliminates nullable formatting discrepancies.",
+          "starterCode": "DROP TABLE IF EXISTS products;\nCREATE TABLE products (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  category TEXT,\n  price INTEGER NOT NULL,\n  active INTEGER NOT NULL\n);\n\nINSERT INTO products (id, name, category, price, active) VALUES\n  (1, 'USB-C Dock', 'Hardware', 85, 1),\n  (2, 'Sticker Pack', 'Swag', 8, 1),\n  (3, 'Laptop Stand', NULL, 45, 1),\n  (4, 'Legacy Mouse', 'Hardware', 30, 0),\n  (5, 'Mechanical Keycap', NULL, 45, 1);\n\n-- TODO: SELECT name, COALESCE(category, 'General') AS effective_category, price ...\n-- Filter active = 1 AND price >= 20, ORDER BY price DESC, name ASC\n",
+          "testCases": [
+            {
+              "id": "sql-m0-lab-tc1",
+              "input": "",
+              "expectedStdout": "USB-C Dock|Hardware|85\nLaptop Stand|General|45\nMechanical Keycap|General|45"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sql-m1",
+      "title": "Joins, Aggregations & Window Functions",
+      "summary": "Execution pipeline order, LEFT JOIN NULL hazards, GROUP BY vs HAVING, and ranking windows.",
+      "items": [
+        {
+          "id": "sql-m1-notes",
+          "type": "notes",
+          "title": "SQL Execution Order, LEFT JOINs & Windowing Mechanics",
+          "readMins": 14,
+          "markdown": "## 1. Intuition: Connecting Normalized Entities Without Losing Rows\n\nRepeating a department's full address and budget on every employee row wastes storage and creates update anomalies when that department renames. **Normalization** separates entities into focused tables linked by foreign keys, then reassembles needed facts at query time with **Joins**.\n\n- **`INNER JOIN`**: Emits pairs ONLY when keys satisfy the `ON` match condition across both tables. Departments with zero employees drop out cleanly.\n- **`LEFT JOIN`**: Preserves **every** left-table row at least once! When no matching right-table child exists, right-table columns fill with `NULL`.\n\n### Watch Out for the Right-Table `WHERE` Null Trap!\n\nWhen combining `LEFT JOIN` with `WHERE`, filtering on a right-table column like `WHERE e.status = 'active'` rejects all unmatched left rows (where `e.status IS NULL`), **silently degrading your `LEFT JOIN` into an `INNER JOIN`**! Place right-table filter predicates inside the `LEFT JOIN ... ON` condition whenever unmatched left rows must remain visible.\n\n## 2. Logical Execution Pipeline vs Written Clause Syntax\n\nAlthough queries start visually with `SELECT`, relational engines evaluate clauses in a strict dataflow pipeline:\n\n| Execution Stage | Clause | Operates On | Aggregates Permitted? | Purpose |\n| :--- | :--- | :--- | :--- | :--- |\n| 1 | `FROM / JOIN` | Base tables | No | Build combined working rowset |\n| 2 | `WHERE` | Individual rows | **No** | Drop unneeded input rows early |\n| 3 | `GROUP BY` | Filtered rows | Defines groups | Partition rows into summary buckets |\n| 4 | `HAVING` | Grouped buckets | **Yes** | Filter summary buckets after aggregation |\n| 5 | `SELECT / OVER()` | Expressions / Window frames | Yes | Compute columns & ranking windows |\n| 6 | `ORDER BY / LIMIT` | Final output | Yes | Sort and slice output rows |\n\nBecause `WHERE` executes BEFORE `GROUP BY`, `WHERE COUNT(*) > 2` throws a syntax error — put row filters in `WHERE` and aggregate conditions in `HAVING`.\n\n## 3. Window Functions: Calculating Across Partitions Without Collapsing Rows\n\nUnlike `GROUP BY` (which shrinks `N` rows down into `1` summary row per bucket), **Window Functions** compute running totals, group comparisons, or ranks across a window defined by `OVER (PARTITION BY ... ORDER BY ...)` while preserving every row. You can also combine both: `GROUP BY` computes department totals first, and then `RANK() OVER (ORDER BY SUM(e.salary) DESC)` ranks those aggregated totals cleanly!\n\n| Ranking Function | Output on Tied Totals `[260k, 260k, 95k]` | Behavior |\n| :--- | :--- | :--- |\n| `ROW_NUMBER()` | `1, 2, 3` | Sequential numbers regardless of ties |\n| `RANK()` | `1, 1, 3` | Ties share rank; leaves gap matching tie count |\n| `DENSE_RANK()` | `1, 1, 2` | Ties share rank with zero gaps afterward |\n\n```sql\nDROP TABLE IF EXISTS emp_demo;\nDROP TABLE IF EXISTS dept_demo;\n\nCREATE TABLE dept_demo (\n  id INTEGER PRIMARY KEY,\n  dept_name TEXT NOT NULL\n);\n\nCREATE TABLE emp_demo (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept_id INTEGER NOT NULL,\n  salary INTEGER NOT NULL\n);\n\nINSERT INTO dept_demo (id, dept_name) VALUES\n  (1, 'Engineering'),\n  (2, 'Product'),\n  (3, 'Research');\n\nINSERT INTO emp_demo (id, name, dept_id, salary) VALUES\n  (1, 'Ada', 1, 150000),\n  (2, 'Linus', 1, 135000),\n  (3, 'Grace', 2, 125000);\n\nSELECT\n  d.dept_name,\n  COUNT(e.id) AS headcount,\n  COALESCE(SUM(e.salary), 0) AS total_salary,\n  RANK() OVER (ORDER BY COALESCE(SUM(e.salary), 0) DESC) AS payroll_rank\nFROM dept_demo d\nLEFT JOIN emp_demo e ON e.dept_id = d.id\nGROUP BY d.id, d.dept_name\nORDER BY payroll_rank ASC, d.dept_name ASC;\n```",
+          "sections": [
+            {
+              "id": "window-functions",
+              "heading": "Reference Executable Schema & Left-Join Payroll Window Demo",
+              "paragraphs": [
+                "Run the SQLite snippet below directly inside Cortex IDE to inspect how `LEFT JOIN`, `COALESCE`, `GROUP BY`, and `RANK() OVER (...)` execute together cleanly."
+              ],
+              "codeBlock": {
+                "filename": "joins_and_windows.sql",
+                "language": "sql",
+                "runnableInIde": true,
+                "code": "DROP TABLE IF EXISTS emp_demo;\nDROP TABLE IF EXISTS dept_demo;\n\nCREATE TABLE dept_demo (\n  id INTEGER PRIMARY KEY,\n  dept_name TEXT NOT NULL\n);\n\nCREATE TABLE emp_demo (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept_id INTEGER NOT NULL,\n  salary INTEGER NOT NULL\n);\n\nINSERT INTO dept_demo (id, dept_name) VALUES\n  (1, 'Engineering'),\n  (2, 'Product'),\n  (3, 'Research');\n\nINSERT INTO emp_demo (id, name, dept_id, salary) VALUES\n  (1, 'Ada', 1, 150000),\n  (2, 'Linus', 1, 135000),\n  (3, 'Grace', 2, 125000);\n\nSELECT\n  d.dept_name,\n  COUNT(e.id) AS headcount,\n  COALESCE(SUM(e.salary), 0) AS total_salary,\n  RANK() OVER (ORDER BY COALESCE(SUM(e.salary), 0) DESC) AS payroll_rank\nFROM dept_demo d\nLEFT JOIN emp_demo e ON e.dept_id = d.id\nGROUP BY d.id, d.dept_name\nORDER BY payroll_rank ASC, d.dept_name ASC;\n"
+              }
+            }
+          ]
+        },
+        {
+          "id": "sql-m1-quiz",
+          "type": "quiz",
+          "title": "Concept Check: Joins, Grouping & Windows",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "sql-q1",
+              "prompt": "Which clause filters rows BEFORE `GROUP BY` forms buckets?",
+              "options": [
+                "HAVING",
+                "WHERE",
+                "ORDER BY",
+                "OVER"
+              ],
+              "correctIndex": 1,
+              "explanation": "`WHERE` executes prior to grouping."
+            },
+            {
+              "id": "sql-q2",
+              "prompt": "Why does `LEFT JOIN employees e ON ... WHERE e.salary > 50000` drop empty departments?",
+              "options": [
+                "Treated as CROSS JOIN",
+                "Unmatched rows carry `e.salary = NULL`, failing `WHERE` comparison",
+                "GROUP BY missing",
+                "Takes 1st row"
+              ],
+              "correctIndex": 1,
+              "explanation": "Right-table filter should sit inside `ON`."
+            },
+            {
+              "id": "sql-q3",
+              "prompt": "How many rows does `SELECT name, SUM(salary) OVER (PARTITION BY dept_id) FROM employees` emit on 12 employees across 3 depts?",
+              "options": [
+                "3 rows",
+                "12 rows",
+                "1 row",
+                "36 rows"
+              ],
+              "correctIndex": 1,
+              "explanation": "Windowing computes across partitions without collapsing base rows."
+            },
+            {
+              "id": "sql-q4",
+              "prompt": "After 2-way tie for rank 1, next rank from `RANK() OVER (...)`?",
+              "options": [
+                "1",
+                "2",
+                "3",
+                "NULL"
+              ],
+              "correctIndex": 2,
+              "explanation": "`RANK` leaves gap (`1, 1, 3`) unlike `DENSE_RANK` (`1, 1, 2`)."
+            },
+            {
+              "id": "sql-q5-m1",
+              "prompt": "Difference between `COUNT(*)` and `COUNT(email)`?",
+              "options": [
+                "`COUNT(*)` counts every row; `COUNT(email)` excludes `email IS NULL`",
+                "Both ignore nulls",
+                "`COUNT(*)` fails without `WHERE`",
+                "Identical"
+              ],
+              "correctIndex": 0,
+              "explanation": "`COUNT(col)` skips nulls inside that column."
+            }
+          ]
+        },
+        {
+          "id": "sql-m1-lab",
+          "type": "lab",
+          "title": "Lab 2: Department Payroll & Rank Analysis",
+          "estimatedMins": 20,
+          "language": "sql",
+          "objective": "Combine `INNER JOIN`, `GROUP BY`, and `RANK() OVER (ORDER BY SUM(e.salary) DESC)` in SQLite 3.",
+          "steps": [
+            "Keep setup DDL intact.",
+            "INNER JOIN departments `d` and employees `e`.",
+            "Group by `d.id, d.name` selecting headcount, total payroll, and `RANK()`.",
+            "Order by `payroll_rank ASC, d.name ASC`."
+          ],
+          "hints": [
+            "Write `SELECT d.name AS department_name, COUNT(e.id) AS headcount, SUM(e.salary) AS total_payroll, RANK() OVER (ORDER BY SUM(e.salary) DESC) AS payroll_rank ...`."
+          ],
+          "solutionTakeaway": "`GROUP BY` aggregates finish before `RANK() OVER (...)` executes in `SELECT`.",
+          "starterCode": "DROP TABLE IF EXISTS employees;\nDROP TABLE IF EXISTS departments;\n\nCREATE TABLE departments (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL\n);\n\nCREATE TABLE employees (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL,\n  dept_id INTEGER NOT NULL,\n  salary INTEGER NOT NULL\n);\n\nINSERT INTO departments (id, name) VALUES\n  (1, 'Engineering'),\n  (2, 'Product'),\n  (3, 'Design');\n\nINSERT INTO employees (id, name, dept_id, salary) VALUES\n  (1, 'Elena', 1, 120000),\n  (2, 'Marcus', 1, 140000),\n  (3, 'Priya', 2, 110000),\n  (4, 'Liam', 2, 130000),\n  (5, 'Sora', 3, 95000);\n\n-- TODO: Write a single SELECT query below (keep table setup above intact)\n-- Return columns: department_name, headcount, total_payroll, payroll_rank\n-- Combine INNER JOIN, GROUP BY, and RANK() OVER (ORDER BY SUM(e.salary) DESC)\n-- Order results by payroll_rank ASC, d.name ASC\n",
+          "testCases": [
+            {
+              "id": "sql-m1-lab-tc1",
+              "input": "",
+              "expectedStdout": "Engineering|2|260000|1\nProduct|2|240000|2\nDesign|1|95000|3",
+              "isHidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sql-m2",
+      "title": "CTEs, Top-N Per Group & Indexes",
+      "summary": "Readable multi-step WITH CTE pipelines, ROW_NUMBER() filtering, and selective composite B-Tree indexing.",
+      "items": [
+        {
+          "id": "sql-m2-notes",
+          "type": "notes",
+          "title": "WITH CTEs, Conditional CASE & B-Tree Indexing",
+          "readMins": 11,
+          "markdown": "## 1. Common Table Expressions (`WITH`) & Top-N Per Group\n\nComplex analytical SQL quickly degrades into unreadable inside-out nested subqueries. **Common Table Expressions (CTEs)** introduced with `WITH cte_name AS (...)` read sequentially top-to-bottom like modular helper functions, dramatically improving maintainability and enabling **Top-N Per Category** analytics.\n\nBecause window functions execute in Stage 5 (`SELECT`), filtering directly like `WHERE ROW_NUMBER() OVER (...) = 1` fails! Wrapping the windowed calculation inside a CTE materializes `rn`, allowing an outer query to filter `WHERE rn <= N` cleanly.\n\n```sql\nDROP TABLE IF EXISTS sales;\nCREATE TABLE sales (region TEXT, rep TEXT, amount INTEGER);\nINSERT INTO sales VALUES ('West','Ada',900),('West','Max',750),('East','Eva',820),('East','Leo',820);\n\nWITH ranked_reps AS (\n  SELECT\n    region,\n    rep,\n    amount,\n    ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC, rep ASC) AS rn\n  FROM sales\n)\nSELECT region, rep, amount\nFROM ranked_reps\nWHERE rn = 1\nORDER BY region ASC;\n```\n\n## 2. Conditional Aggregation & Set Operations\n\nCombine `SUM(CASE WHEN cond THEN 1 ELSE 0 END)` (or PostgreSQL `COUNT(*) FILTER (WHERE cond)`) inside `GROUP BY` to build multi-column pivot summaries in **one single table scan** rather than running three separate filtered queries. And when merging result sets:\n- `UNION` removes duplicate rows across halves (forcing an extra sort/hash step!).\n- `UNION ALL` concatenates both queries directly at O(n) speed when halves are disjoint or duplicates are wanted.\n\n## 3. B-Tree Indexes, Selectivity & Avoiding Full Table Scans\n\nAdding a B-Tree index (`CREATE INDEX idx_orders_cust_date ON orders(customer_id, created_at)`) keeps sorted lookup pointers enabling **O(log n)** index searches instead of scanning millions of heap rows. Remember column ordering matters: B-Trees maintain lexicographic sort order on the leftmost key first! Place **equality (`=`) columns before range (`>`, `<`) columns** so both filters exploit the index cleanly, and verify real execution plans with `EXPLAIN QUERY PLAN` / `EXPLAIN ANALYZE`.\n\n## 4. Running Totals, Moving Averages & Query Performance Hygiene\n\nWindow frames also support ordered running accumulation cleanly without slow correlated self-joins:\n- `SUM(amount) OVER (ORDER BY tx_date, id)` computes cumulative balance in one single linear pass over the sorted partition.\n- `AVG(latency) OVER (ORDER BY ts ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)` computes a sliding 7-event moving average without subquery quadratic complexity!\n\n### Avoid Index-Breaking Predicate Patterns\nEven if `created_at` carries an index, wrapping the indexed column inside a scalar function—like `WHERE strftime('%Y', created_at) = '2026'` or `WHERE LOWER(email) = 'ada@dev.io'`—forces a **full sequential table scan** because B-Tree entries store raw values rather than function outputs! Rewrite filters as half-open indexable ranges:\n\n```sql\n-- Index-friendly range filter (uses B-Tree index seek!)\nSELECT id, created_at, amount\nFROM orders\nWHERE created_at >= '2026-01-01'\n  AND created_at < '2027-01-01'\nORDER BY created_at ASC, id ASC;\n```\n\n### Module 3 Key Takeaways\n1. Materialize window rankings inside a CTE (`WITH ranked AS (...)`) before filtering Top-N rows with `WHERE rn <= k`.\n2. Reach for `UNION ALL` instead of `UNION` whenever branches are known disjoint, eliminating redundant deduplication sorts.\n3. Verify query plans with `EXPLAIN QUERY PLAN` whenever joins or predicates touch growing production tables."
+        },
+        {
+          "id": "sql-m2-quiz",
+          "type": "quiz",
+          "title": "CTEs & Query Performance Quiz",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "sql-q-m2-1",
+              "prompt": "Why wrap `ROW_NUMBER() OVER (...)` in a `WITH ranked AS (...)` CTE before filtering `WHERE rn = 1`?",
+              "options": [
+                "Window functions run in Stage 5 (`SELECT`) after Stage 2 (`WHERE`)",
+                "SQLite lacks `WHERE` in single queries",
+                "Subqueries disallow ints",
+                "Indexes require CTEs"
+              ],
+              "correctIndex": 0,
+              "explanation": "Materializing `rn` lets an outer `WHERE` filter on window rank."
+            },
+            {
+              "id": "sql-q-m2-2",
+              "prompt": "Fastest way to combine two disjoint non-overlapping subsets?",
+              "options": [
+                "`UNION ALL`",
+                "`UNION`",
+                "`INTERSECT`",
+                "`CROSS JOIN`"
+              ],
+              "correctIndex": 0,
+              "explanation": "`UNION ALL` avoids expensive duplicate-elimination sorting/hashing."
+            },
+            {
+              "id": "sql-q-m2-3",
+              "prompt": "Column order in composite index for `WHERE status = \"paid\" AND created_at >= \"2026-01-01\"`?",
+              "options": [
+                "`(created_at, status)`",
+                "`(status, created_at)` — equality filter before range filter",
+                "Single column `id`",
+                "Random order"
+              ],
+              "correctIndex": 1,
+              "explanation": "Equality prefix pins one contiguous `status` slice where timestamps stay sorted."
+            },
+            {
+              "id": "sql-q-m2-4",
+              "prompt": "How compute conditional category counts in one table scan?",
+              "options": [
+                "`SUM(CASE WHEN cond THEN 1 ELSE 0 END)`",
+                "Run 5 separate SELECT queries",
+                "Use `CROSS JOIN`",
+                "Delete rows"
+              ],
+              "correctIndex": 0,
+              "explanation": "Conditional `CASE WHEN` avoids redundant scans."
+            },
+            {
+              "id": "sql-q-m2-5",
+              "prompt": "Which command reveals whether SQLite scans the full table or uses a B-Tree index?",
+              "options": [
+                "`EXPLAIN QUERY PLAN`",
+                "`DESCRIBE`",
+                "`PRAGMA SORT`",
+                "`SELECT COUNT(*)`"
+              ],
+              "correctIndex": 0,
+              "explanation": "Inspects `SCAN` vs `SEARCH ... USING INDEX` plan decisions."
+            }
+          ]
+        },
+        {
+          "id": "sql-m2-lab",
+          "type": "lab",
+          "title": "Lab 3: Highest Earner Per Department With CTE",
+          "estimatedMins": 16,
+          "language": "sql",
+          "objective": "Use `WITH` CTE + `ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC, name ASC)` to output top earner per dept.",
+          "steps": [
+            "Keep DDL intact.",
+            "Assign `rn` inside `WITH ranked AS (...)`.",
+            "Filter `WHERE rn = 1 ORDER BY dept ASC`."
+          ],
+          "hints": [
+            "Window columns become filterable once exposed from the CTE."
+          ],
+          "solutionTakeaway": "CTE + `ROW_NUMBER()` cleanly solves partitioned Top-N rankings.",
+          "starterCode": "DROP TABLE IF EXISTS staff;\nCREATE TABLE staff (\n  id INTEGER PRIMARY KEY,\n  dept TEXT NOT NULL,\n  name TEXT NOT NULL,\n  salary INTEGER NOT NULL\n);\n\nINSERT INTO staff (id, dept, name, salary) VALUES\n  (1, 'Backend', 'Arjun', 140000),\n  (2, 'Backend', 'Maya', 155000),\n  (3, 'Data', 'Chen', 130000),\n  (4, 'Data', 'Zoe', 130000);\n\n-- TODO: Use WITH ranked AS (...) + ROW_NUMBER() to return (dept, name, salary) top 1 per dept\n-- Tie-break equal salaries by name ASC with final ORDER BY dept ASC\n",
+          "testCases": [
+            {
+              "id": "sql-m2-lab-tc1",
+              "input": "",
+              "expectedStdout": "Backend|Maya|155000\nData|Chen|130000"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sql-m3",
+      "title": "Quick SQL Revision & Final Exam",
+      "summary": "Execution pipeline cheat sheet, join matrix, flashcards, and Final Exam.",
+      "items": [
+        {
+          "id": "sql-m3-rev",
+          "type": "revision",
+          "title": "Quick Revision: SQL Pipeline, Joins & Windowing Sheet",
+          "estimatedMins": 8,
+          "summaryPoints": [
+            "Execution order: `FROM/JOIN` -> `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` (windows) -> `ORDER BY` -> `LIMIT`.",
+            "`col IS NULL` checks nulls; `COALESCE` supplies defaults.",
+            "Put right-table filters in `LEFT JOIN ... ON` rather than `WHERE`."
+          ],
+          "referenceTables": [
+            {
+              "id": "sql-rank-tbl",
+              "title": "Window Ranking Comparison (Ties: 90, 90, 80)",
+              "headers": [
+                "Function",
+                "Ranks",
+                "Gaps?"
+              ],
+              "rows": [
+                [
+                  "`ROW_NUMBER()`",
+                  "1, 2, 3",
+                  "Distinct sequential"
+                ],
+                [
+                  "`RANK()`",
+                  "1, 1, 3",
+                  "Yes"
+                ],
+                [
+                  "`DENSE_RANK()`",
+                  "1, 1, 2",
+                  "No gaps"
+                ]
+              ]
+            }
+          ],
+          "commonMistakes": [
+            {
+              "mistake": "Filtering window alias inside `WHERE`",
+              "whyItFails": "`WHERE` precedes `SELECT` windowing.",
+              "fix": "Wrap inside `WITH cte AS (...)`."
+            },
+            {
+              "mistake": "Comparing `col = NULL`",
+              "whyItFails": "Returns UNKNOWN (excluded by `WHERE`).",
+              "fix": "Use `IS NULL` or `IS NOT NULL`."
+            }
+          ],
+          "flashcards": [
+            {
+              "id": "sql-fc-1",
+              "topicTag": "Order",
+              "front": "Why can `HAVING COUNT(*) > 2` work while `WHERE COUNT(*) > 2` fails?",
+              "back": "`WHERE` precedes grouping; `HAVING` runs on formed groups."
+            },
+            {
+              "id": "sql-fc-2",
+              "topicTag": "Joins",
+              "front": "How can `WHERE right.col = \"X\"` break a `LEFT JOIN`?",
+              "back": "Rejects unmatched NULL right rows, reverting to INNER JOIN."
+            },
+            {
+              "id": "sql-fc-3",
+              "topicTag": "Aggregates",
+              "front": "Difference between `COUNT(*)` and `COUNT(col)`?",
+              "back": "`COUNT(*)` includes nulls; `COUNT(col)` counts non-null values."
+            },
+            {
+              "id": "sql-fc-4",
+              "topicTag": "Windows",
+              "front": "Ranks on `100, 100, 80` for `RANK()` vs `DENSE_RANK()`?",
+              "back": "`RANK` gives `1, 1, 3`; `DENSE_RANK` gives `1, 1, 2`."
+            }
+          ]
+        },
+        {
+          "id": "sql-m3-exam",
+          "type": "exam",
+          "title": "Final Certification Exam: Relational SQL Design",
+          "durationMins": 22,
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "sql-fe-1",
+              "prompt": "Clause evaluated FIRST logically?",
+              "options": [
+                "`SELECT`",
+                "`WHERE`",
+                "`FROM / JOIN`",
+                "`ORDER BY`"
+              ],
+              "correctIndex": 2,
+              "explanation": "Builds base tuples first."
+            },
+            {
+              "id": "sql-fe-2",
+              "prompt": "Ranks from `DENSE_RANK()` on `[100, 100, 75]`?",
+              "options": [
+                "1, 2, 3",
+                "1, 1, 3",
+                "1, 1, 2",
+                "1, 2, 2"
+              ],
+              "correctIndex": 2,
+              "explanation": "No rank gaps after ties."
+            },
+            {
+              "id": "sql-fe-3",
+              "prompt": "Where put `e.active = 1` when preserving empty departments in `LEFT JOIN`?",
+              "options": [
+                "Inside `ON` predicate",
+                "Inside `WHERE`",
+                "Inside `ORDER BY`",
+                "Inside `HAVING`"
+              ],
+              "correctIndex": 0,
+              "explanation": "`ON` keeps unmatched left rows."
+            },
+            {
+              "id": "sql-fe-4",
+              "prompt": "Why use a CTE before filtering `rn <= 3`?",
+              "options": [
+                "Windowing executes after `WHERE`",
+                "CTEs skip sorting",
+                "SQLite bans integers in `WHERE`",
+                "`LIMIT` groups partitions"
+              ],
+              "correctIndex": 0,
+              "explanation": "Outer query filters computed window alias cleanly."
+            },
+            {
+              "id": "sql-fe-5",
+              "prompt": "What does `COALESCE(NULL, NULL, \"Fallback\")` return?",
+              "options": [
+                "`NULL`",
+                "`\"Fallback\"`",
+                "`0`",
+                "`Error`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Returns first non-null expression."
+            },
+            {
+              "id": "sql-fe-6",
+              "prompt": "What happens to `col = NULL` in SQL `WHERE`?",
+              "options": [
+                "True for empty strings",
+                "Evaluates UNKNOWN -> excluded cleanly",
+                "Throws error",
+                "Matches zeros"
+              ],
+              "correctIndex": 1,
+              "explanation": "Use `IS NULL` explicitly."
+            },
+            {
+              "id": "sql-fe-7",
+              "prompt": "Better union operator when duplicates cannot occur cleanly across subsets?",
+              "options": [
+                "`UNION`",
+                "`UNION ALL`",
+                "`FULL JOIN`",
+                "`EXCEPT`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Skips duplicate deduplication sort/hash overhead."
+            },
+            {
+              "id": "sql-fe-8",
+              "prompt": "Does `GROUP BY` collapse input rows?",
+              "options": [
+                "Yes — emits 1 row per group",
+                "No — keeps N rows like windows",
+                "Only when `HAVING` exists",
+                "Never"
+              ],
+              "correctIndex": 0,
+              "explanation": "Groups fold into single aggregated buckets."
+            },
+            {
+              "id": "sql-fe-9",
+              "prompt": "Where place `eq_col` vs `range_col` in composite index for `WHERE eq_col = 1 AND range_col > 5`?",
+              "options": [
+                "`(range_col, eq_col)`",
+                "`(eq_col, range_col)`",
+                "Only index `range_col`",
+                "Reverse sort order"
+              ],
+              "correctIndex": 1,
+              "explanation": "Equality keys precede range filters in B-Trees."
+            },
+            {
+              "id": "sql-fe-10",
+              "prompt": "Why specify secondary tie columns in `ORDER BY`?",
+              "options": [
+                "Ensures deterministic ordering across tied values",
+                "Avoids `SELECT *`",
+                "Speeds `INSERT`",
+                "Disables nulls"
+              ],
+              "correctIndex": 0,
+              "explanation": "Prevents arbitrary physical tie ordering."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

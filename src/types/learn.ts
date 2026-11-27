@@ -24,7 +24,7 @@ export interface CoursePosterConfig {
   kicker: string;
   headline: string;
   codeSnippet: string;
-  motif: "dsa" | "cpp" | "sql" | "python" | "ml" | "data" | "web" | "security";
+  motif: "dsa" | "cpp" | "sql" | "python" | "ml" | "data" | "web" | "security" | "ai";
 }
 
 export type LessonType = "notes" | "revision" | "quiz" | "lab" | "exam";
@@ -82,9 +82,10 @@ export interface NotesLesson {
   type: "notes";
   title: string;
   readMins: number;
-  tldr: string[];
-  sections: NotesSection[];
-  keyTakeaways: string[];
+  markdown?: string;
+  tldr?: string[];
+  sections?: NotesSection[];
+  keyTakeaways?: string[];
 }
 
 export interface RevisionReferenceTable {

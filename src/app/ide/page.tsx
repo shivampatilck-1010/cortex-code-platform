@@ -2021,11 +2021,16 @@ function CloudIDEPageInner() {
             : undefined;
           if (matchedLesson?.item.type === 'notes') {
             const targetName = filenameParam.trim().toLowerCase();
-            const secWithCode = matchedLesson.item.sections.find(
+            const secWithCode = (matchedLesson.item.sections ?? []).find(
               (s) => s.codeBlock && s.codeBlock.filename.trim().toLowerCase() === targetName
             );
             if (secWithCode?.codeBlock) {
               fallbackCode = secWithCode.codeBlock.code;
+            } else if (matchedLesson.item.markdown) {
+              const mdMatch = matchedLesson.item.markdown.match(/```[a-zA-Z0-9_-]*\r?\n([\s\S]*?)```/);
+              if (mdMatch?.[1]) {
+                fallbackCode = mdMatch[1].trim();
+              }
             }
           }
         }

@@ -1,0 +1,812 @@
+{
+  "id": "python-dsa",
+  "slug": "python-dsa-mastery",
+  "title": "Python & Data Structures Mastery",
+  "track": "Python & DSA",
+  "category": "Data Structures",
+  "level": "Beginner",
+  "description": "Complete university-grade DSA curriculum from scratch: RAM & Big-O foundations, hash tables, stacks & monotonic queues, two pointers & sliding windows, binary search, recursion, BSTs & graph BFS, coding labs, quick revision flashcards, and timed exams.",
+  "estimatedHours": 18,
+  "instructor": "OpenDSA Faculty",
+  "instructorInit": "OF",
+  "featured": true,
+  "following": true,
+  "popularity": 99,
+  "publishedOrder": 5,
+  "poster": {
+    "gradient": "from-[#111318] via-[#1B140C] to-[#111318]",
+    "accentHex": "#F59E0B",
+    "secondaryHex": "#EA580C",
+    "badge": "DSA · PYTHON",
+    "kicker": "ARRAYS · STACKS · GRAPHS",
+    "headline": "DSA With Python",
+    "codeSnippet": "OpenDSA + MIT",
+    "motif": "dsa"
+  },
+  "attribution": {
+    "sourceName": "Adapted from OpenDSA & trekhleb/javascript-algorithms Curricula",
+    "sourceUrl": "https://github.com/trekhleb/javascript-algorithms",
+    "license": "MIT License"
+  },
+  "modules": [
+    {
+      "id": "py-m1",
+      "title": "Arrays, Hashing & Complexity Foundations",
+      "summary": "RAM indexing, Big-O growth curves, hash collisions, and single-pass O(1) complement maps.",
+      "items": [
+        {
+          "id": "py-m1-notes",
+          "type": "notes",
+          "title": "Memory Layout, Big-O & Hash Table Lookup",
+          "readMins": 14,
+          "markdown": "## 1. Intuition: From Raw Hardware Memory to Big-O\n\nEvery program executes over arrays of bytes inside Random Access Memory (RAM). Think of RAM as an enormous row of numbered lockers, where the locker number is a **memory address**. When your Python code declares `nums = [14, 27, 9, 41, 88]`, CPython does not hunt sequentially from index `0` through index `4` every time you ask for `nums[4]`. Instead, Python stores a contiguous buffer of object pointers in memory: because every slot consumes the exact same pointer width (8 bytes on a 64-bit interpreter), reading arbitrary index `k` takes one single calculation:\n\n```text\nslot_address = base_pointer + k * sizeof(PyObject*)\n```\n\nThat arithmetic lookup executes identically fast whether the list holds 5 elements or 50,000,000 elements. We classify that runtime guarantee as **O(1) Constant Time**. Contrast that directly with searching an unsorted list for a value `target`, or inserting at index `0` with `nums.insert(0, x)`:\n\n- **Appending at the tail (`nums.append(x)`)**: Amortized **O(1)**. CPython over-allocates spare growth capacity geometrically (roughly 12.5% plus a small constant) whenever the underlying array fills up, so occasional resize copies amortize cleanly to constant average time per append.\n- **Prepending or popping index 0 (`nums.insert(0, x)`, `nums.pop(0)`)**: Linear **O(n)**! Removing slot `0` forces CPython to copy every remaining reference one position leftward across `n - 1` elements.\n- **Scanning unsorted membership (`if x in some_list:`)**: Worst-case **O(n)** because without ordering or hashing, Python must inspect slots sequentially until matching `x` or reaching the end.\n\n### Growth Scale Comparison Table\n\n| Big-O Class | n = 100 | n = 10,000 | n = 1,000,000 | Typical Algorithm / Operation |\n| :--- | :--- | :--- | :--- | :--- |\n| O(1) | 1 op | 1 op | 1 op | Array indexing `arr[i]`, `dict[k]`, `set` lookup |\n| O(log n) | ~7 ops | ~14 ops | ~20 ops | Binary search halving sorted arrays |\n| O(n) | 100 ops | 10,000 ops | 1,000,000 ops | Single loop, Two Pointers, Hash single-pass |\n| O(n log n) | ~664 ops | ~133k ops | ~20M ops | Python `sorted()` (Timsort), Merge Sort |\n| O(n^2) | 10,000 ops | 100M ops | 10^12 ops (Timeout!) | Double nested loops scanning all pairs |\n\n## 2. How Hash Tables Achieve O(1) Expected Lookup\n\nA **Hash Table** (Python `dict` or `set`) maps arbitrary immutable keys directly into array bucket indexes using a deterministic **hash function** `hash(key) % table_capacity`. Instead of scanning keys linearly, a lookup jumps straight to the target slot. When two different keys hash into the same bucket (**hash collision**), Python uses open-address perturbation probing to locate an alternate free slot cleanly while automatically resizing around 66% load factor so probe chains remain short (O(1) expected cost).\n\n```python\ndef two_sum_bruteforce_vs_hash(nums: list[int], target: int) -> list[int]:\n    # O(n) single-pass hash map complement lookup\n    seen: dict[int, int] = {}\n    for idx, num in enumerate(nums):\n        needed = target - num\n        if needed in seen:\n            return [seen[needed], idx]\n        seen[num] = idx\n    return []\n\nprint(\"Indices:\", two_sum_bruteforce_vs_hash([2, 11, 7, 15], 9))\n```\n\n### Algebraic Transformation Before Writing Code\n\nNotice why naive beginners hit O(n^2) timeouts on pair problems: the specification `nums[i] + nums[j] == target` has two unknowns (`i` and `j`), prompting an outer `for i` loop and inner `for j` scan. By rearranging algebraically around the element currently visited at `i`:\n\n`needed = target - nums[i]`\n\nthere is only ONE unknown left! We ask the hash table in O(1): *\"Have I already seen `needed` earlier?\"*\n\n### Dry-Run Execution Trace\n\nGiven `nums = [2, 11, 7, 15]`, `target = 9`:\n\n| Step | `idx` | `num` | `needed = target - num` | `needed in seen?` | `seen` After Step |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| 1 | 0 | 2 | `9 - 2 = 7` | No (`{}`) | `{2: 0}` |\n| 2 | 1 | 11 | `9 - 11 = -2` | No (`{2: 0}`) | `{2: 0, 11: 1}` |\n| 3 | 2 | 7 | `9 - 7 = 2` | **Yes! At index 0** | Return `[0, 2]` |\n\n## 3. Common Pitfalls & Defensive Habits\n\n1. **Inserting into `seen` before checking `needed`**: If `nums = [3, 4]` and `target = 6`, inserting `seen[3] = 0` before testing `6 - 3 in seen` tricks the loop into pairing index `0` with itself (`[0, 0]`). Check membership **first**, then record `seen[num] = idx`.\n2. **Using mutable objects as dictionary keys**: Lists cannot sit inside sets or dictionaries because modifying a list shifts its hash value, corrupting bucket placement. Use `tuple` whenever grouping composite keys like coordinates `(row, col)`.\n3. **Hidden O(n^2) loops**: Writing `if x in result_list:` or string `res += char` inside an `n`-iteration loop looks like one loop visually but runs O(n^2) underneath. Track seen elements in a `set()` and join text slices via `\"\".join(parts)`.\n\n```python\nfrom collections import Counter\n\ndef group_anagrams(words: list[str]) -> list[list[str]]:\n    buckets: dict[tuple[int, ...], list[str]] = {}\n    for word in words:\n        freq = [0] * 26\n        for ch in word:\n            freq[ord(ch) - ord(\"a\")] += 1\n        key = tuple(freq)  # Immutable frequency signature works as dict key in O(1)\n        buckets.setdefault(key, []).append(word)\n    return list(buckets.values())\n\nprint(group_anagrams([\"eat\", \"tea\", \"tan\", \"ate\", \"nat\", \"bat\"]))\n```\n\n### Quick Self-Check Summary\n- Verify every nested scan or `x in list` call inside loops before scaling past small inputs.\n- Rearrange two-variable equations around the active loop index so hash lookup answers the partner in O(1).\n- Check `needed in seen` prior to updating `seen[num] = idx`.\n\n\n---\n### Open-Source Hash Table Context\n# Hash Table\n\n_Read this in other languages:_\n[_简体中文_](README.zh-CN.md),\n[_Русский_](README.ru-RU.md),\n[_日本語_](README.ja-JP.md),\n[_Français_](README.fr-FR.md),\n[_Português_](README.pt-BR.md),\n[_한국어_](README.ko-KR.md),\n[_Українська_](README.uk-UA.md)\n\nIn computing, a **hash table** (hash map) is a data\nstructure which implements an _associative array_\nabstract data type, a structure that can _map keys\nto values_. A hash table uses a _hash function_ to\ncompute an index into an array of buckets or slots,\nfrom which the desired value can be found\n\nIdeally, the hash function will assign each key to a\nunique bucket, but most hash table designs employ an\nimperfect hash function, which might cause hash\ncollisions where the hash function generates the same\nindex for more than one key. Such collisions must be\naccommodated in some way.\n\n![Hash Table](https://raw.githubusercontent.com/trekhleb/javascript-algorithms/master/src/data-structures/hash-table/images/hash-table.jpeg)\n\nHash collision resolved by separate chaining.\n\n![Hash Collision](https://raw.githubusercontent.com/trekhleb/javascript-algorithms/master/src/data-structures/hash-table/images/collision-resolution.jpeg)\n\n_Made with [okso.app](https://okso.app)_\n\n## References\n\n- [Wikipedia](https://en.wikipedia.org/wiki/Hash_table)\n- [YouTube](https://www.youtube.com/watch?v=shs0KM3wKv8&index=4&list=PLLXdhg_r2hKA7DPDsunoDZ-Z769jWn4R8)"
+        },
+        {
+          "id": "py-m1-quiz",
+          "type": "quiz",
+          "title": "Memory, Big-O & Hashing Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "py-q1",
+              "prompt": "Why does `arr[k]` take O(1) time in a contiguous array regardless of length?",
+              "options": [
+                "Python binary searches indexes",
+                "Address computes directly as `base + k * pointer_bytes`",
+                "Arrays hash integers automatically",
+                "Trees balance pointers"
+              ],
+              "correctIndex": 1,
+              "explanation": "Contiguous memory calculates direct byte offsets in one step."
+            },
+            {
+              "id": "py-q2",
+              "prompt": "What is the worst-case time complexity of scanning `if x in some_list:` inside an `n`-element loop?",
+              "options": [
+                "O(1)",
+                "O(n)",
+                "O(n log n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 3,
+              "explanation": "Linear `in` scan on a `list` repeated `n` times produces O(n^2)."
+            },
+            {
+              "id": "py-q3",
+              "prompt": "In Two Sum, why check `target - num in seen` BEFORE inserting `seen[num] = i`?",
+              "options": [
+                "Dictionaries disallow updates",
+                "Prevents matching an element with itself when `2 * num == target`",
+                "Python reverses order otherwise",
+                "To sort duplicates"
+              ],
+              "correctIndex": 1,
+              "explanation": "Inserting first matches the same index against itself on half-target elements."
+            },
+            {
+              "id": "py-q4",
+              "prompt": "What is the time cost of `arr.pop(0)` on a Python list of length `n`?",
+              "options": [
+                "O(1)",
+                "O(log n)",
+                "O(n)",
+                "O(n log n)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Popping index 0 forces all remaining `n - 1` references to shift left by one slot."
+            },
+            {
+              "id": "py-q-extra5",
+              "prompt": "Which container CANNOT safely serve as a Python `dict` key or `set` item?",
+              "options": [
+                "`int`",
+                "`str`",
+                "`tuple` of ints",
+                "`list` of ints"
+              ],
+              "correctIndex": 3,
+              "explanation": "Mutable lists lack invariant hashes and raise `TypeError: unhashable type`."
+            }
+          ]
+        },
+        {
+          "id": "py-m1-lab",
+          "type": "lab",
+          "title": "Lab 1: Two Sum With O(1) Hash Map",
+          "estimatedMins": 20,
+          "language": "python",
+          "ideProblemId": "two-sum",
+          "objective": "Given integer list `nums` and `target`, find indices `[i, j]` (`i < j`) summing to `target` in O(n) time.",
+          "steps": [
+            "Create `seen = {}` mapping value -> index.",
+            "Compute `diff = target - num` per element and check membership first.",
+            "Return `[seen[diff], i]` when found; otherwise store `seen[num] = i`."
+          ],
+          "hints": [
+            "Check `if diff in seen:` strictly BEFORE storing `seen[num] = i`."
+          ],
+          "solutionTakeaway": "Complement hashing collapses O(n^2) nested loops into O(n) single-pass lookup.",
+          "starterCode": "import sys\n\ndef two_sum(nums, target):\n    # TODO: use a dict for O(n) complement lookup\n    pass\n\nif __name__ == \"__main__\":\n    data = sys.stdin.read().strip().splitlines()\n    if len(data) >= 2:\n        nums = list(map(int, data[0].split()))\n        target = int(data[1].strip())\n        res = two_sum(nums, target)\n        print(\" \".join(map(str, res)))\n"
+        },
+        {
+          "id": "py-m1-exam",
+          "type": "exam",
+          "title": "Module 1 Checkpoint Exam: Hashing & Complexity",
+          "durationMins": 18,
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "py-e1",
+              "prompt": "Which structure enables expected O(1) lookup by key in Python?",
+              "options": [
+                "Linked list",
+                "Hash map (`dict`)",
+                "Unsorted tuple",
+                "Min-heap"
+              ],
+              "correctIndex": 1,
+              "explanation": "Open-address hash tables map keys directly into array buckets."
+            },
+            {
+              "id": "py-e2",
+              "prompt": "Cost of scanning `n` items while checking membership in a `set`?",
+              "options": [
+                "O(log n)",
+                "O(n)",
+                "O(n log n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 1,
+              "explanation": "Each O(1) set lookup across `n` steps totals O(n)."
+            },
+            {
+              "id": "py-e3",
+              "prompt": "For `nums = [3, 2, 4], target = 6`, what indices solve Two Sum?",
+              "options": [
+                "[0, 0]",
+                "[0, 1]",
+                "[1, 2]",
+                "[0, 2]"
+              ],
+              "correctIndex": 2,
+              "explanation": "`2 + 4 = 6` at indices 1 and 2."
+            },
+            {
+              "id": "py-e4",
+              "prompt": "Why are lists disallowed as dictionary keys?",
+              "options": [
+                "Strings are slower",
+                "Lists are mutable so their hash could change after insertion",
+                "Python ints are unsigned",
+                "Lists exceed 8 bytes"
+              ],
+              "correctIndex": 1,
+              "explanation": "Keys must keep constant hashes across their lifetime in the table."
+            },
+            {
+              "id": "py-e5",
+              "prompt": "Big-O simplification for `5*n^2 + 80*n + 4000`?",
+              "options": [
+                "O(4000)",
+                "O(n)",
+                "O(n^2)",
+                "O(n^3)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Dominant asymptotic term wins (`n^2`)."
+            },
+            {
+              "id": "py-e6",
+              "prompt": "Why separate pure logic functions from `sys.stdin` I/O?",
+              "options": [
+                "`stdin` disables dicts",
+                "Enables isolated deterministic testing of edge cases",
+                "Strings fail in `main`",
+                "Uses fewer RAM slots"
+              ],
+              "correctIndex": 1,
+              "explanation": "Pure functions decouple core logic cleanly from input parsing."
+            },
+            {
+              "id": "py-e7",
+              "prompt": "What happens if hash table load factor grows near 100%?",
+              "options": [
+                "Probing chains lengthen until rehashing restores O(1) expected buckets",
+                "Arrays convert to graphs",
+                "Python sorts keys automatically",
+                "Collisions raise ZeroDivisionError"
+              ],
+              "correctIndex": 0,
+              "explanation": "CPython resizes hash arrays proactively to keep collision chains short."
+            },
+            {
+              "id": "py-e8",
+              "prompt": "Which Python call executes in O(1) amortized time?",
+              "options": [
+                "`nums.insert(0, 9)`",
+                "`nums.append(9)`",
+                "`9 in nums` (unsorted list)",
+                "`nums.pop(0)`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Appending fills over-allocated tail capacity without shifting elements."
+            },
+            {
+              "id": "py-e9",
+              "prompt": "Cost of sorting `n` integers with Python built-in `sorted()` (Timsort)?",
+              "options": [
+                "O(n)",
+                "O(log n)",
+                "O(n log n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Timsort runs worst-case O(n log n) and preserves equal-key stability."
+            },
+            {
+              "id": "py-e10",
+              "prompt": "What extra memory does single-pass complement hashing consume at most?",
+              "options": [
+                "O(1)",
+                "O(log n)",
+                "O(n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Up to `n - 1` entries sit inside `seen` in worst case."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py-m2",
+      "title": "Stacks, Queues & Monotonic Patterns",
+      "summary": "LIFO/FIFO discipline, collections.deque efficiency, balanced delimiters, and monotonic next-greater patterns.",
+      "items": [
+        {
+          "id": "py-m2-notes",
+          "type": "notes",
+          "title": "LIFO Stacks, FIFO Deques & Monotonic Stacks",
+          "readMins": 12,
+          "markdown": "## 1. Intuition: Ordered Access Restrictions Create Guarantees\n\nGeneral arrays let you read or mutate any index randomly. **Stacks** and **Queues** deliberately **restrict** where elements enter and leave, and those strict discipline rules unlock crystal-clear invariants for parsing, undo/redo history, CPU call frames, and shortest-path breadth-first exploration.\n\n- **Stack (LIFO — Last-In, First-Out)**: Think of stacked dinner plates or nested HTML/bracket tags `{[()]}`. The innermost tag opened most recently MUST be the very first tag closed. Push and pop operate strictly at the top end in **O(1)**.\n- **Queue (FIFO — First-In, First-Out)**: Think of an operating system print buffer or HTTP request queue. Jobs finish strictly in arrival order: new arrivals enqueue at the back, and workers dequeue from the front in **O(1)**.\n\n## 2. Backing Storage Performance: `list` vs `collections.deque`\n\n| Structure | Order Rule | Optimal Python Container | Tail Push | Remove Active End | Hazard If Misused |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n| Stack | LIFO | `list` | `append()` O(1) | `pop()` O(1) | Calling `pop()` on empty `list` raises `IndexError` |\n| Queue | FIFO | `collections.deque` | `append()` O(1) | `popleft()` O(1) | Calling `list.pop(0)` incurs **O(n)** shift |\n| Monotonic Stack | Conditional LIFO | `list` | While-pop violators | amortized O(1) | Each element enters and exits stack at most once |\n\n```python\nfrom collections import deque\n\ndef is_balanced(expr: str) -> bool:\n    pairs = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n    stack: list[str] = []\n    for ch in expr:\n        if ch in \"([{\":\n            stack.append(ch)\n        elif ch in pairs:\n            if not stack or stack.pop() != pairs[ch]:\n                return False\n    return len(stack) == 0\n\nfor sample in [\"({[]})\", \"([)]\", \"(((\"]:\n    print(sample, \"->\", is_balanced(sample))\n```\n\n## 3. Step-by-Step Stack Trace & Monotonic Stacks\n\nTracing nested delimiters on `s = \"({[]})\"`:\n\n1. Read `(` -> opener -> push -> `[\"(\"]`\n2. Read `{` -> opener -> push -> `[\"(\", \"{\"]`\n3. Read `[` -> opener -> push -> `[\"(\", \"{\", \"[\"]`\n4. Read `]` -> closer expecting `[` -> stack top matches -> pop -> `[\"(\", \"{\"]`\n5. Read `}` -> closer expecting `{` -> stack top matches -> pop -> `[\"(\"]`\n6. Read `)` -> closer expecting `(` -> stack top matches -> pop -> `[]`\n7. Loop ends with empty stack -> **valid**! Notice how `\"(((\"` exits step 7 with non-empty `stack`, cleanly caught by `return len(stack) == 0`.\n\n### Beyond Matching: Monotonic Next Greater Element\n\nStacks also solve \"next warmer day\" or \"next greater value\" queries in O(n) total time! Instead of scanning forward O(n^2) for every bar, maintain indices in decreasing order inside the stack; whenever a larger incoming element arrives, pop all smaller waiting bars and record the incoming element as their answer.\n\n```python\ndef next_greater_elements(nums: list[int]) -> list[int]:\n    ans = [-1] * len(nums)\n    stack: list[int] = []  # holds unresolved indices with decreasing values\n    for i, val in enumerate(nums):\n        while stack and nums[stack[-1]] < val:\n            prev_idx = stack.pop()\n            ans[prev_idx] = val\n        stack.append(i)\n    return ans\n\nprint(next_greater_elements([2, 1, 2, 4, 3]))  # [4, 2, 4, -1, -1]\n```\n\n### Common Pitfalls Checklist\n- Guard `if not stack:` **before** calling `stack.pop()` when encountering closing delimiters.\n- Never use Python `list.pop(0)` to simulate a BFS queue on graphs larger than a few hundred items; import `from collections import deque` for O(1) `popleft()`."
+        },
+        {
+          "id": "py-m2-quiz",
+          "type": "quiz",
+          "title": "Stacks & Deques Concept Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "py-q5",
+              "prompt": "Why does `\"([)]\"` return `False` even when open/close counts match?",
+              "options": [
+                "Violates LIFO nesting: `[` sits above `(` when `)` arrives",
+                "Counts mismatch",
+                "Brackets forbid nesting",
+                "Deques fail"
+              ],
+              "correctIndex": 0,
+              "explanation": "Inner `[` must close before outer `(` can close."
+            },
+            {
+              "id": "py-q6",
+              "prompt": "Which container provides O(1) pop from BOTH ends?",
+              "options": [
+                "list",
+                "tuple",
+                "collections.deque",
+                "set"
+              ],
+              "correctIndex": 2,
+              "explanation": "Double-ended queue (`deque`) supports O(1) `pop()` and `popleft()`."
+            },
+            {
+              "id": "py-q7",
+              "prompt": "What does a non-empty stack at the end of valid-parentheses mean?",
+              "options": [
+                "Balanced",
+                "Unclosed opening bracket remains",
+                "Extra closer existed",
+                "Whitespace bug"
+              ],
+              "correctIndex": 1,
+              "explanation": "Remaining items were opened without matching closers."
+            },
+            {
+              "id": "py-q-m2-4",
+              "prompt": "Why does monotonic stack next-greater element run in O(n) despite having an inner `while` loop?",
+              "options": [
+                "Every element index enters AND pops the stack at most ONCE across the full run",
+                "Because `while` executes at most twice",
+                "It skips negative values",
+                "Sorting runs first"
+              ],
+              "correctIndex": 0,
+              "explanation": "Amortized push/pop count never exceeds `2n`."
+            },
+            {
+              "id": "py-q-m2-5",
+              "prompt": "What exception fires if you invoke `stack.pop()` when `stack == []`?",
+              "options": [
+                "KeyError",
+                "ValueError",
+                "IndexError",
+                "TypeError"
+              ],
+              "correctIndex": 2,
+              "explanation": "Check `if not stack:` before calling `pop()` on closing brackets."
+            }
+          ]
+        },
+        {
+          "id": "py-m2-lab",
+          "type": "lab",
+          "title": "Lab 2: Valid Parentheses With Stack Validation",
+          "estimatedMins": 20,
+          "language": "python",
+          "ideProblemId": "valid-parentheses",
+          "objective": "Validate nested `()[]{}` strings using LIFO stack matching.",
+          "steps": [
+            "Map closers to openers.",
+            "Verify non-empty matching top when popping on closers.",
+            "Confirm `len(stack) == 0` at end."
+          ],
+          "hints": [
+            "Use `if not stack or stack.pop() != pairs[ch]: return False`."
+          ],
+          "solutionTakeaway": "Explicit stack invariant handles arbitrary nesting depth cleanly in O(n).",
+          "starterCode": "import sys\n\ndef is_valid(s: str) -> bool:\n    # TODO: use a LIFO stack and closing-to-opening dictionary\n    return False\n\nif __name__ == \"__main__\":\n    s = sys.stdin.read().strip()\n    print(\"true\" if is_valid(s) else \"false\")\n"
+        }
+      ]
+    },
+    {
+      "id": "py-m3",
+      "title": "Two Pointers, Sliding Window & Binary Search",
+      "summary": "Eliminate redundant slice work cleanly and master loop invariants in binary search.",
+      "items": [
+        {
+          "id": "py-m3-notes",
+          "type": "notes",
+          "title": "Invariant Thinking: Windows, Two Pointers & Binary Search",
+          "readMins": 13,
+          "markdown": "## 1. Intuition: Exploiting Contiguous Overlap & Sorted Monotonicity\n\nMany brute-force loops re-examine identical ranges repeatedly or check pairs without utilizing order guarantees. Two Pointers, Sliding Window, and Binary Search eliminate redundant comparisons systematically:\n\n- **Sliding Window**: Whenever a problem asks about contiguous subarrays/substrings of length `k` or meeting a monotonic constraint, moving the window right by 1 slot only adds `nums[right]` and removes `nums[left]`. Re-summing everything inside wastes O(k) work at every step.\n- **Two Pointers**: On a **sorted** sequence, testing extremes `left = 0, right = n - 1` tells you cleanly whether to discard the entire column/row paired with `left` (if sum is too small) or `right` (if sum is too large).\n- **Binary Search**: On any sorted or monotonic yes/no boundary, evaluating the midpoint `mid` cuts remaining uncertainty strictly by half every iteration (**O(log n)**).\n\n## 2. Sliding Window Trace & Complexity Reduction\n\nCompare slicing vs incremental updates across `n = 100,000`, `k = 20,000`:\n\n| Technique | Work Per Step | Total Operations | Extra Memory |\n| :--- | :--- | :--- | :--- |\n| Brute-force `sum(nums[i:i+k])` | O(k) copy + sum | ~1.6 billion ops | O(k) temp slices |\n| Fixed Sliding Window | O(1) add/subtract | ~100,000 ops | **O(1)** scalars |\n\n```python\ndef max_window_sum(nums: list[int], k: int) -> int:\n    if k <= 0 or k > len(nums):\n        return 0\n    window_sum = sum(nums[:k])\n    best = window_sum\n    for i in range(k, len(nums)):\n        window_sum += nums[i] - nums[i - k]\n        if window_sum > best:\n            best = window_sum\n    return best\n\nprint(max_window_sum([2, 1, 5, 1, 3, 2], 3))  # 9\n```\n\n## 3. Loop Invariants in Binary Search (Zero Off-by-One Errors)\n\nBinary Search bugs happen almost exclusively when mixing **closed** boundaries `[lo, hi]` with **half-open** updates. Lock down one exact convention before coding exact search:\n\n- **Initialization**: `lo = 0, hi = len(nums) - 1` (both ends inclusive).\n- **Termination Condition**: `while lo <= hi:` (interval still holds at least 1 candidate when `lo == hi`).\n- **Midpoint Overflow Safe Formula**: `mid = lo + (hi - lo) // 2`.\n- **Shrinking Branches**: Exclude `mid` on both misses (`lo = mid + 1` or `hi = mid - 1`) so the search window shrinks by at least 1 every single turn and never stalls in an infinite loop when `lo == hi`.\n\n```python\ndef lower_bound(nums: list[int], target: int) -> int:\n    # Smallest index i where nums[i] >= target (half-open invariant [lo, hi))\n    lo, hi = 0, len(nums)\n    while lo < hi:\n        mid = lo + (hi - lo) // 2\n        if nums[mid] >= target:\n            hi = mid  # mid itself remains a valid candidate\n        else:\n            lo = mid + 1\n    return lo\n\nprint(\"First idx >= 6:\", lower_bound([1, 3, 6, 6, 9], 6))  # 2\n```\n\n### Pitfalls to Double-Check\n- Variable-size sliding windows shrink `while window_invalid:` using `nums[left]` removal and `left += 1`. Negative values can break monotonicity unless handled with prefix sums + hash map!\n- Never apply opposite-end Two Pointers on unsorted lists expecting sorted elimination."
+        },
+        {
+          "id": "py-m3-quiz",
+          "type": "quiz",
+          "title": "Two Pointers & Binary Search Quiz",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "py-q8",
+              "prompt": "Max comparisons needed by Binary Search on 1,024 sorted items?",
+              "options": [
+                "11",
+                "128",
+                "512",
+                "1024"
+              ],
+              "correctIndex": 0,
+              "explanation": "`log2(1024) = 10` halvings plus final equality step."
+            },
+            {
+              "id": "py-q9",
+              "prompt": "Why replace `sum(nums[i:i+k])` with a sliding accumulator?",
+              "options": [
+                "Avoids O(k) slice/re-sum per index -> drops O(n*k) to O(n)",
+                "Lists reject slices",
+                "Reverses sign",
+                "Requires tuple"
+              ],
+              "correctIndex": 0,
+              "explanation": "Incrementally adding incoming and subtracting outgoing takes O(1) per shift."
+            },
+            {
+              "id": "py-q10",
+              "prompt": "Why update `lo = mid + 1` or `hi = mid - 1` inside closed `while lo <= hi:` search?",
+              "options": [
+                "Skips even numbers",
+                "Prevents infinite loops when `lo == hi` after checking `mid`",
+                "Doubles range",
+                "Prevents overflow in floats"
+              ],
+              "correctIndex": 1,
+              "explanation": "Leaving checked `mid` inside `[lo, hi]` stalls termination at single elements."
+            },
+            {
+              "id": "py-q-m3-4",
+              "prompt": "When is opposite-end Two Pointers (`left=0, right=n-1`) INVALID for Two Sum?",
+              "options": [
+                "Array is unsorted",
+                "Array contains duplicate integers",
+                "Target is odd",
+                "Length exceeds 100"
+              ],
+              "correctIndex": 0,
+              "explanation": "Two-pointer step elimination depends strictly on monotonic sorted values."
+            },
+            {
+              "id": "py-q-m3-5",
+              "prompt": "In `[1, 3, 5, 7, 9]`, what does `lower_bound(nums, 6)` return?",
+              "options": [
+                "1",
+                "2",
+                "3",
+                "4"
+              ],
+              "correctIndex": 2,
+              "explanation": "Index `3` (`nums[3] = 7`) is the first element `>= 6`."
+            }
+          ]
+        },
+        {
+          "id": "py-m3-lab",
+          "type": "lab",
+          "title": "Lab 3: Maximum Window Sum of Size K",
+          "estimatedMins": 18,
+          "language": "python",
+          "objective": "Compute maximum contiguous sum of length `k` in O(n) time.",
+          "steps": [
+            "Sum first `k` elements.",
+            "Slide `i` from `k` to `len(nums) - 1`, adding `nums[i]` and subtracting `nums[i - k]`.",
+            "Track global maximum cleanly."
+          ],
+          "hints": [
+            "Start `cur = sum(nums[:k]); best = cur`."
+          ],
+          "solutionTakeaway": "Sliding accumulators run in O(n) independent of `k`.",
+          "starterCode": "import sys\n\ndef max_subarray_k(nums: list[int], k: int) -> int:\n    # TODO: compute max contiguous window sum of size k in O(n)\n    return 0\n\nif __name__ == \"__main__\":\n    lines = [ln.strip() for ln in sys.stdin.read().splitlines() if ln.strip()]\n    if len(lines) >= 2:\n        nums = [int(x) for x in lines[0].split()]\n        k = int(lines[1])\n        print(max_subarray_k(nums, k))",
+          "testCases": [
+            {
+              "id": "py-m3-tc1",
+              "input": "2 1 5 1 3 2\n3",
+              "expectedStdout": "9"
+            },
+            {
+              "id": "py-m3-tc2",
+              "input": "-4 -1 8 3 -2 6\n2",
+              "expectedStdout": "11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py-m4",
+      "title": "Recursion, Binary Trees & Graph Traversals",
+      "summary": "Recursion call stack unwinding, BST in-order traversal, and enqueue-visited BFS shortest paths.",
+      "items": [
+        {
+          "id": "py-m4-notes",
+          "type": "notes",
+          "title": "Call Stack Frames, BST Traversals & BFS/DFS Search",
+          "readMins": 13,
+          "markdown": "## 1. Intuition: Call Stack Frames, Trees & Graph Layers\n\nUnlike flat arrays, trees and graphs represent hierarchical branching and general networks of connections. Understanding how execution stacks unwind during **Recursion (DFS)** versus how queues ripple outward in **Breadth-First Search (BFS)** unlocks nearly every pathfinding and structural traversal challenge.\n\n### Every Recursive Algorithm Needs Two Contracts\n1. **Base Case**: A trivial input solved directly without recursing (e.g., `if node is None: return`).\n2. **Strict Progress**: Each recursive call passes a strictly smaller subproblem converging toward that base case.\n\nRemember that every active call occupies a stack frame in RAM containing parameters and local variables. On a deeply skewed linked-list tree of 5,000 nodes, recursion reaches Python's default recursion frame cap (~1,000 frames) and raises `RecursionError` unless rewritten iteratively with an explicit `list` stack!\n\n## 2. Tree Traversals vs Graph Search Comparison\n\n| Traversal | Order / Backing Structure | Typical Application | Space Complexity |\n| :--- | :--- | :--- | :--- |\n| Pre-order DFS | Node -> Left -> Right | Cloning trees, prefix serialization | O(h) height |\n| In-order DFS | Left -> Node -> Right | Visiting **Binary Search Tree keys sorted ascending** | O(h) height |\n| Post-order DFS | Left -> Right -> Node | Deleting nodes safely, subtree size / height bottom-up | O(h) height |\n| Level-order BFS | `collections.deque` FIFO | Shortest edge count in **unweighted graphs**, layer processing | O(V) width |\n\n```python\nfrom collections import deque\n\ndef shortest_hops(adj: dict[int, list[int]], start: int, target: int) -> int:\n    if start == target:\n        return 0\n    seen = {start}\n    q = deque([(start, 0)])\n    while q:\n        node, dist = q.popleft()\n        for nxt in adj.get(node, []):\n            if nxt == target:\n                return dist + 1\n            if nxt not in seen:\n                seen.add(nxt)  # CRITICAL: mark visited AT enqueue time!\n                q.append((nxt, dist + 1))\n    return -1\n\ngraph = {0: [1, 2], 1: [0, 3], 2: [0, 3], 3: [1, 2, 4], 4: [3]}\nprint(\"Min hops 0->4:\", shortest_hops(graph, 0, 4))  # 3\n```\n\n## 3. Why Visited Marking Happens at Enqueue Time in BFS\n\nImagine vertex `3` connects to BOTH `1` and `2` at hop distance `1`. When BFS pops `1`, it discovers neighbor `3`. If we postpone `seen.add(3)` until `3` is later popped off the queue, then popping `2` also sees `3` unvisited and enqueues a duplicate copy of `3`! On dense grid graphs, missing enqueue-time marking explodes queue size exponentially into memory overflow. Always execute `seen.add(nxt)` on the exact same line you push `nxt` onto `deque`.\n\n```python\nclass TreeNode:\n    def __init__(self, val: int, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorder(root: TreeNode | None) -> list[int]:\n    if root is None:\n        return []\n    return inorder(root.left) + [root.val] + inorder(root.right)\n\nbst = TreeNode(5, TreeNode(2, TreeNode(1), TreeNode(3)), TreeNode(8))\nprint(\"Sorted BST keys:\", inorder(bst))  # [1, 2, 3, 5, 8]\n```\n\n## 4. Call-Stack Depth Limits, Cycle Detection & Directed Graph Traversal\n\nRecursive tree traversals remain completely safe when trees are roughly balanced because height $h approx log_2 n$ (under 30 frames even for one billion nodes!). However, inserting strictly ascending values `1, 2, 3, ..., 5000` into an unbalanced Binary Search Tree degenerates into a linked list of height $n$. Because CPython enforces a default recursion limit of `1000` frames (`sys.getrecursionlimit()`), deep recursive DFS triggers `RecursionError`.\n\nIn production graph algorithms, switch deep traversals to an **explicit iterative stack** (`stack = [start]`) so heap memory scales smoothly across millions of vertices without exhausting OS stack frames:\n\n- **Undirected Cycle Check**: Track `seen` at enqueue/push time and reject neighbors other than `parent`. If you encounter an already visited node that is not the immediate parent edge, a cycle exists.\n- **Directed Cycle Detection (3-Color DFS)**: Track states `0 = unvisited`, `1 = visiting (on active path)`, `2 = visited (settled)`. A back-edge hitting any state-`1` ancestor confirms a directed dependency cycle, whereas hitting state-`2` is merely a harmless cross/forward edge in a DAG!\n- **Adjacency List vs Adjacency Matrix**: Real-world social graphs and road networks are sparse ($|E| ll |V|^2$). Representing them as `dict[int, list[int]]` uses `O(V + E)` space rather than blowing up to `O(V^2)` memory.\n\n### Quick Module 4 Checklist\n1. Can you explain why BST In-order traversal produces ascending order? Because every left subtree stores strictly smaller keys and every right subtree stores strictly larger keys recursively.\n2. When choosing between BFS and DFS, pick BFS for shortest unweighted paths or level-by-level grouping, and DFS for backtracking, topological ordering, or full component exploration.\n3. Never mutate `seen` lazily at queue pop time—always mark visited immediately when pushing into `deque`."
+        },
+        {
+          "id": "py-m4-quiz",
+          "type": "quiz",
+          "title": "Trees & Graph Traversal Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "py-q11",
+              "prompt": "Which traversal visits Binary Search Tree keys in ascending sorted order?",
+              "options": [
+                "Pre-order",
+                "In-order (Left -> Root -> Right)",
+                "Post-order",
+                "Level-order"
+              ],
+              "correctIndex": 1,
+              "explanation": "BST property places smaller keys left and larger keys right."
+            },
+            {
+              "id": "py-q12",
+              "prompt": "Why must BFS mark `seen.add(nxt)` right when enqueueing rather than after popping?",
+              "options": [
+                "Prevents duplicate vertices entering the queue multiple times across dense neighbors",
+                "Sets reject popping",
+                "Python sorts queues",
+                "Graphs ban cycles automatically"
+              ],
+              "correctIndex": 0,
+              "explanation": "Deferring marking allows neighboring depth-d nodes to enqueue duplicates repeatedly."
+            },
+            {
+              "id": "py-q-m4-3",
+              "prompt": "Which graph algorithm finds minimum edge hops in an UNWEIGHTED graph?",
+              "options": [
+                "Depth-First Search",
+                "Breadth-First Search (`deque`)",
+                "Random Walk",
+                "In-order traversal"
+              ],
+              "correctIndex": 1,
+              "explanation": "BFS visits nodes level by increasing hop distance."
+            },
+            {
+              "id": "py-q-m4-4",
+              "prompt": "Recursion stack space on a completely skewed `n`-node tree?",
+              "options": [
+                "O(1)",
+                "O(log n)",
+                "O(n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Skewed linear height `n` stacks `n` concurrent activation frames."
+            },
+            {
+              "id": "py-q-m4-5",
+              "prompt": "What happens when a recursive helper misses its base case?",
+              "options": [
+                "Returns `None` safely",
+                "Terminates after 2 steps",
+                "Exhausts call stack raising `RecursionError`",
+                "Optimizes into a loop"
+              ],
+              "correctIndex": 2,
+              "explanation": "Infinite frame nesting exhausts stack limit."
+            }
+          ]
+        },
+        {
+          "id": "py-m4-lab",
+          "type": "lab",
+          "title": "Lab 4: Graph Shortest Unweighted Path (BFS)",
+          "estimatedMins": 20,
+          "language": "python",
+          "objective": "Read `n m`, undirected edges, and query `start target`; print shortest edge hops or `-1`.",
+          "steps": [
+            "Handle `start == target` -> `0`.",
+            "Build adjacency lists of length `n`.",
+            "Explore via `deque([(start, 0)])` marking `seen` on enqueue."
+          ],
+          "hints": [
+            "Check `if nxt == target: return dist + 1` as soon as discovered."
+          ],
+          "solutionTakeaway": "BFS discovers shortest unweighted paths in O(V + E).",
+          "starterCode": "from collections import deque\nimport sys\n\ndef bfs_distance(n: int, edges: list[tuple[int, int]], start: int, target: int) -> int:\n    # TODO: build adjacency list and return shortest unweighted hop count or -1\n    return -1\n\nif __name__ == \"__main__\":\n    lines = [ln.strip() for ln in sys.stdin.read().splitlines() if ln.strip()]\n    if lines:\n        n, m = map(int, lines[0].split())\n        edges = [tuple(map(int, lines[1 + i].split())) for i in range(m)]\n        s, t = map(int, lines[1 + m].split())\n        print(bfs_distance(n, edges, s, t))",
+          "testCases": [
+            {
+              "id": "py-m4-tc1",
+              "input": "5 5\n0 1\n0 2\n1 3\n2 3\n3 4\n0 4",
+              "expectedStdout": "3"
+            },
+            {
+              "id": "py-m4-tc2",
+              "input": "4 1\n0 1\n0 3",
+              "expectedStdout": "-1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py-m5",
+      "title": "Quick DSA Revision & Final Certification Exam",
+      "summary": "DSA pattern-selection matrix, traps checklist, active-recall flashcards, and Final Exam.",
+      "items": [
+        {
+          "id": "py-m5-rev",
+          "type": "revision",
+          "title": "Quick Revision: DSA Pattern Matrix & Flashcards",
+          "estimatedMins": 10,
+          "summaryPoints": [
+            "Pair sums / frequencies -> Hash Map O(n).",
+            "Nested scopes / next greater -> Stack O(n).",
+            "Shortest unweighted hops -> BFS (`deque`) O(V + E).",
+            "Sorted bounds -> Binary Search O(log n)."
+          ],
+          "referenceTables": [
+            {
+              "id": "dsa-matrix",
+              "title": "Algorithm Pattern Matrix",
+              "headers": [
+                "Pattern",
+                "Time",
+                "Space",
+                "Clue"
+              ],
+              "rows": [
+                [
+                  "Hash Map",
+                  "O(n)",
+                  "O(n)",
+                  "Exact complement or counts"
+                ],
+                [
+                  "Sliding Window",
+                  "O(n)",
+                  "O(1)",
+                  "Contiguous span"
+                ],
+                [
+                  "Binary Search",
+                  "O(log n)",
+                  "O(1)",
+                  "Sorted or monotonic check"
+                ],
+                [
+                  "BFS",
+                  "O(V + E)",
+                  "O(V)",
+                  "Minimum edge steps"
+                ]
+              ]
+            }
+          ],
+          "commonMistakes": [
+            {
+              "mistake": "`x in list` or `list.pop(0)` inside loop",
+              "whyItFails": "Turns linear passes quadratic O(n^2).",
+              "fix": "Use `set`/`dict` and `collections.deque`."
+            },
+            {
+              "mistake": "Marking `seen.add` after `popleft` in BFS",
+              "whyItFails": "Enqueues duplicate vertices on cycles.",
+              "fix": "Add to `seen` at enqueue time."
+            }
+          ],
+          "flashcards": [
+            {
+              "id": "dsa-fc-1",
+              "topicTag": "Arrays",
+              "front": "Why is `arr[i]` O(1)?",
+              "back": "Address computes directly as `base + i * pointer_bytes`."
+            },
+            {
+              "id": "dsa-fc-2",
+              "topicTag": "Hash Maps",
+              "front": "Lookup vs insert order in Two Sum?",
+              "back": "Check `target - num in seen` BEFORE assigning `seen[num] = i`."
+            },
+            {
+              "id": "dsa-fc-3",
+              "topicTag": "Binary Search",
+              "front": "Closed `[lo, hi]` termination rule?",
+              "back": "Loop `while lo <= hi` and exclude `mid` (`mid + 1` / `mid - 1`)."
+            },
+            {
+              "id": "dsa-fc-4",
+              "topicTag": "BST",
+              "front": "Traversal yielding sorted keys?",
+              "back": "In-order: Left -> Node -> Right."
+            }
+          ]
+        },
+        {
+          "id": "py-m5-exam",
+          "type": "exam",
+          "title": "Final Certification Exam: Data Structures & Algorithms",
+          "durationMins": 25,
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "py-fe-1",
+              "prompt": "Cost of building a `set` of `n` ints and querying `m` lookups?",
+              "options": [
+                "O(n*m)",
+                "O(n+m) expected",
+                "O(n log m)",
+                "O(m^2)"
+              ],
+              "correctIndex": 1,
+              "explanation": "O(n) inserts plus `m` expected O(1) lookups."
+            },
+            {
+              "id": "py-fe-2",
+              "prompt": "Optimal time for maximum contiguous sum of length `k`?",
+              "options": [
+                "O(n*k)",
+                "O(n log n)",
+                "O(n)",
+                "O(n^2)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Sliding window updates incrementally in O(1) per shift."
+            },
+            {
+              "id": "py-fe-3",
+              "prompt": "Why must `hi = mid - 1` match `while lo <= hi:` rather than mixing half-open updates?",
+              "options": [
+                "Mixing loses boundary candidates or stalls infinitely at `lo == hi`",
+                "No difference",
+                "Faster by 2x",
+                "Python requirement"
+              ],
+              "correctIndex": 0,
+              "explanation": "Consistent loop invariants keep boundary positions covered."
+            },
+            {
+              "id": "py-fe-4",
+              "prompt": "Worst-case BFS runtime on adjacency-list graph?",
+              "options": [
+                "O(V)",
+                "O(V + E)",
+                "O(V * E)",
+                "O(E log V)"
+              ],
+              "correctIndex": 1,
+              "explanation": "Each node queued once, edges inspected O(1) times."
+            },
+            {
+              "id": "py-fe-5",
+              "prompt": "Stack contents matching `\"{[()]}\"` right after `)` pops?",
+              "options": [
+                "`[\"{\", \"[\"]`",
+                "`[\"{\"]`",
+                "`[]`",
+                "`[\"(\", \"[\"]`"
+              ],
+              "correctIndex": 0,
+              "explanation": "`)` pops `(`, leaving `{` and `[`."
+            },
+            {
+              "id": "py-fe-6",
+              "prompt": "Timsort worst-case complexity in Python `sorted()`?",
+              "options": [
+                "O(n)",
+                "O(n log n) stable",
+                "O(n^2)",
+                "O(log n)"
+              ],
+              "correctIndex": 1,
+              "explanation": "Hybrid merge-insertion sort guarantees O(n log n)."
+            },
+            {
+              "id": "py-fe-7",
+              "prompt": "Why Two Pointers from ends fail on unsorted arrays for Two Sum?",
+              "options": [
+                "No monotonic sum direction guarantee when incrementing left / decrementing right",
+                "Python forbids dual pointers",
+                "Slower memory",
+                "Duplicates fail"
+              ],
+              "correctIndex": 0,
+              "explanation": "Monotonic ordering justifies discarding pairings cleanly."
+            },
+            {
+              "id": "py-fe-8",
+              "prompt": "Recursion space on a degenerate skewed binary tree of `n` nodes?",
+              "options": [
+                "O(1)",
+                "O(log n)",
+                "O(n)",
+                "O(n log n)"
+              ],
+              "correctIndex": 2,
+              "explanation": "Depth equals `n` stack frames simultaneously."
+            },
+            {
+              "id": "py-fe-9",
+              "prompt": "Which operation shifts all `n` list references rightward?",
+              "options": [
+                "`nums.append(5)`",
+                "`nums.insert(0, 5)`",
+                "`nums[-1] = 5`",
+                "`nums.pop()`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Inserting at index 0 shifts every downstream pointer."
+            },
+            {
+              "id": "py-fe-10",
+              "prompt": "If a monotonic stack pops items whenever `nums[top] < current`, what does it compute?",
+              "options": [
+                "Minimum queue size",
+                "Next strictly greater element to the right",
+                "Connected components",
+                "Balanced BST"
+              ],
+              "correctIndex": 1,
+              "explanation": "Incoming larger elements resolve all waiting smaller peaks on the stack."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

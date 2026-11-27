@@ -52,12 +52,22 @@ function findMatchingNotesSnippet(
 ): { code: string; language: string; filename: string } | null {
   if (!filename) return null;
   const target = filename.trim().toLowerCase();
-  for (const sec of notes.sections) {
+  for (const sec of notes.sections ?? []) {
     if (sec.codeBlock && sec.codeBlock.filename.trim().toLowerCase() === target) {
       return {
         code: sec.codeBlock.code,
         language: sec.codeBlock.language,
         filename: sec.codeBlock.filename,
+      };
+    }
+  }
+  if (notes.markdown) {
+    const match = notes.markdown.match(/```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/);
+    if (match) {
+      return {
+        code: match[2].trim(),
+        language: match[1] || 'python',
+        filename,
       };
     }
   }

@@ -209,7 +209,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
     activeItem.type === 'lab'
       ? 'max-w-[1320px]'
       : activeItem.type === 'notes'
-        ? 'max-w-[780px]'
+        ? 'max-w-[1060px]'
         : 'max-w-[840px]';
 
   return (

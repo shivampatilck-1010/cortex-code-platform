@@ -132,11 +132,30 @@ function main(): void {
           if (item.type === 'notes') {
             const notes = item as NotesLesson;
             assert.ok(notes.readMins > 0);
-            assert.ok(notes.tldr.length > 0);
-            assert.ok(notes.sections.length > 0);
-            assert.ok(notes.keyTakeaways.length > 0);
+            const hasMarkdown = typeof notes.markdown === 'string' && notes.markdown.trim().length > 0;
+            const sections = notes.sections ?? [];
+            const tldr = notes.tldr ?? [];
+            const keyTakeaways = notes.keyTakeaways ?? [];
 
-            for (const sec of notes.sections) {
+            assert.ok(
+              hasMarkdown || (tldr.length > 0 && sections.length > 0 && keyTakeaways.length > 0),
+              `Notes lesson ${notes.id} must provide full Markdown or structured sections`
+            );
+
+            if (hasMarkdown && notes.markdown) {
+              assert.equal(
+                bannedPlaceholderRegex.test(notes.markdown),
+                false,
+                `Placeholder prose in markdown notes ${notes.id}`
+              );
+              const mdWords = notes.markdown.split(/\s+/).filter(Boolean).length;
+              assert.ok(
+                mdWords >= 500,
+                `Notes lesson ${notes.id} markdown must have >= 500 words (got ${mdWords})`
+              );
+            }
+
+            for (const sec of sections) {
               assert.ok(sec.id.trim().length > 0);
               assert.ok(sec.heading.trim().length > 0);
               assert.ok(sec.paragraphs.length > 0);
@@ -235,7 +254,7 @@ function main(): void {
 
     const pyMod1Quiz = findLessonInCourse(pyCourse, 'py-m1-quiz')?.item as QuizLesson;
     assert.equal(pyMod1Quiz.type, 'quiz');
-    assert.equal(pyMod1Quiz.questions.length, 4);
+    assert.ok(pyMod1Quiz.questions.length >= 5);
 
     const twoSumLab = findLessonInCourse(pyCourse, 'py-m1-lab')?.item as LabLesson;
     assert.equal(twoSumLab.type, 'lab');
@@ -250,9 +269,9 @@ function main(): void {
 
     const pyExam = findLessonInCourse(pyCourse, 'py-m1-exam')?.item as ExamLesson;
     assert.equal(pyExam.type, 'exam');
-    assert.equal(pyExam.durationMins, 15);
+    assert.ok(pyExam.durationMins >= 15);
     assert.equal(pyExam.passScore, 75);
-    assert.ok(pyExam.questions.length >= 5);
+    assert.ok(pyExam.questions.length >= 10);
 
     const validParensLab = findLessonInCourse(pyCourse, 'py-m2-lab')?.item as LabLesson;
     assert.equal(validParensLab.type, 'lab');
@@ -313,27 +332,31 @@ function main(): void {
   });
 
   runSection('4. Zero-Emoji Governance Audit on M1 Files', () => {
+    const courseJsonFiles = fs
+      .readdirSync(path.join(projectRoot, 'public', 'courses'))
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => path.posix.join('public/courses', f));
+
     const filesToAudit = [
       'src/types/learn.ts',
-      'src/data/courses/python-dsa.ts',
-      'src/data/courses/python-core.ts',
-      'src/data/courses/ml-foundations.ts',
-      'src/data/courses/data-science-pipelines.ts',
-      'src/data/courses/web-js-architecture.ts',
-      'src/data/courses/cyber-security.ts',
-      'src/data/courses/cpp-systems.ts',
-      'src/data/courses/sql-design.ts',
+      ...courseJsonFiles,
       'src/data/courses/catalog.ts',
       'src/data/courses/loader.ts',
       'src/data/courses/stats.ts',
       'src/data/courses/index.ts',
       'src/components/learn/CoursePoster.tsx',
+      'src/components/learn/NotesLessonView.tsx',
       'src/components/learn/RevisionLessonView.tsx',
       'src/lib/execution/lab-runner.ts',
       'src/hooks/useCortexTheme.ts',
       'src/hooks/useLearnProgress.ts',
       'src/hooks/index.ts',
       'src/app/globals.css',
+      'scripts/ingest-courses.mjs',
+      'scripts/build-ingested-courses.mjs',
+      'scripts/build-dsa-pycore-courses.mjs',
+      'scripts/build-sql-cpp-courses.mjs',
+      'scripts/verify-course-depth.mjs',
       'tests/learn-data.test.ts',
     ];
 
@@ -501,7 +524,7 @@ function main(): void {
 
     const sqlCourse = getCourseByIdOrSlug('sql-design')!;
     const sqlNotes = findLessonInCourse(sqlCourse, 'sql-m1-notes')!.item as NotesLesson;
-    const notesSqlCode = sqlNotes.sections.find((s) => s.codeBlock)?.codeBlock?.code;
+    const notesSqlCode = sqlNotes.sections?.find((s) => s.codeBlock)?.codeBlock?.code;
     assert.ok(notesSqlCode);
 
     const db1 = new DatabaseSync(':memory:');

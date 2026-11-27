@@ -1,0 +1,577 @@
+{
+  "id": "cpp-systems",
+  "slug": "modern-cpp-systems",
+  "title": "Modern C++ Systems & Memory Safety",
+  "track": "Systems & C++",
+  "category": "Systems & C++",
+  "level": "Intermediate",
+  "description": "Complete C++20 systems programming track adapted from LearnCpp & C++ Core Guidelines (MIT): stack vs heap layout, value semantics, const borrowing, RAII smart pointers, move semantics, `<algorithm>`, undefined behavior traps, C++20 labs, flashcards, and timed exam.",
+  "estimatedHours": 16,
+  "instructor": "Dr. Elena Rostova",
+  "instructorInit": "ER",
+  "featured": true,
+  "following": false,
+  "popularity": 91,
+  "publishedOrder": 3,
+  "poster": {
+    "gradient": "from-[#0B0F17] via-[#151E2E] to-[#0A1322]",
+    "accentHex": "#38BDF8",
+    "secondaryHex": "#F59E0B",
+    "badge": "C++20 · SYSTEMS",
+    "kicker": "RAII · POINTERS · MOVE SEMANTICS",
+    "headline": "Modern C++20 Systems",
+    "codeSnippet": "CppCoreGuidelines",
+    "motif": "cpp"
+  },
+  "attribution": {
+    "sourceName": "Adapted from isocpp/CppCoreGuidelines & LearnCpp Patterns",
+    "sourceUrl": "https://github.com/isocpp/CppCoreGuidelines",
+    "license": "MIT License"
+  },
+  "modules": [
+    {
+      "id": "cpp-m0",
+      "title": "Value Semantics, Stack vs Heap & Span Safety",
+      "summary": "Stack frames, fixed-width ints, zero-copy `const&` parameters, and overflow-safe accumulation.",
+      "items": [
+        {
+          "id": "cpp-m0-notes",
+          "type": "notes",
+          "title": "From Scratch: Stack Frames, Value Semantics & STL Vectors",
+          "readMins": 11,
+          "markdown": "## 1. Intuition: Deterministic Lifetimes & Stack vs Heap Layout\n\nUnlike garbage-collected runtimes (Python, JavaScript, Java) where references share heap allocations invisibly until background GC runs, C++ exposes object memory layout and lifetimes explicitly — delivering zero-GC latency spikes and predictable hardware efficiency.\n\n- **Stack Frames**: Declaring `int count = 42;` or `std::array<int, 4> buf{};` places bytes directly inside the CPU function call frame. Allocation is a single pointer shift, and cleanup runs deterministically in exact reverse declaration order (LIFO) when exiting `{` ... `}`.\n- **Heap (Free Store)**: Dynamically sized buffers (`std::vector`, `std::string`, `std::make_unique`) allocate runtime storage on the heap while anchoring a lightweight owning control handle on the stack.\n\n## 2. Value Semantics vs Const Borrowing (`const&`)\n\nWatch out for accidental value copies when porting instincts from Java or Python! In C++, `auto copy = my_vector;` allocates a brand new heap buffer and clones EVERY element! Follow the **C++ Core Guidelines parameter passing table**:\n\n| Parameter Type | Meaning / Cost | Use Case |\n| :--- | :--- | :--- |\n| `int x` / `std::string_view sv` | Small primitive / non-owning slice (<= 16B) | Fast register copy; read-only strings/numbers |\n| `const std::vector<T>& v` | Read-only borrow | Heavy containers inspected without copies or mutation |\n| `std::vector<T>& v` | Mutable borrow | In-place modification of caller-owned buffers |\n| `std::unique_ptr<T> ptr` | Explicit ownership transfer | Sinks assuming permanent heap ownership via `std::move` |\n\n## 3. Fixed-Width Integers & Edge Seeding Bugs\n\nStandard 32-bit `int` overflows above `2,147,483,647` (producing silent **Signed Integer Overflow Undefined Behavior**!). Use `int64_t` or `long long` whenever products, prefix sums, or timestamps exceed `2e9`. Similarly, when tracking running maximums across signed inputs, initialize `cur = nums[0]` — never `cur = 0`, which fails completely when every array integer is negative!\n\n```cpp\n#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\n\nint64_t max_element_safe(const std::vector<int64_t>& xs) {\n    int64_t best = xs[0];\n    for (int64_t v : xs) {\n        best = std::max(best, v);\n    }\n    return best;\n}\n\nint main() {\n    std::vector<int64_t> negs{-9000000000LL, -4000000000LL, -7500000000LL};\n    std::cout << max_element_safe(negs) << \"\\n\";  // -4000000000\n}\n```\n\n## 4. `std::string_view` Lifetimes & Modern Loop Hygiene\n\nC++17 introduced `std::string_view` as a lightweight read-only slice pointing at existing character storage (`(const char* data, size_t len)`) with **zero heap allocation**. Passing `std::string_view` into parser helpers avoids allocating temporary `std::string` copies when inspecting string literals or substrings. However, **never return a `std::string_view` pointing into a temporary or local `std::string`**: once the temporary destroys at the semicolon, the view becomes a dangling pointer!\n\n- **Prefer range-based `for (const auto& item : items)`**: avoids off-by-one loop bounds and avoids copying expensive element objects.\n- **Notice signed vs unsigned mismatch**: calling `vec.size()` returns unsigned `size_t`. Computing `vec.size() - 1` when `vec.empty()` wraps underflow to `18446744073709551615`! Check `!vec.empty()` first or use `std::ssize(vec)` (C++20).\n\n### Module 1 Recap\n1. Stack variables clean up deterministically in reverse order; heap allocations stay wrapped inside owning containers like `std::vector`.\n2. Pass large containers by `const T&`, read-only strings by `std::string_view`, and wide accumulators using `int64_t`.\n3. Seed running max/min accumulators from `xs[0]` after guarding `!xs.empty()`, never from arbitrary zero constants."
+        },
+        {
+          "id": "cpp-m0-quiz",
+          "type": "quiz",
+          "title": "Stack, Types & References Quiz",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "cpp-q0-1",
+              "prompt": "When do stack-allocated C++ objects call their destructors?",
+              "options": [
+                "Random background GC cycles",
+                "Deterministically on scope exit in reverse construction order (LIFO)",
+                "Only at `std::exit`",
+                "When `malloc` runs"
+              ],
+              "correctIndex": 1,
+              "explanation": "Deterministic scope unwind is the core pillar of C++."
+            },
+            {
+              "id": "cpp-q0-2",
+              "prompt": "What does `auto copy = my_vec;` do when `my_vec` is `std::vector<int>`?",
+              "options": [
+                "Aliases same buffer",
+                "Deep-copies elements on heap",
+                "Moves pointers leaving `my_vec` empty",
+                "Fails compile"
+              ],
+              "correctIndex": 1,
+              "explanation": "C++ value semantics copy container elements unless `&` or `std::move` is explicit."
+            },
+            {
+              "id": "cpp-q0-3",
+              "prompt": "Why pick `int64_t` for cumulative financial totals?",
+              "options": [
+                "32-bit signed `int` overflows around `2.14e9` causing UB",
+                "`int64_t` prints faster",
+                "Standard forbids 32-bit math in loops",
+                "`vector` only stores 64-bit types"
+              ],
+              "correctIndex": 0,
+              "explanation": "Prevents signed overflow UB cleanly."
+            },
+            {
+              "id": "cpp-q0-4",
+              "prompt": "Bug when initializing `long long best = 0;` for array max?",
+              "options": [
+                "Fails if all inputs are negative",
+                "Exceeds stack",
+                "Fails compile",
+                "Skips odd indices"
+              ],
+              "correctIndex": 0,
+              "explanation": "Seed from `nums[0]` cleanly instead of `0`."
+            },
+            {
+              "id": "cpp-q0-5",
+              "prompt": "Pass `const std::vector<int>&` vs pass-by-value `std::vector<int>`: difference?",
+              "options": [
+                "`const&` borrows read-only with zero heap allocation copy",
+                "Pass-by-value avoids heap",
+                "`const&` frees memory early",
+                "No difference"
+              ],
+              "correctIndex": 0,
+              "explanation": "Const reference avoids cloning buffers."
+            }
+          ]
+        },
+        {
+          "id": "cpp-m0-lab",
+          "type": "lab",
+          "title": "Lab 1: Overflow-Safe Prefix Maximums (C++20)",
+          "estimatedMins": 16,
+          "language": "cpp",
+          "objective": "Read `n` 64-bit signed ints and print running prefix maximums handling negative arrays cleanly.",
+          "steps": [
+            "Pass vector as `const std::vector<long long>&`.",
+            "Seed `cur = nums[0]`.",
+            "Output space-separated prefix maximums."
+          ],
+          "hints": [
+            "Initialize `long long cur = nums[0];` rather than `0`."
+          ],
+          "solutionTakeaway": "Seeding from `nums[0]` prevents wrong answers on all-negative sequences.",
+          "starterCode": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nstd::vector<long long> running_max(const std::vector<long long>& nums) {\n    // TODO: compute running prefix maximums safely handling negative numbers\n    return {};\n}\n\nint main() {\n    int n;\n    if (!(std::cin >> n) || n <= 0) return 0;\n    std::vector<long long> nums(n);\n    for (int i = 0; i < n; ++i) std::cin >> nums[i];\n\n    auto out = running_max(nums);\n    for (size_t i = 0; i < out.size(); ++i) {\n        if (i > 0) std::cout << \" \";\n        std::cout << out[i];\n    }\n    std::cout << \"\\n\";\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "cpp-m0-tc1",
+              "input": "5\n3 1 7 2 9",
+              "expectedStdout": "3 3 7 7 9"
+            },
+            {
+              "id": "cpp-m0-tc2",
+              "input": "4\n-10 -5 -12 -1",
+              "expectedStdout": "-10 -5 -5 -1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cpp-m1",
+      "title": "RAII, Smart Pointers & Memory Safety",
+      "summary": "Deterministic destructors, exclusive `std::unique_ptr`, cyclic-safe `weak_ptr`, and move handoffs.",
+      "items": [
+        {
+          "id": "cpp-m1-notes",
+          "type": "notes",
+          "title": "RAII, Smart Pointers & Deterministic Destructor Order",
+          "readMins": 13,
+          "markdown": "## 1. RAII: Resource Acquisition Is Initialization\n\nManual `new` and `delete` pairs fail consistently across real engineering codebases: an early `return`, a `break`, or a thrown exception bypasses manual `delete` calls and permanently leaks heap buffers, open sockets, or file locks.\n\nC++ solves resource cleanup structurally via **RAII (Resource Acquisition Is Initialization)**: acquire ownership inside a constructor (`make_unique`, `std::lock_guard`, `std::vector`) and release ownership automatically inside its destructor `~Class()`. Because C++ guarantees destructors run on EVERY stack frame exit path — normal return OR exception stack unwinding — resource leaks become structurally impossible when following the **Rule of Zero**.\n\n## 2. Smart Pointer Ownership Taxonomy\n\n| Pointer Type | Copying? | Ownership Model | Extra Cost Over Raw `T*` | Common Pitfall |\n| :--- | :--- | :--- | :--- | :--- |\n| `std::unique_ptr<T>` | Deleted (`std::move` only) | Strict single owner | **0 bytes & 0 cycles** | Accessing after `std::move` (now `nullptr`) |\n| `std::shared_ptr<T>` | Yes (atomic refcount) | Shared reference-counted | Control block + atomic RMW | Parent/child cycles keep refcount >= 1 forever! |\n| `std::weak_ptr<T>` | Yes (`.lock() -> shared_ptr`) | Non-owning observer | Weak control count | Breaks cyclic references safely |\n| `const T&` / `T*` | Borrowed only | Non-owning view | Zero allocation | Never outlive pointed object (no local ref returns!) |\n\n## 3. Never Return References to Local Stack Variables\n\n```cpp\n// UNDEFINED BEHAVIOR (Dangling Reference!):\n// const std::string& bad_name() { std::string tmp = \"temp\"; return tmp; }\n\n// SAFE (Return by value -> NRVO / move construction):\n#include <iostream>\n#include <memory>\n#include <string>\n\nstruct Resource {\n    std::string label;\n    explicit Resource(std::string l) : label(std::move(l)) {\n        std::cout << \"acquire:\" << label << \"\\n\";\n    }\n    ~Resource() {\n        std::cout << \"release:\" << label << \"\\n\";\n    }\n};\n\nint main() {\n    auto owner = std::make_unique<Resource>(\"db-conn\");\n    auto next_owner = std::move(owner);\n    std::cout << \"owner_null:\" << (owner == nullptr ? \"true\" : \"false\") << \"\\n\";\n    return 0;  // release:db-conn runs automatically on scope exit\n}\n```\n\nNotice that `std::unique_ptr` explicitly deletes copy assignment (`auto b = owner;` will NOT compile). You must express ownership handoff explicitly with `std::move(owner)`, which atomically transfers the pointer to `next_owner` and resets `owner` cleanly to `nullptr`.\n\n## 4. Breaking Reference Cycles & Rule of Zero Architecture\n\nWhile `std::shared_ptr` simplifies shared lifetimes across concurrent tasks or graph nodes, mutual ownership edges (`parent->child` AND `child->parent` both using `shared_ptr`) keep atomic reference counts permanently at `>= 1` even after external handles leave scope—producing silent heap leaks! Break back-edges cleanly using `std::weak_ptr<T>`, then call `if (auto locked = parent.lock()) { ... }` to upgrade safely inside short read blocks.\n\n### Rule of Zero vs Rule of Five Checklist\n- **Rule of Zero (Default Goal)**: Compose classes strictly from standard RAII members (`std::string`, `std::vector`, `std::unique_ptr`). You write ZERO destructors, ZERO copy constructors, and ZERO move assignment operators—the compiler generates all five safely and optimally!\n- **Custom Mutex & File Guards**: Never unlock a `std::mutex` manually; bind `std::scoped_lock lock(mtx);` so stack unwinding unlocks deterministically even when mid-function logic throws.\n- **Avoid Raw `new` / `delete`**: Prefer `std::make_unique<T>(...)` and `std::make_shared<T>(...)` so allocation and ownership construction execute in one exception-safe expression."
+        },
+        {
+          "id": "cpp-m1-quiz",
+          "type": "quiz",
+          "title": "Concept Check: References, Ownership & Lifetimes",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "cpp-q1",
+              "prompt": "What happens compiling `std::unique_ptr<int> b = a;`?",
+              "options": [
+                "Shared count becomes 2",
+                "Compilation fails: copy constructor deleted on `unique_ptr`",
+                "Silently sets `a = nullptr`",
+                "Clones heap memory"
+              ],
+              "correctIndex": 1,
+              "explanation": "Use `std::move(a)` explicitly to transfer unique ownership."
+            },
+            {
+              "id": "cpp-q2",
+              "prompt": "State of `p1` after `auto p2 = std::move(p1);`?",
+              "codeSnippet": {
+                "language": "cpp",
+                "code": "auto p1 = std::make_unique<int>(42);\nauto p2 = std::move(p1);"
+              },
+              "options": [
+                "`p1` is `nullptr`, `p2` owns `42`",
+                "`p1` keeps `42`",
+                "`42` freed",
+                "Accessing `*p2` UB"
+              ],
+              "correctIndex": 0,
+              "explanation": "Moves underlying pointer into `p2` and nulls `p1`."
+            },
+            {
+              "id": "cpp-q3",
+              "prompt": "Why pair `std::weak_ptr` with `std::shared_ptr` in cycles?",
+              "options": [
+                "Pointer math",
+                "Breaks strong reference cycles preventing permanent memory leaks",
+                "Skips atomics",
+                "Bypasses const"
+              ],
+              "correctIndex": 1,
+              "explanation": "Weak count does not hold referenced objects alive."
+            },
+            {
+              "id": "cpp-q4",
+              "prompt": "Best signature inspecting `std::vector<int>` without copies or taking ownership?",
+              "options": [
+                "`std::vector<int> v`",
+                "`const std::vector<int>& v`",
+                "`unique_ptr<vector<int>>`",
+                "`vector<int>*&&`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Read-only borrow with zero heap copies."
+            },
+            {
+              "id": "cpp-q5-m1",
+              "prompt": "Why does returning `std::string&` bound to local stack variable fail dangerously?",
+              "options": [
+                "Stack frame unwinds on return leaving dangling reference (UB)",
+                "Strings disallow `&`",
+                "Copies twice",
+                "Memory aligns wrongly"
+              ],
+              "correctIndex": 0,
+              "explanation": "Local storage frees immediately when returning."
+            }
+          ]
+        },
+        {
+          "id": "cpp-m1-lab",
+          "type": "lab",
+          "title": "Lab 2: RAII Buffer & Unique Pointer Transfer",
+          "estimatedMins": 25,
+          "language": "cpp",
+          "objective": "Implement `sum_buffer(const std::vector<int>&)` and deterministic `std::unique_ptr<Packet>` move & reset.",
+          "steps": [
+            "Implement `sum_buffer`.",
+            "Create `first = std::make_unique<Packet>(...)`, move to `second`.",
+            "Print `moved_empty:true`, `sum:30`, `second.reset()` before `after_reset`."
+          ],
+          "hints": [
+            "Print `\"moved_empty:\" << (first == nullptr ? \"true\" : \"false\") << \"\\n\"` and call `second.reset();` cleanly."
+          ],
+          "solutionTakeaway": "RAII handles make allocation and teardown scopes explicit.",
+          "starterCode": "#include <iostream>\n#include <memory>\n#include <numeric>\n#include <string>\n#include <vector>\n\nstruct Packet {\n    std::string id;\n    std::vector<int> payload;\n\n    Packet(std::string packet_id, std::vector<int> data)\n        : id(std::move(packet_id)), payload(std::move(data)) {\n        std::cout << \"init:\" << id << \"\\n\";\n    }\n\n    ~Packet() {\n        std::cout << \"drop:\" << id << \"\\n\";\n    }\n};\n\nint sum_buffer(const std::vector<int>& data) {\n    // TODO: Return the sum of all integers in data without copying data\n    return 0;\n}\n\nint main() {\n    // TODO:\n    // 1. Allocate first using std::make_unique<Packet>(\"frame-1\", std::vector<int>{5, 10, 15})\n    // 2. Move ownership to second via std::move(first)\n    // 3. Print \"moved_empty:\" followed by (first == nullptr ? \"true\" : \"false\")\n    // 4. Print \"sum:\" followed by sum_buffer(second->payload)\n    // 5. Call second.reset() so \"drop:frame-1\" prints before \"after_reset\"\n    std::cout << \"after_reset\\n\";\n    return 0;\n}\n",
+          "testCases": [
+            {
+              "id": "cpp-m1-lab-tc1",
+              "input": "",
+              "expectedStdout": "init:frame-1\nmoved_empty:true\nsum:30\ndrop:frame-1\nafter_reset",
+              "isHidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cpp-m2",
+      "title": "STL Algorithms, Lambdas & Interval Merging",
+      "summary": "Using `<algorithm>`, strict weak ordering lambdas, and avoiding vector reallocation UB.",
+      "items": [
+        {
+          "id": "cpp-m2-notes",
+          "type": "notes",
+          "title": "STL Sorting, Strict Weak Ordering & Iterator Safety",
+          "readMins": 10,
+          "markdown": "## 1. Expressive Computation With `<algorithm>`\n\nWriting raw nested index loops invites off-by-one indexing bugs and hides algorithmic intent. Modern C++20 `<algorithm>` provides tested O(n) and O(n log n) primitives (`std::sort`, `std::lower_bound`, `std::partition`, `std::accumulate`) accepting clean zero-overhead lambda predicates.\n\n## 2. Strict Weak Ordering & Comparator Undefined Behavior\n\nEvery comparator predicate `comp(a, b)` passed to `std::sort` MUST satisfy **Strict Weak Ordering** — in particular **irreflexivity**: `comp(x, x)` MUST ALWAYS evaluate `false`!\n\n- **Safe Comparator**: `return a.first != b.first ? a.first < b.first : a.second < b.second;`\n- **Broken Comparator**: `return a.first <= b.first;` — when comparing equal values `(5, 5)`, `<=` returns `true`, corrupting partition invariants inside quicksort/introsort loops and triggering out-of-bounds reads in optimized builds!\n\n```cpp\n#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n    std::vector<std::pair<int, int>> ivs{{5, 8}, {1, 3}, {2, 6}, {8, 10}};\n    std::sort(ivs.begin(), ivs.end(), [](const auto& a, const auto& b) {\n        return a.first != b.first ? a.first < b.first : a.second < b.second;\n    });\n    for (const auto& [s, e] : ivs) {\n        std::cout << \"[\" << s << \", \" << e << \"]\\n\";\n    }\n}\n```\n\n## 3. Iterator & Reference Invalidation During Vector Growth\n\nCalling `vec.push_back(x)` when `vec.size() == vec.capacity()` allocates a brand-new contiguous heap array (typically 1.5x–2x larger), moves/copies existing elements across, and **frees the old buffer**. Any raw pointers, iterators, or `const T&` references previously pointing into `vec` instantly become **dangling references (Undefined Behavior)**! Either pre-allocate capacity upfront via `vec.reserve(n)` or index via integer offsets rather than holding element pointers across mutations.\n\n## 4. Binary Search Primitives: `std::lower_bound` & `std::upper_bound`\n\nRather than re-implementing fragile off-by-one binary search loops manually, C++ `<algorithm>` supplies rock-solid O(log n) sorted range queries:\n- **`std::lower_bound(begin, end, val)`**: Returns iterator to the **first element `>= val`**.\n- **`std::upper_bound(begin, end, val)`**: Returns iterator to the **first element `> val`**.\n- Notice `upper_bound - lower_bound` counts exact occurrences of `val` in a sorted vector in **O(log n)**! Always verify `it != vec.end()` before dereferencing `*it`!\n\n```cpp\n#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::vector<int> scores{10, 20, 20, 20, 35, 50};\n    auto lo = std::lower_bound(scores.begin(), scores.end(), 20);\n    auto hi = std::upper_bound(scores.begin(), scores.end(), 20);\n    std::cout << \"Count of 20: \" << (hi - lo) << \" first_idx: \" << (lo - scores.begin()) << \"\\n\";\n    // Output: Count of 20: 3 first_idx: 1\n}\n```\n\n### Container & Iterator Safety Rules\n1. Use `unordered_map` for O(1) expected lookups and `map` when sorted key traversal or `lower_bound` range scans are needed.\n2. Call `reserve(n)` before pushing `n` elements into `vector` or `unordered_map` to avoid repeated reallocations and bucket rehashes.\n3. Never erase elements from a container while incrementing a stale iterator blindly—capture `it = vec.erase(it)` or use C++20 `std::erase_if`.\n\n## 5. Custom Struct Hashing & Associative Lookup Guarantees\n\nWhen storing composite structs or `std::pair<int, int>` inside `std::unordered_map`, the standard library provides NO default `std::hash<std::pair<int, int>>`. Either use ordered `std::map` (which derives lexicographic ordering from `operator<` automatically in O(log n) worst-case time without hash collisions), OR define a deterministic functor combining 64-bit hashes via bit shifting: `h1 ^ (h2 * 0x9e3779b97f4a7c15ULL)`. Notice also the critical pitfall with `unordered_map::operator[]`: calling `counts[missing_key]` silently **inserts** a zero-initialized value! Always check `if (auto it = counts.find(key); it != counts.end())` during read-only inspection passes so memory never swells with phantom default keys."
+        },
+        {
+          "id": "cpp-m2-quiz",
+          "type": "quiz",
+          "title": "STL Algorithms & UB Defense Check",
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "cpp-q-m2-1",
+              "prompt": "Why does returning `a.start <= b.start` in a `std::sort` comparator invoke UB?",
+              "options": [
+                "Violates strict weak ordering irreflexivity (`comp(x,x)` must be `false`)",
+                "C++ forbids lambdas inside sort",
+                "Always reverses arrays",
+                "Requires global pointer"
+              ],
+              "correctIndex": 0,
+              "explanation": "Always write strict `<`."
+            },
+            {
+              "id": "cpp-q-m2-2",
+              "prompt": "What happens to `&vec[0]` if `vec.push_back(x)` triggers capacity growth?",
+              "options": [
+                "Stays untouched",
+                "Becomes dangling reference pointing to freed heap memory (UB)",
+                "Updates automatically",
+                "Compiles cleanly cleanly safe"
+              ],
+              "correctIndex": 1,
+              "explanation": "Reallocation frees old vector storage."
+            },
+            {
+              "id": "cpp-q-m2-3",
+              "prompt": "How skip multiple reallocations when pushing `n` known elements?",
+              "options": [
+                "Call `vec.reserve(n)` beforehand",
+                "Call `vec.shrink_to_fit()` each iteration",
+                "Use `new` raw pointers",
+                "Pass by value"
+              ],
+              "correctIndex": 0,
+              "explanation": "`reserve(n)` allocates needed heap capacity upfront."
+            },
+            {
+              "id": "cpp-q-m2-4",
+              "prompt": "When merging sorted intervals `[a,b]` and `[c,d]` with `c <= b`, new end becomes?",
+              "options": [
+                "`b` always",
+                "`std::max(b, d)` (handles `[1,10]` containing `[2,4]`)",
+                "`d` always",
+                "`a + d`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Inner enclosed intervals must not shrink prior end `b`!"
+            },
+            {
+              "id": "cpp-q-m2-5",
+              "prompt": "Complexities of sorting `n` pairs + merging overlapping pass?",
+              "options": [
+                "O(n^2)",
+                "O(n log n)",
+                "O(log n)",
+                "O(1)"
+              ],
+              "correctIndex": 1,
+              "explanation": "`std::sort` dominates at O(n log n) plus O(n) linear scan."
+            }
+          ]
+        },
+        {
+          "id": "cpp-m2-lab",
+          "type": "lab",
+          "title": "Lab 3: Sort & Merge Overlapping Intervals",
+          "estimatedMins": 18,
+          "language": "cpp",
+          "objective": "Read `n` pairs `start end`, sort cleanly with `<`, merge touching/overlapping spans (`<=`), and print.",
+          "steps": [
+            "Sort using strict `<`.",
+            "Extend `out.back().second = std::max(out.back().second, ivs[i].second)` when `ivs[i].first <= out.back().second`.",
+            "Print merged `[s e]` pairs."
+          ],
+          "hints": [
+            "Condition `ivs[i].first <= out.back().second` cleanly merges `[1, 4]` and `[4, 5]`."
+          ],
+          "solutionTakeaway": "Strict `<` sort + single linear pass cleanly merges arbitrary overlapping spans.",
+          "starterCode": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nstd::vector<std::pair<int, int>> merge_intervals(std::vector<std::pair<int, int>> ivs) {\n    // TODO: sort and merge overlapping [start, end] pairs\n    return {};\n}\n\nint main() {\n    int n;\n    if (!(std::cin >> n) || n <= 0) return 0;\n    std::vector<std::pair<int, int>> ivs(n);\n    for (int i = 0; i < n; ++i) std::cin >> ivs[i].first >> ivs[i].second;\n\n    for (const auto& [s, e] : merge_intervals(std::move(ivs))) {\n        std::cout << s << \" \" << e << \"\\n\";\n    }\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "cpp-m2-tc1",
+              "input": "4\n1 3\n8 10\n2 6\n15 18",
+              "expectedStdout": "1 6\n8 10\n15 18"
+            },
+            {
+              "id": "cpp-m2-tc2",
+              "input": "2\n1 4\n4 5",
+              "expectedStdout": "1 5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cpp-m3",
+      "title": "Quick C++ Systems Revision & Final Exam",
+      "summary": "RAII & UB checklist, parameter passing table, flashcards, and timed Final Exam.",
+      "items": [
+        {
+          "id": "cpp-m3-rev",
+          "type": "revision",
+          "title": "Quick Revision: Modern C++ Safety & STL Sheet",
+          "estimatedMins": 9,
+          "summaryPoints": [
+            "Use `const T&` for read-only container borrows; `std::unique_ptr` + `std::move` for exclusive heap ownership.",
+            "Break `shared_ptr` cycles using `weak_ptr`.",
+            "Enforce strict `<` in `std::sort` comparators and never return references to local stack variables."
+          ],
+          "referenceTables": [
+            {
+              "id": "cpp-ub-tbl",
+              "title": "Undefined Behavior Traps & C++20 Replacements",
+              "headers": [
+                "Trap",
+                "Result",
+                "Safe Fix"
+              ],
+              "rows": [
+                [
+                  "Manual `new`/`delete`",
+                  "Leaks on exception",
+                  "`std::make_unique` / `std::vector`"
+                ],
+                [
+                  "Dangling local ref",
+                  "Reads freed stack frame",
+                  "Return by value"
+                ],
+                [
+                  "Comparator `<=`",
+                  "Sort crashes / OOB reads",
+                  "Strict `<`"
+                ]
+              ]
+            }
+          ],
+          "commonMistakes": [
+            {
+              "mistake": "Copying `std::unique_ptr<T> b = a;`",
+              "whyItFails": "Copy constructor intentionally deleted.",
+              "fix": "Use `std::move(a)` explicitly."
+            }
+          ],
+          "flashcards": [
+            {
+              "id": "cpp-fc-1",
+              "topicTag": "Overhead",
+              "front": "Extra RAM/CPU cost of default `std::unique_ptr<T>` over raw `T*`?",
+              "back": "Zero extra bytes and zero extra runtime cost."
+            },
+            {
+              "id": "cpp-fc-2",
+              "topicTag": "Lifetimes",
+              "front": "Destructor order for stack locals?",
+              "back": "Exact reverse order of declaration (LIFO)."
+            },
+            {
+              "id": "cpp-fc-3",
+              "topicTag": "Sort",
+              "front": "What property MUST `std::sort` comparators satisfy?",
+              "back": "Strict Weak Ordering (`comp(x, x)` must be `false`)."
+            },
+            {
+              "id": "cpp-fc-4",
+              "topicTag": "Graphs",
+              "front": "How prevent parent-child `shared_ptr` leaks?",
+              "back": "Store child->parent back-link as `std::weak_ptr`."
+            }
+          ]
+        },
+        {
+          "id": "cpp-m3-exam",
+          "type": "exam",
+          "title": "Final Certification Exam: Modern C++20 Systems",
+          "durationMins": 22,
+          "passScore": 75,
+          "questions": [
+            {
+              "id": "cpp-fe-1",
+              "prompt": "Zero-copy read-only parameter for `std::vector<int>`?",
+              "options": [
+                "`vector<int> v`",
+                "`const vector<int>& v`",
+                "`unique_ptr<vector<int>>`",
+                "`vector<int>&&`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Borrows without heap copy."
+            },
+            {
+              "id": "cpp-fe-2",
+              "prompt": "State of `p` after `auto q = std::move(p);`?",
+              "options": [
+                "`p == nullptr`, `q` owns resource",
+                "Both own resource",
+                "Freed immediately",
+                "Compile error"
+              ],
+              "correctIndex": 0,
+              "explanation": "Exclusive ownership moves cleanly."
+            },
+            {
+              "id": "cpp-fe-3",
+              "prompt": "Why avoid `best = 0` initializing running max?",
+              "options": [
+                "Wrong answer on all-negative inputs",
+                "32-bit overflow",
+                "Illegal in C++20",
+                "Slower loop"
+              ],
+              "correctIndex": 0,
+              "explanation": "Seed from `nums[0]`."
+            },
+            {
+              "id": "cpp-fe-4",
+              "prompt": "Risk holding `&vec[0]` across `vec.push_back(x)`?",
+              "options": [
+                "Auto-updated",
+                "Reallocation creates dangling UB reference",
+                "Throws cleanly",
+                "No risk"
+              ],
+              "correctIndex": 1,
+              "explanation": "Realloc frees old buffer."
+            },
+            {
+              "id": "cpp-fe-5",
+              "prompt": "Why use `std::make_unique<T>()` rather than raw `new T()`?",
+              "options": [
+                "Exception-safe and concise ownership from construction",
+                "Runs on GPU",
+                "Disables destructors",
+                "Bypasses alignment"
+              ],
+              "correctIndex": 0,
+              "explanation": "Eliminates naked `new` leak windows."
+            },
+            {
+              "id": "cpp-fe-6",
+              "prompt": "Effect of comparator `<=` in `std::sort`?",
+              "options": [
+                "Valid",
+                "Violates strict weak ordering (UB)",
+                "Faster sort",
+                "Sorts descending"
+              ],
+              "correctIndex": 1,
+              "explanation": "Strict `<` is mandatory."
+            },
+            {
+              "id": "cpp-fe-7",
+              "prompt": "Role of `std::weak_ptr::lock()`?",
+              "options": [
+                "Allocates copy",
+                "Safely produces temporary `shared_ptr` if resource still alive",
+                "Deletes object immediately",
+                "Locks CPU thread"
+              ],
+              "correctIndex": 1,
+              "explanation": "Prevents use-after-free checks cleanly."
+            },
+            {
+              "id": "cpp-fe-8",
+              "prompt": "How prevent vector heap reallocations across `n` pushes?",
+              "options": [
+                "`vec.reserve(n)`",
+                "`vec.clear()`",
+                "`vec.shrink_to_fit()`",
+                "`std::move(vec)`"
+              ],
+              "correctIndex": 0,
+              "explanation": "Pre-reserves contiguous storage upfront."
+            },
+            {
+              "id": "cpp-fe-9",
+              "prompt": "Lifetime of local `Resource r;` inside scope `{ ... }` when an exception is thrown?",
+              "options": [
+                "Leaked",
+                "`~Resource()` runs cleanly during stack unwinding",
+                "Deferred to OS shutdown",
+                "Copied globally"
+              ],
+              "correctIndex": 1,
+              "explanation": "C++ unwinds stack objects invoking destructors deterministically."
+            },
+            {
+              "id": "cpp-fe-10",
+              "prompt": "Safe return pattern for building a new string inside helper function?",
+              "options": [
+                "`const std::string&` to local",
+                "`std::string` by value (NRVO/move)",
+                "`char*` stack buffer",
+                "`void*`"
+              ],
+              "correctIndex": 1,
+              "explanation": "Return-value optimization moves ownership zero-cost cleanly."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
