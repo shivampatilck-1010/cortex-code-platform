@@ -1,19 +1,49 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
-import { getCourseByIdOrSlug } from '@/data/courses';
+import { loadCourseByIdOrSlug } from '@/data/courses/loader';
 import { CoursePlayerShell } from '@/components/learn/CoursePlayerShell';
+import type { Course } from '@/types/learn';
 
 function CoursePlayerRouteInner() {
   const params = useParams<{ courseId: string }>();
   const searchParams = useSearchParams();
 
   const courseId = typeof params?.courseId === 'string' ? params.courseId : '';
-  const course = getCourseByIdOrSlug(courseId);
   const lessonId = searchParams?.get('lesson');
+
+  const [course, setCourse] = useState<Course | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    loadCourseByIdOrSlug(courseId)
+      .then((loaded) => {
+        if (!active) return;
+        setCourse(loaded ?? null);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCourse(null);
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#15181E] text-zinc-400 flex items-center justify-center text-[13px] font-mono">
+        Loading course curriculum...
+      </div>
+    );
+  }
 
   if (!course) {
     return (

@@ -30,7 +30,8 @@ import {
   type ActiveLearnSnippetContext,
 } from '@/components/sidebar/LearnSidebar';
 import type { Course, LabLesson } from '@/types/learn';
-import { getCourseByIdOrSlug, findLessonInCourse } from '@/data/courses';
+import { loadCourseByIdOrSlug } from '@/data/courses/loader';
+import { findLessonInCourse } from '@/data/courses/stats';
 import { PracticeHub } from '@/components/practice/PracticeHub';
 import {
   PracticeBottomTab,
@@ -2011,36 +2012,41 @@ function CloudIDEPageInner() {
 
       const fallbackLang = getLanguageConfig(langParam || 'python');
       const fallbackName = filenameParam?.trim() || `snippet${fallbackLang.fileExtension}`;
-      let fallbackCode = fallbackLang.starterCode || '';
-      if (courseParam && lessonParam && filenameParam) {
-        const matchedCourse = getCourseByIdOrSlug(courseParam);
-        const matchedLesson = matchedCourse
-          ? findLessonInCourse(matchedCourse, lessonParam)
-          : undefined;
-        if (matchedLesson?.item.type === 'notes') {
-          const targetName = filenameParam.trim().toLowerCase();
-          const secWithCode = matchedLesson.item.sections.find(
-            (s) => s.codeBlock && s.codeBlock.filename.trim().toLowerCase() === targetName
-          );
-          if (secWithCode?.codeBlock) {
-            fallbackCode = secWithCode.codeBlock.code;
+      void (async () => {
+        let fallbackCode = fallbackLang.starterCode || '';
+        if (courseParam && lessonParam && filenameParam) {
+          const matchedCourse = await loadCourseByIdOrSlug(courseParam);
+          const matchedLesson = matchedCourse
+            ? findLessonInCourse(matchedCourse, lessonParam)
+            : undefined;
+          if (matchedLesson?.item.type === 'notes') {
+            const targetName = filenameParam.trim().toLowerCase();
+            const secWithCode = matchedLesson.item.sections.find(
+              (s) => s.codeBlock && s.codeBlock.filename.trim().toLowerCase() === targetName
+            );
+            if (secWithCode?.codeBlock) {
+              fallbackCode = secWithCode.codeBlock.code;
+            }
           }
         }
-      }
-      void hydrateSnippetContext({
-        code: fallbackCode,
-        language: fallbackLang.id,
-        filename: fallbackName,
-        courseId: courseParam || undefined,
-        lessonId: lessonParam || undefined,
-      });
+        await hydrateSnippetContext({
+          code: fallbackCode,
+          language: fallbackLang.id,
+          filename: fallbackName,
+          courseId: courseParam || undefined,
+          lessonId: lessonParam || undefined,
+        });
+      })();
       return;
     }
 
     if (courseParam && lessonParam) {
-      const course = getCourseByIdOrSlug(courseParam);
-      const found = course ? findLessonInCourse(course, lessonParam) : undefined;
-      if (course && found) {
+      let active = true;
+      void (async () => {
+        const course = await loadCourseByIdOrSlug(courseParam);
+        if (!active || !course) return;
+        const found = findLessonInCourse(course, lessonParam);
+        if (!found) return;
         hydratedQueryLearnRef.current = learnKey;
         if (found.item.type === 'lab') {
           void hydrateLabLesson(course, found.item, false);
@@ -2056,7 +2062,10 @@ function CloudIDEPageInner() {
           setActiveSidebarTab('learn');
           setIsSidebarOpen(true);
         }
-      }
+      })();
+      return () => {
+        active = false;
+      };
     }
   }, [
     isProjectLoading,

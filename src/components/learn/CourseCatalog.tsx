@@ -12,9 +12,10 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import { COURSE_CATEGORIES, COURSES, getCourseStats } from '@/data/courses';
+import { COURSE_SUMMARIES } from '@/data/courses/catalog';
+import { COURSE_CATEGORIES } from '@/data/courses/stats';
 import { useCortexTheme, useLearnProgress } from '@/hooks';
-import type { Course, CourseCategory } from '@/types/learn';
+import type { CourseCategory, CourseSummary } from '@/types/learn';
 import { CourseCard } from './CourseCard';
 import { SandboxDrawer } from './SandboxDrawer';
 
@@ -44,7 +45,7 @@ const HERO_SLIDES: HeroSlide[] = [
     gradient: 'from-[#180705] via-[#6B1508] to-[#A62E09]',
     mockupEyebrow: 'INTERACTIVE COURSE TRACK',
     mockupTitle: 'Python & Data Structures',
-    mockupMeta: '2 Modules · 2 IDE Labs · Timed Exam',
+    mockupMeta: '5 Modules · 4 IDE Labs · Quick Revision · Exam',
   },
   {
     id: 'slide-systems',
@@ -56,7 +57,7 @@ const HERO_SLIDES: HeroSlide[] = [
     gradient: 'from-[#0B132B] via-[#1C2541] to-[#1D4E89]',
     mockupEyebrow: 'SYSTEMS & DATABASES',
     mockupTitle: 'Modern C++ & SQL',
-    mockupMeta: 'RAII Lifetimes · Window Functions · Live Sandbox',
+    mockupMeta: 'From-Scratch Basics · Window Functions · Live IDE',
   },
   {
     id: 'slide-ml',
@@ -68,7 +69,7 @@ const HERO_SLIDES: HeroSlide[] = [
     gradient: 'from-[#0D1B1E] via-[#133C38] to-[#1B5E4A]',
     mockupEyebrow: 'APPLIED AI & WEB',
     mockupTitle: 'ML & Data Pipelines',
-    mockupMeta: 'Gradient Descent · Statistics · Node.js Async',
+    mockupMeta: 'Gradient Descent · Statistics · Flashcards',
   },
 ];
 
@@ -107,7 +108,7 @@ const GUIDE_GOALS: Array<{
 export const CourseCatalog: React.FC = () => {
   const router = useRouter();
   const { isDarkMode, toggleTheme } = useCortexTheme();
-  const { hydrated, getCourseProgress } = useLearnProgress();
+  const { hydrated, getSummaryProgress } = useLearnProgress();
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('All Courses');
   const [searchQuery, setSearchQuery] = useState('');
@@ -128,7 +129,7 @@ export const CourseCatalog: React.FC = () => {
   };
 
   const filteredAndSorted = useMemo(() => {
-    const base = COURSES.filter((c) => {
+    const base = COURSE_SUMMARIES.filter((c) => {
       if (activeCategory !== 'All Courses' && c.category !== activeCategory) {
         return false;
       }
@@ -145,7 +146,7 @@ export const CourseCatalog: React.FC = () => {
         sorted.sort((a, b) => b.estimatedHours - a.estimatedHours);
         break;
       case 'lessons':
-        sorted.sort((a, b) => getCourseStats(b).totalItems - getCourseStats(a).totalItems);
+        sorted.sort((a, b) => b.stats.totalItems - a.stats.totalItems);
         break;
       case 'latest':
         sorted.sort((a, b) => (b.publishedOrder ?? 0) - (a.publishedOrder ?? 0));
@@ -160,14 +161,14 @@ export const CourseCatalog: React.FC = () => {
 
   const latestCourses = useMemo(
     () =>
-      [...COURSES]
+      [...COURSE_SUMMARIES]
         .sort((a, b) => (b.publishedOrder ?? 0) - (a.publishedOrder ?? 0))
         .slice(0, 4),
     []
   );
 
   const followingCourses = useMemo(
-    () => COURSES.filter((c) => c.following !== false),
+    () => COURSE_SUMMARIES.filter((c) => c.following !== false),
     []
   );
 
@@ -178,15 +179,15 @@ export const CourseCatalog: React.FC = () => {
 
   const slide = HERO_SLIDES[heroIdx] ?? HERO_SLIDES[0];
 
-  const openCourse = (course: Course) => {
+  const openCourse = (course: CourseSummary) => {
     router.push(`/learn/${course.slug}`);
   };
 
-  const getProgressNumbers = (course: Course) => {
+  const getProgressNumbers = (course: CourseSummary) => {
     if (!hydrated) {
       return { pct: 0, completedCount: 0 };
     }
-    const summary = getCourseProgress(course);
+    const summary = getSummaryProgress(course);
     return {
       pct: summary.pct,
       completedCount: summary.completedCount,
@@ -512,7 +513,7 @@ export const CourseCatalog: React.FC = () => {
                   Latest Courses
                 </h2>
                 <span className="text-[12.5px] text-[#64748B] dark:text-zinc-400">
-                  Notes · Quizzes · IDE Labs · Exams
+                  Notes · Revisions · Quizzes · IDE Labs · Exams
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
@@ -602,7 +603,7 @@ export const CourseCatalog: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {GUIDE_GOALS.map((g) => {
-                const target = COURSES.find((c) => c.id === g.courseId) ?? COURSES[0];
+                const target = COURSE_SUMMARIES.find((c) => c.id === g.courseId) ?? COURSE_SUMMARIES[0];
                 return (
                   <button
                     key={g.id}

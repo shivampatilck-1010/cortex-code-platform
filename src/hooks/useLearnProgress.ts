@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   Course,
+  CourseSummary,
   ExamAttemptRecord,
   LearnProgressState,
   LessonItem,
@@ -58,6 +59,11 @@ export interface UseLearnProgressReturn {
   getLabCheckedSteps: (lessonId: string) => number[];
   setLastVisitedLesson: (courseId: string, lessonId: string) => void;
   getCourseProgress: (course: Course) => CourseProgressSummary;
+  getSummaryProgress: (summary: CourseSummary) => {
+    completedCount: number;
+    totalCount: number;
+    pct: number;
+  };
   getInProgressCourses: (courses: Course[]) => InProgressCourseEntry[];
 }
 
@@ -387,6 +393,17 @@ export function computeCourseProgress(
   };
 }
 
+export function computeSummaryProgress(
+  progress: LearnProgressState,
+  summary: CourseSummary
+): { completedCount: number; totalCount: number; pct: number } {
+  const completedSet = new Set(progress.completedItemIds);
+  const totalCount = summary.lessonIds.length;
+  const completedCount = summary.lessonIds.filter((id) => completedSet.has(id)).length;
+  const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  return { completedCount, totalCount, pct };
+}
+
 export function computeInProgressCourses(
   progress: LearnProgressState,
   courses: Course[]
@@ -656,6 +673,11 @@ export function useLearnProgress(): UseLearnProgressReturn {
     [progress]
   );
 
+  const getSummaryProgress = useCallback(
+    (summary: CourseSummary) => computeSummaryProgress(progress, summary),
+    [progress]
+  );
+
   const getInProgressCourses = useCallback(
     (courses: Course[]) => computeInProgressCourses(progress, courses),
     [progress]
@@ -673,6 +695,7 @@ export function useLearnProgress(): UseLearnProgressReturn {
     getLabCheckedSteps,
     setLastVisitedLesson,
     getCourseProgress,
+    getSummaryProgress,
     getInProgressCourses,
   };
 }

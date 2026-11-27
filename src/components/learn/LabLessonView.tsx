@@ -30,6 +30,23 @@ interface LabLessonViewProps {
   onNextItem: () => void;
 }
 
+function renderInlineCode(text: string): React.ReactNode {
+  const parts = text.split(/(`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-[#0F172A] dark:text-[#F3912E]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export const LabLessonView: React.FC<LabLessonViewProps> = ({
   courseId,
   lesson,
@@ -52,10 +69,12 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
   const [testCases, setTestCases] = useState<TestCase[]>(() => resolveLabTestCases(lesson));
   const [isRunning, setIsRunning] = useState(false);
   const [hasExecutedOnce, setHasExecutedOnce] = useState(false);
+  const [revealedHints, setRevealedHints] = useState(0);
 
   // Restore saved edits per lab lesson
   useEffect(() => {
     setHasExecutedOnce(false);
+    setRevealedHints(0);
     setTestCases(resolveLabTestCases(lesson));
     if (typeof window !== 'undefined') {
       try {
@@ -169,7 +188,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
               Objective
             </div>
             <p className="text-[13.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
-              {lesson.objective}
+              {renderInlineCode(lesson.objective)}
             </p>
           </div>
 
@@ -205,13 +224,64 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
                           : 'text-[#0F172A] dark:text-zinc-200'
                       }`}
                     >
-                      {step}
+                      {renderInlineCode(step)}
                     </span>
                   </button>
                 );
               })}
             </div>
           </div>
+
+          {(lesson.hints?.length ?? 0) > 0 && (
+            <div className="rounded-xl border border-[#E2E8F0] dark:border-white/[0.07] bg-white dark:bg-[#22252C] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+                  Guided Hints ({revealedHints}/{lesson.hints!.length})
+                </span>
+                <div className="flex items-center gap-2">
+                  {revealedHints > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealedHints(0)}
+                      className="text-[11px] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+                    >
+                      Hide
+                    </button>
+                  )}
+                  {revealedHints < lesson.hints!.length && (
+                    <button
+                      type="button"
+                      data-testid="lab-reveal-hint-btn"
+                      onClick={() =>
+                        setRevealedHints((n) => Math.min(lesson.hints!.length, n + 1))
+                      }
+                      className="text-[11.5px] font-semibold text-[#F3912E] hover:underline"
+                    >
+                      Reveal Hint {revealedHints + 1}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {revealedHints > 0 && (
+                <ul className="space-y-1.5 text-[12.5px] text-slate-700 dark:text-zinc-300 list-disc pl-4">
+                  {lesson.hints!.slice(0, revealedHints).map((hint, hIdx) => (
+                    <li key={hIdx}>{renderInlineCode(hint)}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {(allPassed || isCompleted) && lesson.solutionTakeaway && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3.5 space-y-1">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+                Key Pattern Takeaway
+              </div>
+              <p className="text-[12.5px] leading-relaxed text-slate-700 dark:text-zinc-200">
+                {renderInlineCode(lesson.solutionTakeaway)}
+              </p>
+            </div>
+          )}
 
           {(allPassed || isCompleted) && hasNext && (
             <button

@@ -15,17 +15,21 @@ import {
   Moon,
   PanelLeft,
   Sun,
+  Zap,
 } from 'lucide-react';
-import { findLessonInCourse, flattenCourseLessons } from '@/data/courses';
+import { findLessonInCourse, flattenCourseLessons } from '@/data/courses/stats';
 import { useCortexTheme, useLearnProgress } from '@/hooks';
 import type { Course, LessonItem, NotesCodeBlock } from '@/types/learn';
 import { ExamLessonView } from './ExamLessonView';
 import { LabLessonView } from './LabLessonView';
 import { NotesLessonView } from './NotesLessonView';
 import { QuizLessonView } from './QuizLessonView';
+import { RevisionLessonView } from './RevisionLessonView';
 import { SandboxDrawer } from './SandboxDrawer';
 
 export const LEARN_PENDING_SNIPPET_KEY = 'cortex_ide_pending_snippet';
+
+type SyllabusFilter = 'all' | 'notes' | 'revision' | 'practice';
 
 interface CoursePlayerShellProps {
   course: Course;
@@ -36,6 +40,8 @@ function getItemIcon(type: LessonItem['type']) {
   switch (type) {
     case 'notes':
       return BookOpen;
+    case 'revision':
+      return Zap;
     case 'quiz':
       return HelpCircle;
     case 'lab':
@@ -81,6 +87,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
   });
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [syllabusFilter, setSyllabusFilter] = useState<SyllabusFilter>('all');
   const [openModules, setOpenModules] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(course.modules.map((m) => [m.id, true]))
   );
@@ -203,7 +210,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
       ? 'max-w-[1320px]'
       : activeItem.type === 'notes'
         ? 'max-w-[780px]'
-        : 'max-w-[820px]';
+        : 'max-w-[840px]';
 
   return (
     <div
@@ -313,10 +320,50 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                     style={{ width: `${courseProgress.pct}%` }}
                   />
                 </div>
+                <div
+                  className="grid grid-cols-4 gap-1 pt-1"
+                  role="tablist"
+                  aria-label="Filter syllabus lessons"
+                >
+                  {(
+                    [
+                      ['all', 'All'],
+                      ['notes', 'Notes'],
+                      ['revision', 'Revision'],
+                      ['practice', 'Practice'],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const active = syllabusFilter === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`syllabus-filter-${key}`}
+                        onClick={() => setSyllabusFilter(key)}
+                        className={`h-6 rounded-md text-[11px] font-medium transition-colors ${
+                          active
+                            ? 'bg-[#F3912E]/15 text-[#F3912E] font-semibold'
+                            : 'text-[#64748B] dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex-1 overflow-y-auto p-3 space-y-3">
                 {course.modules.map((mod, mIdx) => {
+                  const visibleItems = mod.items.filter((item) => {
+                    if (syllabusFilter === 'all') return true;
+                    if (syllabusFilter === 'notes') return item.type === 'notes';
+                    if (syllabusFilter === 'revision') return item.type === 'revision';
+                    return item.type === 'quiz' || item.type === 'lab' || item.type === 'exam';
+                  });
+                  if (visibleItems.length === 0) return null;
                   const isOpen = openModules[mod.id] ?? true;
                   return (
                     <div key={mod.id} className="space-y-1">
@@ -343,7 +390,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
 
                       {isOpen && (
                         <div className="space-y-0.5 pl-1">
-                          {mod.items.map((item) => {
+                          {visibleItems.map((item) => {
                             const Icon = getItemIcon(item.type);
                             const isActive = item.id === activeItem.id;
                             const isDone = hydrated && completedSet.has(item.id);
@@ -378,6 +425,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                                   <div className="text-[11px] text-[#64748B] dark:text-zinc-500 capitalize mt-0.5">
                                     {item.type}
                                     {item.type === 'notes' ? ` · ${item.readMins}m` : ''}
+                                    {item.type === 'revision' ? ` · ${item.estimatedMins}m` : ''}
                                     {item.type === 'lab' ? ` · ${item.estimatedMins}m` : ''}
                                     {item.type === 'exam' ? ` · ${item.durationMins}m` : ''}
                                   </div>
@@ -406,6 +454,24 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
           <div className={`${canvasWidthClass} mx-auto px-5 sm:px-8 py-8 pb-20`}>
             {activeItem.type === 'notes' && (
               <NotesLessonView
+                lesson={activeItem}
+                moduleIndex={activeInfo.moduleIndex}
+                moduleTitle={activeInfo.module.title}
+                isCompleted={hydrated && completedSet.has(activeItem.id)}
+                hasPrev={hasPrev}
+                hasNext={hasNext}
+                attribution={course.attribution}
+                onPrev={handlePrevItem}
+                onCompleteAndContinue={() => {
+                  markItemCompleted(course.id, activeItem.id, true);
+                  if (hasNext) handleNextItem();
+                }}
+                onTryInIde={handleTryInIde}
+              />
+            )}
+
+            {activeItem.type === 'revision' && (
+              <RevisionLessonView
                 lesson={activeItem}
                 moduleIndex={activeInfo.moduleIndex}
                 moduleTitle={activeInfo.module.title}

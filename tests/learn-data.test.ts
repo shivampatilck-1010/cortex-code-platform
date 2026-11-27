@@ -11,7 +11,9 @@ import {
   flattenCourseLessons,
   getCourseByIdOrSlug,
   getCourseStats,
+  toCourseSummary,
 } from '../src/data/courses';
+import { COURSE_SUMMARIES } from '../src/data/courses/catalog';
 import { CHALLENGES } from '../src/lib/challenges/challenges-data';
 import { getLanguageConfig } from '../src/config/languages';
 import {
@@ -28,7 +30,13 @@ import {
   reduceToggleLabStep,
   saveLearnProgress,
 } from '../src/hooks/useLearnProgress';
-import type { LabLesson, NotesLesson, QuizLesson, ExamLesson } from '../src/types/learn';
+import type {
+  LabLesson,
+  NotesLesson,
+  QuizLesson,
+  ExamLesson,
+  RevisionLesson,
+} from '../src/types/learn';
 
 function runSection(name: string, fn: () => void): void {
   fn();
@@ -58,6 +66,14 @@ function main(): void {
       'Systems & C++',
     ]);
     assert.ok(COURSES.length >= 8, `Expected at least 8 courses across categories, got ${COURSES.length}`);
+    assert.deepEqual(COURSE_SUMMARIES, COURSES.map(toCourseSummary));
+
+    const posterAccents = new Set(COURSES.map((c) => c.poster?.accentHex));
+    assert.equal(
+      posterAccents.size,
+      COURSES.length,
+      'Each course poster must use a distinct domain accent color'
+    );
 
     const courseIds = new Set<string>();
     const courseSlugs = new Set<string>();
@@ -83,7 +99,14 @@ function main(): void {
       assert.ok(course.attribution, `Course ${course.id} must include attribution`);
       assert.ok(course.attribution.sourceName.trim().length > 0);
       assert.ok(course.attribution.license.trim().length > 0);
-      assert.ok(course.modules.length > 0, `Course ${course.id} must have at least 1 module`);
+      assert.ok(
+        course.modules.length >= 4,
+        `Course ${course.id} must have >= 4 comprehensive modules, got ${course.modules.length}`
+      );
+      const stats = getCourseStats(course);
+      assert.ok(stats.revisionCount >= 1, `Course ${course.id} must include quick revision sheets`);
+      assert.ok(stats.examCount >= 1, `Course ${course.id} must include a timed exam`);
+      assert.ok(stats.labCount >= 1, `Course ${course.id} must include runnable IDE labs`);
 
       assert.equal(
         bannedPlaceholderRegex.test(`${course.title} ${course.description}`),
@@ -131,6 +154,22 @@ function main(): void {
                   `Unsupported codeBlock language: ${sec.codeBlock.language}`
                 );
               }
+            }
+          } else if (item.type === 'revision') {
+            const rev = item as RevisionLesson;
+            assert.ok(rev.estimatedMins > 0);
+            assert.ok(rev.summaryPoints.length > 0);
+            assert.ok(rev.referenceTables.length > 0);
+            assert.ok(rev.commonMistakes.length > 0);
+            assert.ok(rev.flashcards.length >= 4);
+            for (const card of rev.flashcards) {
+              assert.ok(card.front.trim().length > 0);
+              assert.ok(card.back.trim().length > 0);
+              assert.equal(
+                bannedPlaceholderRegex.test(`${card.front} ${card.back}`),
+                false,
+                `Placeholder prose in flashcard ${card.id}`
+              );
             }
           } else if (item.type === 'quiz' || item.type === 'exam') {
             const assessment = item as QuizLesson | ExamLesson;
@@ -192,7 +231,7 @@ function main(): void {
     assert.equal(pyCourse.slug, 'python-dsa-mastery');
     assert.equal(pyCourse.track, 'Python & DSA');
     assert.equal(pyCourse.level, 'Beginner');
-    assert.equal(pyCourse.modules.length, 2);
+    assert.equal(pyCourse.modules.length, 5);
 
     const pyMod1Quiz = findLessonInCourse(pyCourse, 'py-m1-quiz')?.item as QuizLesson;
     assert.equal(pyMod1Quiz.type, 'quiz');
@@ -257,13 +296,14 @@ function main(): void {
     const pyCourse = getCourseByIdOrSlug('python-dsa')!;
     const flat = flattenCourseLessons(pyCourse);
     const stats = getCourseStats(pyCourse);
-    assert.equal(stats.moduleCount, 2);
-    assert.equal(stats.notesCount, 2);
-    assert.equal(stats.quizCount, 2);
-    assert.equal(stats.labCount, 2);
-    assert.equal(stats.examCount, 1);
+    assert.equal(stats.moduleCount, 5);
+    assert.equal(stats.notesCount, 4);
+    assert.equal(stats.revisionCount, 1);
+    assert.equal(stats.quizCount, 4);
+    assert.equal(stats.labCount, 4);
+    assert.equal(stats.examCount, 2);
     assert.equal(stats.totalItems, flat.length);
-    assert.equal(stats.totalItems, 7);
+    assert.equal(stats.totalItems, 15);
 
     const found = findLessonInCourse(pyCourse, 'py-m2-notes');
     assert.ok(found);
@@ -276,10 +316,19 @@ function main(): void {
     const filesToAudit = [
       'src/types/learn.ts',
       'src/data/courses/python-dsa.ts',
+      'src/data/courses/python-core.ts',
+      'src/data/courses/ml-foundations.ts',
+      'src/data/courses/data-science-pipelines.ts',
+      'src/data/courses/web-js-architecture.ts',
+      'src/data/courses/cyber-security.ts',
       'src/data/courses/cpp-systems.ts',
       'src/data/courses/sql-design.ts',
-      'src/data/courses/extended-courses.ts',
+      'src/data/courses/catalog.ts',
+      'src/data/courses/loader.ts',
+      'src/data/courses/stats.ts',
       'src/data/courses/index.ts',
+      'src/components/learn/CoursePoster.tsx',
+      'src/components/learn/RevisionLessonView.tsx',
       'src/lib/execution/lab-runner.ts',
       'src/hooks/useCortexTheme.ts',
       'src/hooks/useLearnProgress.ts',
@@ -371,8 +420,8 @@ function main(): void {
 
     const pySummary = computeCourseProgress(state, pyCourse);
     assert.equal(pySummary.completedCount, 3);
-    assert.equal(pySummary.totalCount, 7);
-    assert.equal(pySummary.pct, 43);
+    assert.equal(pySummary.totalCount, 15);
+    assert.equal(pySummary.pct, 20);
     assert.equal(pySummary.resumeLessonId, 'py-m1-exam');
 
     const inProgress = computeInProgressCourses(state, COURSES);
@@ -492,6 +541,45 @@ ORDER BY payroll_rank ASC, d.name ASC;`;
     const labRows = db2.prepare(labStmts[labStmts.length - 1]).all();
     const formatted = labRows.map((r) => Object.values(r).join('|')).join('\n');
     assert.equal(formatted, sqlLab.testCases![0].expectedStdout);
+
+    // Verify Module 0 and Module 2 SQL labs against SQLite
+    const sqlLab0 = findLessonInCourse(sqlCourse, 'sql-m0-lab')!.item as LabLesson;
+    const refQuery0 = `${sqlLab0.starterCode}
+SELECT name, COALESCE(category, 'General') AS effective_category, price
+FROM products
+WHERE active = 1 AND price >= 20
+ORDER BY price DESC, name ASC;`;
+    const db0 = new DatabaseSync(':memory:');
+    const stmts0 = refQuery0.split(';').map((s) => s.trim()).filter(Boolean);
+    for (let i = 0; i < stmts0.length - 1; i++) db0.exec(`${stmts0[i]};`);
+    const rows0 = db0.prepare(stmts0[stmts0.length - 1]).all();
+    assert.equal(
+      rows0.map((r) => Object.values(r).join('|')).join('\n'),
+      sqlLab0.testCases![0].expectedStdout
+    );
+
+    const sqlLab2 = findLessonInCourse(sqlCourse, 'sql-m2-lab')!.item as LabLesson;
+    const refQuery2 = `${sqlLab2.starterCode}
+WITH ranked AS (
+  SELECT dept, name, salary,
+         ROW_NUMBER() OVER (PARTITION BY dept ORDER BY salary DESC, name ASC) AS rn
+  FROM staff
+)
+SELECT dept, name, salary FROM ranked WHERE rn = 1 ORDER BY dept ASC;`;
+    const db3 = new DatabaseSync(':memory:');
+    const stmts2 = refQuery2
+      .split(/\r?\n/)
+      .filter((ln) => !ln.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = 0; i < stmts2.length - 1; i++) db3.exec(`${stmts2[i]};`);
+    const rows2 = db3.prepare(stmts2[stmts2.length - 1]).all();
+    assert.equal(
+      rows2.map((r) => Object.values(r).join('|')).join('\n'),
+      sqlLab2.testCases![0].expectedStdout
+    );
   });
 
   console.log('All M1 learn-data tests passed.');

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -15,7 +15,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { Course, LabLesson, NotesLesson } from '@/types/learn';
-import { findLessonInCourse, getCourseByIdOrSlug } from '@/data/courses';
+import { loadCourseByIdOrSlug } from '@/data/courses/loader';
+import { findLessonInCourse } from '@/data/courses/stats';
 import { useLearnProgress } from '@/hooks/useLearnProgress';
 import { resolveLabTestCases } from '@/lib/execution/lab-runner';
 import type { TestCase } from '@/lib/execution/types';
@@ -92,10 +93,21 @@ export const LearnSidebar: React.FC<LearnSidebarProps> = ({
   const effectiveCourseId = activeCourseId || activeSnippet?.courseId || null;
   const effectiveLessonId = activeLessonId || activeSnippet?.lessonId || null;
 
-  const resolvedCourse = useMemo(
-    () => (effectiveCourseId ? getCourseByIdOrSlug(effectiveCourseId) : undefined),
-    [effectiveCourseId]
-  );
+  const [resolvedCourse, setResolvedCourse] = useState<Course | undefined>(undefined);
+
+  useEffect(() => {
+    let active = true;
+    if (!effectiveCourseId) {
+      setResolvedCourse(undefined);
+      return;
+    }
+    void loadCourseByIdOrSlug(effectiveCourseId).then((loaded) => {
+      if (active) setResolvedCourse(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [effectiveCourseId]);
 
   const resolvedLesson = useMemo(
     () =>

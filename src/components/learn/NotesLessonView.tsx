@@ -114,8 +114,34 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
             </div>
           )}
 
+          {sec.workedExample && (
+            <div className="rounded-xl border border-[#F3912E]/35 bg-[#F3912E]/[0.05] dark:bg-[#F3912E]/[0.08] p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+                  Worked Example · {sec.workedExample.title}
+                </span>
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/80 dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F172A] dark:text-zinc-200">
+                  Input: {sec.workedExample.input}
+                </span>
+              </div>
+              <ol className="list-decimal pl-5 space-y-1 text-[13.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
+                {sec.workedExample.walkthroughSteps.map((step, sIdx) => (
+                  <li key={sIdx}>{renderInlineCode(step)}</li>
+                ))}
+              </ol>
+              <div className="font-mono text-[12px] pt-1.5 border-t border-[#F3912E]/20 text-emerald-600 dark:text-emerald-400">
+                Result: {sec.workedExample.output}
+              </div>
+            </div>
+          )}
+
           {sec.table && (
             <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] dark:border-white/[0.07]">
+              {sec.table.caption && (
+                <div className="px-4 py-2 bg-slate-50 dark:bg-[#1E2128] border-b border-[#E2E8F0] dark:border-white/[0.07] text-[12px] font-semibold text-[#64748B] dark:text-zinc-300">
+                  {sec.table.caption}
+                </div>
+              )}
               <table className="w-full text-left border-collapse text-[13px]">
                 <thead className="bg-slate-100 dark:bg-[#21242B] border-b border-[#E2E8F0] dark:border-white/[0.07]">
                   <tr>
@@ -137,7 +163,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                           key={cIdx}
                           className="px-4 py-2.5 text-[#0F172A] dark:text-zinc-200 font-mono text-[12.5px]"
                         >
-                          {cell}
+                          {renderInlineCode(cell)}
                         </td>
                       ))}
                     </tr>

@@ -19,6 +19,7 @@ export type CourseCategory =
 export interface CoursePosterConfig {
   gradient: string;
   accentHex: string;
+  secondaryHex?: string;
   badge: string;
   kicker: string;
   headline: string;
@@ -26,7 +27,7 @@ export interface CoursePosterConfig {
   motif: "dsa" | "cpp" | "sql" | "python" | "ml" | "data" | "web" | "security";
 }
 
-export type LessonType = "notes" | "quiz" | "lab" | "exam";
+export type LessonType = "notes" | "revision" | "quiz" | "lab" | "exam";
 
 export interface QuizQuestion {
   id: string;
@@ -54,8 +55,16 @@ export interface NotesCodeBlock {
 }
 
 export interface NotesTable {
+  caption?: string;
   headers: string[];
   rows: string[][];
+}
+
+export interface NotesWorkedExample {
+  title: string;
+  input: string;
+  walkthroughSteps: string[];
+  output: string;
 }
 
 export interface NotesSection {
@@ -65,6 +74,7 @@ export interface NotesSection {
   callout?: NotesCallout;
   codeBlock?: NotesCodeBlock;
   table?: NotesTable;
+  workedExample?: NotesWorkedExample;
 }
 
 export interface NotesLesson {
@@ -75,6 +85,38 @@ export interface NotesLesson {
   tldr: string[];
   sections: NotesSection[];
   keyTakeaways: string[];
+}
+
+export interface RevisionReferenceTable {
+  id: string;
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface RevisionMistake {
+  mistake: string;
+  whyItFails: string;
+  fix: string;
+}
+
+export interface RevisionFlashcard {
+  id: string;
+  topicTag?: string;
+  front: string;
+  back: string;
+}
+
+export interface RevisionLesson {
+  id: string;
+  type: "revision";
+  title: string;
+  estimatedMins: number;
+  summaryPoints: string[];
+  referenceTables: RevisionReferenceTable[];
+  commonMistakes: RevisionMistake[];
+  flashcards: RevisionFlashcard[];
+  quickSnippet?: NotesCodeBlock;
 }
 
 export interface QuizLesson {
@@ -101,6 +143,8 @@ export interface LabLesson {
   ideProblemId?: string;
   objective: string;
   steps: string[];
+  hints?: string[];
+  solutionTakeaway?: string;
   starterCode: string;
   testCases?: LabTestCase[];
 }
@@ -114,7 +158,12 @@ export interface ExamLesson {
   questions: QuizQuestion[];
 }
 
-export type LessonItem = NotesLesson | QuizLesson | LabLesson | ExamLesson;
+export type LessonItem =
+  | NotesLesson
+  | RevisionLesson
+  | QuizLesson
+  | LabLesson
+  | ExamLesson;
 
 export interface CourseModule {
   id: string;
@@ -127,6 +176,16 @@ export interface CourseAttribution {
   sourceName: string;
   sourceUrl?: string;
   license: string;
+}
+
+export interface CourseStats {
+  moduleCount: number;
+  notesCount: number;
+  revisionCount: number;
+  quizCount: number;
+  labCount: number;
+  examCount: number;
+  totalItems: number;
 }
 
 export interface Course {
@@ -147,6 +206,27 @@ export interface Course {
   poster?: CoursePosterConfig;
   attribution?: CourseAttribution;
   modules: CourseModule[];
+}
+
+export interface CourseSummary {
+  id: string;
+  slug: string;
+  title: string;
+  track: CourseTrack;
+  category: CourseCategory;
+  level: CourseLevel;
+  description: string;
+  estimatedHours: number;
+  instructor: string;
+  instructorInit: string;
+  featured?: boolean;
+  following?: boolean;
+  popularity?: number;
+  publishedOrder?: number;
+  poster?: CoursePosterConfig;
+  attribution?: CourseAttribution;
+  lessonIds: string[];
+  stats: CourseStats;
 }
 
 export interface QuizScoreRecord {

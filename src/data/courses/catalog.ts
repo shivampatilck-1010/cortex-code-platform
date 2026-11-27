@@ -1,0 +1,432 @@
+import type { CourseSummary } from '@/types/learn';
+
+export const COURSE_SUMMARIES: CourseSummary[] = [
+  {
+    "id": "python-dsa",
+    "slug": "python-dsa-mastery",
+    "title": "Python & Data Structures Mastery",
+    "track": "Python & DSA",
+    "category": "Data Structures",
+    "level": "Beginner",
+    "description": "Learn data structures and algorithms from scratch: RAM and references, Big-O analysis, dynamic arrays, hash maps, stacks, queues, binary search, recursion, trees, graphs, quick revision cheat sheets, and timed exams.",
+    "estimatedHours": 16,
+    "instructor": "OpenDSA Faculty",
+    "instructorInit": "OF",
+    "featured": true,
+    "following": true,
+    "popularity": 99,
+    "publishedOrder": 5,
+    "poster": {
+      "gradient": "from-[#1B140C] via-[#2B1F12] to-[#110D08]",
+      "accentHex": "#F59E0B",
+      "secondaryHex": "#EA580C",
+      "badge": "PYTHON 3.14 · DSA",
+      "kicker": "O(1) HASH · TREES · GRAPHS",
+      "headline": "Data Structures From Scratch",
+      "codeSnippet": "seen[target - n] = i  # O(1)",
+      "motif": "dsa"
+    },
+    "attribution": {
+      "sourceName": "Adapted from OpenDSA Data Structures & MIT 6.006 Open Courseware",
+      "sourceUrl": "https://opendsa-server.cs.vt.edu/",
+      "license": "MIT License"
+    },
+    "lessonIds": [
+      "py-m1-notes",
+      "py-m1-quiz",
+      "py-m1-lab",
+      "py-m1-exam",
+      "py-m2-notes",
+      "py-m2-quiz",
+      "py-m2-lab",
+      "py-m3-notes",
+      "py-m3-quiz",
+      "py-m3-lab",
+      "py-m4-notes",
+      "py-m4-quiz",
+      "py-m4-lab",
+      "py-m5-rev",
+      "py-m5-exam"
+    ],
+    "stats": {
+      "moduleCount": 5,
+      "notesCount": 4,
+      "revisionCount": 1,
+      "quizCount": 4,
+      "labCount": 4,
+      "examCount": 2,
+      "totalItems": 15
+    }
+  },
+  {
+    "id": "python-programming-core",
+    "slug": "python-programming-foundations",
+    "title": "Clean Python Scripting & Control Flow",
+    "track": "Python & DSA",
+    "category": "Programming",
+    "level": "Beginner",
+    "description": "Learn Python from scratch through idiomatic software engineering: expressions, slicing, loops, functions & LEGB scope, collections, error hygiene, file/stream parsing, generators, classes, and quick revision sheets.",
+    "estimatedHours": 14,
+    "instructor": "Prof. David Malan",
+    "instructorInit": "DM",
+    "featured": true,
+    "following": true,
+    "popularity": 95,
+    "publishedOrder": 8,
+    "poster": {
+      "gradient": "from-[#0D1E19] via-[#122D25] to-[#091310]",
+      "accentHex": "#10B981",
+      "secondaryHex": "#059669",
+      "badge": "PYTHON 3.14 · CORE",
+      "kicker": "OBJECTS · STREAMS · OOP",
+      "headline": "Idiomatic Python From Scratch",
+      "codeSnippet": "yield from stream_tokens(text)",
+      "motif": "python"
+    },
+    "attribution": {
+      "sourceName": "Adapted from OpenStax Python & Harvard CS50P Curricula",
+      "sourceUrl": "https://openstax.org/details/books/introduction-python-programming",
+      "license": "CC BY 4.0"
+    },
+    "lessonIds": [
+      "pycore-m1-basics-notes",
+      "pycore-m1-notes",
+      "pycore-m1-quiz",
+      "pycore-m1-lab",
+      "pycore-m2-notes",
+      "pycore-m2-quiz",
+      "pycore-m2-lab",
+      "pycore-m3-notes",
+      "pycore-m3-quiz",
+      "pycore-m3-lab",
+      "pycore-m4-notes",
+      "pycore-m4-quiz",
+      "pycore-m4-lab",
+      "pycore-m5-rev",
+      "pycore-m5-exam"
+    ],
+    "stats": {
+      "moduleCount": 5,
+      "notesCount": 5,
+      "revisionCount": 1,
+      "quizCount": 4,
+      "labCount": 4,
+      "examCount": 1,
+      "totalItems": 15
+    }
+  },
+  {
+    "id": "ml-foundations",
+    "slug": "applied-machine-learning-foundations",
+    "title": "Applied Machine Learning & Gradient Descent",
+    "track": "AI & ML",
+    "category": "Machine Learning",
+    "level": "Intermediate",
+    "description": "Master machine learning from first principles: supervised learning setup, train/val/test hygiene, MSE/MAE loss functions, gradient descent, feature normalization, logistic classification, F1 metrics, L1/L2 regularization, K-Means, quick revision sheets, and final exam.",
+    "estimatedHours": 16,
+    "instructor": "Dr. Andrew Chen",
+    "instructorInit": "AC",
+    "featured": true,
+    "following": true,
+    "popularity": 96,
+    "publishedOrder": 7,
+    "poster": {
+      "gradient": "from-[#171226] via-[#251C3D] to-[#0E0B18]",
+      "accentHex": "#A78BFA",
+      "secondaryHex": "#6366F1",
+      "badge": "ML · OPTIMIZATION",
+      "kicker": "LOSS · GRADIENTS · METRICS",
+      "headline": "Gradient Descent From Scratch",
+      "codeSnippet": "w -= lr * grad_mse(w, X, y)",
+      "motif": "ml"
+    },
+    "attribution": {
+      "sourceName": "Adapted from Microsoft ML-For-Beginners Curriculum",
+      "sourceUrl": "https://github.com/microsoft/ML-For-Beginners",
+      "license": "MIT License"
+    },
+    "lessonIds": [
+      "ml-m0-notes",
+      "ml-m1-notes",
+      "ml-m1-quiz",
+      "ml-m1-lab",
+      "ml-m1-exam",
+      "ml-m2-notes",
+      "ml-m2-quiz",
+      "ml-m2-lab",
+      "ml-m3-notes",
+      "ml-m3-quiz",
+      "ml-m3-lab",
+      "ml-m4-notes",
+      "ml-m4-rev",
+      "ml-m5-exam"
+    ],
+    "stats": {
+      "moduleCount": 4,
+      "notesCount": 5,
+      "revisionCount": 1,
+      "quizCount": 3,
+      "labCount": 3,
+      "examCount": 2,
+      "totalItems": 14
+    }
+  },
+  {
+    "id": "data-science-pipelines",
+    "slug": "statistical-thinking-data-pipelines",
+    "title": "Statistical Thinking & Data Cleaning Pipelines",
+    "track": "SQL & Data",
+    "category": "Data Science",
+    "level": "Beginner",
+    "description": "Learn exploratory data science from scratch: data taxonomy, robust summary statistics, IQR outlier detection, deterministic normalization pipelines, Bayes & correlation vs causation, rolling window smoothing, quick revision sheets, and final exam.",
+    "estimatedHours": 14,
+    "instructor": "Claire Bennett",
+    "instructorInit": "CB",
+    "featured": false,
+    "following": true,
+    "popularity": 89,
+    "publishedOrder": 6,
+    "poster": {
+      "gradient": "from-[#0D1C24] via-[#112B38] to-[#081217]",
+      "accentHex": "#22D3EE",
+      "secondaryHex": "#0284C7",
+      "badge": "DATA SCIENCE · STATS",
+      "kicker": "DISTRIBUTIONS · IQR · SIGNALS",
+      "headline": "Stats & Cleaning Pipelines",
+      "codeSnippet": "z = (x - mean) / std_dev",
+      "motif": "data"
+    },
+    "attribution": {
+      "sourceName": "Adapted from Microsoft Data-Science-For-Beginners & OpenStax Statistics",
+      "sourceUrl": "https://github.com/microsoft/Data-Science-For-Beginners",
+      "license": "MIT License"
+    },
+    "lessonIds": [
+      "ds-m1-notes",
+      "ds-m1-quiz",
+      "ds-m1-lab",
+      "ds-m2-notes",
+      "ds-m2-quiz",
+      "ds-m2-lab",
+      "ds-m3-notes",
+      "ds-m3-lab",
+      "ds-m4-rev",
+      "ds-m4-exam"
+    ],
+    "stats": {
+      "moduleCount": 4,
+      "notesCount": 3,
+      "revisionCount": 1,
+      "quizCount": 2,
+      "labCount": 3,
+      "examCount": 1,
+      "totalItems": 10
+    }
+  },
+  {
+    "id": "web-js-architecture",
+    "slug": "modern-js-web-architecture",
+    "title": "Async JavaScript, Event Loop & Web APIs",
+    "track": "Python & DSA",
+    "category": "Web Development",
+    "level": "Intermediate",
+    "description": "Master modern JavaScript from scratch through async architecture: lexical closures, immutability, URL/JSON serialization, DOM events, the microtask/macrotask Event Loop, Promise combinators, timeouts, debouncing, quick revision sheets, and final exam.",
+    "estimatedHours": 14,
+    "instructor": "Nadia Al-Mansoor",
+    "instructorInit": "NA",
+    "featured": false,
+    "following": true,
+    "popularity": 92,
+    "publishedOrder": 2,
+    "poster": {
+      "gradient": "from-[#0E1729] via-[#152544] to-[#090F1A]",
+      "accentHex": "#38BDF8",
+      "secondaryHex": "#2563EB",
+      "badge": "NODE.JS · ASYNC WEB",
+      "kicker": "EVENT LOOP · PROMISES · DOM",
+      "headline": "Async Web Architecture",
+      "codeSnippet": "await Promise.allSettled(reqs)",
+      "motif": "web"
+    },
+    "attribution": {
+      "sourceName": "Adapted from MDN Learn Web Development & JavaScript Guides",
+      "sourceUrl": "https://developer.mozilla.org/",
+      "license": "CC-BY-SA 2.5"
+    },
+    "lessonIds": [
+      "web-m0-notes",
+      "web-m0-quiz",
+      "web-m0-lab",
+      "web-m1-notes",
+      "web-m1-quiz",
+      "web-m1-lab",
+      "web-m2-notes",
+      "web-m2-lab",
+      "web-m3-rev",
+      "web-m3-exam"
+    ],
+    "stats": {
+      "moduleCount": 4,
+      "notesCount": 3,
+      "revisionCount": 1,
+      "quizCount": 2,
+      "labCount": 3,
+      "examCount": 1,
+      "totalItems": 10
+    }
+  },
+  {
+    "id": "cyber-security-basics",
+    "slug": "applied-crypto-secure-systems",
+    "title": "Applied Security & Constant-Time Defense",
+    "track": "Systems & C++",
+    "category": "Cyber Security",
+    "level": "Intermediate",
+    "description": "Learn application security from scratch: CIA triad, trust boundaries, password KDFs, timing side-channel defense, SQL/path traversal/XSS prevention, SSRF & session security, quick revision cheat sheets, and final exam.",
+    "estimatedHours": 14,
+    "instructor": "Julian Hayes",
+    "instructorInit": "JH",
+    "featured": false,
+    "following": false,
+    "popularity": 86,
+    "publishedOrder": 1,
+    "poster": {
+      "gradient": "from-[#221016] via-[#361620] to-[#140A0D]",
+      "accentHex": "#FB7185",
+      "secondaryHex": "#E11D48",
+      "badge": "SECURITY · CRYPTO",
+      "kicker": "TRUST BOUNDARIES · HMAC · OWASP",
+      "headline": "Defensive App Security",
+      "codeSnippet": "hmac.compare_digest(a, b)",
+      "motif": "security"
+    },
+    "attribution": {
+      "sourceName": "Adapted from OWASP WSTG, OWASP Cheat Sheet Series & Python Security Docs",
+      "sourceUrl": "https://cheatsheetseries.owasp.org/",
+      "license": "CC BY-SA 4.0"
+    },
+    "lessonIds": [
+      "sec-m0-notes",
+      "sec-m0-quiz",
+      "sec-m1-notes",
+      "sec-m1-quiz",
+      "sec-m1-lab",
+      "sec-m2-notes",
+      "sec-m2-lab",
+      "sec-m3-rev",
+      "sec-m3-exam"
+    ],
+    "stats": {
+      "moduleCount": 4,
+      "notesCount": 3,
+      "revisionCount": 1,
+      "quizCount": 2,
+      "labCount": 2,
+      "examCount": 1,
+      "totalItems": 9
+    }
+  },
+  {
+    "id": "cpp-systems",
+    "slug": "modern-cpp-systems",
+    "title": "Modern C++ Systems & Memory Safety",
+    "track": "Systems & C++",
+    "category": "Systems & C++",
+    "level": "Intermediate",
+    "description": "Master modern C++20 systems programming from scratch: stack vs heap layout, value semantics, const references, STL containers, RAII smart pointers, move semantics, `<algorithm>`, undefined behavior traps, quick revision sheets, and final exam.",
+    "estimatedHours": 16,
+    "instructor": "Dr. Elena Rostova",
+    "instructorInit": "ER",
+    "featured": true,
+    "following": false,
+    "popularity": 91,
+    "publishedOrder": 3,
+    "poster": {
+      "gradient": "from-[#0F172A] via-[#182848] to-[#0A101E]",
+      "accentHex": "#60A5FA",
+      "secondaryHex": "#1D4ED8",
+      "badge": "C++20 · MEMORY",
+      "kicker": "RAII · POINTERS · MOVE SEMANTICS",
+      "headline": "Systems Memory Safety",
+      "codeSnippet": "auto node = std::make_unique<Node>();",
+      "motif": "cpp"
+    },
+    "attribution": {
+      "sourceName": "Adapted from LearnCpp.com & C++ Core Guidelines",
+      "sourceUrl": "https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines",
+      "license": "MIT License"
+    },
+    "lessonIds": [
+      "cpp-m0-notes",
+      "cpp-m0-lab",
+      "cpp-m1-notes",
+      "cpp-m1-quiz",
+      "cpp-m1-lab",
+      "cpp-m2-notes",
+      "cpp-m2-lab",
+      "cpp-m3-rev",
+      "cpp-m3-exam"
+    ],
+    "stats": {
+      "moduleCount": 4,
+      "notesCount": 3,
+      "revisionCount": 1,
+      "quizCount": 1,
+      "labCount": 3,
+      "examCount": 1,
+      "totalItems": 9
+    }
+  },
+  {
+    "id": "sql-design",
+    "slug": "sql-relational-design",
+    "title": "SQL & Relational Query Design",
+    "track": "SQL & Data",
+    "category": "Databases & SQL",
+    "level": "Beginner",
+    "description": "Learn SQL and relational database design from scratch: schemas, constraints, filtering & sorting, INNER vs LEFT JOINs, GROUP BY vs HAVING, conditional aggregation, CTEs, window functions, quick revision sheets, and final exam.",
+    "estimatedHours": 14,
+    "instructor": "Marcus Vance",
+    "instructorInit": "MV",
+    "featured": true,
+    "following": false,
+    "popularity": 93,
+    "publishedOrder": 4,
+    "poster": {
+      "gradient": "from-[#1E190C] via-[#312611] to-[#120F08]",
+      "accentHex": "#FACC15",
+      "secondaryHex": "#D97706",
+      "badge": "SQLITE · RELATIONAL",
+      "kicker": "SCHEMAS · JOINS · WINDOWING",
+      "headline": "Relational Query Craft",
+      "codeSnippet": "RANK() OVER (ORDER BY salary DESC)",
+      "motif": "sql"
+    },
+    "attribution": {
+      "sourceName": "Adapted from PostgreSQL Official Tutorial Part I & II and SQLite Docs",
+      "sourceUrl": "https://www.postgresql.org/docs/current/tutorial.html",
+      "license": "PostgreSQL License"
+    },
+    "lessonIds": [
+      "sql-m0-notes",
+      "sql-m0-quiz",
+      "sql-m0-lab",
+      "sql-m1-notes",
+      "sql-m1-quiz",
+      "sql-m1-lab",
+      "sql-m2-notes",
+      "sql-m2-lab",
+      "sql-m3-rev",
+      "sql-m3-exam"
+    ],
+    "stats": {
+      "moduleCount": 4,
+      "notesCount": 3,
+      "revisionCount": 1,
+      "quizCount": 2,
+      "labCount": 3,
+      "examCount": 1,
+      "totalItems": 10
+    }
+  }
+];

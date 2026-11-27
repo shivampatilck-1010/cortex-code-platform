@@ -1,12 +1,12 @@
 'use client';
 
 import React from 'react';
-import type { Course } from '@/types/learn';
-import { getCourseStats } from '@/data/courses';
+import type { Course, CourseSummary } from '@/types/learn';
+import { getCourseStats } from '@/data/courses/stats';
 import { CoursePoster } from './CoursePoster';
 
 interface CourseCardProps {
-  course: Course;
+  course: CourseSummary | Course;
   progressPct?: number;
   completedCount?: number;
   onClick: () => void;
@@ -18,7 +18,8 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   completedCount = 0,
   onClick,
 }) => {
-  const stats = getCourseStats(course);
+  const stats = 'stats' in course ? course.stats : getCourseStats(course);
+  const accentHex = course.poster?.accentHex || '#F3912E';
 
   return (
     <article
@@ -52,8 +53,12 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
         <div className="p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-block px-2.5 py-0.5 rounded text-[11px] font-medium bg-[#F3912E]/15 text-[#F3912E]">
-              {course.category}
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-medium bg-[#F3912E]/15 text-[#F3912E]">
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: accentHex }}
+              />
+              <span>{course.category}</span>
             </span>
             <span className="text-[11px] font-medium text-[#64748B] dark:text-zinc-400">
               {course.level}
@@ -70,6 +75,10 @@ export const CourseCard: React.FC<CourseCardProps> = ({
               <span className="font-semibold text-[#0F172A] dark:text-zinc-100">
                 {stats.totalItems}
               </span>
+              <span className="text-[#64748B] dark:text-zinc-500">
+                {' '}
+                · {stats.moduleCount} modules
+              </span>
             </div>
             <div>
               Course time:{' '}
@@ -82,7 +91,10 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       </div>
 
       <div className="px-4 pb-4 pt-1 flex items-center gap-2.5">
-        <span className="w-8 h-8 rounded-full bg-slate-900 dark:bg-[#1A1D24] border border-[#F3912E]/50 text-[#F3912E] font-bold text-[11px] inline-flex items-center justify-center shrink-0">
+        <span
+          className="w-8 h-8 rounded-full bg-slate-900 dark:bg-[#1A1D24] border font-bold text-[11px] inline-flex items-center justify-center shrink-0"
+          style={{ borderColor: `${accentHex}85`, color: accentHex }}
+        >
           {course.instructorInit}
         </span>
         <div className="min-w-0 leading-tight">
