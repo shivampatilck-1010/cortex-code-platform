@@ -14,9 +14,9 @@
   "popularity": 96,
   "publishedOrder": 7,
   "poster": {
-    "gradient": "from-[#1A0E38] via-[#2B125C] to-[#11153A]",
-    "accentHex": "#C084FC",
-    "secondaryHex": "#A78BFA",
+    "gradient": "from-[#1B0924] via-[#3B0D4F] to-[#17092B]",
+    "accentHex": "#D946EF",
+    "secondaryHex": "#A21CAF",
     "badge": "ML · 27 LESSONS",
     "kicker": "REGRESSION · NLP · CLUSTERING",
     "headline": "Python for Machine Learning",

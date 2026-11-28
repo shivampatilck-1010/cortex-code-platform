@@ -15,7 +15,7 @@
   "publishedOrder": 5,
   "poster": {
     "gradient": "from-[#111318] via-[#1B140C] to-[#111318]",
-    "accentHex": "#F59E0B",
+    "accentHex": "#F97316",
     "secondaryHex": "#EA580C",
     "badge": "PYTHON 3.14 · DSA",
     "kicker": "GRAPHS · DP · TREES · O(N)",

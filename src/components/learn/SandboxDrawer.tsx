@@ -14,6 +14,7 @@ interface SandboxDrawerProps {
   initialLanguage?: string;
   initialFilename?: string;
   isDarkMode: boolean;
+  themeStyle?: React.CSSProperties;
   onClose: () => void;
 }
 
@@ -23,6 +24,7 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
   initialLanguage = 'python',
   initialFilename,
   isDarkMode,
+  themeStyle,
   onClose,
 }) => {
   const executableLangs = useMemo(
@@ -139,13 +141,14 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
     >
       <aside
         data-testid="sandbox-drawer"
+        style={themeStyle}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[680px] h-full bg-white dark:bg-[#21242B] border-l border-[#E2E8F0] dark:border-white/[0.08] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Drawer Header */}
         <div className="h-[54px] px-4 border-b border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#21242B] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Terminal className="w-4 h-4 text-[#F3912E] shrink-0" />
+            <Terminal className="w-4 h-4 text-course-ink dark:text-course-accent shrink-0" />
             <span className="text-[14px] font-bold text-[#0F172A] dark:text-white truncate">
               IDE Sandbox
             </span>
@@ -157,7 +160,7 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/ide"
-              className="h-8 px-2.5 rounded-lg text-[12px] font-medium bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-[#F3912E] text-[#0F172A] dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
+              className="h-8 px-2.5 rounded-lg text-[12px] font-medium bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-course-accent text-[#0F172A] dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
             >
               <span>Full IDE</span>
               <ExternalLink className="w-3 h-3 opacity-75" />
@@ -180,7 +183,7 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
             value={langConfig.id}
             onChange={(e) => handleLanguageSelect(e.target.value)}
             aria-label="Sandbox language"
-            className="h-8 px-2.5 rounded-md text-[12.5px] font-medium bg-white dark:bg-[#22252C] text-[#0F172A] dark:text-zinc-100 border border-[#E2E8F0] dark:border-white/[0.1] focus:border-[#F3912E] focus:outline-none"
+            className="h-8 px-2.5 rounded-md text-[12.5px] font-medium bg-white dark:bg-[#22252C] text-[#0F172A] dark:text-zinc-100 border border-[#E2E8F0] dark:border-white/[0.1] focus:border-course-accent focus:outline-none"
           >
             {executableLangs.map((lang) => (
               <option key={lang.id} value={lang.id}>
@@ -196,7 +199,7 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
                 setCode(initialCode ?? langConfig.starterCode ?? '');
                 setOutput(null);
               }}
-              className="h-8 px-3 rounded-md text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F172A] dark:text-zinc-200 hover:border-[#F3912E] inline-flex items-center gap-1.5 transition-colors"
+              className="h-8 px-3 rounded-md text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F172A] dark:text-zinc-200 hover:border-course-accent inline-flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
@@ -207,7 +210,7 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
               disabled={isRunning}
               onClick={() => void handleRun()}
               data-testid="sandbox-run-btn"
-              className="h-8 px-4 rounded-md text-[12.5px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
+              className="h-8 px-4 rounded-md text-[12.5px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
             >
               <Play className="w-3.5 h-3.5" />
               <span>{isRunning ? 'Running...' : 'Run'}</span>
@@ -248,7 +251,7 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
               value={stdin}
               onChange={(e) => setStdin(e.target.value)}
               placeholder="Optional input..."
-              className="flex-1 w-full resize-none rounded-md p-2 font-mono text-[12px] bg-white dark:bg-[#1A1D24] text-[#0F172A] dark:text-zinc-200 border border-[#E2E8F0] dark:border-white/[0.08] focus:border-[#F3912E] focus:outline-none"
+              className="flex-1 w-full resize-none rounded-md p-2 font-mono text-[12px] bg-white dark:bg-[#1A1D24] text-[#0F172A] dark:text-zinc-200 border border-[#E2E8F0] dark:border-white/[0.08] focus:border-course-accent focus:outline-none"
             />
           </div>
 

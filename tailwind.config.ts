@@ -69,6 +69,12 @@ const config: Config = {
           accentHover: "#E07D19",
           lightBg: "#F4F6F9",
           lightCard: "#FFFFFF",
+        },
+        course: {
+          accent: "rgb(var(--course-accent-rgb) / <alpha-value>)",
+          strong: "rgb(var(--course-strong-rgb) / <alpha-value>)",
+          ink: "rgb(var(--course-ink-rgb) / <alpha-value>)",
+          fg: "rgb(var(--course-fg-rgb) / <alpha-value>)",
         }
       },
       boxShadow: {

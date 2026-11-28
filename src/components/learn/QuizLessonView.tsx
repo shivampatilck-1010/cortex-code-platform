@@ -57,7 +57,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-white/[0.07] pb-4">
         <div className="space-y-1">
-          <div className="text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+          <div className="text-[11.5px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
             Concept Check · {total} Questions · Pass Score: {lesson.passScore}%
           </div>
           <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A] dark:text-white">
@@ -80,7 +80,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
             <button
               type="button"
               onClick={handleRetry}
-              className="h-8 px-3 rounded-lg text-[12.5px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-[#F3912E] inline-flex items-center gap-1.5 transition-colors"
+              className="h-8 px-3 rounded-lg text-[12.5px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-course-accent inline-flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Retry</span>
@@ -134,7 +134,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
                 {q.options.map((opt, optIdx) => {
                   const selected = chosen === optIdx;
                   let optStyle =
-                    'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F1F5F9] dark:bg-[#1A1D24] text-[#0F172A] dark:text-zinc-200 hover:border-[#F3912E]/60';
+                    'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F1F5F9] dark:bg-[#1A1D24] text-[#0F172A] dark:text-zinc-200 hover:border-course-accent/60';
 
                   if (submitted) {
                     if (optIdx === q.correctIndex) {
@@ -149,7 +149,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
                     }
                   } else if (selected) {
                     optStyle =
-                      'border-[#F3912E] bg-[#F3912E]/15 text-[#0F172A] dark:text-white font-medium';
+                      'border-course-accent bg-course-accent/15 text-[#0F172A] dark:text-white font-medium';
                   }
 
                   return (
@@ -201,7 +201,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
             disabled={answeredCount < total}
             onClick={handleSubmit}
             data-testid="submit-quiz-btn"
-            className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white disabled:opacity-40 disabled:pointer-events-none transition-colors"
+            className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg disabled:opacity-40 disabled:pointer-events-none transition-colors"
           >
             Submit Quiz
           </button>
@@ -211,7 +211,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
               <button
                 type="button"
                 onClick={handleRetry}
-                className="h-9 px-4 rounded-lg text-[13px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-[#F3912E] inline-flex items-center gap-1.5"
+                className="h-9 px-4 rounded-lg text-[13px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-course-accent inline-flex items-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Retry Quiz</span>
@@ -221,7 +221,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
               <button
                 type="button"
                 onClick={onNextItem}
-                className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white inline-flex items-center gap-1.5 transition-colors"
+                className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg inline-flex items-center gap-1.5 transition-colors"
               >
                 <span>Next Lesson</span>
                 <ArrowRight className="w-3.5 h-3.5" />

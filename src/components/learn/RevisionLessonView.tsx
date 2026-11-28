@@ -36,7 +36,7 @@ function renderInlineCode(text: string): React.ReactNode {
       return (
         <code
           key={idx}
-          className="font-mono text-[12.5px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-[#0F172A] dark:text-[#F3912E]"
+          className="font-mono text-[12.5px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-course-ink dark:text-course-accent"
         >
           {part.slice(1, -1)}
         </code>
@@ -114,7 +114,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
     <article className="space-y-7" data-testid="revision-lesson-view">
       {/* Header */}
       <div className="space-y-2 border-b border-[#E2E8F0] dark:border-white/[0.07] pb-5">
-        <div className="inline-flex items-center gap-2 text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+        <div className="inline-flex items-center gap-2 text-[11.5px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
           <Zap className="w-3.5 h-3.5" />
           <span>
             Module {moduleIndex + 1} · {moduleTitle} · Quick Revision · ~{lesson.estimatedMins}m
@@ -128,7 +128,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
       {/* High-Yield Rapid Recap */}
       {lesson.summaryPoints.length > 0 && (
         <section className="rounded-xl bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.07] p-5 space-y-2.5">
-          <div className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
             High-Yield Summary Sheet
           </div>
           <ul className="list-disc pl-5 space-y-1.5 text-[14px] leading-relaxed text-slate-700 dark:text-zinc-300">
@@ -182,7 +182,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
       {lesson.commonMistakes.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center gap-2 text-[16px] font-bold tracking-tight text-[#0F172A] dark:text-white">
-            <AlertTriangle className="w-4 h-4 text-[#F3912E]" />
+            <AlertTriangle className="w-4 h-4 text-course-ink dark:text-course-accent" />
             <span>Common Exam & Coding Pitfalls</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -233,7 +233,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onTryInIde(lesson.quickSnippet!)}
-                    className="h-7 px-2.5 rounded bg-[#F3912E]/15 hover:bg-[#F3912E]/25 border border-[#F3912E]/40 text-[#F3912E] inline-flex items-center gap-1.5 transition-colors font-medium"
+                    className="h-7 px-2.5 rounded bg-course-accent/15 hover:bg-course-accent/25 border border-course-accent/40 text-course-ink dark:text-course-accent inline-flex items-center gap-1.5 transition-colors font-medium"
                   >
                     <Code2 className="w-3.5 h-3.5" />
                     <span>Try in IDE</span>
@@ -253,7 +253,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
         <section className="space-y-3" data-testid="revision-flashcard-deck">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#F3912E]" />
+              <Layers className="w-4 h-4 text-course-ink dark:text-course-accent" />
               <h2 className="text-[16px] font-bold tracking-tight text-[#0F172A] dark:text-white">
                 Active-Recall Flashcards
               </h2>
@@ -266,7 +266,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
               <button
                 type="button"
                 onClick={handleShuffle}
-                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-[#F3912E] inline-flex items-center gap-1.5 transition-colors"
+                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-course-accent inline-flex items-center gap-1.5 transition-colors"
               >
                 <Shuffle className="w-3.5 h-3.5" />
                 <span>Shuffle</span>
@@ -278,7 +278,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
                   setDeckPos(0);
                   setFlipped(false);
                 }}
-                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-[#F3912E] inline-flex items-center gap-1.5 transition-colors"
+                className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-course-accent inline-flex items-center gap-1.5 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -290,10 +290,10 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
             type="button"
             onClick={handleFlip}
             data-testid="revision-flashcard-card"
-            className="w-full min-h-[190px] rounded-2xl border border-[#E2E8F0] dark:border-white/[0.09] bg-white dark:bg-[#22252C] hover:border-[#F3912E]/65 p-6 text-left flex flex-col justify-between transition-colors shadow-sm"
+            className="w-full min-h-[190px] rounded-2xl border border-[#E2E8F0] dark:border-white/[0.09] bg-white dark:bg-[#22252C] hover:border-course-accent/65 p-6 text-left flex flex-col justify-between transition-colors shadow-sm"
           >
             <div className="flex items-center justify-between gap-2 w-full">
-              <span className="px-2.5 py-0.5 rounded bg-[#F3912E]/15 text-[#F3912E] font-mono text-[11px] font-semibold uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded bg-course-accent/15 text-course-ink dark:text-course-accent font-mono text-[11px] font-semibold uppercase tracking-wider">
                 {activeCard.topicTag || (flipped ? 'Answer' : 'Prompt')}
               </span>
               <span className="text-[11.5px] font-mono text-[#64748B] dark:text-zinc-400">
@@ -354,7 +354,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
           type="button"
           onClick={onPrev}
           disabled={!hasPrev}
-          className="h-9 px-4 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F172A] dark:text-zinc-200 hover:border-[#F3912E] disabled:opacity-40 disabled:pointer-events-none transition-colors"
+          className="h-9 px-4 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F172A] dark:text-zinc-200 hover:border-course-accent disabled:opacity-40 disabled:pointer-events-none transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Previous</span>
@@ -364,7 +364,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
           type="button"
           onClick={onCompleteAndContinue}
           data-testid="notes-complete-continue"
-          className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white inline-flex items-center gap-1.5 transition-colors shadow-sm"
+          className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg inline-flex items-center gap-1.5 transition-colors shadow-sm"
         >
           <span>
             {isCompleted
@@ -389,7 +389,7 @@ export const RevisionLessonView: React.FC<RevisionLessonViewProps> = ({
               href={attribution.sourceUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#F3912E] hover:underline"
+              className="text-course-ink dark:text-course-accent hover:underline"
             >
               Source Reference
             </a>

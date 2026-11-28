@@ -86,7 +86,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
   if (!examStarted && !examSubmitted) {
     return (
       <div className="rounded-2xl border border-[#E2E8F0] dark:border-white/[0.08] bg-white dark:bg-[#22252C] p-8 space-y-5">
-        <div className="text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+        <div className="text-[11.5px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
           Timed Graded Exam
         </div>
         <h1 className="text-[24px] font-bold tracking-tight text-[#0F172A] dark:text-white">
@@ -104,7 +104,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
           type="button"
           onClick={onStartExam}
           data-testid="begin-exam-button"
-          className="h-10 px-5 rounded-lg text-[13.5px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white transition-colors"
+          className="h-10 px-5 rounded-lg text-[13.5px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg transition-colors"
         >
           Begin Exam →
         </button>
@@ -156,7 +156,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
                 setActiveQIndex(0);
                 onRetryExam();
               }}
-              className="h-9 px-4 rounded-lg text-[13px] font-medium bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-[#F3912E] inline-flex items-center gap-1.5"
+              className="h-9 px-4 rounded-lg text-[13px] font-medium bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-course-accent inline-flex items-center gap-1.5"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Retry Exam</span>
@@ -166,7 +166,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
               <button
                 type="button"
                 onClick={onNextItem}
-                className="h-9 px-4 rounded-lg text-[13px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white inline-flex items-center gap-1.5"
+                className="h-9 px-4 rounded-lg text-[13px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg inline-flex items-center gap-1.5"
               >
                 <span>Continue</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -245,7 +245,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
   const timerColorClass =
     secondsLeft < 120
       ? 'border-rose-500/50 bg-rose-500/15 text-rose-500'
-      : 'border-[#F3912E]/40 bg-[#F3912E]/10 text-[#F3912E]';
+      : 'border-course-accent/40 bg-course-accent/10 text-course-ink dark:text-course-accent';
 
   return (
     <div className="space-y-5">
@@ -261,10 +261,10 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
               'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F1F5F9] dark:bg-[#1A1D24] text-[#64748B] dark:text-zinc-400';
             if (isCurrent) {
               pillCls =
-                'border-[#F3912E] ring-2 ring-[#F3912E]/30 bg-[#F3912E]/15 text-[#F3912E] font-semibold';
+                'border-course-accent ring-2 ring-course-accent/30 bg-course-accent/15 text-course-ink dark:text-course-accent font-semibold';
             } else if (isAnswered) {
               pillCls =
-                'border-[#F3912E] bg-[#F3912E] text-white font-semibold';
+                'border-course-accent bg-course-accent text-course-fg font-semibold';
             }
 
             return (
@@ -305,7 +305,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
               }
             }}
             data-testid="submit-exam-button"
-            className="h-8 px-3.5 rounded-lg text-[12.5px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white transition-colors"
+            className="h-8 px-3.5 rounded-lg text-[12.5px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg transition-colors"
           >
             Submit Exam
           </button>
@@ -313,7 +313,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
       </div>
 
       {confirmingSubmit && (
-        <div className="rounded-xl border border-[#F3912E]/50 bg-[#F3912E]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
+        <div className="rounded-xl border border-course-accent/50 bg-course-accent/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[13px]">
           <span>
             You have {unansweredCount} unanswered{' '}
             {unansweredCount === 1 ? 'question' : 'questions'}. Submit anyway?
@@ -330,7 +330,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
               type="button"
               onClick={finalizeExam}
               data-testid="confirm-submit-exam"
-              className="h-7 px-3 rounded-md text-[12px] font-semibold bg-[#F3912E] text-white"
+              className="h-7 px-3 rounded-md text-[12px] font-semibold bg-course-accent text-course-fg"
             >
               Confirm Submit
             </button>
@@ -354,7 +354,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
               }
               className={`px-2.5 py-1 rounded-md text-[12px] inline-flex items-center gap-1 border shrink-0 transition-colors ${
                 flagged[currentQ.id]
-                  ? 'text-[#F3912E] border-[#F3912E] bg-[#F3912E]/15'
+                  ? 'text-course-ink dark:text-course-accent border-course-accent bg-course-accent/15'
                   : 'border-[#E2E8F0] dark:border-white/[0.1] text-[#64748B] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-white'
               }`}
             >
@@ -383,8 +383,8 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
                   }
                   className={`w-full px-3.5 py-2.5 rounded-lg border text-left text-[13.5px] transition-colors ${
                     selected
-                      ? 'border-[#F3912E] bg-[#F3912E]/15 text-[#0F172A] dark:text-white font-medium'
-                      : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F1F5F9] dark:bg-[#1A1D24] hover:border-[#F3912E]/60'
+                      ? 'border-course-accent bg-course-accent/15 text-[#0F172A] dark:text-white font-medium'
+                      : 'border-[#E2E8F0] dark:border-white/[0.08] bg-[#F1F5F9] dark:bg-[#1A1D24] hover:border-course-accent/60'
                   }`}
                 >
                   <span className="font-mono text-[11.5px] opacity-65 mr-2.5">

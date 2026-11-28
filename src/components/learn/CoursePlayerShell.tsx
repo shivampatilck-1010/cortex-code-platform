@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { findLessonInCourse, flattenCourseLessons } from '@/data/courses/stats';
+import { getCourseThemeStyle, getCourseThemeTokens } from '@/data/courses/theme';
 import { useCortexTheme, useLearnProgress } from '@/hooks';
 import type { Course, LessonItem, NotesCodeBlock } from '@/types/learn';
 import { ExamLessonView } from './ExamLessonView';
@@ -203,6 +204,9 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
         currentModuleTitle: course.modules[0]?.title ?? '',
       };
 
+  const themeTokens = useMemo(() => getCourseThemeTokens(course), [course]);
+  const themeStyle = useMemo(() => getCourseThemeStyle(course), [course]);
+
   const hasPrev = activeInfo.flatIndex > 0;
   const hasNext = activeInfo.flatIndex < allItems.length - 1;
   const canvasWidthClass =
@@ -215,12 +219,19 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
   return (
     <div
       data-player-hydrated={hydrated ? 'true' : 'false'}
+      data-course-theme={themeTokens.id}
+      style={themeStyle}
       className={`h-screen w-screen overflow-hidden flex flex-col bg-[#F4F6F9] dark:bg-[#15181E] text-[#0F172A] dark:text-zinc-100 antialiased ${
         isDarkMode ? 'dark' : ''
       }`}
     >
-      {/* 58px Glassy Course Player Top Bar */}
-      <header className="h-[58px] shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#21242B]/80 backdrop-blur-xl">
+      {/* 58px Glassy Course Player Top Bar (uniquely accented per course) */}
+      <header
+        style={{
+          backgroundImage: 'linear-gradient(90deg, rgb(var(--course-accent-rgb) / 0.11), transparent 55%)',
+        }}
+        className="h-[58px] shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3 border-t-2 border-t-course-accent border-b border-b-slate-200/80 dark:border-b-white/[0.08] bg-white/85 dark:bg-[#21242B]/85 backdrop-blur-xl"
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           {!isExamActive && (
             <button
@@ -237,7 +248,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
           <button
             type="button"
             onClick={() => router.push('/learn')}
-            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#64748B] dark:text-zinc-300 hover:text-[#F3912E] hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0"
+            className="h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#64748B] dark:text-zinc-300 hover:text-course-ink dark:hover:text-course-accent hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Courses</span>
@@ -265,7 +276,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
             <div className="hidden md:flex items-center gap-2.5 text-[12px]">
               <div className="w-28 h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
                 <div
-                  className="h-full bg-[#F3912E] rounded-full transition-all duration-300"
+                  className="h-full bg-course-accent rounded-full transition-all duration-300"
                   style={{ width: `${courseProgress.pct}%` }}
                 />
               </div>
@@ -283,7 +294,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
             className="theme-glass-btn h-8 w-8 rounded-lg inline-flex items-center justify-center bg-[#F1F5F9]/90 dark:bg-[#1A1D24]/90 border border-slate-300 dark:border-white/[0.14] text-[#0F172A] dark:text-zinc-200"
           >
             {isDarkMode ? (
-              <Sun className="w-4 h-4 text-[#F3912E]" />
+              <Sun className="w-4 h-4 text-course-accent" />
             ) : (
               <Moon className="w-4 h-4" />
             )}
@@ -306,6 +317,11 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
           >
             <div className="w-[290px] h-full flex flex-col">
               <div className="p-4 border-b border-[#E2E8F0] dark:border-white/[0.07] space-y-2">
+                {course.poster?.badge && (
+                  <div className="inline-flex items-center px-2 py-0.5 rounded bg-course-accent/15 text-course-ink dark:text-course-accent font-mono text-[10px] font-semibold tracking-wider uppercase">
+                    {course.poster.badge}
+                  </div>
+                )}
                 <div className="text-[13.5px] font-bold text-[#0F172A] dark:text-white leading-snug">
                   {course.title}
                 </div>
@@ -313,11 +329,13 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                   <span>
                     {courseProgress.completedCount}/{courseProgress.totalCount} lessons done
                   </span>
-                  <span className="text-[#F3912E] font-semibold">{courseProgress.pct}%</span>
+                  <span className="text-course-ink dark:text-course-accent font-semibold">
+                    {courseProgress.pct}%
+                  </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden">
                   <div
-                    className="h-full bg-[#F3912E] rounded-full transition-all duration-300"
+                    className="h-full bg-course-accent rounded-full transition-all duration-300"
                     style={{ width: `${courseProgress.pct}%` }}
                   />
                 </div>
@@ -345,7 +363,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                         onClick={() => setSyllabusFilter(key)}
                         className={`h-6 rounded-md text-[11px] font-medium transition-colors ${
                           active
-                            ? 'bg-[#F3912E]/15 text-[#F3912E] font-semibold'
+                            ? 'bg-course-accent/15 text-course-ink dark:text-course-accent font-semibold'
                             : 'text-[#64748B] dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]'
                         }`}
                       >
@@ -375,7 +393,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                         }
                         className="w-full px-2 py-1.5 rounded-lg flex items-center justify-between text-left hover:bg-slate-100 dark:hover:bg-white/[0.04]"
                       >
-                        <span className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
                           Module {mIdx + 1}
                         </span>
                         {isOpen ? (
@@ -404,19 +422,19 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                                 data-lesson-type={item.type}
                                 className={`relative w-full px-3 py-2 rounded-lg flex items-start gap-2.5 text-left transition-colors ${
                                   isActive
-                                    ? 'bg-[#F3912E]/12 dark:bg-[#F3912E]/15 text-[#0F172A] dark:text-white'
+                                    ? 'bg-course-accent/12 dark:bg-course-accent/15 text-[#0F172A] dark:text-white'
                                     : 'text-[#64748B] dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/[0.04] hover:text-[#0F172A] dark:hover:text-zinc-100'
                                 }`}
                               >
                                 {isActive && (
-                                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#F3912E]" />
+                                  <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-course-accent" />
                                 )}
                                 {isDone ? (
                                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                                 ) : (
                                   <Icon
                                     className={`w-4 h-4 shrink-0 mt-0.5 ${
-                                      isActive ? 'text-[#F3912E]' : 'opacity-75'
+                                      isActive ? 'text-course-ink dark:text-course-accent' : 'opacity-75'
                                     }`}
                                   />
                                 )}
@@ -550,6 +568,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
         initialLanguage={sandboxSnippet?.language}
         initialFilename={sandboxSnippet?.filename}
         isDarkMode={isDarkMode}
+        themeStyle={themeStyle}
         onClose={() => setSandboxSnippet(null)}
       />
     </div>

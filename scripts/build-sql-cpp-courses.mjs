@@ -525,7 +525,7 @@ function buildSqlCourse() {
     poster: {
       gradient: 'from-[#090B10] via-[#17161B] to-[#1F1709]',
       accentHex: '#EAB308',
-      secondaryHex: '#D97706',
+      secondaryHex: '#CA8A04',
       badge: 'SQLITE · POSTGRESQL',
       kicker: 'NORMALIZATION · MVCC · WINDOWS',
       headline: 'Database Management Systems',
@@ -963,8 +963,8 @@ function buildCppCourse() {
     publishedOrder: 3,
     poster: {
       gradient: 'from-[#0B0F17] via-[#151E2E] to-[#0A1322]',
-      accentHex: '#38BDF8',
-      secondaryHex: '#F59E0B',
+      accentHex: '#3B82F6',
+      secondaryHex: '#2563EB',
       badge: 'C++20 · SYSTEMS',
       kicker: 'RAII · CONCEPTS · CONCURRENCY',
       headline: 'Modern C++20 Systems',

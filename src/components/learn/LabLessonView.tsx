@@ -37,7 +37,7 @@ function renderInlineCode(text: string): React.ReactNode {
       return (
         <code
           key={idx}
-          className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-[#0F172A] dark:text-[#F3912E]"
+          className="font-mono text-[12px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-course-ink dark:text-course-accent"
         >
           {part.slice(1, -1)}
         </code>
@@ -153,7 +153,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
       {/* Lab Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-white/[0.07] pb-4">
         <div className="space-y-1">
-          <div className="text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+          <div className="text-[11.5px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
             Live IDE Coding Lab · {langConfig.name} · ~{lesson.estimatedMins}m
           </div>
           <h1 className="text-[22px] font-bold tracking-tight text-[#0F172A] dark:text-white">
@@ -171,7 +171,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
           <Link
             href={`/ide?course=${encodeURIComponent(courseId)}&lesson=${encodeURIComponent(lesson.id)}`}
             data-testid="launch-lab-cta"
-            className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-[#F3912E] text-[#0F172A] dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
+            className="h-8 px-3 rounded-lg text-[12px] font-medium bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] hover:border-course-accent text-[#0F172A] dark:text-zinc-200 inline-flex items-center gap-1.5 transition-colors"
           >
             <span>Open in Full IDE</span>
             <ExternalLink className="w-3 h-3 opacity-75" />
@@ -184,7 +184,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
         {/* Left Column: Objective & Checkable Checklist */}
         <div className="w-full lg:w-[39%] shrink-0 space-y-4 flex flex-col">
           <div className="rounded-xl border border-[#E2E8F0] dark:border-white/[0.07] bg-white dark:bg-[#22252C] p-4 space-y-2">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
               Objective
             </div>
             <p className="text-[13.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
@@ -237,7 +237,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
           {(lesson.hints?.length ?? 0) > 0 && (
             <div className="rounded-xl border border-[#E2E8F0] dark:border-white/[0.07] bg-white dark:bg-[#22252C] p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
                   Guided Hints ({revealedHints}/{lesson.hints!.length})
                 </span>
                 <div className="flex items-center gap-2">
@@ -257,7 +257,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
                       onClick={() =>
                         setRevealedHints((n) => Math.min(lesson.hints!.length, n + 1))
                       }
-                      className="text-[11.5px] font-semibold text-[#F3912E] hover:underline"
+                      className="text-[11.5px] font-semibold text-course-ink dark:text-course-accent hover:underline"
                     >
                       Reveal Hint {revealedHints + 1}
                     </button>
@@ -316,7 +316,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
                 type="button"
                 onClick={handleReset}
                 data-testid="lab-reset-btn"
-                className="h-8 px-3 rounded-md text-[12px] font-medium bg-white dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F172A] dark:text-zinc-200 hover:border-[#F3912E] inline-flex items-center gap-1.5 transition-colors"
+                className="h-8 px-3 rounded-md text-[12px] font-medium bg-white dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F172A] dark:text-zinc-200 hover:border-course-accent inline-flex items-center gap-1.5 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -327,7 +327,7 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
                 disabled={isRunning || testCases.length === 0}
                 onClick={() => void handleRunTests()}
                 data-testid="lab-run-tests-btn"
-                className="h-8 px-3.5 rounded-md text-[12px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
+                className="h-8 px-3.5 rounded-md text-[12px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>{isRunning ? 'Running Tests...' : 'Run Tests'}</span>

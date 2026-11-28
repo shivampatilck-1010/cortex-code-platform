@@ -288,7 +288,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
     <div className="flex items-start gap-8 justify-center">
       <article className="flex-1 min-w-0 max-w-[780px] space-y-6">
         <div className="space-y-2 border-b border-[#E2E8F0] dark:border-white/[0.07] pb-5">
-          <div className="text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+          <div className="text-[11.5px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
             Module {moduleIndex + 1} · {moduleTitle} · Reading · {lesson.readMins} min read
           </div>
           <h1 className="text-[26px] font-bold tracking-tight leading-tight text-[#0F172A] dark:text-white">
@@ -298,7 +298,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
 
         {tldr.length > 0 && (
           <div className="rounded-xl bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.07] p-5 space-y-2.5">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
               TL;DR Key Concepts
             </div>
             <ul className="list-disc pl-5 space-y-1.5 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
@@ -411,7 +411,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                                 readOnly
                                 checked={checked}
                                 aria-label={checked ? 'Completed task' : 'Task item'}
-                                className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded accent-[#F3912E]"
+                                className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded accent-course-accent"
                               />
                               <span>{renderGfmTextChildren(rest)}</span>
                             </li>
@@ -421,7 +421,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                       return <li>{renderGfmTextChildren(children)}</li>;
                     },
                     blockquote: ({ children }) => (
-                      <blockquote className="my-4 rounded-xl border-l-4 border-l-[#F3912E] border border-[#E2E8F0] dark:border-white/[0.07] bg-white dark:bg-[#22252C] px-4 py-3 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
+                      <blockquote className="my-4 rounded-xl border-l-4 border-l-course-accent border border-[#E2E8F0] dark:border-white/[0.07] bg-white dark:bg-[#22252C] px-4 py-3 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
                         {renderGfmTextChildren(children)}
                       </blockquote>
                     ),
@@ -430,7 +430,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                         href={href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[#F3912E] hover:underline font-medium"
+                        className="text-course-ink dark:text-course-accent hover:underline font-medium"
                       >
                         {children}
                       </a>
@@ -453,7 +453,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                       if (!isBlock) {
                         return (
                           <code
-                            className="font-mono text-[13px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-[#0F172A] dark:text-[#F3912E]"
+                            className="font-mono text-[13px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-course-ink dark:text-course-accent"
                             {...props}
                           >
                             {children}
@@ -491,7 +491,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                                       runnableInIde: true,
                                     })
                                   }
-                                  className="h-7 px-2.5 rounded bg-[#F3912E]/15 hover:bg-[#F3912E]/25 border border-[#F3912E]/40 text-[#F3912E] inline-flex items-center gap-1.5 transition-colors font-medium"
+                                  className="h-7 px-2.5 rounded bg-course-accent/15 hover:bg-course-accent/25 border border-course-accent/40 text-course-ink dark:text-course-accent inline-flex items-center gap-1.5 transition-colors font-medium"
                                 >
                                   <Code2 className="w-3.5 h-3.5" />
                                   <span>Try in IDE</span>
@@ -537,7 +537,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                     ? 'border-l-rose-500'
                     : sec.callout.kind === 'complexity'
                       ? 'border-l-emerald-500'
-                      : 'border-l-[#F3912E]'
+                      : 'border-l-course-accent'
                 }`}
               >
                 <div className="text-[11.5px] font-mono uppercase tracking-wider text-[#64748B] dark:text-zinc-400 font-semibold">
@@ -550,9 +550,9 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
             )}
 
             {sec.workedExample && (
-              <div className="rounded-xl border border-[#F3912E]/35 bg-[#F3912E]/[0.05] dark:bg-[#F3912E]/[0.08] p-4 space-y-2.5">
+              <div className="rounded-xl border border-course-accent/35 bg-course-accent/[0.05] dark:bg-course-accent/[0.08] p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+                  <span className="text-[11.5px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
                     Worked Example · {sec.workedExample.title}
                   </span>
                   <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/80 dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F172A] dark:text-zinc-200">
@@ -564,7 +564,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                     <li key={sIdx}>{renderInlineMarkdown(step)}</li>
                   ))}
                 </ol>
-                <div className="font-mono text-[12px] pt-1.5 border-t border-[#F3912E]/20 text-emerald-600 dark:text-emerald-400">
+                <div className="font-mono text-[12px] pt-1.5 border-t border-course-accent/20 text-emerald-600 dark:text-emerald-400">
                   Result: {sec.workedExample.output}
                 </div>
               </div>
@@ -629,7 +629,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onTryInIde(sec.codeBlock!)}
-                        className="h-7 px-2.5 rounded bg-[#F3912E]/15 hover:bg-[#F3912E]/25 border border-[#F3912E]/40 text-[#F3912E] inline-flex items-center gap-1.5 transition-colors font-medium"
+                        className="h-7 px-2.5 rounded bg-course-accent/15 hover:bg-course-accent/25 border border-course-accent/40 text-course-ink dark:text-course-accent inline-flex items-center gap-1.5 transition-colors font-medium"
                       >
                         <Code2 className="w-3.5 h-3.5" />
                         <span>Try in IDE</span>
@@ -647,7 +647,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
 
         {keyTakeaways.length > 0 && (
           <div className="rounded-xl bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.07] p-5 space-y-2.5 mt-6">
-            <div className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
               Key Takeaways
             </div>
             <ul className="list-disc pl-5 space-y-1.5 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
@@ -664,7 +664,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
             type="button"
             onClick={onPrev}
             disabled={!hasPrev}
-            className="h-9 px-4 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F172A] dark:text-zinc-200 hover:border-[#F3912E] disabled:opacity-40 disabled:pointer-events-none transition-colors"
+            className="h-9 px-4 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F172A] dark:text-zinc-200 hover:border-course-accent disabled:opacity-40 disabled:pointer-events-none transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Previous</span>
@@ -674,7 +674,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
             type="button"
             onClick={onCompleteAndContinue}
             data-testid="notes-complete-continue"
-            className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-[#F3912E] hover:bg-[#E07D19] text-white inline-flex items-center gap-1.5 transition-colors shadow-sm"
+            className="h-9 px-5 rounded-lg text-[13px] font-semibold bg-course-accent hover:bg-course-strong text-course-fg inline-flex items-center gap-1.5 transition-colors shadow-sm"
           >
             <span>
               {isCompleted
@@ -699,7 +699,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                 href={attribution.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#F3912E] hover:underline"
+                className="text-course-ink dark:text-course-accent hover:underline"
               >
                 Source Reference
               </a>
@@ -715,7 +715,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
           data-testid="notes-toc-outline"
           className="hidden xl:block w-[220px] shrink-0 sticky top-6 self-start rounded-xl border border-[#E2E8F0] dark:border-white/[0.07] bg-white/80 dark:bg-[#22252C]/80 backdrop-blur p-4 space-y-2.5 max-h-[calc(100vh-120px)] overflow-y-auto"
         >
-          <div className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-course-ink dark:text-course-accent font-semibold">
             On This Page
           </div>
           <nav className="space-y-1.5">
@@ -723,7 +723,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
               <a
                 key={h.id}
                 href={`#${h.id}`}
-                className={`block text-[12.5px] leading-snug text-[#64748B] dark:text-zinc-400 hover:text-[#F3912E] transition-colors ${
+                className={`block text-[12.5px] leading-snug text-[#64748B] dark:text-zinc-400 hover:text-course-ink dark:hover:text-course-accent transition-colors ${
                   h.level === 3 ? 'pl-3 text-[12px]' : 'font-medium'
                 }`}
               >

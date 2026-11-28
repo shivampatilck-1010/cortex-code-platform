@@ -14,9 +14,9 @@
   "popularity": 97,
   "publishedOrder": 9,
   "poster": {
-    "gradient": "from-[#081226] via-[#162044] to-[#0E3A4A]",
-    "accentHex": "#2DD4BF",
-    "secondaryHex": "#38BDF8",
+    "gradient": "from-[#06161B] via-[#0B2D36] to-[#081F26]",
+    "accentHex": "#14B8A6",
+    "secondaryHex": "#0D9488",
     "badge": "AGENTIC AI · 19 LESSONS",
     "kicker": "TOOLS · RAG · MULTI-AGENT",
     "headline": "AI Agents & LLMs",

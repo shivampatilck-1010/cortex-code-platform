@@ -14,9 +14,9 @@
   "popularity": 89,
   "publishedOrder": 6,
   "poster": {
-    "gradient": "from-[#181A20] via-[#1F222A] to-[#111318]",
-    "accentHex": "#FBBF24",
-    "secondaryHex": "#F59E0B",
+    "gradient": "from-[#0E1309] via-[#1B260F] to-[#11150B]",
+    "accentHex": "#84CC16",
+    "secondaryHex": "#65A30D",
     "badge": "DATA SCIENCE · 20 LESSONS",
     "kicker": "PROBABILITY · CLEANING · STATS",
     "headline": "Probability & Data Science",

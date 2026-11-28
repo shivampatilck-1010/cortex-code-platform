@@ -8,6 +8,10 @@
     --foreground: 240 10% 3.9%;
     --border: 240 6% 90%;
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --course-accent-rgb: 243 145 46;
+    --course-strong-rgb: 224 125 25;
+    --course-ink-rgb: 194 65 12;
+    --course-fg-rgb: 255 255 255;
   }
 
   html.dark {

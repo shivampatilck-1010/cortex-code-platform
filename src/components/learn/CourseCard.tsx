@@ -3,6 +3,7 @@
 import React from 'react';
 import type { Course, CourseSummary } from '@/types/learn';
 import { getCourseStats } from '@/data/courses/stats';
+import { getCourseThemeStyle, getCourseThemeTokens } from '@/data/courses/theme';
 import { CoursePoster } from './CoursePoster';
 
 interface CourseCardProps {
@@ -19,7 +20,9 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   onClick,
 }) => {
   const stats = 'stats' in course ? course.stats : getCourseStats(course);
-  const accentHex = course.poster?.accentHex || '#F3912E';
+  const themeTokens = getCourseThemeTokens(course);
+  const themeStyle = getCourseThemeStyle(course);
+  const accentHex = themeTokens.accentHex;
 
   return (
     <article
@@ -33,9 +36,11 @@ export const CourseCard: React.FC<CourseCardProps> = ({
       tabIndex={0}
       role="button"
       data-testid={`course-card-${course.id}`}
-      className={`group rounded-xl overflow-hidden bg-white dark:bg-[#22252C] dark:hover:bg-[#282C34] border transition-all duration-200 hover:-translate-y-[3px] hover:border-[#F3912E]/65 dark:hover:border-[#F3912E]/65 hover:shadow-[0_12px_26px_-10px_rgba(15,23,42,0.12)] dark:hover:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.6)] cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3912E] ${
+      data-course-theme={themeTokens.id}
+      style={themeStyle}
+      className={`group rounded-xl overflow-hidden bg-white dark:bg-[#22252C] dark:hover:bg-[#282C34] border transition-all duration-200 hover:-translate-y-[3px] hover:border-course-accent/70 dark:hover:border-course-accent/70 hover:shadow-[0_12px_26px_-10px_rgba(15,23,42,0.12)] dark:hover:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.6)] cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-course-accent ${
         course.featured
-          ? 'border-[#F3912E]/55'
+          ? 'border-course-accent/55'
           : 'border-[#E2E8F0] dark:border-white/[0.07]'
       }`}
     >
@@ -53,7 +58,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 
         <div className="p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-medium bg-[#F3912E]/15 text-[#F3912E]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-medium bg-course-accent/15 text-course-ink dark:text-course-accent">
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
                 style={{ backgroundColor: accentHex }}

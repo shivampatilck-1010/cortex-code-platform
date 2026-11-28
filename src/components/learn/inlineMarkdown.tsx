@@ -19,7 +19,7 @@ export function renderInlineMarkdown(
 
   const codeCls =
     options?.codeClassName ||
-    'font-mono text-[12.5px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-[#0F172A] dark:text-[#F3912E]';
+    'font-mono text-[12.5px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-course-ink dark:text-course-accent';
 
   const parts = input.split(INLINE_TOKEN_RE);
   return parts.map((part, idx) => {
@@ -47,7 +47,7 @@ export function renderInlineMarkdown(
               href={rawHref}
               target={isExternal ? '_blank' : undefined}
               rel={isExternal ? 'noopener noreferrer' : undefined}
-              className="text-[#F3912E] hover:underline font-medium"
+              className="text-course-ink dark:text-course-accent hover:underline font-medium"
             >
               {label}
             </a>

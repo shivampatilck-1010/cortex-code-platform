@@ -16,7 +16,7 @@
   "poster": {
     "gradient": "from-[#090B10] via-[#17161B] to-[#1F1709]",
     "accentHex": "#EAB308",
-    "secondaryHex": "#D97706",
+    "secondaryHex": "#CA8A04",
     "badge": "SQLITE · POSTGRESQL",
     "kicker": "NORMALIZATION · MVCC · WINDOWS",
     "headline": "Database Management Systems",

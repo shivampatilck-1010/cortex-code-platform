@@ -14,9 +14,9 @@
   "popularity": 92,
   "publishedOrder": 2,
   "poster": {
-    "gradient": "from-[#3B0764] via-[#6D28D9] to-[#2563EB]",
-    "accentHex": "#8B5CF6",
-    "secondaryHex": "#2563EB",
+    "gradient": "from-[#2A0815] via-[#6B1230] to-[#3B0B24]",
+    "accentHex": "#F43F5E",
+    "secondaryHex": "#E11D48",
     "badge": "WEB DEV · FULL-STACK",
     "kicker": "ASYNC JS · DOM · BROWSER",
     "headline": "Full-Stack Web Dev",
@@ -528,7 +528,7 @@
                 "False"
               ],
               "correctIndex": 1,
-              "explanation": "Lesson 9 - Terrarium Project - Introduction to CSS: Pre-Lecture Quiz: \"False\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
+              "explanation": "Lesson 9  - Terrarium Project - Introduction to CSS: Pre-Lecture Quiz: \"False\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
             },
             {
               "id": "web-m2-quiz-8",
@@ -538,7 +538,7 @@
                 "False"
               ],
               "correctIndex": 1,
-              "explanation": "Lesson 9 - Terrarium Project - Introduction to CSS: Pre-Lecture Quiz: \"False\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
+              "explanation": "Lesson 9  - Terrarium Project - Introduction to CSS: Pre-Lecture Quiz: \"False\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
             },
             {
               "id": "web-m2-quiz-9",
@@ -548,7 +548,7 @@
                 "False"
               ],
               "correctIndex": 0,
-              "explanation": "Lesson 9 - Terrarium Project - Introduction to CSS: Pre-Lecture Quiz: \"True\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
+              "explanation": "Lesson 9  - Terrarium Project - Introduction to CSS: Pre-Lecture Quiz: \"True\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
             },
             {
               "id": "web-m2-quiz-10",
@@ -849,7 +849,7 @@
                 "Trish Berth-Pool"
               ],
               "correctIndex": 1,
-              "explanation": "Lesson 12 - Browser Extension Project - All about Browsers: Post-Lecture Quiz: \"Tim Berners-Lee\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
+              "explanation": "Lesson 12 -  Browser Extension Project - All about Browsers: Post-Lecture Quiz: \"Tim Berners-Lee\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
             },
             {
               "id": "web-m4-quiz-5",
@@ -860,7 +860,7 @@
                 "WorldWideWeb"
               ],
               "correctIndex": 2,
-              "explanation": "Lesson 12 - Browser Extension Project - All about Browsers: Post-Lecture Quiz: \"WorldWideWeb\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
+              "explanation": "Lesson 12 -  Browser Extension Project - All about Browsers: Post-Lecture Quiz: \"WorldWideWeb\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
             },
             {
               "id": "web-m4-quiz-6",
@@ -870,7 +870,7 @@
                 "False"
               ],
               "correctIndex": 0,
-              "explanation": "Lesson 12 - Browser Extension Project - All about Browsers: Post-Lecture Quiz: \"True\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
+              "explanation": "Lesson 12 -  Browser Extension Project - All about Browsers: Post-Lecture Quiz: \"True\" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior."
             },
             {
               "id": "web-m4-quiz-7",
