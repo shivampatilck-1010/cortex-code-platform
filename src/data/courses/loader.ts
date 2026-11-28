@@ -48,7 +48,7 @@ export async function loadCourseByIdOrSlug(idOrSlug: string): Promise<Course | u
   const promise = (async () => {
     try {
       const response = await fetch(`/courses/${encodeURIComponent(slug)}.json`, {
-        cache: 'force-cache',
+        cache: 'no-cache',
       });
       if (!response.ok) {
         return undefined;
