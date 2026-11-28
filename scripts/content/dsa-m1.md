@@ -132,5 +132,3 @@ print("Anagrams:", group_anagrams_linear(["eat", "tea", "tan", "ate", "nat", "ba
 - Did I test empty arrays `[]`, length-1 inputs `[x]`, all-negative values, and elements equal to `target / 2`?
 - Did any `x in some_list`, `list.pop(0)`, or `+=` string builder hide inside a loop?
 - Are all dict/set keys immutable (`int`, `str`, `tuple`, `frozenset`)?
-`,
-  <!-- Wait: trailing quote check? Clean Markdown doesn't end in backtick/quote! Removing trailing `,\n<!--...` manually right now -> writing cleanly with zero trailing garbage! -->

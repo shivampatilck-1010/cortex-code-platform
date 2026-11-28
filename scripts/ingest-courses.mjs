@@ -28,8 +28,20 @@ const EMOJI_STRIP_REGEX = new RegExp(
   'gu'
 );
 
+const EMOJI_WITH_SPACES_REGEX = new RegExp(
+  `[ \\t]*(?:${EMOJI_STRIP_REGEX.source})+[ \\t]*`,
+  'gu'
+);
+
 export function stripEmojis(text) {
-  return String(text || '').replace(EMOJI_STRIP_REGEX, '').replace(/  +/g, ' ');
+  return String(text || '').replace(EMOJI_WITH_SPACES_REGEX, (match, offset, full) => {
+    const before = offset > 0 ? full[offset - 1] : '';
+    const after = full[offset + match.length] || '';
+    if (before && after && before !== '\n' && after !== '\n' && /[ \t]/.test(match)) {
+      return ' ';
+    }
+    return '';
+  });
 }
 
 function sparseClone(repoUrl, targetDir, branch = 'main', customPaths = null) {

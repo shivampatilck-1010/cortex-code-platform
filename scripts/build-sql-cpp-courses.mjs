@@ -3,6 +3,7 @@ import path from 'node:path';
 import { balanceCodeFences } from './ingest-courses.mjs';
 import {
   balanceQuestionOptions,
+  cleanCourseTitles,
   parseSgmlSect1,
   parseSgmlToMarkdown,
   sanitizeEducationalProse,
@@ -985,7 +986,8 @@ const targets = [
 ];
 
 for (const [file, course] of targets) {
+  const cleanedCourse = cleanCourseTitles(course);
   const outPath = path.join(OUT_DIR, file);
-  fs.writeFileSync(outPath, `${JSON.stringify(course, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(outPath, `${JSON.stringify(cleanedCourse, null, 2)}\n`, 'utf8');
   console.log(`Generated ${outPath}`);
 }

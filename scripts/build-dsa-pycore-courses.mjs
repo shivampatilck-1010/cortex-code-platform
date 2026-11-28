@@ -3,6 +3,7 @@ import path from 'node:path';
 import { balanceCodeFences } from './ingest-courses.mjs';
 import {
   balanceQuestionOptions,
+  cleanCourseTitles,
   parseRstToMarkdown,
   sanitizeEducationalProse,
   takeUniqueCourseQuestions,
@@ -32,13 +33,14 @@ function readAuthorMd(filename) {
 
 function readJsAlgoDoc(relPath) {
   const rawPath = path.join(TMP_DIR, 'js-algorithms', relPath, 'README.md');
-  let raw = fs.readFileSync(rawPath, 'utf8');
+  let raw = fs.readFileSync(rawPath, 'utf8').replace(/\r\n/g, '\n');
   const firstHeading = raw.search(/^#\s+/m);
   if (firstHeading > 0) {
     raw = raw.slice(firstHeading);
   }
-  // Clean relative image/file badges, HTML sub/sup/entity tags, angle-bracket URLs & sibling repo links
+  // Clean relative image/file badges, translation banners, HTML sub/sup/entity tags, angle-bracket URLs & sibling repo links
   raw = raw
+    .replace(/\n?[ \t]*[_*]*Read this in other languages:?[_*]*[ \t]*\n(?:[ \t]*[^\n]+\n)*/gi, '\n')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
     .replace(/\[([^\]]+)\]\(<(https?:\/\/[^)>]+)>\)/gi, '[$1]($2)')
     .replace(/\[([^\]]+)\]\((?!https?:\/\/|#|mailto:)[^)]+\)/gi, '**$1**')
@@ -1208,7 +1210,8 @@ const targets = [
 ];
 
 for (const [file, course] of targets) {
+  const cleanedCourse = cleanCourseTitles(course);
   const outPath = path.join(OUT_DIR, file);
-  fs.writeFileSync(outPath, `${JSON.stringify(course, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(outPath, `${JSON.stringify(cleanedCourse, null, 2)}\n`, 'utf8');
   console.log(`Generated ${outPath}`);
 }

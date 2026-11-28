@@ -26,8 +26,8 @@ function convertInlineRst(line, extLinksMap = null) {
       return `${prefix} ${num}`;
     })
     .replace(/:(?:issue|gh):`(\d+)`/gi, 'Issue #$1')
-    .replace(/`([^`<]+?)\s*<(https?:\/\/[^>]+)>`_/g, '[$1]($2)')
-    .replace(/`([^`<]+?)`_/g, (_, label) => {
+    .replace(/`([^`<]+?)\s*<(https?:\/\/[^>]+)>`__?/g, '[$1]($2)')
+    .replace(/`([^`<]+?)`__?/g, (_, label) => {
       const url = extLinksMap ? extLinksMap.get(label.trim().toLowerCase()) : null;
       return url ? `[${label}](${url})` : label;
     });
@@ -38,7 +38,10 @@ function convertInlineRst(line, extLinksMap = null) {
  * Converts CPython Sphinx reStructuredText tutorial (.rst) into clean GitHub-flavored Markdown.
  */
 export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
-  const lines = String(rstRaw || '').replace(/\r\n/g, '\n').split('\n');
+  const joinedRst = String(rstRaw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/`([^`\n]{1,140})\n[ \t]*(<https?:\/\/[^>]+>`__?)/g, (_, label, target) => `\`${label.trim()} ${target}`);
+  const lines = joinedRst.split('\n');
   const extLinksMap = new Map();
   for (const raw of lines) {
     const extMatch = raw.match(/^\.\.\s+_([^:\n]+):\s+(https?:\/\/\S+)\s*$/);
@@ -293,6 +296,96 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
       }
     }
 
+    // Sphinx / RST simple tables (====  ====\n col1  col2 \n====  ====)
+    const simpleRuleTrim = line.trim();
+    if (/^={2,}(?:[ \t]+={2,})+$/.test(simpleRuleTrim)) {
+      const colSpans = [];
+      for (const rm of line.matchAll(/=+/g)) {
+        colSpans.push(rm.index);
+      }
+      const sameRule = (ln) => {
+        const t = (ln || '').trim();
+        if (!/^={2,}(?:[ \t]+={2,})+$/.test(t)) return false;
+        return t.split(/[ \t]+/).length === colSpans.length;
+      };
+      let firstMatch = -1;
+      for (let k = i + 1; k < Math.min(lines.length, i + 100); k++) {
+        if (sameRule(lines[k])) {
+          firstMatch = k;
+          break;
+        }
+        if (/^\s*\.\.\s/.test(lines[k])) break;
+      }
+      if (firstMatch > i + 1) {
+        let endIdx = firstMatch;
+        let midIdx = -1;
+        // Look ahead only if line immediately after firstMatch continues rows (3-rule table with explicit header)
+        if (
+          firstMatch + 1 < lines.length &&
+          lines[firstMatch + 1].trim() !== '' &&
+          !/^[=\-~^*#+.+]/.test(lines[firstMatch + 1].trim())
+        ) {
+          for (let k = firstMatch + 2; k < Math.min(lines.length, firstMatch + 100); k++) {
+            if (sameRule(lines[k])) {
+              midIdx = firstMatch;
+              endIdx = k;
+              break;
+            }
+            if (/^\s*\.\.\s/.test(lines[k])) break;
+          }
+        }
+        const extractSimpleRows = (fromIdx, toIdx) => {
+          const rows = [];
+          for (let k = fromIdx; k < toIdx; k++) {
+            const raw = lines[k];
+            if (!raw.trim()) continue;
+            if (/^[-]{2,}(?:[ \t]+[-]{2,})+$/.test(raw.trim())) continue;
+            const cells = colSpans.map((start, idx) => {
+              const end = idx + 1 < colSpans.length ? colSpans[idx + 1] : raw.length;
+              return raw.slice(start, end).trim();
+            });
+            if (!cells[0] && rows.length > 0) {
+              for (let c = 1; c < cells.length; c++) {
+                if (cells[c]) {
+                  rows[rows.length - 1][c] = `${rows[rows.length - 1][c]} ${cells[c]}`.trim();
+                }
+              }
+            } else {
+              rows.push(cells);
+            }
+          }
+          return rows.map((r) =>
+            r.map((cell) => convertInlineRst(cell.replace(/\s+/g, ' ').trim(), extLinksMap).replace(/\|/g, '\\|') || ' ')
+          );
+        };
+
+        let headerRow = [];
+        let bodyRows = [];
+        if (midIdx > 0) {
+          const hdrs = extractSimpleRows(i + 1, midIdx);
+          headerRow = hdrs[0] || colSpans.map((_, idx) => `Column ${idx + 1}`);
+          bodyRows = extractSimpleRows(midIdx + 1, endIdx);
+        } else {
+          bodyRows = extractSimpleRows(i + 1, endIdx);
+          headerRow =
+            colSpans.length === 2
+              ? ['Construct / Item', 'Description']
+              : colSpans.map((_, idx) => `Column ${idx + 1}`);
+        }
+        if (bodyRows.length > 0) {
+          out.push('');
+          out.push(`| ${headerRow.join(' | ')} |`);
+          out.push(`| ${headerRow.map(() => ':---').join(' | ')} |`);
+          for (const row of bodyRows) {
+            out.push(`| ${row.join(' | ')} |`);
+          }
+          out.push('');
+          i = endIdx + 1;
+          continue;
+        }
+      }
+    }
+
     // Check overline+underline pattern FIRST (e.g. ***\nTitle\n***) so top rule isn't emitted
     const nextLine = lines[i + 1] ?? '';
     const thirdLine = lines[i + 2] ?? '';
@@ -304,7 +397,7 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
     ) {
       const ch = thirdLine.trim()[0];
       const prefix = ch === '*' || ch === '#' ? '#' : ch === '=' ? '##' : '###';
-      out.push(`${prefix} ${convertInlineRst(nextLine.trim(), extLinksMap)}`);
+      out.push(`${prefix} ${convertInlineRst(nextLine.trim(), extLinksMap).replace(/\s+---\s+/g, ' — ')}`);
       out.push('');
       i += 3;
       continue;
@@ -318,7 +411,7 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
     ) {
       const ch = nextLine.trim()[0];
       const prefix = ch === '*' || ch === '#' ? '#' : ch === '=' ? '##' : '###';
-      out.push(`${prefix} ${convertInlineRst(line.trim(), extLinksMap)}`);
+      out.push(`${prefix} ${convertInlineRst(line.trim(), extLinksMap).replace(/\s+---\s+/g, ' — ')}`);
       out.push('');
       i += 2;
       continue;
@@ -474,9 +567,47 @@ export function parseSgmlSect1(sgmlRaw, sect1Ids) {
 const SGML_CODE_TAGS_RE =
   /<(?:command|literal|structname|structfield|type|function|varname|replaceable|filename|token|keycap|envar|systemitem|application|prompt|userinput|computeroutput|parameter|classname)[^>]*>([\s\S]*?)<\/(?:command|literal|structname|structfield|type|function|varname|replaceable|filename|token|keycap|envar|systemitem|application|prompt|userinput|computeroutput|parameter|classname)>/gi;
 
+const PG_SQL_REF_WORDS = new Set([
+  'abort', 'access', 'aggregate', 'alter', 'analyze', 'as', 'authorization', 'begin', 'call',
+  'cast', 'characteristics', 'checkpoint', 'class', 'close', 'cluster', 'collation', 'comment',
+  'commit', 'configuration', 'constraints', 'conversion', 'copy', 'create', 'data', 'database',
+  'deallocate', 'declare', 'default', 'delete', 'dictionary', 'discard', 'do', 'domain', 'drop',
+  'end', 'event', 'execute', 'explain', 'extension', 'family', 'fetch', 'foreign', 'function',
+  'grant', 'group', 'import', 'index', 'insert', 'into', 'label', 'language', 'listen', 'load',
+  'lock', 'mapping', 'materialized', 'merge', 'method', 'move', 'notify', 'operator', 'owned',
+  'parser', 'policy', 'prepare', 'prepared', 'privileges', 'procedure', 'publication', 'reassign',
+  'refresh', 'reindex', 'release', 'reset', 'revoke', 'role', 'rollback', 'routine', 'rule',
+  'savepoint', 'schema', 'search', 'security', 'select', 'sequence', 'server', 'session', 'set',
+  'show', 'start', 'statistics', 'subscription', 'system', 'table', 'tablespace', 'template',
+  'text', 'transaction', 'transform', 'trigger', 'truncate', 'type', 'unlisten', 'update',
+  'user', 'vacuum', 'values', 'view', 'wrapper',
+]);
+
+function splitConcatenatedSqlCommand(tail) {
+  const s = tail.toLowerCase().replace(/[^a-z]/g, '');
+  if (!s) return tail.toUpperCase();
+  const n = s.length;
+  const dp = Array(n + 1).fill(null);
+  dp[0] = [];
+  for (let i = 0; i < n; i++) {
+    if (!dp[i]) continue;
+    for (let j = i + 2; j <= n; j++) {
+      const w = s.slice(i, j);
+      if (PG_SQL_REF_WORDS.has(w)) {
+        const cand = [...dp[i], w];
+        if (!dp[j] || cand.length < dp[j].length) dp[j] = cand;
+      }
+    }
+  }
+  return dp[n] ? dp[n].map((w) => w.toUpperCase()).join(' ') : tail.toUpperCase();
+}
+
 function resolveXrefLabel(id, idTitleMap) {
   if (idTitleMap && idTitleMap.has(id)) {
     return idTitleMap.get(id);
+  }
+  if (/^sql-[a-z]+$/i.test(id)) {
+    return splitConcatenatedSqlCommand(id.slice(4));
   }
   return id
     .replace(/^(?:mvcc|ddl|dml|sql|indexes|queries|plpgsql|datatype|func|xact)-/i, '')
@@ -689,8 +820,60 @@ export function sliceMarkdownSections(mdRaw, headingMatchers) {
     }
   }
 
+  const rawCombined = matchedBodies.join('\n\n');
+  const fencedIndentedLines = [];
+  const rawLines = rawCombined.split('\n');
+  let insideExistingFence = false;
+  for (let i = 0; i < rawLines.length; i++) {
+    const ln = rawLines[i];
+    if (/^\s*```/.test(ln)) {
+      insideExistingFence = !insideExistingFence;
+      fencedIndentedLines.push(ln);
+      continue;
+    }
+    if (
+      !insideExistingFence &&
+      /^ {4}\S/.test(ln) &&
+      !/^ {4}(?:[-*+]|\d+\.)\s/.test(ln) &&
+      (i === 0 || rawLines[i - 1].trim() === '' || /^#{1,6}\s/.test(rawLines[i - 1].trim()))
+    ) {
+      let j = i;
+      const blk = [];
+      while (j < rawLines.length) {
+        const cur = rawLines[j];
+        if (cur.trim() === '') {
+          let k = j + 1;
+          while (k < rawLines.length && rawLines[k].trim() === '') k++;
+          if (k < rawLines.length && /^ {4}\S/.test(rawLines[k]) && !/^ {4}(?:[-*+]|\d+\.)\s/.test(rawLines[k])) {
+            blk.push('');
+            j++;
+            continue;
+          }
+          break;
+        }
+        if (/^ {4}/.test(cur)) {
+          blk.push(cur.slice(4));
+          j++;
+          continue;
+        }
+        break;
+      }
+      const nonEmpty = blk.filter((l) => l.trim().length > 0 && !/^(?:\*\s*)?\?\?\?[\s?]*$/.test(l.trim()));
+      if (nonEmpty.length > 0) {
+        const joinedBlk = nonEmpty.join('\n');
+        const lang = /[;{}]|::|#include|template\s*<|std::|auto\s|class\s|struct\s|void\s|int\s|return\s|\/\//.test(joinedBlk)
+          ? 'cpp'
+          : 'text';
+        fencedIndentedLines.push(`\`\`\`${lang}`, ...blk.map((l) => l.replace(/\s*\/\/\s*\?\?\?.*$/g, '')), '```');
+      }
+      i = j - 1;
+      continue;
+    }
+    fencedIndentedLines.push(ln);
+  }
+
   let cleaned = cleanMarkdown(
-    matchedBodies.join('\n\n'),
+    fencedIndentedLines.join('\n'),
     'https://github.com/isocpp/CppCoreGuidelines.git',
     '',
     'master'
@@ -743,6 +926,29 @@ export function sliceMarkdownSections(mdRaw, headingMatchers) {
     .join('');
 
   return balanceCodeFences(sanitizeEducationalProse(cleaned));
+}
+
+export function cleanCourseTitles(course) {
+  const cleanPlain = (val) =>
+    decodeXmlEntities(String(val || ''))
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  return {
+    ...course,
+    title: cleanPlain(course.title),
+    description: cleanPlain(course.description),
+    modules: (course.modules || []).map((mod) => ({
+      ...mod,
+      title: cleanPlain(mod.title),
+      summary: cleanPlain(mod.summary),
+      items: (mod.items || []).map((item) => ({
+        ...item,
+        title: cleanPlain(item.title),
+      })),
+    })),
+  };
 }
 
 function fnv1aHash(str) {

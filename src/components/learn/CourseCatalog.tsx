@@ -45,7 +45,7 @@ const HERO_SLIDES: HeroSlide[] = [
     gradient: 'from-[#180705] via-[#6B1508] to-[#A62E09]',
     mockupEyebrow: 'INTERACTIVE COURSE TRACK',
     mockupTitle: 'Python & Data Structures',
-    mockupMeta: '8 Modules · 6 IDE Labs · Quick Revision · Exam',
+    mockupMeta: '9 Modules · 7 IDE Labs · 2 Exams · Revision',
   },
   {
     id: 'slide-systems',
