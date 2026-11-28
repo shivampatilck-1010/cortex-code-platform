@@ -1,476 +1,222 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { balanceCodeFences, cleanMarkdown } from './ingest-courses.mjs';
-import { parseSgmlToMarkdown, sanitizeEducationalProse, sliceMarkdownSections, takeUniqueCourseQuestions } from './parsers.mjs';
+import { balanceCodeFences } from './ingest-courses.mjs';
+import {
+  balanceQuestionOptions,
+  parseSgmlSect1,
+  parseSgmlToMarkdown,
+  sanitizeEducationalProse,
+  sliceMarkdownSections,
+  takeUniqueCourseQuestions,
+} from './parsers.mjs';
 import { CPP_EXAM_QUESTIONS, SQL_EXAM_QUESTIONS } from './question-banks-cs.mjs';
 
 const OUT_DIR = path.resolve('public/courses');
 const TMP_DIR = path.resolve('.tmp-curricula');
-fs.mkdirSync(OUT_DIR, { recursive: true });
+const CONTENT_DIR = path.resolve('scripts/content');
 
 function selectByIndices(bank, indices) {
-  return [{ questions: indices.map((i) => bank[i]).filter(Boolean) }];
+  return indices.map((i) => balanceQuestionOptions(bank[i], i + 17)).filter(Boolean);
 }
 
 function remainingByIndices(bank, usedSets) {
   const used = new Set(usedSets.flat());
-  return [{ questions: bank.filter((_, idx) => !used.has(idx)) }];
+  return bank
+    .map((q, idx) => ({ q, idx }))
+    .filter(({ idx }) => !used.has(idx))
+    .map(({ q, idx }) => balanceQuestionOptions(q, idx + 31));
+}
+
+function readAuthorMd(filename) {
+  const raw = fs.readFileSync(path.join(CONTENT_DIR, filename), 'utf8');
+  return balanceCodeFences(sanitizeEducationalProse(raw.trim())).trim();
 }
 
 function readPostgresSgml(filename) {
-  const full = path.join(TMP_DIR, 'postgres-docs', 'doc', 'src', 'sgml', filename);
-  if (!fs.existsSync(full)) return '';
-  return balanceCodeFences(sanitizeEducationalProse(parseSgmlToMarkdown(fs.readFileSync(full, 'utf8'))));
+  const raw = fs.readFileSync(path.join(TMP_DIR, 'postgres-docs/doc/src/sgml', filename), 'utf8');
+  return balanceCodeFences(parseSgmlToMarkdown(raw)).trim();
+}
+
+function readPostgresSlice(filename, sect1Ids) {
+  const raw = fs.readFileSync(path.join(TMP_DIR, 'postgres-docs/doc/src/sgml', filename), 'utf8');
+  return balanceCodeFences(parseSgmlSect1(raw, sect1Ids)).trim();
 }
 
 function readModernCppFeature(filename) {
-  const full = path.join(TMP_DIR, 'modern-cpp-features', filename);
-  if (!fs.existsSync(full)) return '';
-  return balanceCodeFences(
-    sanitizeEducationalProse(
-      cleanMarkdown(fs.readFileSync(full, 'utf8'), 'https://github.com/AnthonyCalandra/modern-cpp-features.git', '', 'master')
-    )
-  );
+  const raw = fs.readFileSync(path.join(TMP_DIR, 'modern-cpp-features', filename), 'utf8');
+  const firstHeading = raw.search(/^#\s+/m);
+  let trimmed = firstHeading > 0 ? raw.slice(firstHeading) : raw;
+  trimmed = trimmed
+    .replace(/\n##\s+Acknowledgements[\s\S]*$/i, '')
+    .replace(/\[([^\]]+)\]\((?!https?:\/\/|#|mailto:)[^)]+\)/gi, '$1');
+  return balanceCodeFences(sanitizeEducationalProse(trimmed)).trim();
 }
 
-// =========================================================================
-// SQL UNIVERSITY DEEP NOTES
-// =========================================================================
-
-const SQL_M0_MD = `
-## 1. Intuition: Why Relational Tables & Constraints Exist
-
-Before PostgreSQL or SQLite returns any query row, persistent data lives inside typed **Relations (Tables)** composed of fixed-type **columns** (\`BIGINT\`, \`INTEGER\`, \`TEXT\`, \`NUMERIC\`, \`TIMESTAMPTZ\`) and unordered **tuples (rows)**. Rather than validating integrity inconsistently across web backends, batch jobs, and CLI scripts, relational engines enforce data invariants atomically inside the storage engine at commit time:
-- **\`PRIMARY KEY\`**: Enforces strictly unique, non-null row identity and provisions a backing B-Tree index automatically.
-- **\`FOREIGN KEY\`**: Enforces **referential integrity**, guaranteeing child rows (\`orders.user_id\`) reference existing parent rows (\`users.id\`). Choose deletion actions consciously: \`ON DELETE RESTRICT\` blocks removing referenced parents (safest default for financial records), \`ON DELETE CASCADE\` prunes dependent children cleanly, and \`ON DELETE SET NULL\` preserves historical audit rows while clearing dangling pointers.
-- **\`CHECK (...)\`**: Evaluates deterministic domain predicates per row (\`rating BETWEEN 0 AND 5\`, \`end_at >= start_at\`, \`qty >= 0\`).
-- **\`UNIQUE\` & \`NOT NULL\`**: Block duplicate business keys (user emails, tenant slugs) and disallow silent missing mandatory fields.
-- **Exact Money Types (\`NUMERIC\` / integer cents vs \`FLOAT8\`)**: Never store currency in IEEE-754 binary floating-point (\`REAL\` / \`DOUBLE PRECISION\`) because decimal fractions like \`0.1\` accumulate rounding errors (\`0.1 + 0.2 = 0.30000000000000004\`)! Store ledger amounts in exact fixed-point \`NUMERIC(12, 2)\` or integer minor units (\`BIGINT cents\`).
-
-## 2. Database Normalization Theory: 1NF, 2NF, 3NF & BCNF
-
-Unnormalized schemas duplicate facts across rows, producing three structural defects: **Insertion Anomalies** (cannot record a new department until an employee joins), **Update Anomalies** (updating a department manager forces modifying 500 employee rows consistently), and **Deletion Anomalies** (deleting the last employee erases the department metadata). Normalization eliminates redundancy step by step:
-
-| Normal Form | Formal Condition | Example Violation | Normalized Decomposition |
-| :--- | :--- | :--- | :--- |
-| **1NF** | Every attribute stores one atomic scalar value (no CSV lists or nested repeating columns \`tag1, tag2\`) | \`books(id, title, tags="sql,db")\` | Separate \`book_tags(book_id, tag)\` M:N junction table |
-| **2NF** | In 1NF + **zero partial dependencies** on any strict subset of a composite key | \`enroll(sid, cid, student_name)\` where PK is \`(sid, cid)\` | Move \`student_name\` into \`students(sid, student_name)\` |
-| **3NF** | In 2NF + **zero transitive dependencies** between non-key columns (\`A -> B -> C\`) | \`emp(id, dept_id, dept_budget)\` where \`dept_budget\` depends on \`dept_id\` | Split \`departments(dept_id, dept_budget)\` linked by FK |
-| **BCNF** | For every non-trivial functional dependency \`X -> Y\`, determinant \`X\` MUST be a **superkey** | Overlapping composite candidate keys creating dependency leaks | Isolate \`(X, Y)\` into its own table with \`X\` as PK |
-
-### Step-by-Step Case Study: Fixing a Broken Order Table
-Imagine an initial order log \`raw_orders(order_id, customer_email, customer_tier, product_skus, dept_name)\`:
-1. Splitting multi-valued \`product_skus = "A1,B2"\` into rows inside \`order_items(order_id, sku, qty, unit_price_cents)\` achieves **1NF**.
-2. Extracting \`customers(customer_id, email, tier)\` removes \`customer_email -> customer_tier\` transitive dependency (achieving **3NF**) and removes partial dependencies off composite line-item keys (achieving **2NF**).
-3. Storing \`unit_price_cents\` on \`order_items\` rather than joining \`products.current_price\` intentionally denormalizes the snapshot at checkout time so future catalog price changes never rewrite historical invoices!
-
-## 3. Three-Valued Logic (3VL) & \`NULL\` Semantics
-
-\`NULL\` means *"unknown or absent"*, NEVER zero or empty string! Any comparison \`=\`, \`!=\`, \`<\`, \`>\` involving \`NULL\` evaluates to **\`UNKNOWN\`**. SQL truth tables follow **Three-Valued Logic**:
-- \`TRUE AND UNKNOWN = UNKNOWN\`, \`FALSE AND UNKNOWN = FALSE\`, \`UNKNOWN OR TRUE = TRUE\`, \`NOT UNKNOWN = UNKNOWN\`.
-- Because \`WHERE\` keeps ONLY rows evaluating strictly to **\`TRUE\`**, \`WHERE category != 'Swag'\` **silently DROPS rows where \`category IS NULL\`!**
-- Use \`IS NULL\`, \`IS NOT NULL\`, or ANSI standard \`IS DISTINCT FROM\` (null-safe inequality!) instead of \`=\` or \`!=\`.
-- Use \`COALESCE(expr, fallback)\` for deterministic display values and \`NULLIF(denom, 0)\` to convert zero denominators to \`NULL\` cleanly (\`num / NULLIF(denom, 0)\`), avoiding division-by-zero query failures.
-
-\`\`\`sql
-DROP TABLE IF EXISTS books;
-CREATE TABLE books (
-  id INTEGER PRIMARY KEY,
-  title TEXT NOT NULL,
-  genre TEXT,
-  rating NUMERIC CHECK (rating >= 0 AND rating <= 5)
-);
-INSERT INTO books VALUES
-  (1, 'Database Internals', 'Systems', 4.9),
-  (2, 'Designing Data Systems', NULL, 5.0),
-  (3, 'Swag Promo Booklet', 'Swag', 3.5);
-
--- Safe null handling: COALESCE supplies fallback, IS NOT 'Swag' / (genre IS NULL OR genre != 'Swag') preserves NULL rows!
-SELECT
-  title,
-  COALESCE(genre, 'General') AS effective_genre,
-  rating
-FROM books
-WHERE (genre IS NULL OR genre != 'Swag') AND rating >= 4.7
-ORDER BY rating DESC, title ASC;
-\`\`\`
-
-## 4. Common Schema & Query Pitfalls
-1. **Using \`NULL\` inside \`NOT IN (subquery)\`**: If a subquery returns even ONE \`NULL\`, \`x NOT IN (1, 2, NULL)\` expands to \`x != 1 AND x != 2 AND x != NULL\`, evaluating \`UNKNOWN\` and returning **zero rows**! Always use \`NOT EXISTS\` or \`LEFT JOIN ... IS NULL\`.
-2. **Primary Keys Without Deterministic Tie-Breakers**: Always finish \`ORDER BY\` with a unique column (\`ORDER BY rating DESC, title ASC\`) so pagination never scrambles tied items.
-`;
-
-const SQL_M1_MD = `
-## 1. Intuition: Relational Algebra, Joins & Anti-Joins
-
-Relational operators form the mathematical foundation of SQL queries: **Selection** (\`sigma\`, \`WHERE\`), **Projection** (\`pi\`, \`SELECT\`), and **Joins** (\`bowtie\`, \`JOIN ... ON\`):
-- **\`INNER JOIN\`**: Emits tuple pairs ONLY when keys satisfy the join predicate across both tables.
-- **\`LEFT OUTER JOIN\`**: Preserves **every** left-table row cleanly, padding unmatched right-table columns with \`NULL\`.
-- **\`FULL OUTER JOIN\`**: Preserves unmatched rows from BOTH sides (vital in reconciliation audits comparing billing ledgers vs payment logs).
-- **\`CROSS JOIN\`**: Produces the \`|A| x |B|\` Cartesian product (useful for generating date-by-region reporting grids cleanly).
-- **Self-Join**: Joins a table against itself using distinct aliases (\`employees e LEFT JOIN employees mgr ON e.manager_id = mgr.id\`) to inspect organizational trees.
-
-### Classic Exam Trap: Breaking a \`LEFT JOIN\` Inside \`WHERE\`
-Writing \`FROM departments d LEFT JOIN employees e ON e.dept_id = d.id WHERE e.active = 1\` silently destroys zero-employee departments because unmatched rows carry \`e.active IS NULL\`, and \`NULL = 1\` evaluates to \`UNKNOWN\`! Move right-table match filters inside the **\`ON\`** clause (\`LEFT JOIN employees e ON e.dept_id = d.id AND e.active = 1\`) whenever preserving empty parent groups is required. Similarly, implement safe **anti-joins** (finding parent rows with ZERO children) using \`WHERE child.pk IS NULL\` or \`WHERE NOT EXISTS (...)\` rather than \`NOT IN\`.
-
-## 2. Logical Query Evaluation Order vs Written Syntax Order
-
-Although we type \`SELECT\` first, the SQL planner evaluates clauses in strict logical dependency order — explaining why aliases created in \`SELECT\` CANNOT be referenced inside \`WHERE\` or \`HAVING\`!
-
-| Stage | Clause | Operates On | Aggregates Allowed? | Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | \`FROM / JOIN\` | Base tables | No | Build working cartesian/joined tuple stream |
-| 2 | \`WHERE\` | Individual tuples | **No** | Prune base rows early before grouping |
-| 3 | \`GROUP BY\` | Surviving tuples | Defines buckets | Partition tuples into distinct aggregate groups |
-| 4 | \`HAVING\` | Grouped buckets | **Yes** | Prune summary groups post-aggregation |
-| 5 | \`SELECT / OVER()\` | Expressions & Window frames | Yes | Project aliases & evaluate partition windows |
-| 6 | \`ORDER BY / LIMIT\` | Final output rows | Yes (can see aliases!) | Deterministic tie-broken sort & pagination |
-
-### \`COUNT(*)\` vs \`COUNT(col)\` vs Conditional Aggregation
-- **\`COUNT(*)\`**: Counts every tuple in the group regardless of nulls (\`0\` on empty \`LEFT JOIN\`? Careful: use **\`COUNT(e.id)\`**, NEVER \`COUNT(*)\` after \`LEFT JOIN\`, or an empty department reports headcount \`1\` from the null-padded row!!).
-- **\`COUNT(col)\`** / **\`AVG(col)\`**: Ignores rows where \`col IS NULL\`. Compute true team average across zero-activity days via \`AVG(COALESCE(score, 0))\`.
-- **Single-Pass Pivoting**: Use \`SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END)\` (or PostgreSQL \`FILTER (WHERE ...)\`) to summarize multiple conditional buckets in one table scan.
-
-## 3. Analytic Window Functions, Ranking Ties & Window Frames
-
-Unlike \`GROUP BY\`, window functions (\`OVER (...)\`) collapse **ZERO** rows — computing running totals, moving averages, period-over-period comparisons (\`LAG\` / \`LEAD\`), and ranks directly alongside row attributes:
-
-| Ranking Function | Output on Tied \`[260k, 260k, 95k]\` | Behavior |
-| :--- | :--- | :--- |
-| \`ROW_NUMBER()\` | \`1, 2, 3\` | Arbitrary unique sequence on ties (add secondary sort key!) |
-| \`RANK()\` | \`1, 1, 3\` | Olympic ties: equal keys share rank and skip next numbers |
-| \`DENSE_RANK()\` | \`1, 1, 2\` | Consecutive ranks with zero gaps on ties |
-
-Pay close attention to the default frame whenever \`ORDER BY\` appears inside \`OVER (PARTITION BY ... ORDER BY dt)\`: SQL defaults to \`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW\`, making \`SUM(x) OVER (ORDER BY dt)\` include **all peer tied dates** up to the current row! Specify explicit \`ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\` for fixed 3-row rolling windows!
-
-\`\`\`sql
-DROP TABLE IF EXISTS emp_demo;
-DROP TABLE IF EXISTS dept_demo;
-
-CREATE TABLE dept_demo (id INTEGER PRIMARY KEY, dept_name TEXT NOT NULL);
-CREATE TABLE emp_demo (id INTEGER PRIMARY KEY, name TEXT NOT NULL, dept_id INTEGER NOT NULL, salary INTEGER NOT NULL);
-
-INSERT INTO dept_demo (id, dept_name) VALUES (1, 'Engineering'), (2, 'Product'), (3, 'Research');
-INSERT INTO emp_demo (id, name, dept_id, salary) VALUES (1, 'Ada', 1, 150000), (2, 'Linus', 1, 135000), (3, 'Grace', 2, 125000);
-
-SELECT
-  d.dept_name,
-  COUNT(e.id) AS headcount,
-  COALESCE(SUM(e.salary), 0) AS total_salary,
-  RANK() OVER (ORDER BY COALESCE(SUM(e.salary), 0) DESC) AS payroll_rank
-FROM dept_demo d
-LEFT JOIN emp_demo e ON e.dept_id = d.id
-GROUP BY d.id, d.dept_name
-ORDER BY payroll_rank ASC, d.dept_name ASC;
-\`\`\`
-`;
-
-const SQL_M2_MD = `
-## 1. Common Table Expressions (\`WITH\`), Top-N Per Group & Recursive Trees
-
-Because \`WHERE\` evaluates BEFORE window functions in \`SELECT\`, writing \`WHERE ROW_NUMBER() OVER (...) <= 3\` fails with a syntax/planning error! Wrapping the window computation inside a **Common Table Expression (CTE)** (\`WITH ranked AS (...)\`) materializes a clean named virtual relation whose computed columns become directly filterable in the outer query:
-\`\`\`sql
-WITH ranked_reps AS (
-  SELECT region, rep, amount,
-    ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC, rep ASC) AS rn
-  FROM sales
-)
-SELECT region, rep, amount FROM ranked_reps WHERE rn = 1 ORDER BY region ASC;
-\`\`\`
-
-### Recursive CTEs (\`WITH RECURSIVE\`) for Graphs & Hierarchies
-Standard joins only inspect fixed depth (e.g., manager -> direct report). **\`WITH RECURSIVE\`** iterates until an empty step terminates, solving variable-depth org charts, bill-of-materials, and DAG reachability cleanly in SQL:
-1. **Anchor Member**: Non-recursive base \`SELECT\` seeding root rows (\`depth = 0\`).
-2. **\`UNION ALL\`**: Combines anchor with recursive step (use \`UNION\` instead of \`UNION ALL\` only when deduplicating cyclic graph traversal!).
-3. **Recursive Member**: Joins the CTE's own name back to child rows while adding a cycle-safe depth cap (\`WHERE depth < 20\`).
-
-## 2. Subquery Mechanics & Set Algebra (\`UNION\`, \`INTERSECT\`, \`EXCEPT\`)
-
-| Construct | Short-Circuit / Semantics | Null / Duplicate Handling | When to Prefer |
-| :--- | :--- | :--- | :--- |
-| **Correlated \`EXISTS\`** | Stops scanning inner index at first matching tuple (**semi-join**) | Completely immune to nulls | Testing presence/absence across huge child tables |
-| **\`NOT IN (subquery)\`** | Tests all elements unless null breaks logic | **Returns empty if ANY NULL appears!** | Never use on nullable columns — use \`NOT EXISTS\`! |
-| **\`UNION ALL\`** | Appends result sets directly in O(N) | Keeps all duplicates | Fast stream merging when inputs are disjoint |
-| **\`UNION\`** | Merges + hashes/sorts to deduplicate | Eliminates duplicate tuples | Deduplicating overlapping tables (pays sort/hash cost) |
-| **\`INTERSECT\` / \`EXCEPT\`** | Set intersection / asymmetric difference | Deduplicates by default (add \`ALL\` for multiset) | Finding regressions or reconciling snapshot diffs |
-
-## 3. B-Tree Index Internals, Selectivity & SARGable Predicates
-
-Understanding PostgreSQL / SQLite B-Tree indexes explains why two semantically identical queries can differ by **1000x latency**:
-1. **Leftmost Prefix Rule & Key Column Ordering**: A composite B-Tree on \`(tenant_id, status, created_at)\` speeds queries filtering \`(tenant_id)\`, \`(tenant_id, status)\`, or \`(tenant_id, status, created_at)\`, yet CANNOT efficiently seek strictly on \`(created_at)\` alone! Place **high-selectivity equality (\`=\`) columns FIRST**, and **range (\`>\`, \`<\`, \`BETWEEN\`) columns LAST**! Why? Once a range inequality branches across many values on column 1, remaining columns in that index slice are no longer globally contiguous!
-2. **SARGable (Search ARGument-able) Expressions**: Wrapping an indexed column inside a non-monotonic function — \`WHERE strftime('%Y', created_at) = '2026'\` or \`WHERE price * 1.1 > 100\` — blinds the optimizer, forcing a full \`Seq Scan\`! Rewrite predicates cleanly on bare columns: \`WHERE created_at >= '2026-01-01' AND created_at < '2027-01-01'\` or \`WHERE price > 100 / 1.1\`.
-3. **Covering Indexes (\`INCLUDE\`) & \`Index Only Scan\`**: When every selected column lives inside the index payload plus the key, PostgreSQL avoids random heap-page fetches completely (provided the visibility map marks pages all-visible!).
-4. **Partial Indexes**: Indexing ONLY active hot rows (\`CREATE INDEX idx_open_jobs ON jobs(run_at) WHERE status = 'queued';\`) shrinks B-Tree RAM footprint dramatically while keeping archived rows zero-overhead!
-
-\`\`\`sql
-DROP TABLE IF EXISTS sales;
-CREATE TABLE sales (region TEXT NOT NULL, rep TEXT NOT NULL, amount INTEGER NOT NULL);
-INSERT INTO sales VALUES ('West','Ada',900),('West','Max',750),('East','Eva',820),('East','Leo',820);
-
-WITH ranked_reps AS (
-  SELECT region, rep, amount,
-    ROW_NUMBER() OVER (PARTITION BY region ORDER BY amount DESC, rep ASC) AS rn,
-    SUM(amount) OVER (PARTITION BY region) AS region_total
-  FROM sales
-)
-SELECT region, rep, amount, region_total FROM ranked_reps WHERE rn = 1 ORDER BY region ASC;
-\`\`\`
-
-## 4. Query Plan Diagnosis: \`EXPLAIN ANALYZE\` & Hash vs Nested Loop Joins
-1. **\`Seq Scan\` vs \`Index Scan\` vs \`Index Only Scan\`**: Choosing an index is NOT always faster! If a predicate matches more than ~15–25% of table rows, sequential block reads outperform random heap page hopping across B-Tree leaves.
-2. **Physical Join Strategies**: Databases pick **Nested Loop Join** when the outer relation is tiny and inner key is indexed, **Hash Join** for unindexed large equijoins fitting \`work_mem\`, and **Merge Join** when both streams arrive pre-sorted cleanly!
-3. **Avoid Correlated Scalar Subqueries Inside \`SELECT\`**: A correlated subquery in the projection list re-executes once per outer row (\`N+1\` query explosion inside SQL!); rewrite it as a single \`LEFT JOIN\` against an aggregated CTE cleanly.
-`;
-
-const SQL_M6_ACID_MD = `
-## 1. ACID Properties, Write-Ahead Logging (WAL) & Crash Recovery
-
-Transactions bundle multiple reads and mutations into an indivisible state transition:
-- **Atomicity**: Either every statement inside \`BEGIN ... COMMIT\` commits permanently or zero effects survive on \`ROLLBACK\` or power loss. Storage engines guarantee this via **Write-Ahead Logging (WAL)**: every page mutation is appended sequentially to durable WAL segments *before* dirty buffer pages reach heap files. On crash restart, REDO replays committed WAL records and UNDO rolls back incomplete transactions.
-- **Consistency**: Database structural constraints (\`PRIMARY KEY\`, \`FOREIGN KEY\`, \`UNIQUE\`, \`CHECK\`) hold valid before a transaction starts and immediately upon commit.
-- **Isolation**: Governs which uncommitted or concurrently committed changes become visible to parallel sessions.
-- **Durability**: Once \`COMMIT\` acknowledges success, committed WAL bytes have flushed safely to non-volatile disk (\`fsync\`).
-
-## 2. Concurrency Anomalies & SQL Isolation Levels
-
-| Anomaly | What Goes Wrong Without Isolation | Read Committed (PG Default) | Repeatable Read (Snapshot) | Serializable (SSI) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Dirty Read** | Reading bytes written by an uncommitted txn that later rolls back | **Prevented** | **Prevented** | **Prevented** |
-| **Non-Repeatable Read** | Querying same row ID twice inside one txn returns two values | Allowed | **Prevented** | **Prevented** |
-| **Phantom Read** | Re-running same range predicate reveals newly inserted matching rows | Allowed | **Prevented** (PG MVCC!) | **Prevented** |
-| **Write Skew** | Two txns read overlapping invariant & update *disjoint* rows breaking invariant | Allowed | **Allowed** | **Prevented!** |
-
-### Understanding Write Skew (Why Snapshot Isolation Still Fails!)
-Suppose a hospital requires at least **1** on-call doctor per shift, and currently both Alice and Bob are on call. Alice checks \`COUNT(on_call) = 2\`, removes *herself*; simultaneously Bob's snapshot ALSO reads \`COUNT = 2\`, so Bob removes *himself*! Because they modified **disjoint** rows (\`Alice\` vs \`Bob\`), row-level write conflict checks pass under \`REPEATABLE READ\`, leaving **0** doctors on call! PostgreSQL \`SERIALIZABLE\` (Serializable Snapshot Isolation / SSI) tracks predicate \`SIRead\` locks across read ranges and aborts one transaction with \`SQLSTATE 40001 (serialization_failure)\` — requiring application retry loops!
-
-## 3. PostgreSQL MVCC Tuple Versioning (\`xmin\`, \`xmax\` & \`VACUUM\`)
-
-Under **Multi-Version Concurrency Control (MVCC)**, \`UPDATE\` never overwrites heap tuples in place! Instead, PostgreSQL appends a **new tuple version** tagged with creating transaction ID \`xmin\`, while marking the prior version's \`xmax\`:
-- **Readers NEVER block writers, and writers NEVER block readers**: Each snapshot strictly inspects tuples whose \`xmin <= snapshot_xid\` committed and \`xmax\` is either unset or invisible to its snapshot.
-- **Why \`VACUUM\` / Autovacuum Exists**: Old dead tuples accumulate space bloat across frequent updates and retain old transaction IDs (\`XID\`). Routine autovacuum reclaims dead line pointers inside free-space maps and advances \`frozenxid\` before 32-bit XID wraparound halts writes!
-
-## 4. Eliminating Lost Updates, Queues & Deadlocks in Practice
-
-1. **Atomic Conditional Update (Prevent Lost Updates)**: Never \`SELECT balance\` in Python, compute \`balance - 50\`, and \`UPDATE SET balance = ...\` — concurrent workers overwrite each other! Execute single-statement \`UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1 RETURNING balance;\` or optimistic CAS versioning (\`WHERE id = $id AND version = $expected\`).
-2. **High-Throughput Worker Queues (\`SKIP LOCKED\`)**: Workers polling a \`jobs\` table with \`SELECT id FROM jobs WHERE status = 'ready' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED;\` grab distinct unlocked tasks cleanly without blocking behind peers!
-3. **Canonical Lock Ordering (Preventing Deadlocks)**: Deadlocks require a circular wait graph (\`T1 holds A waits B\`, \`T2 holds B waits A\`). Always acquire row locks in ascending ID order (\`min(src_id, dst_id)\` BEFORE \`max(src_id, dst_id)\`), structurally forbidding cycles!
-4. **Short Transaction Boundaries**: Never call slow third-party HTTP APIs or LLM endpoints *inside* an open \`BEGIN ... COMMIT\` database transaction; holding row locks or MVCC snapshots across seconds stalls concurrent writers AND prevents \`VACUUM\` from reclaiming dead tuples cleanly across the entire cluster!
-`;
-
-// =========================================================================
-// C++ UNIVERSITY SYSTEMS DEEP NOTES (UNIVERSITY-GRADE >= 700w EACH)
-// =========================================================================
-
-const CPP_M0_MD = `
-## 1. Memory Regions, Stack Lifetimes & Borrowing Parameters
-
-C++ exposes physical memory layout deterministically with zero background Garbage Collector stalls. Every object lives in one of three primary storage durations:
-- **Automatic (Stack) Storage**: Local variables advance the stack pointer by constant frame offset; destructors fire deterministically in **reverse declaration order (LIFO)** upon exiting enclosing braces \`}\`, even across exceptions. Returning \`const T&\` or \`std::string_view\` pointing into a local stack array creates a **dangling reference (Use-After-Free Undefined Behavior)**!
-- **Dynamic (Heap / Free Store) Storage**: Variable-sized runtime allocations (\`std::vector\`, \`std::string\`, \`std::make_unique<T>\`) live on heap pages yet should ALWAYS remain governed by stack-owned RAII handles rather than naked pointers.
-- **Static Storage**: Globals and \`static\` locals persist across program lifetime (function-local \`static\` initialization is thread-safe since C++11!).
-
-| Parameter Type | Copy Overhead | Ownership Semantics | Canonical Usage |
-| :--- | :--- | :--- | :--- |
-| \`int\`, \`double\`, \`std::string_view\`, \`std::span<const int>\` | Register / 16-byte view | Non-owning slice | Primitives & read-only borrowed views (pass by value!) |
-| \`const std::vector<T>&\` | Zero heap allocation | Borrowed immutable | Large containers read without mutation |
-| \`std::vector<T>&\` | Zero heap allocation | Borrowed mutable out/in-out | Mutating caller-owned containers in place |
-| \`std::unique_ptr<T>\` | Pointer transfer only | Exclusive ownership sink | Caller relinquishes ownership explicitly via \`std::move\` |
-
-### Dangling \`std::string_view\` Hazard
-\`std::string_view\` carries only \`(const char* ptr, size_t len)\` — it owns NO characters! Initializing \`std::string_view sv = make_temp_string();\` binds \`sv\` to a temporary \`std::string\` destroyed right at the semicolon! Never return or persist a \`string_view\` beyond its underlying backing buffer's lifetime.
-
-## 2. Undefined Behavior, Signed Overflow, \`size_t\` Underflow & Struct Padding
-
-In C and C++, **Undefined Behavior (UB)** is NOT merely "an unspecified integer result" — compilers legally assume UB never happens and delete null checks, bounds checks, or entire loop termination paths based on that assumption! Watch the top four systems bugs:
-1. **Signed Integer Overflow Is UB**: Summing large arrays inside 32-bit \`int\` overflows past \`INT_MAX (~2.14e9)\` into UB; always widen sums/products to \`int64_t\` / \`long long\` (\`std::accumulate(v.begin(), v.end(), 0LL)\` — note \`0LL\`, because passing \`0\` deduces 32-bit \`int\` accumulator!).
-2. **Unsigned \`size_t\` Wraparound**: Writing \`for (size_t i = 0; i < vec.size() - 1; ++i)\` wraps \`0ULL - 1ULL\` to \`SIZE_MAX (~1.8e19)\` whenever \`vec\` is empty! Guard \`if (vec.size() < 2)\`, write \`i + 1 < vec.size()\`, or use C++20 signed \`std::ssize(vec)\`.
-3. **Zero-Seeding Maximums**: Initializing \`long long best = 0;\` fails all-negative arrays like \`[-10, -5, -1]\`; guard non-empty inputs and seed \`long long best = nums[0];\`.
-4. **Uninitialized Primitives & Struct Alignment Padding**: Local \`int x;\` holds stack garbage until initialized (\`int x{};\` value-initializes to \`0\`). Similarly, ordering struct fields carelessly (\`char, double, char\`) forces alignment padding inflating size to **24 bytes** instead of **16 bytes** (\`double, char, char\`) — packing structs largest-to-smallest improves CPU cache density automatically!
-
-\`\`\`cpp
-#include <algorithm>
-#include <cstdint>
-#include <iostream>
-#include <span>
-#include <vector>
-
-std::vector<int64_t> running_prefix_max(std::span<const int64_t> xs) {
-    if (xs.empty()) return {};
-    std::vector<int64_t> out;
-    out.reserve(xs.size());
-    int64_t best = xs[0];
-    for (int64_t v : xs) {
-        best = std::max(best, v);
-        out.push_back(best);
+function splitMarkdownOutsideFences(md, headingRegex, part2Prefix = '') {
+  const lines = md.split('\n');
+  let inFence = false;
+  let splitIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^```/.test(lines[i])) {
+      inFence = !inFence;
+      continue;
     }
-    return out;
-}
-
-int main() {
-    std::vector<int64_t> negs{-9000000000LL, -4000000000LL, -7500000000LL};
-    for (auto v : running_prefix_max(negs)) {
-        std::cout << v << " ";  // -9000000000 -4000000000 -4000000000
+    if (!inFence && /^#{1,3}\s+/.test(lines[i]) && headingRegex.test(lines[i])) {
+      splitIdx = i;
+      break;
     }
-    std::cout << "\\n";
-    return 0;
+  }
+  if (splitIdx <= 0) {
+    throw new Error(`Could not find split heading ${headingRegex} in document`);
+  }
+  const part1 = balanceCodeFences(lines.slice(0, splitIdx).join('\n').trim());
+  const rawPart2 = lines.slice(splitIdx).join('\n').trim();
+  const part2 = balanceCodeFences(part2Prefix ? `${part2Prefix}\n\n${rawPart2}` : rawPart2);
+  return [part1, part2];
 }
-\`\`\`
-
-## 3. Strict Compile Flags, Sanitizers & Undefined Behavior Defense
-- **Compile Defensively**: Enable \`-Wall -Wextra -Wpedantic -Wconversion -Werror\` on every systems build so narrowing \`double -> int\` and signed/unsigned mismatches fail compilation immediately rather than corrupting indices silently at 3 AM!
-- **Sanitizers in Testing**: Link Debug tests with \`-fsanitize=address,undefined\` (ASan + UBSan) to trap out-of-bounds buffer reads, stack-use-after-return, signed overflow, and unaligned dereferences deterministically on the exact faulting instruction!
-`;
-
-const CPP_M1_MD = `
-## 1. RAII Invariants, Stack Unwinding & Deterministic Teardown
-
-Manual \`new\` / \`delete\`, \`fopen\` / \`fclose\`, and \`mtx.lock()\` / \`mtx.unlock()\` pairs fail reliably in real software whenever an early \`return\`, loop \`break\`, or thrown exception bypasses tail cleanup lines. **RAII (Resource Acquisition Is Initialization)** ties resource lifetime directly to an object's scope: constructors acquire valid invariants (or throw cleanly), and destructors \`~T()\` release resources deterministically when leaving scope in reverse construction order. Even if an exception unwinds 12 call frames, every constructed RAII guard along the stack executes its destructor cleanly!
-
-## 2. Smart Pointer Ownership Taxonomy & Breaking Reference Cycles
-
-Never write bare owning \`new\` or \`delete\` in modern C++ application code:
-
-| Smart Pointer | Copyable? | Overhead | Ownership Model | Essential Rule |
-| :--- | :--- | :--- | :--- | :--- |
-| \`std::unique_ptr<T>\` | No (\`std::move\` only) | **0 bytes** over raw pointer | Exclusive single owner | Default smart pointer everywhere; allocate via \`std::make_unique<T>()\` |
-| \`std::shared_ptr<T>\` | Yes (atomic refcount) | Control block + 2 pointers | Shared multi-owner lifetime | Use strictly when lifetime truly spans independent asynchronous owners |
-| \`std::weak_ptr<T>\` | Yes (non-owning observer) | Same control block | Breaks reference cycles safely | Upgrade safely via atomic \`if (auto sp = wp.lock())\` — never store cyclic \`shared_ptr\`! |
-
-### Why \`std::make_unique\` Prevents Exception Leaks & How \`weak_ptr\` Stops Cycles
-- **\`make_unique\` Safety**: Prior to C++17, \`fn(std::unique_ptr<A>(new A), may_throw())\` could evaluate \`new A\`, then \`may_throw()\`, leaking \`A\` before \`unique_ptr\` constructed! Always prefer \`std::make_unique<T>(args...)\` and \`std::make_shared<T>(args...)\` (which also packs the object and control block into ONE single heap allocation!).
-- **Cyclic Memory Leaks with \`shared_ptr\`**: If Parent holds \`shared_ptr<Child>\` and Child holds \`shared_ptr<Parent>\`, neither reference count ever reaches \`0\` when external callers drop them — leaking memory permanently! Make back-pointers **\`std::weak_ptr<Parent>\`**; weak pointers increment only the *weak count*, letting the object destroy immediately when the last strong \`shared_ptr\` dies, while \`.lock()\` safely returns \`nullptr\` instead of dangling!
-- **Wrapping C Handles**: Raw \`FILE*\` or socket FDs integrate smoothly into \`std::unique_ptr<FILE, decltype(&fclose)>(fopen(...), &fclose)\`.
-
-## 3. Rule of Zero, Rule of Five & \`noexcept\` Move Semantics
-
-Follow **Rule of Zero** whenever classes compose RAII members (\`std::string\`, \`std::vector\`, \`std::unique_ptr\`): write ZERO custom destructors, copy constructors, or move operators and let the compiler synthesize optimal defaults! Whenever a class manually manages a raw handle (so you implement a custom destructor), apply **Rule of Five** — explicitly declare/define all 5 special members (\`~T()\`, copy ctor, copy assign, move ctor, move assign) AND mark move operations **\`noexcept\`**! Why does \`noexcept\` matter critically? When \`std::vector\` doubles capacity, strong exception safety forces it to **COPY** every element slowly instead of moving them UNLESS the move constructor guarantees \`noexcept\`!
-
-\`\`\`cpp
-#include <iostream>
-#include <memory>
-#include <string>
-
-struct Resource {
-    std::string label;
-    explicit Resource(std::string l) : label(std::move(l)) { std::cout << "acquire:" << label << "\\n"; }
-    ~Resource() { std::cout << "release:" << label << "\\n"; }
-};
-
-int main() {
-    auto owner = std::make_unique<Resource>("db-conn");
-    auto next_owner = std::move(owner);
-    std::cout << "owner_null:" << (owner == nullptr ? "true" : "false") << "\\n";
-    next_owner.reset();
-    std::cout << "clean_exit\\n";
-    return 0;
-}
-\`\`\`
-
-## 4. Moved-From Guarantees, Copy-and-Swap & Custom Deleters
-1. **Moved-From Object Invariant**: After \`auto b = std::move(a);\`, standard library types leave \`a\` in a *"valid but unspecified state"* — safe to destroy or reassign (\`a.clear()\` or \`a = new_val\`), NEVER assume it holds old elements or is necessarily zeroed unless documented (\`std::unique_ptr\` is explicitly guaranteed \`nullptr\` after move!).
-2. **Preventing Object Slicing**: Passing derived instances **by value** to a base parameter \`void log(Base b)\` truncates derived fields and vtable bindings! Always pass polymorphic bases by reference or pointer (\`const Base&\` / \`std::unique_ptr<Base>\`) and mark polymorphic base destructors \`virtual ~Base() = default;\`!
-`;
-
-const CPP_M2_MD = `
-## 1. Cache Locality, Container Taxonomy & Iterator Invalidation
-
-Algorithmic Big-O ignores CPU **L1/L2 cache line latency**: touching RAM costs ~100ns (~300 CPU cycles) while an L1 cache hit costs ~1ns! Because \`std::vector<T>\` packs elements contiguously in memory, hardware prefetchers stream sequential reads orders of magnitude faster than pointer-chasing node structures like \`std::list\` or \`std::map\`!
-
-| Container | Memory Layout | Random / Lookup | Iterator Invalidation Danger | Default Rule |
-| :--- | :--- | :--- | :--- | :--- |
-| \`std::vector<T>\` | Single contiguous heap array | O(1) index | **ALL** iterators/pointers/refs invalidate on reallocation (\`push_back\` beyond \`capacity\`)! | Default sequence container; call \`.reserve(n)\` upfront! |
-| \`std::deque<T>\` | Segmented contiguous chunks | O(1) ends + index | Growth invalidates **iterators**, yet keeps element **references/pointers valid** | Queue/sliding ends without vector front shifts |
-| \`std::unordered_map\` | Open/bucket hash table | O(1) avg / O(n) worst | Rehash invalidates **iterators**, preserves references | Fast hash lookups; inspect via \`.find()\` / \`.contains()\` |
-| \`std::map\` / \`std::set\` | Red-Black balanced BST | O(log n) guaranteed | **Zero invalidation** on inserts/other deletes! | Needed ONLY when sorted range iteration or pointer stability matters |
-
-### Two Classic Container Bugs That Crash Production C++
-1. **Dangling References Across \`vector::push_back\`**: Writing \`const auto& first = vec[0]; vec.push_back(x); use(first);\` triggers **Use-After-Free UB** if \`vec\` reallocates its internal heap buffer during \`push_back\`! Similarly, erasing inside \`for (auto it = v.begin(); it != v.end(); ++it)\` corrupts \`it\` unless assigning \`it = v.erase(it);\` or using C++20 \`std::erase_if(v, pred)\`!
-2. **Accidental Mutation With \`map[missing_key]\`**: Calling \`if (counts[key] == 0)\` **inserts** a brand-new zero-value entry into \`std::map\` / \`std::unordered_map\`, mutating state and breaking \`const\` methods! Always probe read-only lookups with \`if (auto it = counts.find(key); it != counts.end())\` or C++20 \`counts.contains(key)\`.
-
-## 2. \`<algorithm>\`, Strict Weak Ordering & Vocabulary Types
-
-Prefer standard algorithms (\`std::sort\`, \`std::lower_bound\`, \`std::upper_bound\`, \`std::partition\`, \`std::ranges::sort\`) over hand-rolled nested loops:
-- **Strict Weak Ordering Invariant**: Any comparator passed to \`std::sort\` or \`std::map\` **MUST be irreflexive** (\`comp(x, x) == false\`), asymmetric, and transitive! Writing \`return a <= b;\` breaks irreflexivity — causing \`std::sort\`'s IntroSort partition pointer to walk straight out-of-bounds past array end into heap corruption! Always use strict \`<\` or \`>\`.
-- **Binary Search Helpers**: On sorted sequences, \`std::lower_bound(first, last, val)\` returns the first element **\`>= val\`** while \`std::upper_bound(first, last, val)\` returns the first element **\`> val\`** — so \`upper_bound - lower_bound\` counts exact occurrences of \`val\` or any closed interval \`[lo, hi]\` in **O(log n)**!
-- **Modern Vocabulary Types (C++17/20)**: Replace magic \`-1\` sentinels with \`std::optional<T>\`, avoid \`void*\` unions with type-safe \`std::variant<Ts...>\`, pass contiguous slices generically via \`std::span<const T>\`, and unpack tuples cleanly with structured bindings \`for (const auto& [key, val] : counts)\`!
-
-\`\`\`cpp
-#include <algorithm>
-#include <iostream>
-#include <span>
-#include <vector>
-
-int count_closed_range(std::span<const int> sorted_xs, int lo, int hi) {
-    auto it_lo = std::lower_bound(sorted_xs.begin(), sorted_xs.end(), lo);
-    auto it_hi = std::upper_bound(sorted_xs.begin(), sorted_xs.end(), hi);
-    return static_cast<int>(it_hi - it_lo);
-}
-
-int main() {
-    std::vector<int> scores{10, 20, 20, 20, 35, 50};
-    std::cout << "In [20, 35]: " << count_closed_range(scores, 20, 35) << "\\n";  // 4
-    return 0;
-}
-\`\`\`
-
-## 3. Small String Optimization (SSO), \`emplace_back\` vs \`push_back\` & \`std::views\`
-- **Small String Optimization**: Short \`std::string\` values (~15–22 bytes depending on standard library ABI) live inline directly inside the string struct with zero \`malloc\`, while \`push_back\` takes a constructed \`T\` whereas \`emplace_back(args...)\` forwards constructor arguments directly into uninitialized buffer memory.
-- **Avoid Invalid \`std::vector<bool>\` References**: \`std::vector<bool>\` packs bits instead of \`bool\` bytes (proxy bitfield references!), so \`auto& ref = flags[0]\` fails compilation! Use \`std::vector<uint8_t>\` or \`std::bitset<N>\` when true addressable booleans or fast bitsets are required.
-`;
 
 // =========================================================================
-// BUILD COURSE 3: SQL & RELATIONAL DESIGN (7 MODULES, 14 NOTES, 5 LABS, 85 Qs)
+// BUILD COURSE 3: SQL & RELATIONAL DESIGN (9 MODULES, 21 CHAPTERS, 6 LABS)
 // =========================================================================
 function buildSqlCourse() {
   const seenPrompts = new Set();
-  const sqlQuizMap = {
-    m0: [0, 1, 2, 3, 4, 5, 6, 51, 53, 78],
-    m1filter: [7, 8, 9, 13, 19, 43, 50, 55, 56, 65],
-    m1: [10, 11, 12, 16, 17, 18, 20, 21, 42, 69],
-    m2: [14, 15, 22, 23, 24, 25, 39, 40, 71, 83],
-    m4: [26, 27, 28, 29, 30, 38, 48, 52, 59, 60],
-    m5: [31, 32, 33, 34, 35, 36, 37, 73, 79, 88],
-  };
 
-  const pgDdl = readPostgresSgml('ddl.sgml');
+  // 7 Module Quizzes * 12Q = 84Q; Midterm = 20Q; Final = 30Q -> 134 unique Qs from 150 pool!
+  const sqlQuizMap = {
+    m0: [0, 1, 2, 3, 4, 5, 6, 89, 90, 91, 92, 93],
+    m0sec: [7, 8, 9, 94, 95, 96, 97, 98, 99, 100, 101, 134],
+    m1filter: [10, 11, 12, 13, 19, 43, 50, 55, 56, 65, 120, 136],
+    m1: [14, 15, 16, 17, 18, 20, 21, 42, 69, 102, 103, 119],
+    m2: [22, 23, 24, 25, 39, 40, 71, 83, 104, 105, 118, 122],
+    m4: [26, 27, 28, 29, 30, 38, 48, 52, 59, 60, 106, 127],
+    m5: [31, 32, 33, 34, 35, 36, 37, 73, 79, 88, 107, 108],
+  };
+  const usedOnce = new Set();
+  for (const key of Object.keys(sqlQuizMap)) {
+    const clean = [];
+    for (const idx of sqlQuizMap[key]) {
+      if (!usedOnce.has(idx)) {
+        usedOnce.add(idx);
+        clean.push(idx);
+      }
+    }
+    while (clean.length < 12) {
+      let next = 0;
+      while (usedOnce.has(next)) next++;
+      usedOnce.add(next);
+      clean.push(next);
+    }
+    sqlQuizMap[key] = clean;
+  }
+
+  const sqlExamPool = remainingByIndices(SQL_EXAM_QUESTIONS, Object.values(sqlQuizMap));
+  const examCursor = { idx: 0 };
+
+  const pgDdlTables = readPostgresSlice('ddl.sgml', [
+    'ddl-basics',
+    'ddl-default',
+    'ddl-identity-columns',
+    'ddl-generated-columns',
+    'ddl-system-columns',
+    'ddl-alter',
+    'ddl-depend',
+  ]);
+  const pgDdlConstraints = readPostgresSlice('ddl.sgml', ['ddl-constraints']);
+  const pgDdlSchemasPriv = readPostgresSlice('ddl.sgml', ['ddl-schemas', 'ddl-priv']);
+  const pgDdlRlsInherit = readPostgresSlice('ddl.sgml', ['ddl-rowsecurity', 'ddl-inherit', 'ddl-foreign-data', 'ddl-others']);
+  const pgDdlPartitioning = readPostgresSlice('ddl.sgml', ['ddl-partitioning']);
+
   const pgQuery = readPostgresSgml('query.sgml');
   const pgDml = readPostgresSgml('dml.sgml');
-  const pgQueries = readPostgresSgml('queries.sgml');
   const pgAdv = readPostgresSgml('advanced.sgml');
-  const pgIndices = readPostgresSgml('indices.sgml');
-  const pgPerform = readPostgresSgml('perform.sgml');
-  const pgMvcc = readPostgresSgml('mvcc.sgml');
+  const pgQueriesExpr = readPostgresSlice('queries.sgml', [
+    'queries-overview',
+    'queries-table-expressions',
+    'queries-select-lists',
+  ]);
+  const pgQueriesCteOps = readPostgresSlice('queries.sgml', [
+    'queries-union',
+    'queries-order',
+    'queries-limit',
+    'queries-values',
+    'queries-with',
+  ]);
+
+  const pgIdxCore = readPostgresSlice('indices.sgml', [
+    'indexes-intro',
+    'indexes-types',
+    'indexes-multicolumn',
+    'indexes-ordering',
+    'indexes-bitmap-scans',
+  ]);
+  const pgIdxAdv = readPostgresSlice('indices.sgml', [
+    'indexes-unique',
+    'indexes-expressional',
+    'indexes-partial',
+    'indexes-index-only-scans',
+    'indexes-opclass',
+    'indexes-collations',
+    'indexes-examine',
+  ]);
+  const pgPerfExplain = readPostgresSlice('perform.sgml', ['using-explain']);
+  const pgPerfStats = readPostgresSlice('perform.sgml', ['planner-stats', 'explicit-joins', 'populate', 'non-durability']);
+  const pgMvccIso = readPostgresSlice('mvcc.sgml', ['mvcc-intro', 'transaction-iso']);
+  const pgMvccLocks = readPostgresSlice('mvcc.sgml', [
+    'explicit-locking',
+    'applevel-consistency',
+    'mvcc-serialization-failure-handling',
+    'mvcc-caveats',
+    'locking-indexes',
+  ]);
 
   const modules = [
     {
       id: 'sql-m0',
-      title: 'Relational Model, Normalization (1NF-BCNF) & DDL Constraints',
-      summary: 'Primary/foreign keys, normal forms (1NF/2NF/3NF/BCNF), three-valued NULL logic, and PostgreSQL DDL schemas.',
+      title: 'Relational Model, Normalization (1NF-4NF) & DDL Constraints',
+      summary: 'Armstrong axioms, canonical cover, 1NF-BCNF-4NF decomposition, 3VL NULL logic & PostgreSQL constraints.',
       items: [
-        { id: 'sql-m0-notes', type: 'notes', title: 'Normalization (1NF-BCNF), Relational Keys & 3VL NULL Semantics', readMins: 16, markdown: SQL_M0_MD.trim() },
-        { id: 'sql-m0-ddl', type: 'notes', title: 'PostgreSQL Manual: Data Definition, Constraints & Schemas (DDL)', readMins: 28, markdown: pgDdl },
+        { id: 'sql-m0-notes', type: 'notes', title: 'Normalization Proofs (1NF-4NF), Candidate Keys & 3VL NULLs', readMins: 20, markdown: readAuthorMd('sql-m0.md') },
+        { id: 'sql-m0-ddl-tables', type: 'notes', title: 'PostgreSQL Manual: Tables, Defaults, Identities & Generated Columns', readMins: 18, markdown: pgDdlTables },
+        { id: 'sql-m0-ddl-constraints', type: 'notes', title: 'PostgreSQL Manual: Check, Unique, Foreign Keys & Exclusion Constraints', readMins: 20, markdown: pgDdlConstraints },
         {
           id: 'sql-m0-quiz',
           type: 'quiz',
-          title: 'Normalization, DDL Constraints & Three-Valued Logic Quiz',
+          title: 'Normalization Proofs, Keys & DDL Constraints Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-q0', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m0), { idx: 0 }, 10, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-q0', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m0), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
+        },
+      ],
+    },
+    {
+      id: 'sql-m0-sec',
+      title: 'Schemas, Privileges, Row-Level Security & Table Partitioning',
+      summary: 'Multi-tenant RLS policies, search_path defense, inheritance, and declarative range/hash/list partitioning.',
+      items: [
+        { id: 'sql-m0-schemas', type: 'notes', title: 'PostgreSQL Manual: Schemas, Roles & Privilege Management', readMins: 22, markdown: pgDdlSchemasPriv },
+        { id: 'sql-m0-rls', type: 'notes', title: 'PostgreSQL Manual: Row-Level Security Policies, Inheritance & FDW', readMins: 22, markdown: pgDdlRlsInherit },
+        { id: 'sql-m0-partitioning', type: 'notes', title: 'PostgreSQL Manual: Declarative Table Partitioning & Pruning', readMins: 24, markdown: pgDdlPartitioning },
+        {
+          id: 'sql-m0-sec-quiz',
+          type: 'quiz',
+          title: 'Schemas, Privileges, RLS & Partition Pruning Quiz',
+          passScore: 75,
+          questions: takeUniqueCourseQuestions('sql-q0s', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m0sec), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
         },
       ],
     },
     {
       id: 'sql-m1-filter',
       title: 'SELECT Query Foundations, DML Mutations & RETURNING',
-      summary: 'Filtering pipelines, COALESCE/NULLIF, sorting tie-breakers, and atomic PostgreSQL INSERT/UPDATE/DELETE.',
+      summary: 'Filtering pipelines, COALESCE/NULLIF, sorting tie-breakers & atomic INSERT/UPDATE/DELETE RETURNING.',
       items: [
-        { id: 'sql-m1-pgquery', type: 'notes', title: 'PostgreSQL Manual: Query Language Foundations & Tutorial', readMins: 20, markdown: pgQuery },
-        { id: 'sql-m1-pgdml', type: 'notes', title: 'PostgreSQL Manual: Data Manipulation (INSERT, UPDATE, DELETE & RETURNING)', readMins: 18, markdown: pgDml },
+        { id: 'sql-m1-pgquery', type: 'notes', title: 'PostgreSQL Manual: Query Language Foundations & Tutorial', readMins: 18, markdown: pgQuery },
+        { id: 'sql-m1-pgdml', type: 'notes', title: 'PostgreSQL Manual: Data Manipulation (INSERT, UPDATE, DELETE & RETURNING)', readMins: 15, markdown: pgDml },
         {
           id: 'sql-m1-filter-quiz',
           type: 'quiz',
-          title: 'SELECT Filtering, NULLs & DML Mutations Quiz',
+          title: 'SELECT Filtering, NULL Semantics & DML Mutations Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-qf', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m1filter), { idx: 0 }, 10, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-qf', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m1filter), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'sql-m0-lab',
@@ -489,15 +235,15 @@ function buildSqlCourse() {
     },
     {
       id: 'sql-m1',
-      title: 'Joins, Aggregations & Logical Execution Pipeline',
-      summary: 'Execution order, LEFT JOIN NULL hazards, GROUP BY vs HAVING, views, and window ranking functions.',
+      title: 'Joins, Logical Execution Order & Window Analytics',
+      summary: '8-stage logical execution, LEFT JOIN traps, join chasm CTE fixes, ROWS vs RANGE frames & Relational Division.',
       items: [
         {
           id: 'sql-m1-notes',
           type: 'notes',
-          title: 'SQL Execution Order, LEFT JOINs & Windowing Mechanics',
-          readMins: 16,
-          markdown: SQL_M1_MD.trim(),
+          title: 'Logical SQL Pipeline, LEFT JOIN Traps & Window Frame Proofs',
+          readMins: 20,
+          markdown: readAuthorMd('sql-m1.md'),
           sections: [
             {
               id: 'window-functions',
@@ -512,13 +258,13 @@ function buildSqlCourse() {
             },
           ],
         },
-        { id: 'sql-m1-adv', type: 'notes', title: 'PostgreSQL Manual: Views, Foreign Keys, Transactions & Windowing Intro', readMins: 22, markdown: pgAdv },
+        { id: 'sql-m1-adv', type: 'notes', title: 'PostgreSQL Manual: Views, Foreign Keys, Transactions & Windows', readMins: 18, markdown: pgAdv },
         {
           id: 'sql-m1-quiz',
           type: 'quiz',
-          title: 'Concept Check: Joins, Grouping & Windows',
+          title: 'Joins, Grouping & Window Frames Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-q', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m1), { idx: 0 }, 10, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-q', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m1), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'sql-m1-lab',
@@ -537,17 +283,26 @@ function buildSqlCourse() {
     },
     {
       id: 'sql-m2',
-      title: 'Subqueries, CTEs (WITH), Set Ops & Analytical Windows',
-      summary: 'Table expressions, grouped pivots, UNION ALL vs UNION, recursive CTEs, and Top-N windowing.',
+      title: 'Subqueries, CTEs (`WITH RECURSIVE`), Set Ops & Midterm',
+      summary: 'Anti-joins, LATERAL top-N, recursive hierarchy trees, set precedence & Midterm Checkpoint Exam.',
       items: [
-        { id: 'sql-m2-notes', type: 'notes', title: 'WITH CTEs, SARGable Filtering & Window Top-N Architecture', readMins: 14, markdown: SQL_M2_MD.trim() },
-        { id: 'sql-m2-queries', type: 'notes', title: 'PostgreSQL Manual: Complete Reference on Queries, Joins, Grouping & CTEs', readMins: 32, markdown: pgQueries },
+        { id: 'sql-m2-notes', type: 'notes', title: 'CTEs, SARGable Indexing, EXPLAIN & Keyset Pagination', readMins: 20, markdown: readAuthorMd('sql-m2.md') },
+        { id: 'sql-m2-table-expr', type: 'notes', title: 'PostgreSQL Manual: Table Expressions, Joins & Select Lists', readMins: 26, markdown: pgQueriesExpr },
+        { id: 'sql-m2-cte-ops', type: 'notes', title: 'PostgreSQL Manual: UNION/INTERSECT, ORDER/LIMIT & WITH Recursive CTEs', readMins: 22, markdown: pgQueriesCteOps },
         {
           id: 'sql-m2-quiz',
           type: 'quiz',
-          title: 'CTEs, Subqueries & Set Operations Quiz',
+          title: 'CTEs, Subqueries & Set Precedence Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-q-m2', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m2), { idx: 0 }, 10, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-q-m2', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m2), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
+        },
+        {
+          id: 'sql-mid-exam',
+          type: 'exam',
+          title: 'Midterm Checkpoint Exam: Schema Design, Joins, Windows & CTEs',
+          durationMins: 30,
+          passScore: 75,
+          questions: takeUniqueCourseQuestions('sql-mid', [], examCursor, 20, sqlExamPool, seenPrompts),
         },
         {
           id: 'sql-m2-lab',
@@ -566,17 +321,19 @@ function buildSqlCourse() {
     },
     {
       id: 'sql-m4-perf',
-      title: 'Indexing Internals (B-Tree/GIN) & Query Planner (EXPLAIN)',
-      summary: 'B-Tree structure, multi-column selectivity, partial & covering indexes, and reading EXPLAIN ANALYZE.',
+      title: 'Indexing Internals (B-Tree/GIN/BRIN) & Query Planner (`EXPLAIN`)',
+      summary: 'Index access methods, leftmost prefixes, partial/covering scans, planner histograms & reading EXPLAIN ANALYZE.',
       items: [
-        { id: 'sql-m4-idx', type: 'notes', title: 'PostgreSQL Manual: Index Types, Multicolumn, Partial & Index-Only Scans', readMins: 28, markdown: pgIndices },
-        { id: 'sql-m4-perf-notes', type: 'notes', title: 'PostgreSQL Manual: Performance Tips, Planner Statistics & EXPLAIN', readMins: 24, markdown: pgPerform },
+        { id: 'sql-m4-idx-core', type: 'notes', title: 'PostgreSQL Manual: Index Types, Multicolumn & Bitmap Scans', readMins: 18, markdown: pgIdxCore },
+        { id: 'sql-m4-idx-adv', type: 'notes', title: 'PostgreSQL Manual: Partial, Covering Indexes & Index-Only Scans', readMins: 22, markdown: pgIdxAdv },
+        { id: 'sql-m4-perf-explain', type: 'notes', title: 'PostgreSQL Manual: Mastering EXPLAIN & EXPLAIN ANALYZE', readMins: 24, markdown: pgPerfExplain },
+        { id: 'sql-m4-perf-stats', type: 'notes', title: 'PostgreSQL Manual: Planner Statistics, Join Plans & Bulk Loading', readMins: 22, markdown: pgPerfStats },
         {
           id: 'sql-m4-quiz',
           type: 'quiz',
-          title: 'Indexes, Cost Plans & EXPLAIN Quiz',
+          title: 'Indexes, Selectivity & EXPLAIN Plans Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-q-m4', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m4), { idx: 0 }, 10, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-q-m4', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m4), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'sql-m4-lab',
@@ -595,17 +352,18 @@ function buildSqlCourse() {
     },
     {
       id: 'sql-m5-mvcc',
-      title: 'Transactions, Concurrency Control & MVCC Isolation',
-      summary: 'ACID properties, Write-Ahead Logging, Dirty/Non-Repeatable/Phantom/Write-Skew anomalies, MVCC snapshots & lock ordering.',
+      title: 'Transactions, ARIES Recovery, MVCC Isolation & Lock Queues',
+      summary: 'ACID WAL recovery, conflict serializability, Write Skew under Snapshot Isolation, VACUUM & lock ordering.',
       items: [
-        { id: 'sql-m5-acid', type: 'notes', title: 'ACID Guarantees, Isolation Anomalies & Deadlock Avoidance', readMins: 16, markdown: SQL_M6_ACID_MD.trim() },
-        { id: 'sql-m5-mvcc-notes', type: 'notes', title: 'PostgreSQL Manual: Concurrency Control, MVCC & Transaction Isolation', readMins: 32, markdown: pgMvcc },
+        { id: 'sql-m5-acid', type: 'notes', title: 'ACID, ARIES WAL Recovery, Conflict Graphs & Deadlocks', readMins: 20, markdown: readAuthorMd('sql-m5.md') },
+        { id: 'sql-m5-mvcc-iso', type: 'notes', title: 'PostgreSQL Manual: MVCC Intro & Transaction Isolation Levels', readMins: 20, markdown: pgMvccIso },
+        { id: 'sql-m5-mvcc-locks', type: 'notes', title: 'PostgreSQL Manual: Explicit Locking, Consistency Checks & Serialization Retries', readMins: 20, markdown: pgMvccLocks },
         {
           id: 'sql-m5-quiz',
           type: 'quiz',
-          title: 'ACID Transactions, MVCC & Locking Quiz',
+          title: 'ACID Recovery, MVCC Anomalies & Locking Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-q-m5', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m5), { idx: 0 }, 10, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-q-m5', selectByIndices(SQL_EXAM_QUESTIONS, sqlQuizMap.m5), { idx: 0 }, 12, SQL_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'sql-m5-lab',
@@ -613,76 +371,141 @@ function buildSqlCourse() {
           title: 'Lab 5: Department Budget Guard With HAVING & Conditional Count',
           estimatedMins: 16,
           language: 'sql',
-          objective: 'Return `(dept, total_spend, approved_cnt)` for departments having `approved_cnt >= 2` AND `SUM(CASE WHEN status = \'approved\' THEN amount ELSE 0 END) >= 500`, sorted `total_spend DESC, dept ASC`.',
-          steps: ['Group rows by `dept`.', 'Use conditional aggregation `SUM(CASE WHEN status = \'approved\' THEN amount ELSE 0 END)` and `SUM(CASE WHEN status = \'approved\' THEN 1 ELSE 0 END)`.', 'Filter buckets in `HAVING` and sort descending.'],
-          hints: ['Put BOTH aggregate conditions cleanly in `HAVING` after `GROUP BY dept`.'],
-          solutionTakeaway: 'Single-pass conditional aggregation + `HAVING` avoids multiple scans cleanly.',
+          objective: 'Inspect `expenses(id, dept, status, amount)`; sum ONLY `approved` rows per department returning `(dept, total_spend, approved_cnt)` strictly where `approved_cnt >= 2 AND total_spend >= 500`, sorted `total_spend DESC, dept ASC`.',
+          steps: ['Filter `WHERE status = "approved"` (or `COUNT(*) FILTER (WHERE ...)` / `CASE`).', 'Group by `dept` and restrict buckets cleanly via `HAVING`.', 'Order output cleanly `ORDER BY total_spend DESC, dept ASC`.'],
+          hints: ['Write `WHERE status = \'approved\' GROUP BY dept HAVING COUNT(*) >= 2 AND SUM(amount) >= 500`.'],
+          solutionTakeaway: '`WHERE` eliminates non-approved rows before aggregation while `HAVING` restricts final department totals.',
           starterCode: `DROP TABLE IF EXISTS expenses;\nCREATE TABLE expenses (id INTEGER PRIMARY KEY, dept TEXT NOT NULL, status TEXT NOT NULL, amount INTEGER NOT NULL);\n\nINSERT INTO expenses VALUES\n  (1, 'Infra', 'approved', 400),\n  (2, 'Infra', 'approved', 250),\n  (3, 'Infra', 'rejected', 999),\n  (4, 'ML', 'approved', 600),\n  (5, 'ML', 'pending', 300),\n  (6, 'Sec', 'approved', 300),\n  (7, 'Sec', 'approved', 350);\n\n-- TODO: SELECT dept, total_approved_spend AS total_spend, approved_cnt\n-- Restrict HAVING approved_cnt >= 2 AND total_approved_spend >= 500\n-- Order by total_spend DESC, dept ASC\n`,
           testCases: [{ id: 'sql-m5-lab-tc1', input: '', expectedStdout: 'Infra|650|2\nSec|650|2' }],
+        },
+        {
+          id: 'sql-m6-lab',
+          type: 'lab',
+          title: 'Lab 6: Org Hierarchy Path Trace via WITH RECURSIVE',
+          estimatedMins: 18,
+          language: 'sql',
+          objective: 'Use a Recursive CTE starting at root CEO (`manager_id IS NULL`) to trace every employee reporting chain formatted as `(id, name, depth, chain)` separated by ` -> `, ordered `depth ASC, id ASC`.',
+          steps: ['Seed anchor `WHERE manager_id IS NULL` with `0 AS depth, name AS chain`.', 'Combine via `UNION ALL` joining children `n.manager_id = tree.id`.', 'Add `depth + 1` and concatenate `chain || \' -> \' || n.name` ending with `ORDER BY depth ASC, id ASC`.'],
+          hints: ['SQLite uses `||` for string concatenation inside `tree.chain || \' -> \' || n.name`.'],
+          solutionTakeaway: '`WITH RECURSIVE` traverses arbitrary tree hierarchies declaratively in a single SQL pass.',
+          starterCode: `DROP TABLE IF EXISTS org;\nCREATE TABLE org (id INTEGER PRIMARY KEY, name TEXT NOT NULL, manager_id INTEGER);\n\nINSERT INTO org VALUES\n  (1, 'Ada', NULL),\n  (2, 'Linus', 1),\n  (3, 'Grace', 1),\n  (4, 'Alan', 2),\n  (5, 'Ken', 4);\n\n-- TODO: WITH RECURSIVE tree AS (...) SELECT id, name, depth, chain\n-- Start root manager_id IS NULL with depth = 0 and chain = name\n-- Concatenate child links with ' -> ' and final ORDER BY depth ASC, id ASC\n`,
+          testCases: [
+            {
+              id: 'sql-m6-lab-tc1',
+              input: '',
+              expectedStdout: '1|Ada|0|Ada\n2|Linus|1|Ada -> Linus\n3|Grace|1|Ada -> Grace\n4|Alan|2|Ada -> Linus -> Alan\n5|Ken|3|Ada -> Linus -> Alan -> Ken',
+            },
+          ],
         },
       ],
     },
     {
       id: 'sql-m3',
-      title: 'Quick SQL Revision & Final Certification Exam',
-      summary: 'Execution pipeline cheat sheet, normalization/MVCC matrix, flashcards, and 25-question Comprehensive Final Exam.',
+      title: 'Synthesis Revision & Final Certification Exam',
+      summary: 'High-yield normalization proofs, SQL execution traps, 14 flashcards, and 30-question Final Certification Exam.',
       items: [
         {
           id: 'sql-m3-rev',
           type: 'revision',
-          title: 'Quick Revision: SQL Pipeline, Joins & Windowing Sheet',
-          estimatedMins: 12,
+          title: 'Quick Revision: SQL Pipeline, Normalization & MVCC Sheet',
+          estimatedMins: 16,
           summaryPoints: [
-            'Execution order: `FROM/JOIN` -> `WHERE` -> `GROUP BY` -> `HAVING` -> `SELECT` (windows) -> `ORDER BY` -> `LIMIT`.',
-            '`col IS NULL` checks nulls; `COALESCE` supplies defaults; never trust `NOT IN` over nullable subqueries.',
-            'Normalize OLTP schemas (1NF-BCNF) to prevent update/insert/delete anomalies.',
-            'Order composite B-Tree indexes equality (`=`) columns BEFORE range (`<`, `>`) columns and keep predicates SARGable.',
-            'Use PostgreSQL MVCC awareness + canonical lock ordering + `SKIP LOCKED` queues for concurrent safety.',
+            'True SQL execution pipeline: `FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> WINDOW/SELECT -> DISTINCT -> ORDER BY -> LIMIT`.',
+            'Normalization: 1NF (atomic cells), 2NF (no partial deps), 3NF (no transitive deps; lossless + FD-preserving), BCNF (determinants MUST be superkeys), 4NF (no cross-product MVDs).',
+            'Never filter optional child columns in `WHERE` on a `LEFT JOIN` — put optional right predicates inside `LEFT JOIN ... ON` and count with `COUNT(right.id)`.',
+            'Never trust `NOT IN (subquery)` if NULLs can exist (`UNKNOWN` drops all rows!) — ALWAYS use `NOT EXISTS` or `LEFT JOIN ... IS NULL`.',
+            'Window frames default to `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` — specify `ROWS` explicitly for running sums/7-day averages and `UNBOUNDED FOLLOWING` for `LAST_VALUE`!',
+            'Pre-aggregate parallel `1:N` child tables inside separate CTEs before joining back to parents to avoid Cartesian Join Fan-Out multiplication.',
+            'Build composite B-Tree indexes with high-selectivity equality `=` cols FIRST and ranges last; keep predicates SARGable (no functions around indexed columns).',
+            'PostgreSQL `READ COMMITTED` takes fresh snapshot per statement; `REPEATABLE READ` stops non-repeatable/phantom reads yet still allows disjoint Write Skew.',
+            'Prevent lost updates atomically (`UPDATE ... WHERE balance >= qty`), deadlocks via ascending ID lock order, and `ALTER` outages via `lock_timeout` + `CREATE INDEX CONCURRENTLY`.',
+            'Protect production SQLite with `PRAGMA foreign_keys = ON; STRICT` and parameterize EVERY external literal safely against SQL Injection.',
           ],
           referenceTables: [
             {
-              id: 'sql-rank-tbl',
-              title: 'Window Ranking Comparison (Ties: 90, 90, 80)',
-              headers: ['Function', 'Ranks', 'Gaps?'],
+              id: 'sql-ref-forms',
+              title: 'Normal Forms & Anomaly Elimination Matrix',
+              headers: ['Normal Form', 'Key Rule / Constraint', 'Preserves Deps?', 'Eliminates'],
               rows: [
-                ['`ROW_NUMBER()`', '1, 2, 3', 'Distinct sequential'],
-                ['`RANK()`', '1, 1, 3', 'Yes (Olympic ties)'],
-                ['`DENSE_RANK()`', '1, 1, 2', 'No gaps'],
-                ['`SUM() OVER (ROWS 2 PRECEDING)`', '3-row sliding window', 'Deterministic even on tie dates'],
-                ['`COUNT(*)` vs `COUNT(col)`', 'All rows vs Non-null rows', 'Use `COUNT(right.id)` in `LEFT JOIN`!'],
-                ['`UNION` vs `UNION ALL`', 'Deduplicated vs Append', 'Use `UNION ALL` when sets are disjoint'],
+                ['1NF', 'Atomic domain values, no repeating groups', 'Yes', 'Nested multi-value attribute columns'],
+                ['2NF', 'No partial dependencies on proper subset of composite PK', 'Yes', 'Partial-key redundancy in composite-key tables'],
+                ['3NF', 'No non-key -> non-key transitive FDs (`X -> A`, superkey or prime)', 'Always', 'Transitive insertion/update/deletion anomalies'],
+                ['BCNF', 'Every non-trivial FD `X -> Y` has superkey `X`', 'Not always', 'All functional-dependency redundancy including overlapping keys'],
+                ['4NF', 'No non-trivial Multi-Valued Dependencies (MVDs)', 'Not always', 'Cartesian combinations of independent 1:N attributes'],
+              ],
+            },
+            {
+              id: 'sql-ref-isolation',
+              title: 'SQL Isolation Levels & PostgreSQL MVCC Guarantees',
+              headers: ['Isolation Level', 'Dirty Read', 'Non-Repeatable / Phantom', 'Write Skew', 'PostgreSQL Mechanism'],
+              rows: [
+                ['READ COMMITTED', 'Prevented', 'Allowed (fresh per statement)', 'Allowed', 'Fresh statement snapshot (`xmin/xmax`)'],
+                ['REPEATABLE READ', 'Prevented', 'Prevented', 'Allowed (disjoint rows)', 'Transaction-wide Snapshot Isolation (SI)'],
+                ['SERIALIZABLE', 'Prevented', 'Prevented', 'Prevented (`40001` retry)', 'Serializable Snapshot Isolation (SSI predicate locks)'],
               ],
             },
           ],
           commonMistakes: [
-            { mistake: 'Filtering window alias inside `WHERE`', whyItFails: '`WHERE` precedes `SELECT` windowing.', fix: 'Wrap inside `WITH cte AS (...)`.' },
-            { mistake: 'Comparing `col = NULL` or `NOT IN (NULL)`', whyItFails: 'Returns UNKNOWN (dropping all rows silently).', fix: 'Use `IS NULL` / `NOT EXISTS` / `LEFT JOIN ... IS NULL`.' },
-            { mistake: 'Placing right-table filter in `WHERE` on a `LEFT JOIN`', whyItFails: 'Filters null-padded rows down to INNER JOIN behavior.', fix: 'Move right-table condition into `ON ... AND right.active = 1`.' },
+            {
+              mistake: 'Filtering a left-joined child table column inside `WHERE` (e.g., `WHERE o.status = \'paid\'`).',
+              whyItFails: 'Unmatched parent rows produce `NULL` on right columns, and `NULL = \'paid\'` evaluates `UNKNOWN`, turning the `LEFT JOIN` into an `INNER JOIN`.',
+              fix: 'Move right-table predicates inside `LEFT JOIN orders o ON o.user_id = u.id AND o.status = \'paid\'`.',
+            },
+            {
+              mistake: 'Writing `WHERE id NOT IN (SELECT manager_id FROM employees)`.',
+              whyItFails: 'If any row returns `manager_id IS NULL`, three-valued logic evaluates `id != NULL` as `UNKNOWN`, causing zero rows to match.',
+              fix: 'Always prefer `WHERE NOT EXISTS (SELECT 1 FROM employees e WHERE e.manager_id = parent.id)`.',
+            },
+            {
+              mistake: 'Filtering window rankings directly inside `WHERE ROW_NUMBER() OVER (...) = 1`.',
+              whyItFails: '`WHERE` executes before window functions are evaluated in SQL logical pipeline order.',
+              fix: 'Compute the window function inside a `WITH ranked AS (...)` CTE and filter `WHERE rn = 1` in the outer query.',
+            },
+            {
+              mistake: 'Using `OFFSET 1000000` for deep feeds or wrapping indexed timestamps in functions (`strftime(...)`).',
+              whyItFails: 'High offsets force O(N) discarded scans and function wrappers disable B-Tree index seeks (`Seq Scan`).',
+              fix: 'Use composite `(created_at, id)` keyset pagination and SARGable raw column bounds (`created_at >= ... AND created_at < ...`).',
+            },
+            {
+              mistake: 'Omitting `ROWS BETWEEN ...` on running frames or omitting `UNBOUNDED FOLLOWING` for `LAST_VALUE`.',
+              whyItFails: 'Default SQL frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which ends at peer ties instead of full partition end.',
+              fix: 'Explicitly declare `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` (running sums) or `UNBOUNDED FOLLOWING` (`LAST_VALUE`).',
+            },
+            {
+              mistake: 'Running `ALTER TABLE` without `lock_timeout` or leaving transactions idle.',
+              whyItFails: 'Waiting `ACCESS EXCLUSIVE` queues block every incoming `SELECT`, and idle open snapshots prevent `VACUUM` dead-tuple reclamation.',
+              fix: 'Set `lock_timeout`, build indexes `CONCURRENTLY`, and commit transactions immediately before external RPC calls.',
+            },
           ],
           flashcards: [
-            { id: 'sql-fc-1', topicTag: 'Order', front: 'Why can `HAVING COUNT(*) > 2` work while `WHERE COUNT(*) > 2` fails?', back: '`WHERE` precedes grouping; `HAVING` runs on formed groups.' },
-            { id: 'sql-fc-2', topicTag: 'Joins', front: 'How can `WHERE right.col = "X"` break a `LEFT JOIN`?', back: 'Rejects unmatched NULL right rows, reverting to INNER JOIN.' },
-            { id: 'sql-fc-3', topicTag: 'MVCC', front: 'What anomaly survives Repeatable Read snapshot isolation?', back: 'Write Skew on disjoint rows — prevented only by SERIALIZABLE (or explicit locking).' },
-            { id: 'sql-fc-4', topicTag: 'Windows', front: 'Ranks on `100, 100, 80` for `RANK()` vs `DENSE_RANK()`?', back: '`RANK` gives `1, 1, 3`; `DENSE_RANK` gives `1, 1, 2`.' },
-            { id: 'sql-fc-5', topicTag: 'Normalization', front: 'What separates 2NF from 3NF?', back: '2NF removes partial dependencies on composite key subsets; 3NF removes transitive non-key dependencies (`A -> B -> C`).' },
-            { id: 'sql-fc-6', topicTag: 'Indexes', front: 'Why does `WHERE YEAR(created_at) = 2026` prevent B-Tree seek?', back: 'Function-wrapped columns are non-SARGable; use range `created_at >= "2026-01-01" AND created_at < "2027-01-01"`.' },
-            { id: 'sql-fc-7', topicTag: 'Nulls', front: 'Why does `COUNT(*)` mislead after `LEFT JOIN`?', back: '`COUNT(*)` counts null-padded unmatched rows as 1; count `COUNT(child.id)` instead.' },
-            { id: 'sql-fc-8', topicTag: 'Concurrency', front: 'How do job workers poll Postgres tables without blocking?', back: '`SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1` claims an unlocked row in parallel.' },
+            { id: 'sql-fc-1', topicTag: 'Execution Order', front: 'State exact logical SQL evaluation order from FROM to LIMIT.', back: 'FROM/JOIN -> WHERE -> GROUP BY -> HAVING -> WINDOW/SELECT -> DISTINCT -> ORDER BY -> LIMIT/FETCH.' },
+            { id: 'sql-fc-2', topicTag: 'Normalization', front: '3NF vs BCNF: what can 3NF always achieve that BCNF occasionally sacrifices?', back: '3NF always admits a Lossless-Join AND Dependency-Preserving decomposition; BCNF eliminates all FD redundancy yet may break overlapping FD preservation across split tables.' },
+            { id: 'sql-fc-3', topicTag: 'Three-Valued Logic', front: 'Why can `WHERE col != "Books"` lose NULL rows, and what PG operator compares nulls safely?', back: '`NULL != "Books"` evaluates `UNKNOWN`, rejected by `WHERE`. Use `IS DISTINCT FROM` or explicit `OR col IS NULL`.' },
+            { id: 'sql-fc-4', topicTag: 'Joins', front: 'Why does `WHERE right_tbl.col = 1` break a `LEFT JOIN` silently?', back: 'Unmatched outer rows pad right columns with `NULL`; checking `NULL = 1` in `WHERE` rejects them cleanly. Put right-table filter inside `ON`!' },
+            { id: 'sql-fc-5', topicTag: 'Anti-Joins', front: 'How does `NOT IN (1, NULL)` fail silently and what replaces it safely?', back: '`x NOT IN (1, NULL)` becomes `x != 1 AND x != NULL -> UNKNOWN` returning ZERO rows! Use `NOT EXISTS` or `LEFT JOIN ... IS NULL`.' },
+            { id: 'sql-fc-6', topicTag: 'Windows', front: 'Given values `[260, 260, 95]`, differentiate `ROW_NUMBER`, `RANK`, `DENSE_RANK`.', back: '`ROW_NUMBER`: 1,2,3; `RANK`: 1,1,3 (skips gap); `DENSE_RANK`: 1,1,2 (contiguous).' },
+            { id: 'sql-fc-7', topicTag: 'Window Frames', front: 'Why does `LAST_VALUE(salary) OVER (ORDER BY salary)` return the CURRENT row cleanly?', back: 'Default window frame stops at `CURRENT ROW`; explicitly write `ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`!' },
+            { id: 'sql-fc-8', topicTag: 'Indexing', front: 'Why index `(status, created_at)` instead of `(created_at, status)` for active time-range queries?', back: 'Put leading `=` equality prefixes BEFORE inequality/range columns so B-Tree leaf scans stay contiguous inside the target status!' },
+            { id: 'sql-fc-9', topicTag: 'Query Plans', front: 'What does `EXPLAIN ANALYZE` show beyond `EXPLAIN`, and why inspect Buffers?', back: 'Runs the query exposing real timings, planner vs actual row estimate mismatches, and reproducible `shared hit/read` page I/O.' },
+            { id: 'sql-fc-10', topicTag: 'MVCC', front: 'How does PostgreSQL MVCC avoid reader-writer lock stalls, and why is `VACUUM` mandatory?', back: 'Snapshot versions (`xmin/xmax`) isolate concurrent views lock-free; `VACUUM` reclaims dead tuple versions and stops XID wraparound.' },
+            { id: 'sql-fc-11', topicTag: 'Isolation', front: 'Explain Write Skew under `REPEATABLE READ` and how prevent it:', back: 'Two snapshots check `COUNT >= 1`, modifying DISJOINT doctor rows leaving 0 doctors! Prevent with `SERIALIZABLE` (with retry) or `SELECT ... FOR UPDATE`.' },
+            { id: 'sql-fc-12', topicTag: 'Operations', front: 'What causes a waiting `ALTER TABLE` to block the ENTIRE site traffic in PostgreSQL?', back: 'FIFO lock queue! Waiting `ACCESS EXCLUSIVE` stalls EVERY subsequent incoming `SELECT`/`INSERT` behind it — ALWAYS set `lock_timeout` and `CREATE INDEX CONCURRENTLY`!' },
+            { id: 'sql-fc-13', topicTag: 'Concurrency', front: 'Why use `FOR UPDATE SKIP LOCKED` inside worker queue tables?', back: 'Each worker atomically locks its own distinct unclaimed job row skipping already-claimed rows without waiting.' },
+            { id: 'sql-fc-14', topicTag: 'Sorting', front: 'Why avoid `ORDER BY score DESC` without `NULLS LAST` in PostgreSQL leaderboards?', back: 'PostgreSQL treats `NULL` as larger than values in `DESC` order placing `NULL` rows right at the top (#1) unless `NULLS LAST` overrides!' },
           ],
         },
         {
           id: 'sql-m3-exam',
           type: 'exam',
           title: 'Final Certification Exam: Relational SQL & Database Systems',
-          durationMins: 35,
+          durationMins: 45,
           passScore: 75,
-          questions: takeUniqueCourseQuestions('sql-fe', remainingByIndices(SQL_EXAM_QUESTIONS, Object.values(sqlQuizMap)), { idx: 0 }, 25, SQL_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('sql-fin', [], examCursor, 30, sqlExamPool, seenPrompts),
         },
       ],
     },
   ];
 
-  const totalMins = modules.reduce((s, m) => s + m.items.reduce((a, i) => a + (i.readMins || i.estimatedMins || i.durationMins || 15), 0), 0);
   return {
     id: 'sql-design',
     slug: 'sql-relational-design',
@@ -690,9 +513,8 @@ function buildSqlCourse() {
     track: 'SQL & Data',
     category: 'Databases & SQL',
     level: 'Beginner',
-    description:
-      'Complete 7-module university database systems & SQL curriculum adapted from PostgreSQL REL_17 Official Manual & SQLite Docs: 1NF-BCNF normalization, DDL/DML, 3VL NULL logic, joins, CTEs & windows, B-Tree/GIN indexing, EXPLAIN, MVCC/ACID concurrency, 5 SQLite labs, and 85-question exam suite.',
-    estimatedHours: Math.max(22, Math.round(totalMins / 30)),
+    description: 'Comprehensive relational engineering curriculum from BCNF/4NF normalization proofs, three-valued logic, window frames, and recursive CTEs to B-Tree EXPLAIN optimization, MVCC snapshots, and PostgreSQL WAL durability across 8 modules, 20 chapters, and 6 live SQLite labs.',
+    estimatedHours: 46,
     instructor: 'Marcus Vance',
     instructorInit: 'MV',
     featured: true,
@@ -719,47 +541,89 @@ function buildSqlCourse() {
 }
 
 // =========================================================================
-// BUILD COURSE 4: MODERN C++20 SYSTEMS (7 MODULES, 14 NOTES, 5 LABS, 85 Qs)
+// BUILD COURSE 4: MODERN C++20 SYSTEMS PROGRAMMING (9 MODULES, 25 CHAPTERS)
 // =========================================================================
 function buildCppCourse() {
   const seenPrompts = new Set();
+
+  // 7 Quizzes * 12Q = 84Q; Midterm = 20Q; Final = 30Q -> 134 unique Qs from 148 pool (14 clean buffer!)
   const cppQuizMap = {
-    m0: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    m1: [10, 11, 12, 13, 14, 15, 17, 18, 19, 81],
-    m3: [20, 21, 22, 23, 24, 34, 41, 42, 43, 44],
-    m2: [25, 26, 27, 28, 29, 40, 46, 55, 62, 63],
-    m4: [30, 31, 32, 33, 49, 50, 58, 68, 85, 86],
-    m5: [16, 36, 37, 38, 39, 47, 52, 54, 67, 70],
+    m0: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 44, 62],
+    m0es: [48, 53, 56, 77, 87, 88, 90, 99, 121, 122, 124, 140],
+    m1: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 60, 74],
+    m3: [20, 21, 22, 23, 24, 41, 42, 43, 45, 58, 61, 89],
+    m2: [25, 26, 27, 28, 29, 30, 50, 51, 52, 54, 115, 116],
+    m6tmpl: [31, 34, 49, 55, 67, 73, 94, 95, 96, 97, 98, 100],
+    m5: [36, 37, 38, 39, 46, 59, 64, 69, 70, 75, 101, 102],
   };
+  const usedOnce = new Set();
+  for (const key of Object.keys(cppQuizMap)) {
+    const clean = [];
+    for (const idx of cppQuizMap[key]) {
+      if (!usedOnce.has(idx)) {
+        usedOnce.add(idx);
+        clean.push(idx);
+      }
+    }
+    while (clean.length < 12) {
+      let next = 0;
+      while (usedOnce.has(next)) next++;
+      usedOnce.add(next);
+      clean.push(next);
+    }
+    cppQuizMap[key] = clean;
+  }
 
-  const coreRaw = fs.readFileSync(path.join(TMP_DIR, 'cpp-guidelines', 'CppCoreGuidelines.md'), 'utf8');
-  const sliceCore = (patterns) => balanceCodeFences(sanitizeEducationalProse(sliceMarkdownSections(coreRaw, patterns)));
-  const gFuncExpr = sliceCore([/^F\.def:/i, /^F\.call:/i, /^ES\.dcl:/i, /^ES\.expr:/i, /^Arithmetic$/i]);
-  const gResource = sliceCore([/^R\.alloc:/i, /^R\.smart:/i]);
-  const gClasses = sliceCore([/^C\.concrete:/i, /^C\.ctor:/i, /^C\.defop:/i, /^C\.dtor:/i, /^C\.copy:/i, /^C\.hier:/i]);
-  const gConLambda = sliceCore([/^C\.con:/i, /^C\.lambdas:/i, /^C\.over:/i, /^C\.other:/i]);
-  const gConc = sliceCore([/^CP\.con:/i, /^CP\.coro:/i, /^CP\.par:/i, /^CP\.mess:/i, /^CP\.free:/i]);
-  const gPerfErr = sliceCore([/^Per:/i, /^E:/i]);
+  const cppExamPool = remainingByIndices(CPP_EXAM_QUESTIONS, Object.values(cppQuizMap));
+  const examCursor = { idx: 0 };
 
-  const cpp11 = readModernCppFeature('CPP11.md');
-  const cpp14 = readModernCppFeature('CPP14.md');
-  const cpp17 = readModernCppFeature('CPP17.md');
-  const cpp20 = readModernCppFeature('CPP20.md');
+  const guidelinesRaw = fs.readFileSync(path.join(TMP_DIR, 'cpp-guidelines/CppCoreGuidelines.md'), 'utf8');
+  const sliceGuide = (matchers) => balanceCodeFences(sliceMarkdownSections(guidelinesRaw, matchers)).trim();
+
+  const cppFuncDef = sliceGuide([/^F\.def:/]);
+  const cppFuncCallA = sliceGuide([/^F\.call:/]);
+  const cppFuncCallB = sliceGuide([/^Con:/]);
+  const cppInterfaces = sliceGuide([/^I:/]);
+  const cppEsDcl = sliceGuide([/^ES\.dcl:/, /^Arithmetic/]);
+  const cppEsExpr = sliceGuide([/^ES\.expr:/]);
+  const cppEsStmt = sliceGuide([/^ES\.stmt:/, /^Enum:/, /^SF:/]);
+
+  const cppResource = sliceGuide([/^R:/, /^R\.alloc:/, /^R\.smart:/]);
+
+  const cppClassCoreA = sliceGuide([/^C\.concrete:/, /^C\.ctor:/, /^C\.defop:/]);
+  const cppClassCoreB = sliceGuide([/^C\.dtor:/, /^C\.copy:/]);
+  const cppClassCon = sliceGuide([/^C\.other:/, /^C\.con:/, /^C\.lambdas:/]);
+  const cppClassHierA = sliceGuide([/^C\.hier/]);
+  const cppClassHierB = sliceGuide([/^C\.over:/, /^C\.union:/]);
+
+  const cppStdlib = sliceGuide([/^SL:/, /^SL\./]);
+  const cppTmplBasics = sliceGuide([/^T\.gp:/, /^T\.concepts/, /^T\.con-use:/]);
+  const cppTmplAdv = sliceGuide([/^Template interfaces/, /^T\.def:/, /^T\.temp-hier:/, /^T\.var:/, /^T\.meta:/]);
+  const cppConcurrency = sliceGuide([/^CP\.con:/, /^CP\.coro:/, /^CP\.par:/, /^CP\.mess:/, /^CP\.vec:/, /^CP\.free:/, /^CP\.etc:/]);
+  const cppErrors = sliceGuide([/^E:/]);
+  const cppPerf = sliceGuide([/^Per:/]);
+
+  const cpp11Ref = readModernCppFeature('CPP11.md');
+  const cpp14Ref = readModernCppFeature('CPP14.md');
+  const cpp17Ref = readModernCppFeature('CPP17.md');
+  const cpp20Ref = readModernCppFeature('CPP20.md');
 
   const modules = [
     {
       id: 'cpp-m0',
-      title: 'Value Semantics, Lifetimes, Functions & Expressions',
-      summary: 'Stack frames, fixed-width ints, parameter borrowing rules (`F.call`), and expression/arithmetic safety.',
+      title: 'Memory Regions, Function Signatures, Expressions & Safety',
+      summary: 'Stack/heap lifetimes, UB/overflow/integer promotion traps, F/ES/I guidelines & ABI layout.',
       items: [
-        { id: 'cpp-m0-notes', type: 'notes', title: 'From Scratch: Stack Frames, Value Semantics & STL Vectors', readMins: 14, markdown: CPP_M0_MD.trim() },
-        { id: 'cpp-m0-guide', type: 'notes', title: 'C++ Core Guidelines: Function Signatures & Expression Safety (F / ES)', readMins: 28, markdown: `# Function Definitions, Parameter Passing & Expressions\n\n${gFuncExpr}` },
+        { id: 'cpp-m0-notes', type: 'notes', title: 'Storage Lifetimes, Integer UB, Padding & Sanitizers', readMins: 20, markdown: readAuthorMd('cpp-m0.md') },
+        { id: 'cpp-m0-fdef', type: 'notes', title: 'C++ Core Guidelines: Function Definitions & Side Effects (F.def)', readMins: 16, markdown: cppFuncDef },
+        { id: 'cpp-m0-fcall', type: 'notes', title: 'C++ Core Guidelines: Parameter Passing & Ownership (F.call)', readMins: 26, markdown: cppFuncCallA },
+        { id: 'cpp-m0-interfaces', type: 'notes', title: 'C++ Core Guidelines: Strongly-Typed Interfaces & Preconditions (I.)', readMins: 22, markdown: cppInterfaces },
         {
           id: 'cpp-m0-quiz',
           type: 'quiz',
-          title: 'Stack, Parameters & Integer Safety Quiz',
+          title: 'Lifetimes, Borrowing, Interfaces & Overflow Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-q0', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m0), { idx: 0 }, 10, CPP_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('cpp-q0', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m0), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'cpp-m0-lab',
@@ -767,10 +631,10 @@ function buildCppCourse() {
           title: 'Lab 1: Overflow-Safe Prefix Maximums (C++20)',
           estimatedMins: 16,
           language: 'cpp',
-          objective: 'Read `n` 64-bit signed ints and print running prefix maximums handling negative arrays cleanly.',
-          steps: ['Pass vector as `const std::vector<long long>&`.', 'Seed `cur = nums[0]`.', 'Output space-separated prefix maximums.'],
-          hints: ['Initialize `long long cur = nums[0];` rather than `0`.'],
-          solutionTakeaway: 'Seeding from `nums[0]` prevents wrong answers on all-negative sequences.',
+          objective: 'Read `n` then `n` signed integers; emit cumulative prefix maximums handling negative arrays and 64-bit bounds.',
+          steps: ['Handle `nums.empty()`.', 'Seed `long long cur = nums[0]` (NOT `0`!).', 'Reserve vector capacity and append running `std::max`.'],
+          hints: ['Write `long long cur = nums[0];` and loop `cur = std::max(cur, x);`.'],
+          solutionTakeaway: 'Seeding running max from `nums[0]` handles arbitrary negative bounds cleanly.',
           starterCode: `#include <algorithm>\n#include <iostream>\n#include <vector>\n\nstd::vector<long long> running_max(const std::vector<long long>& nums) {\n    // TODO: compute running prefix maximums safely handling negative numbers\n    return {};\n}\n\nint main() {\n    int n;\n    if (!(std::cin >> n) || n <= 0) return 0;\n    std::vector<long long> nums(n);\n    for (int i = 0; i < n; ++i) std::cin >> nums[i];\n\n    auto out = running_max(nums);\n    for (size_t i = 0; i < out.size(); ++i) {\n        if (i > 0) std::cout << " ";\n        std::cout << out[i];\n    }\n    std::cout << "\\n";\n    return 0;\n}`,
           testCases: [
             { id: 'cpp-m0-tc1', input: '5\n3 1 7 2 9', expectedStdout: '3 3 7 7 9' },
@@ -780,29 +644,46 @@ function buildCppCourse() {
       ],
     },
     {
+      id: 'cpp-m0-expr',
+      title: 'Expressions, Declarations, Enumerations & Source Hygiene (`ES / Con`)',
+      summary: 'Safe declarations, casts, strict bounds arithmetic, scoped enum classes, consteval & ODR header hygiene.',
+      items: [
+        { id: 'cpp-m0-es-dcl', type: 'notes', title: 'C++ Core Guidelines: Declarations & Integer Arithmetic Safety (ES.dcl)', readMins: 22, markdown: cppEsDcl },
+        { id: 'cpp-m0-es-expr', type: 'notes', title: 'C++ Core Guidelines: Expressions, Conversions & Order of Evaluation (ES.expr)', readMins: 24, markdown: cppEsExpr },
+        { id: 'cpp-m0-es-stmt', type: 'notes', title: 'C++ Core Guidelines: Statements, Scoped Enums, Constants & Source Files', readMins: 24, markdown: `${cppEsStmt}\n\n---\n\n${cppFuncCallB}` },
+        {
+          id: 'cpp-m0-expr-quiz',
+          type: 'quiz',
+          title: 'Expressions, Conversions, Enums & ODR Quiz',
+          passScore: 75,
+          questions: takeUniqueCourseQuestions('cpp-q0es', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m0es), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
+        },
+      ],
+    },
+    {
       id: 'cpp-m1',
       title: 'RAII, Smart Pointers & Deterministic Resource Ownership',
-      summary: 'Deterministic destructors, exclusive `unique_ptr`, cyclic-safe `weak_ptr`, and zero raw `new/delete`.',
+      summary: 'Stack unwinding, unique_ptr/shared_ptr/weak_ptr cycles, C handle deleters & member initializer lists.',
       items: [
-        { id: 'cpp-m1-notes', type: 'notes', title: 'RAII, Smart Pointers & Deterministic Destructor Order', readMins: 15, markdown: CPP_M1_MD.trim() },
-        { id: 'cpp-m1-res', type: 'notes', title: 'C++ Core Guidelines: Allocation & Smart Pointer Rules (R.alloc / R.smart)', readMins: 24, markdown: `# Resource Management & Smart Pointers\n\n${gResource}` },
+        { id: 'cpp-m1-notes', type: 'notes', title: 'RAII Unwinding, Smart Pointers, Value Categories & Member Init', readMins: 20, markdown: readAuthorMd('cpp-m1.md') },
+        { id: 'cpp-m1-res', type: 'notes', title: 'C++ Core Guidelines: Allocation & Smart Pointer Rules (R.alloc / R.smart)', readMins: 20, markdown: cppResource },
         {
           id: 'cpp-m1-quiz',
           type: 'quiz',
-          title: 'Concept Check: References, Ownership & Lifetimes',
+          title: 'RAII, Ownership, unique_ptr & weak_ptr Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-q', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m1), { idx: 0 }, 10, CPP_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('cpp-q', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m1), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'cpp-m1-lab',
           type: 'lab',
           title: 'Lab 2: RAII Buffer & Unique Pointer Transfer',
-          estimatedMins: 25,
+          estimatedMins: 20,
           language: 'cpp',
-          objective: 'Implement `sum_buffer(const std::vector<int>&)` and deterministic `std::unique_ptr<Packet>` move & reset.',
-          steps: ['Implement `sum_buffer`.', 'Create `first = std::make_unique<Packet>(...)`, move to `second`.', 'Print `moved_empty:true`, `sum:30`, `second.reset()` before `after_reset`.'],
-          hints: ['Print `"moved_empty:" << (first == nullptr ? "true" : "false") << "\\n"` and call `second.reset();` cleanly.'],
-          solutionTakeaway: 'RAII handles make allocation and teardown scopes explicit.',
+          objective: 'Use `std::make_unique<Packet>` and `std::move` observing RAII destruction ordering and null moved-from sources.',
+          steps: ['Allocate `first` via `std::make_unique<Packet>("frame-1", ...)`.', 'Move to `second` with `std::move(first)`.', 'Compute `sum_buffer(second->payload)` using `const&` borrowing and invoke `second.reset()`.'],
+          hints: ['Use `std::accumulate(data.begin(), data.end(), 0);` inside `sum_buffer`.'],
+          solutionTakeaway: '`std::unique_ptr` guarantees exclusive zero-overhead ownership with deterministic `.reset()` destruction.',
           starterCode: `#include <iostream>\n#include <memory>\n#include <numeric>\n#include <string>\n#include <vector>\n\nstruct Packet {\n    std::string id;\n    std::vector<int> payload;\n\n    Packet(std::string packet_id, std::vector<int> data)\n        : id(std::move(packet_id)), payload(std::move(data)) {\n        std::cout << "init:" << id << "\\n";\n    }\n\n    ~Packet() {\n        std::cout << "drop:" << id << "\\n";\n    }\n};\n\nint sum_buffer(const std::vector<int>& data) {\n    // TODO: Return the sum of all integers in data without copying data\n    return 0;\n}\n\nint main() {\n    // TODO:\n    // 1. Allocate first using std::make_unique<Packet>("frame-1", std::vector<int>{5, 10, 15})\n    // 2. Move ownership to second via std::move(first)\n    // 3. Print "moved_empty:" followed by (first == nullptr ? "true" : "false")\n    // 4. Print "sum:" followed by sum_buffer(second->payload)\n    // 5. Call second.reset() so "drop:frame-1" prints before "after_reset"\n    std::cout << "after_reset\\n";\n    return 0;\n}\n`,
           testCases: [{ id: 'cpp-m1-lab-tc1', input: '', expectedStdout: 'init:frame-1\nmoved_empty:true\nsum:30\ndrop:frame-1\nafter_reset', isHidden: false }],
         },
@@ -810,28 +691,31 @@ function buildCppCourse() {
     },
     {
       id: 'cpp-m3-move',
-      title: 'Classes, Rule of Zero/Five & C++11 Move Semantics',
-      summary: 'Special member functions, `noexcept` moves, rvalue references, forwarding references, and lambdas.',
+      title: 'Classes, Rule of Zero/Five, Polymorphism & C++11 Move Semantics',
+      summary: 'Concrete types, noexcept moves, virtual destructors, slicing prevention, Copy-and-Swap & Modern C++11.',
       items: [
-        { id: 'cpp-m3-classes', type: 'notes', title: 'C++ Core Guidelines: Classes, Rule of Zero/Five & Hierarchies', readMins: 32, markdown: `# Classes, Constructors & Rule of Zero/Five\n\n${gClasses}` },
-        { id: 'cpp-m3-cpp11', type: 'notes', title: 'Modern C++11 Reference: Move Semantics, Lambdas & Variadic Templates', readMins: 26, markdown: cpp11 },
+        { id: 'cpp-m3-classes', type: 'notes', title: 'C++ Core Guidelines: Concrete Classes, Constructors & Default Ops', readMins: 22, markdown: cppClassCoreA },
+        { id: 'cpp-m3-copy', type: 'notes', title: 'C++ Core Guidelines: Destructors, Copy & Move Rules (C.dtor / C.copy)', readMins: 20, markdown: cppClassCoreB },
+        { id: 'cpp-m3-hier', type: 'notes', title: 'C++ Core Guidelines: Class Hierarchies & Dynamic Dispatch (C.hier)', readMins: 24, markdown: cppClassHierA },
+        { id: 'cpp-m3-overload', type: 'notes', title: 'C++ Core Guidelines: Lambdas, Overloading & Unions (C.lambdas / C.over)', readMins: 22, markdown: `${cppClassCon}\n\n---\n\n${cppClassHierB}` },
+        { id: 'cpp-m3-cpp11', type: 'notes', title: 'Modern C++11 Reference: Move Semantics, Lambdas & Variadic Templates', readMins: 22, markdown: cpp11Ref },
         {
           id: 'cpp-m3-quiz',
           type: 'quiz',
-          title: 'Rule of Five, Move Semantics & OOP Quiz',
+          title: 'Rule of Zero/Five, Move Semantics & Inheritance Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-q-m3', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m3), { idx: 0 }, 10, CPP_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('cpp-q3', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m3), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
         },
         {
           id: 'cpp-m3-lab',
           type: 'lab',
           title: 'Lab 3: Move-Only RAII Byte Buffer Wrapper (C++20)',
-          estimatedMins: 20,
+          estimatedMins: 18,
           language: 'cpp',
-          objective: 'Complete `MoveOnlyBuf` so copy construction/assignment stay deleted, move transfers pointer + clears source to empty cleanly, and print `moved_size:0 dst_sum:15`.',
-          steps: ['Delete copy constructor and copy assignment (`= delete`).', 'Implement `noexcept` move constructor transferring `data_` with `std::move` cleanly.', 'Compute sum via `std::accumulate` using `0LL`.'],
-          hints: ['Remember moving a `std::vector` inside member initializer leaves source empty automatically (`src.size() == 0`)!'],
-          solutionTakeaway: 'Explicitly deleting copies while defaulting `noexcept` moves yields crisp zero-copy move semantics.',
+          objective: 'Implement `sum()` using `0LL` 64-bit accumulator and construct `MoveOnlyBuf b(std::move(a))` proving zero-copy ownership transfer.',
+          steps: ['Return `std::accumulate(data_.begin(), data_.end(), 0LL)` inside `sum()`.', 'Construct `MoveOnlyBuf b(std::move(a));` moving internal vector out of `a`.', 'Verify `moved_size:0 dst_sum:15`.'],
+          hints: ['Deleting copy constructors stops accidental array clones while defaulted `noexcept` move zeroes source size.'],
+          solutionTakeaway: 'Move-only RAII wrappers encode unique transfer semantics at compile time.',
           starterCode: `#include <iostream>\n#include <numeric>\n#include <utility>\n#include <vector>\n\nclass MoveOnlyBuf {\n    std::vector<int> data_;\npublic:\n    explicit MoveOnlyBuf(std::vector<int> d) : data_(std::move(d)) {}\n    MoveOnlyBuf(const MoveOnlyBuf&) = delete;\n    MoveOnlyBuf& operator=(const MoveOnlyBuf&) = delete;\n    MoveOnlyBuf(MoveOnlyBuf&& other) noexcept = default;\n    MoveOnlyBuf& operator=(MoveOnlyBuf&& other) noexcept = default;\n\n    size_t size() const { return data_.size(); }\n    long long sum() const {\n        // TODO: return sum of all elements as 64-bit long long (0LL seed!)\n        return 0;\n    }\n};\n\nint main() {\n    MoveOnlyBuf a(std::vector<int>{2, 5, 8});\n    // TODO: move-construct MoveOnlyBuf b from a using std::move(a)\n    MoveOnlyBuf b(std::vector<int>{});\n    std::cout << "moved_size:" << a.size() << " dst_sum:" << b.sum() << "\\n";\n    return 0;\n}`,
           testCases: [{ id: 'cpp-m3-tc1', input: '', expectedStdout: 'moved_size:0 dst_sum:15' }],
         },
@@ -839,17 +723,26 @@ function buildCppCourse() {
     },
     {
       id: 'cpp-m2',
-      title: 'STL Containers, <algorithm> & Modern C++14 Generics',
-      summary: 'Containers & cache locality, Strict Weak Ordering comparators, iterator invalidation, and C++14 lambdas.',
+      title: 'STL Containers, `<algorithm>`, Cache Locality & Midterm',
+      summary: 'Contiguous vs node containers, iterator invalidation, Strict Weak Ordering, C++14 & Midterm Checkpoint.',
       items: [
-        { id: 'cpp-m2-notes', type: 'notes', title: 'STL Sorting, Strict Weak Ordering & Iterator Safety', readMins: 14, markdown: CPP_M2_MD.trim() },
-        { id: 'cpp-m2-con', type: 'notes', title: 'Containers, Lambdas & Modern C++14 Generics Reference', readMins: 24, markdown: `# Containers, Lambdas & C++14\n\n${gConLambda}\n\n---\n\n${cpp14}` },
+        { id: 'cpp-m2-notes', type: 'notes', title: 'Cache-Aware Containers, Iterator Traps, `<algorithm>` & Concepts', readMins: 20, markdown: readAuthorMd('cpp-m2.md') },
+        { id: 'cpp-m2-sl', type: 'notes', title: 'C++ Core Guidelines: Standard Library Containers, Strings & Chrono (SL)', readMins: 18, markdown: cppStdlib },
+        { id: 'cpp-m2-con', type: 'notes', title: 'Modern C++14 Generics & Lambdas Reference (C++14 + C.lambdas)', readMins: 22, markdown: `${cpp14Ref}\n\n---\n\n${cppClassCon}` },
         {
           id: 'cpp-m2-quiz',
           type: 'quiz',
-          title: 'STL Algorithms, Map Lookup & Iterator UB Quiz',
+          title: 'STL Containers, Algorithms & Iterator Safety Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-q-m2', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m2), { idx: 0 }, 10, CPP_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('cpp-q-m2', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m2), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
+        },
+        {
+          id: 'cpp-mid-exam',
+          type: 'exam',
+          title: 'Midterm Checkpoint Exam: Lifetimes, RAII, OOP & STL Internals',
+          durationMins: 30,
+          passScore: 75,
+          questions: takeUniqueCourseQuestions('cpp-mid', [], examCursor, 20, cppExamPool, seenPrompts),
         },
         {
           id: 'cpp-m2-lab',
@@ -857,10 +750,10 @@ function buildCppCourse() {
           title: 'Lab 4: Sort & Merge Overlapping Intervals',
           estimatedMins: 18,
           language: 'cpp',
-          objective: 'Read `n` pairs `start end`, sort cleanly with `<`, merge touching/overlapping spans (`<=`), and print.',
-          steps: ['Sort using strict `<`.', 'Extend `out.back().second = std::max(out.back().second, ivs[i].second)` when `ivs[i].first <= out.back().second`.', 'Print merged `[s e]` pairs.'],
-          hints: ['Condition `ivs[i].first <= out.back().second` cleanly merges `[1, 4]` and `[4, 5]`.'],
-          solutionTakeaway: 'Strict `<` sort + single linear pass cleanly merges arbitrary overlapping spans.',
+          objective: 'Read `n` pairs `(start, end)`, sort via strict weak comparator, and emit merged non-overlapping intervals.',
+          steps: ['Check `if (ivs.empty()) return {};`.', 'Sort using strict `<` tuple comparator.', 'Merge `ivs[i].first <= out.back().second` cleanly.'],
+          hints: ['Structured bindings `for (const auto& [s, e] : out)` format concisely cleanly.'],
+          solutionTakeaway: 'Strict `<` comparators + move-constructed output pairs keep sorting safe and fast.',
           starterCode: `#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nstd::vector<std::pair<int, int>> merge_intervals(std::vector<std::pair<int, int>> ivs) {\n    // TODO: sort and merge overlapping [start, end] pairs\n    return {};\n}\n\nint main() {\n    int n;\n    if (!(std::cin >> n) || n <= 0) return 0;\n    std::vector<std::pair<int, int>> ivs(n);\n    for (int i = 0; i < n; ++i) std::cin >> ivs[i].first >> ivs[i].second;\n\n    for (const auto& [s, e] : merge_intervals(std::move(ivs))) {\n        std::cout << s << " " << e << "\\n";\n    }\n    return 0;\n}`,
           testCases: [
             { id: 'cpp-m2-tc1', input: '4\n1 3\n8 10\n2 6\n15 18', expectedStdout: '1 6\n8 10\n15 18' },
@@ -870,29 +763,38 @@ function buildCppCourse() {
       ],
     },
     {
+      id: 'cpp-m6-templates',
+      title: 'Templates, Concepts, Variadics & Compile-Time Generics (`T:`)',
+      summary: 'Generic design, C++20 Concept constraints, template definitions, variadic fold expressions & metaprogramming.',
+      items: [
+        { id: 'cpp-m6-tmpl-a', type: 'notes', title: 'C++ Core Guidelines: Generic Programming & Concepts (`T.gp / T.concepts`)', readMins: 20, markdown: cppTmplBasics },
+        { id: 'cpp-m6-tmpl-b', type: 'notes', title: 'C++ Core Guidelines: Template Definitions, Variadics & TMP (`T.def / T.var`)', readMins: 22, markdown: cppTmplAdv },
+        {
+          id: 'cpp-m6-quiz',
+          type: 'quiz',
+          title: 'Templates, Forwarding, Concepts & Fold Expressions Quiz',
+          passScore: 75,
+          questions: takeUniqueCourseQuestions('cpp-q6t', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m6tmpl), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
+        },
+      ],
+    },
+    {
       id: 'cpp-m4-modern',
       title: 'Modern C++17 & C++20: Span, Concepts, Ranges & Vocabulary Types',
-      summary: 'Structured bindings, `optional`/`variant`/`string_view`, C++20 Concepts, `std::span`, and Ranges.',
+      summary: 'Structured bindings, optional/variant/string_view, concepts, std::span, ranges::sort & spaceship <=>.',
       items: [
-        { id: 'cpp-m4-cpp17', type: 'notes', title: 'Modern C++17: Structured Bindings, optional, variant & string_view', readMins: 22, markdown: cpp17 },
-        { id: 'cpp-m4-cpp20', type: 'notes', title: 'Modern C++20: Concepts, std::span, Ranges & Three-Way <=>', readMins: 26, markdown: cpp20 },
-        {
-          id: 'cpp-m4-quiz',
-          type: 'quiz',
-          title: 'Modern C++17/20 Features, Concepts & Span Quiz',
-          passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-q-m4', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m4), { idx: 0 }, 10, CPP_EXAM_QUESTIONS, seenPrompts),
-        },
+        { id: 'cpp-m4-cpp17', type: 'notes', title: 'Modern C++17: Structured Bindings, optional, variant & string_view', readMins: 18, markdown: cpp17Ref },
+        { id: 'cpp-m4-cpp20', type: 'notes', title: 'Modern C++20: Concepts, std::span, Ranges & Three-Way <=>', readMins: 20, markdown: cpp20Ref },
         {
           id: 'cpp-m4-lab',
           type: 'lab',
           title: 'Lab 5: O(log n) Sorted Range Counter via std::span & lower_bound',
-          estimatedMins: 16,
+          estimatedMins: 18,
           language: 'cpp',
-          objective: 'Accept sorted numbers as `std::span<const int>`, sort if needed, and return count of values in inclusive range `[lo, hi]` using `std::lower_bound` and `std::upper_bound`.',
-          steps: ['Use `std::lower_bound(xs.begin(), xs.end(), lo)` and `std::upper_bound(xs.begin(), xs.end(), hi)`.', 'Return `static_cast<int>(it_hi - it_lo)`.', 'Print one count integer cleanly.'],
-          hints: ['Remember `upper_bound(hi)` points past all `<= hi` items, while `lower_bound(lo)` points at first `>= lo` item!'],
-          solutionTakeaway: '`lower_bound`/`upper_bound` over `std::span` solves sorted range frequency cleanly without temporary vectors.',
+          objective: 'Count elements inside sorted vector lying within closed `[lo, hi]` cleanly in `O(log n)` via `std::span`.',
+          steps: ['Accept non-owning `std::span<const int> xs`.', 'Call `std::lower_bound(..., lo)` and `std::upper_bound(..., hi)`.', 'Return `static_cast<int>(it_hi - it_lo)`.'],
+          hints: ['Note `upper_bound` sits past all occurrences of `hi`.'],
+          solutionTakeaway: '`std::span` + standard binary search bounds write clean zero-allocation O(log n) queries.',
           starterCode: `#include <algorithm>\n#include <iostream>\n#include <span>\n#include <vector>\n\nint count_in_range(std::span<const int> xs, int lo, int hi) {\n    // TODO: use std::lower_bound and std::upper_bound on xs in O(log n)\n    return 0;\n}\n\nint main() {\n    int n, lo, hi;\n    if (!(std::cin >> n >> lo >> hi)) return 0;\n    std::vector<int> nums(n);\n    for (int i = 0; i < n; ++i) std::cin >> nums[i];\n    std::cout << count_in_range(nums, lo, hi) << "\\n";\n    return 0;\n}`,
           testCases: [
             { id: 'cpp-m4-tc1', input: '6 20 35\n10 20 20 20 35 50', expectedStdout: '4' },
@@ -903,82 +805,146 @@ function buildCppCourse() {
     },
     {
       id: 'cpp-m5-conc',
-      title: 'Concurrency, Lock-Free Atomics, Performance & Error Handling',
-      summary: 'C++ Core Guidelines on Threads, `scoped_lock`/`jthread`, cache lines, exceptions (`E.`), and Performance (`Per.`).',
+      title: 'Concurrency, Memory Models, Exception Guarantees & Performance (`CP / E / Per`)',
+      summary: 'Happens-before atomics, jthread/scoped_lock deadlocks, false sharing alignment, FFI noexcept & TSan.',
       items: [
-        { id: 'cpp-m5-conc-notes', type: 'notes', title: 'C++ Core Guidelines: Concurrency, Parallelism & Lock-Free Rules (CP)', readMins: 28, markdown: `# Systems Concurrency & Parallelism\n\n${gConc}` },
-        { id: 'cpp-m5-perf-notes', type: 'notes', title: 'C++ Core Guidelines: Error Handling & Low-Latency Performance (E / Per)', readMins: 24, markdown: `# Performance Engineering & Error Handling\n\n${gPerfErr}` },
+        { id: 'cpp-m5-notes', type: 'notes', title: 'C++ Memory Model, Atomics CAS, Locks, FFI noexcept & False Sharing', readMins: 20, markdown: readAuthorMd('cpp-m5.md') },
+        { id: 'cpp-m5-conc-notes', type: 'notes', title: 'C++ Core Guidelines: Concurrency, Parallelism & Lock-Free Rules (CP)', readMins: 24, markdown: cppConcurrency },
+        { id: 'cpp-m5-err-notes', type: 'notes', title: 'C++ Core Guidelines: Exception Safety Guarantees & Error Handling (E.)', readMins: 22, markdown: cppErrors },
+        { id: 'cpp-m5-perf-notes', type: 'notes', title: 'C++ Core Guidelines: Systems Performance & Cache Rules (Per.)', readMins: 16, markdown: cppPerf },
         {
           id: 'cpp-m5-quiz',
           type: 'quiz',
-          title: 'Concurrency, Atomics, Exceptions & Cache Quiz',
+          title: 'Memory Models, Atomics, Exceptions & Cache Alignment Quiz',
           passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-q-m5', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m5), { idx: 0 }, 10, CPP_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('cpp-q5', selectByIndices(CPP_EXAM_QUESTIONS, cppQuizMap.m5), { idx: 0 }, 12, CPP_EXAM_QUESTIONS, seenPrompts),
+        },
+        {
+          id: 'cpp-m5-lab',
+          type: 'lab',
+          title: 'Lab 6: Zero-Copy Safe Token Parser With std::string_view & std::optional',
+          estimatedMins: 18,
+          language: 'cpp',
+          objective: 'Parse lines formatted `key=positive_int` via `std::string_view` and `std::optional<int>` skipping malformed or negative entries without exceptions or string allocations; print `valid:<cnt> sum:<total>`.',
+          steps: ['Implement `parse_nonneg(std::string_view sv)` returning `std::nullopt` on empty/non-digit inputs.', 'Split on `=` via `sv.find(\'=\')` and `sv.substr(...)`.', 'Sum valid values inside a `long long` accumulator outputting `valid:<cnt> sum:<total>`.'],
+          hints: ['Guard empty integer substring `if (num_sv.empty()) return std::nullopt;` before looping digits!'],
+          solutionTakeaway: '`std::string_view` + `std::optional` parse untrusted inputs cleanly with zero heap copies and exception-free safety.',
+          starterCode: `#include <cstdint>\n#include <iostream>\n#include <optional>\n#include <string>\n#include <string_view>\n\nstd::optional<int64_t> parse_kv_value(std::string_view line) {\n    // TODO: split line on '=', validate right-hand side is non-empty digits -> optional<int64_t>\n    return std::nullopt;\n}\n\nint main() {\n    std::string line;\n    int valid = 0;\n    int64_t total = 0;\n    while (std::getline(std::cin, line)) {\n        if (auto val = parse_kv_value(line)) {\n            ++valid;\n            total += *val;\n        }\n    }\n    std::cout << "valid:" << valid << " sum:" << total << "\\n";\n    return 0;\n}`,
+          testCases: [
+            { id: 'cpp-m5-tc1', input: 'cpu=40\nmem=bad\nworkers=-5\ndisk=110\nbadline\n', expectedStdout: 'valid:2 sum:150' },
+            { id: 'cpp-m5-tc2', input: 'a=100\nb=0\nc=\n', expectedStdout: 'valid:2 sum:100' },
+          ],
         },
       ],
     },
     {
       id: 'cpp-m3',
-      title: 'Quick C++ Systems Revision & Final Certification Exam',
-      summary: 'RAII & UB checklist, parameter passing table, flashcards, and 25-question Comprehensive Final Exam.',
+      title: 'Synthesis Revision & Final Certification Exam',
+      summary: 'High-yield C++20 ownership, UB, concurrency & template guidelines, 14 flashcards, and 30-question Final Exam.',
       items: [
         {
           id: 'cpp-m3-rev',
           type: 'revision',
           title: 'Quick Revision: C++20 Lifetimes, Ownership & UB Cheat Sheet',
-          estimatedMins: 12,
+          estimatedMins: 16,
           summaryPoints: [
-            'Use `const T&` / `std::string_view` / `std::span` for read-only borrows; `std::unique_ptr` + `std::move` for exclusive ownership.',
-            'Always seed max/min trackers from `nums[0]`, pass `0LL` to `std::accumulate`, and mark move constructors `noexcept`.',
-            'Never return references or `std::string_view` bound to local stack objects or expired temporaries.',
-            'Prefer contiguous `std::vector` with `.reserve()` for CPU cache locality and check maps via `.find()` / `.contains()`.',
-            'Use `std::scoped_lock` for multi-mutex deadlock freedom, `std::jthread` for RAII joins, and ASan/UBSan in CI.',
+            'Pass cheap scalars & non-owning views (`int`, `std::string_view`, `std::span<const T>`) by value; borrow large structs/containers via `const&`.',
+            'Never return references/`string_view` pointing to local stack variables or temporary strings; return `std::vector`/`std::string` by value via PRVO.',
+            'Guard against signed overflow UB (`int64_t`, `0LL` accumulate seed!), unsigned empty wraparound (`size_t 0 - 1`), and mixed signed compares (`std::cmp_less`).',
+            'Declare zero raw owning `new`/`delete`; default to `std::make_unique<T>` (`reset()` destroys, `.release()` leaks raw ptr) and break `shared_ptr` cycles via `std::weak_ptr::lock()`.',
+            'Follow Rule of Zero; when writing Rule of Five, mark moves `noexcept` (`std::vector` copies unless moves promise `noexcept`!) and clear moved pointers (`std::exchange`).',
+            'Prevent Polymorphic slicing via `const Base&` / `unique_ptr<Base>`, mark destructors `virtual ~Base() = default;`, and annotate overrides with `override`.',
+            'Default to contiguous `std::vector` + `.reserve()`; inspect associative maps via `.find()` / `.contains()` / `.try_emplace()`; avoid `std::vector<bool>` proxies.',
+            'Keep `std::sort` comparators strictly irreflexive (`<`, never `<=`); compose C++20 `std::ranges` projections comfortably.',
+            'Use C++20 `std::jthread` + `std::scoped_lock` (never `volatile` flags or unnamed lock guards!) and pass predicates to `condition_variable::wait`.',
+            'Compile continuously with `-std=c++20 -Wall -Wextra -Wpedantic -Werror` and validate tests with ASan + UBSan + TSan!',
           ],
           referenceTables: [
             {
-              id: 'cpp-pass-tbl',
-              title: 'C++ Core Guidelines Parameter Passing & Ownership Matrix',
-              headers: ['Parameter', 'Intent', 'Overhead / Safety'],
+              id: 'cpp-ref-ownership',
+              title: 'C++ Core Guidelines Ownership & Parameter Passing Matrix',
+              headers: ['Intent / Ownership', 'Function Parameter / Type', 'Safety / Lifetime Guarantee'],
               rows: [
-                ['`int` / `string_view` / `span<const T>`', 'Read cheap values/views', 'Register pass, non-owning'],
-                ['`const T&`', 'Inspect heavy types', 'Zero heap copy'],
-                ['`T&`', 'Mutate caller container', 'Pointer alias'],
-                ['`std::unique_ptr<T>`', 'Transfer exclusive sink ownership', 'Move only, 0-overhead'],
-                ['`std::shared_ptr` + `std::weak_ptr`', 'Multi-owner + non-owning backlink', 'Prevents cycle leaks'],
-                ['`noexcept` Move Ctor', 'Exception-safe vector growth', 'Enables moves during resize'],
+                ['Unique exclusive ownership', '`std::unique_ptr<T>` (transfer via `std::move`)', 'Zero overhead deterministic destruction on scope exit'],
+                ['Shared reference-counted ownership', '`std::shared_ptr<T>` + `std::weak_ptr<T>`', 'Always break cycles via `weak_ptr::lock()`'],
+                ['Non-owning contiguous array / string', '`std::span<const T>` / `std::string_view`', '16B value view; never extend past owner lifetime'],
+                ['Read-only expensive struct', '`const T&`', 'Avoids copy; bind safely inside local call frame only'],
+                ['Consuming sink / transfer', '`std::vector<T>` / `std::string` return by value', 'C++17 PRVO guarantees zero-copy elision on prvalue returns'],
+              ],
+            },
+            {
+              id: 'cpp-ref-concurrency',
+              title: 'Concurrency Primitives & Sanitizers Quick Matrix',
+              headers: ['Problem Class', 'Broken Legacy Idiom', 'C++20 Safe Replacement'],
+              rows: [
+                ['Thread lifecycle / exceptions', '`std::thread t; ... t.join();`', '`std::jthread` (RAII auto-join + stop_token)'],
+                ['Locking multiple mutexes', '`lock(m1); lock(m2);`', '`std::scoped_lock lock(m1, m2);` (deadlock-free)'],
+                ['Cross-thread signaling flag', '`volatile bool ready;`', '`std::atomic<bool>` (`acquire`/`release`) or `mutex`'],
+                ['Detecting UB / leaks / races', 'Uninstrumented `-O2` builds', '`-fsanitize=address,undefined` and `-fsanitize=thread`'],
               ],
             },
           ],
           commonMistakes: [
-            { mistake: 'Copying `std::unique_ptr<T> b = a;`', whyItFails: 'Copy constructor intentionally deleted.', fix: 'Use `std::move(a)` explicitly.' },
-            { mistake: 'Returning `const std::string&` or `std::string_view` bound to local var', whyItFails: 'Local frame dies at `return`, leaving dangling reference UB.', fix: 'Return owning `std::string` by value.' },
-            { mistake: '`std::lock_guard<std::mutex>(mtx);` missing var name', whyItFails: 'Temporary unlocks immediately at semicolon!', fix: 'Name variable: `std::scoped_lock lock(mtx);`.' },
-            { mistake: 'Calling `std::accumulate(v.begin(), v.end(), 0)` on large ints', whyItFails: 'Accumulator defaults to 32-bit `int` from `0`, causing signed overflow UB.', fix: 'Pass explicit `0LL` or `int64_t{0}` seed.' },
+            {
+              mistake: 'Writing `for (size_t i = 0; i < vec.size() - 1; ++i)` or seeding `std::accumulate(..., 0)`.',
+              whyItFails: 'When `vec` is empty `0ULL - 1ULL` underflows to `SIZE_MAX` causing out-of-bounds reads, and 32-bit `0` overflows `int` silently.',
+              fix: 'Guard `vec.size() < 2` or write `i + 1 < vec.size()` / `std::ssize(vec)`, and seed `0LL` (`int64_t`) for large sums.',
+            },
+            {
+              mistake: 'Storing `std::string_view` to temporary strings or returning references to local variables.',
+              whyItFails: 'Temporary strings destroy at the semicolon leaving `string_view` dangling (Use-After-Free UB).',
+              fix: 'Bind `string_view` strictly to lvalues whose storage outlives the view, and return owning `std::string` by value.',
+            },
+            {
+              mistake: 'Using `operator[]` (`if (counts[k] > 0)`) or keeping raw pointers/iterators across `vec.push_back()`.',
+              whyItFails: '`counts[k]` mutates maps by inserting default zero entries, and `vector` growth invalidates every old element pointer.',
+              fix: 'Use `.contains()` / `.find()` for read-only lookups and call `vec.reserve(N)` or store integer indices.',
+            },
+            {
+              mistake: 'Writing `a <= b` in `std::sort` comparators or omitting `noexcept` on custom move constructors.',
+              whyItFails: '`<=` violates Strict Weak Ordering irreflexivity (`comp(x,x)` must be `false`), crashing sorting partitions; un-marked moves force `std::vector` to copy.',
+              fix: 'Compare strictly with `<` (`std::tie`) and mark custom Rule-of-Five move constructors/assignments `noexcept`.',
+            },
+            {
+              mistake: 'Writing an unnamed temporary `std::unique_lock<std::mutex>(mtx);` or deleting derived objects without `virtual ~Base()`.',
+              whyItFails: 'Unnamed temporaries destroy immediately at the semicolon (zero lock protection!), and non-virtual base destructors invoke UB on `unique_ptr<Base>`.',
+              fix: 'Name every lock (`std::scoped_lock guard(mtx);`) and declare `virtual ~Base() = default;` on every polymorphic interface.',
+            },
+            {
+              mistake: 'Synchronizing threads via `volatile bool` or ignoring 64-byte cache-line false sharing.',
+              whyItFails: '`volatile` provides zero memory ordering fences or atomicity across cores, and packed thread counters thrash L1 cache lines.',
+              fix: 'Use `std::atomic<T>` or `std::mutex` + condition variables, and pad hot worker counters with `alignas(64)`.',
+            },
           ],
           flashcards: [
-            { id: 'cpp-fc-1', topicTag: 'RAII', front: 'When are local C++ object destructors invoked?', back: 'Deterministically in reverse order on scope exit — even when exceptions unwind!' },
-            { id: 'cpp-fc-2', topicTag: 'Moves', front: 'State of `p` after `auto q = std::move(p);`?', back: '`p == nullptr` while `q` owns the pointer.' },
-            { id: 'cpp-fc-3', topicTag: 'STL', front: 'What does `counts[missing]` do on `std::unordered_map`?', back: 'Inserts default value `0` silently — use `.contains()` or `.find()` for reads!' },
-            { id: 'cpp-fc-4', topicTag: 'Sorts', front: 'Why forbid `<=` inside `std::sort` comparators?', back: 'Violates irreflexivity (`comp(x,x)==false`), triggering Undefined Behavior inside introsort.' },
-            { id: 'cpp-fc-5', topicTag: 'Ownership', front: 'Why pair `std::weak_ptr` with cyclic `std::shared_ptr` graphs?', back: 'Weak references do not bump strong refcount, preventing circular memory leaks, and `.lock()` atomically tests liveness.' },
-            { id: 'cpp-fc-6', topicTag: 'Containers', front: 'Why does marking move constructors `noexcept` speed up `std::vector`?', back: 'Without `noexcept`, `vector` reallocation copies elements slowly to preserve strong exception safety.' },
-            { id: 'cpp-fc-7', topicTag: 'Concurrency', front: 'How does `std::scoped_lock lock(m1, m2)` prevent lock-order deadlocks?', back: 'Uses a deadlock-avoidance locking algorithm across multiple mutexes simultaneously.' },
-            { id: 'cpp-fc-8', topicTag: 'Safety', front: 'Why can `for (size_t i = 0; i < v.size() - 1; ++i)` crash on empty `v`?', back: '`0ULL - 1ULL` wraps underflow to `SIZE_MAX`; use `std::ssize(v)` or check `i + 1 < v.size()`.' },
+            { id: 'cpp-fc-1', topicTag: 'Undefined Behavior', front: 'Why does `for (size_t i = 0; i < v.size() - 1; ++i)` crash on empty vectors?', back: 'Unsigned subtraction `0ULL - 1ULL` wraps to `SIZE_MAX (~1.84e19)`. Guard `v.size() < 2`, write `i + 1 < v.size()`, or use `std::ssize(v)`!' },
+            { id: 'cpp-fc-2', topicTag: 'Type Safety', front: 'Why use `std::bit_cast<uint32_t>(float_val)` instead of `*reinterpret_cast<uint32_t*>(&f)`?', back: 'Type-punning unrelated pointers triggers Strict Aliasing UB; `std::bit_cast` (or `memcpy`) preserves standard object lifetime safely at 0 cost!' },
+            { id: 'cpp-fc-3', topicTag: 'Move Semantics', front: 'What does `std::move(x)` execute at CPU runtime, and what happens if `x` is `const`?', back: 'Zero runtime instructions — purely casts to xvalue `T&&`! Moving a `const` object silently invokes **Copy Construction** instead of moving!' },
+            { id: 'cpp-fc-4', topicTag: 'Value Categories', front: 'Inside `void consume(Buffer&& buf)`, is variable `buf` an lvalue or rvalue?', back: 'An **lvalue** ("if it has a name, it is an lvalue!") — pass forward with `std::move(buf)` to move from `buf` reliably!' },
+            { id: 'cpp-fc-5', topicTag: 'Rule of Five', front: 'Why MUST move constructors/assignments be marked `noexcept`?', back: '`std::vector` reallocation falls back to slower **copying** (`std::move_if_noexcept`) unless element moves guarantee `noexcept`!' },
+            { id: 'cpp-fc-6', topicTag: 'Smart Pointers', front: 'How fix `shared_ptr` Parent <-> Child cyclic memory leaks?', back: 'Make parent/back pointers `std::weak_ptr` and upgrade atomically via `if (auto sp = wp.lock())` (never check `!wp.expired()` separately!).' },
+            { id: 'cpp-fc-7', topicTag: 'OOP & Polymorphism', front: 'What happens if a derived class fails to mark base `~Shape()` as `virtual`?', back: 'Deleting `Derived` via `unique_ptr<Shape>` calls ONLY `~Shape()`, skipping `~Derived()` and leaking derived fields (**UB**!).' },
+            { id: 'cpp-fc-8', topicTag: 'STL Maps', front: 'Why does `if (counts[missing_key] > 0)` mutate `std::unordered_map`?', back: '`operator[]` silently inserts zero-initialized keys if missing; use `.find()` or C++20 `.contains()` cleanly for reads!' },
+            { id: 'cpp-fc-9', topicTag: 'Algorithms', front: 'Why does `std::sort` crash on comparators returning `a <= b`?', back: 'Violates irreflexivity (`comp(x, x)` must equal `false`), sending partition pointers straight past bounds!' },
+            { id: 'cpp-fc-10', topicTag: 'Containers', front: 'Explain `.reserve(N)` vs `.resize(N)` on `std::vector`:', back: '`.reserve(N)` allocates capacity ONLY (`size()` stays `0`, `v[0]` invalid!); `.resize(N)` constructs `N` live elements.' },
+            { id: 'cpp-fc-11', topicTag: 'Concurrency', front: 'Why is `std::jthread` preferred over legacy `std::thread` and `scoped_lock(m1, m2)` over `lock(m1); lock(m2)`?', back: '`jthread` joins deterministically in its destructor (`noexcept`/exceptions safe without `std::terminate()`); `scoped_lock` locks N mutexes deadlock-free!' },
+            { id: 'cpp-fc-12', topicTag: 'Memory Model', front: 'Why is `volatile bool ready` broken for multi-thread synchronization?', back: '`volatile` omits atomicity & memory fences (meant for hardware MMIO/signals); cross-thread state requires `std::atomic` / `std::mutex`!' },
+            { id: 'cpp-fc-13', topicTag: 'RAII Traps', front: 'What happens calling an unnamed `std::unique_lock<std::mutex>(mtx);` or discarded `std::async` future?', back: 'Temporary RAII objects destroy **AT THE SEMICOLON**: the lock unlocks early (`zero protection!`) and temporary async futures block synchronously!' },
+            { id: 'cpp-fc-14', topicTag: 'Performance', front: 'How stop False Sharing across per-thread counters `counts[0], counts[1]`?', back: 'Separate hot per-thread atomics onto independent 64-byte CPU cache lines using `alignas(64)` (`std::hardware_destructive_interference_size`)!' },
           ],
         },
         {
           id: 'cpp-m3-exam',
           type: 'exam',
           title: 'Final Certification Exam: C++20 Systems & Memory Safety',
-          durationMins: 35,
+          durationMins: 45,
           passScore: 75,
-          questions: takeUniqueCourseQuestions('cpp-fe', remainingByIndices(CPP_EXAM_QUESTIONS, Object.values(cppQuizMap)), { idx: 0 }, 25, CPP_EXAM_QUESTIONS, seenPrompts),
+          questions: takeUniqueCourseQuestions('cpp-fin', [], examCursor, 30, cppExamPool, seenPrompts),
         },
       ],
     },
   ];
 
-  const totalMins = modules.reduce((s, m) => s + m.items.reduce((a, i) => a + (i.readMins || i.estimatedMins || i.durationMins || 15), 0), 0);
   return {
     id: 'cpp-systems',
     slug: 'modern-cpp-systems',
@@ -986,9 +952,8 @@ function buildCppCourse() {
     track: 'Systems & C++',
     category: 'Systems & C++',
     level: 'Intermediate',
-    description:
-      'Complete 7-module C++20 systems engineering curriculum adapted from AnthonyCalandra/modern-cpp-features & isocpp/CppCoreGuidelines (MIT): RAII, smart pointers, Rule of Zero/Five, move semantics, STL containers, Concepts & Spans, concurrency, 5 C++20 labs, and 85-question exam suite.',
-    estimatedHours: Math.max(22, Math.round(totalMins / 30)),
+    description: 'Deep C++20 systems engineering covering RAII, smart pointers, Rule of Zero/Five, move semantics, C++ Core Guidelines (F/ES/I/R/C/T/SL/CP/E/Per), templates/concepts, memory-order concurrency, and UB sanitizers across 9 modules, 25 chapters, and 6 IDE C++ labs.',
+    estimatedHours: 50,
     instructor: 'Dr. Elena Rostova',
     instructorInit: 'ER',
     featured: true,
@@ -1019,9 +984,8 @@ const targets = [
   ['modern-cpp-systems.json', buildCppCourse()],
 ];
 
-for (const [fn, data] of targets) {
-  const outPath = path.join(OUT_DIR, fn);
-  fs.writeFileSync(outPath, JSON.stringify(data, null, 2), 'utf8');
-  const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
-  console.log(`Built public/courses/${fn}: ${data.modules.length} modules, ${data.modules.flatMap((m) => m.items).length} items, ${kb} KB`);
+for (const [file, course] of targets) {
+  const outPath = path.join(OUT_DIR, file);
+  fs.writeFileSync(outPath, `${JSON.stringify(course, null, 2)}\n`, 'utf8');
+  console.log(`Generated ${outPath}`);
 }

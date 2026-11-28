@@ -252,7 +252,7 @@ function main(): void {
     assert.equal(pyCourse.slug, 'python-dsa-mastery');
     assert.equal(pyCourse.track, 'Python & DSA');
     assert.equal(pyCourse.level, 'Beginner');
-    assert.equal(pyCourse.modules.length, 8);
+    assert.equal(pyCourse.modules.length, 9);
 
     const pyMod1Quiz = findLessonInCourse(pyCourse, 'py-m1-quiz')?.item as QuizLesson;
     assert.equal(pyMod1Quiz.type, 'quiz');
@@ -317,14 +317,14 @@ function main(): void {
     const pyCourse = getCourseByIdOrSlug('python-dsa')!;
     const flat = flattenCourseLessons(pyCourse);
     const stats = getCourseStats(pyCourse);
-    assert.equal(stats.moduleCount, 8);
-    assert.equal(stats.notesCount, 16);
+    assert.equal(stats.moduleCount, 9);
+    assert.equal(stats.notesCount, 18);
     assert.equal(stats.revisionCount, 1);
-    assert.equal(stats.quizCount, 7);
-    assert.equal(stats.labCount, 6);
+    assert.equal(stats.quizCount, 8);
+    assert.equal(stats.labCount, 7);
     assert.equal(stats.examCount, 2);
     assert.equal(stats.totalItems, flat.length);
-    assert.equal(stats.totalItems, 32);
+    assert.equal(stats.totalItems, 36);
 
     const found = findLessonInCourse(pyCourse, 'py-m2-notes');
     assert.ok(found);
@@ -455,8 +455,8 @@ function main(): void {
 
     const pySummary = computeCourseProgress(state, pyCourse);
     assert.equal(pySummary.completedCount, 3);
-    assert.equal(pySummary.totalCount, 32);
-    assert.equal(pySummary.pct, Math.round((3 / 32) * 100));
+    assert.equal(pySummary.totalCount, 36);
+    assert.equal(pySummary.pct, Math.round((3 / 36) * 100));
     assert.equal(pySummary.resumeLessonId, 'py-m1-exam');
 
     const inProgress = computeInProgressCourses(state, COURSES);
@@ -662,6 +662,35 @@ ORDER BY total_spend DESC, dept ASC;`;
     assert.equal(
       rows5.map((r) => Object.values(r).join('|')).join('\n'),
       sqlLab5.testCases![0].expectedStdout
+    );
+
+    const sqlLab6 = findLessonInCourse(sqlCourse, 'sql-m6-lab')!.item as LabLesson;
+    const refQuery6 = `${sqlLab6.starterCode}
+WITH RECURSIVE tree AS (
+  SELECT id, name, 0 AS depth, name AS chain
+  FROM org
+  WHERE manager_id IS NULL
+  UNION ALL
+  SELECT o.id, o.name, t.depth + 1, t.chain || ' -> ' || o.name
+  FROM org o
+  JOIN tree t ON o.manager_id = t.id
+)
+SELECT id, name, depth, chain
+FROM tree
+ORDER BY depth ASC, id ASC;`;
+    const db6 = new DatabaseSync(':memory:');
+    const stmts6 = refQuery6
+      .split(/\r?\n/)
+      .filter((ln) => !ln.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (let i = 0; i < stmts6.length - 1; i++) db6.exec(`${stmts6[i]};`);
+    const rows6 = db6.prepare(stmts6[stmts6.length - 1]).all();
+    assert.equal(
+      rows6.map((r) => Object.values(r).join('|')).join('\n'),
+      sqlLab6.testCases![0].expectedStdout
     );
   });
 

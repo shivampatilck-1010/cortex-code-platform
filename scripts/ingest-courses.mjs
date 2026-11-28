@@ -551,7 +551,20 @@ function main() {
     'https://github.com/python/cpython.git',
     path.join(TMP_DIR, 'cpython-docs'),
     'main',
-    ['/LICENSE', '/Doc/tutorial/*.rst']
+    [
+      '/LICENSE',
+      '/Doc/tutorial/*.rst',
+      '/Doc/howto/functional.rst',
+      '/Doc/howto/regex.rst',
+      '/Doc/howto/logging.rst',
+      '/Doc/howto/argparse.rst',
+      '/Doc/library/dataclasses.rst',
+      '/Doc/library/collections.rst',
+      '/Doc/library/itertools.rst',
+      '/Doc/library/functools.rst',
+      '/Doc/library/unittest.rst',
+      '/Doc/library/asyncio-task.rst',
+    ]
   );
 
   sparseClone(

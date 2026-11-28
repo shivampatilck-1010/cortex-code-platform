@@ -123,9 +123,17 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
         name === 'method' ||
         name === 'function' ||
         name === 'class' ||
+        name === 'classmethod' ||
+        name === 'staticmethod' ||
+        name === 'decorator' ||
+        name === 'awaitablefunction' ||
+        name === 'awaitablemethod' ||
+        name === 'property' ||
         name === 'data' ||
         name === 'attribute' ||
         name === 'exception' ||
+        name === 'option' ||
+        name === 'program' ||
         name === 'c:function' ||
         name === 'c:macro'
       ) {
@@ -137,7 +145,24 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
         continue;
       }
 
-      if (name === 'rubric') {
+      if (name === 'testcode' || name === 'doctest' || name === 'code') {
+        i++;
+        while (i < lines.length && (/^\s*:[\w-]+:/.test(lines[i]) || lines[i].trim() === '')) {
+          if (lines[i].trim() === '') {
+            i++;
+            break;
+          }
+          i++;
+        }
+        if (i < lines.length && lines[i].search(/\S/) > indent) {
+          codeIndent = lines[i].search(/\S/);
+          inCodeBlock = true;
+          out.push('```python');
+        }
+        continue;
+      }
+
+      if (name === 'rubric' || name === 'topic') {
         out.push(`\n### ${convertInlineRst(arg, extLinksMap)}\n`);
         i++;
         continue;
@@ -152,6 +177,10 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
         name === 'note' ||
         name === 'warning' ||
         name === 'tip' ||
+        name === 'caution' ||
+        name === 'important' ||
+        name === 'attention' ||
+        name === 'hint' ||
         name === 'seealso' ||
         name === 'versionadded' ||
         name === 'versionchanged' ||
@@ -186,6 +215,82 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
       skipIndent = Math.max(0, line.search(/\S/));
       i++;
       continue;
+    }
+
+    // Sphinx / RST ASCII grid tables (+---+---+\n| col | col |\n+===+===+)
+    if (/^\s*\+(?:[-=]+\+)+\s*$/.test(line)) {
+      const tableStart = i;
+      const borderIndent = Math.max(0, line.search(/\S/));
+      let j = i;
+      while (j < lines.length) {
+        const t = lines[j];
+        if (!t.trim()) break;
+        const ind = t.search(/\S/);
+        if (ind < borderIndent || (!/^\s*\+(?:[-=]+\+)+\s*$/.test(t) && !/^\s*\|.*\|\s*$/.test(t))) {
+          break;
+        }
+        j++;
+      }
+      if (j - tableStart >= 3 && /^\s*\+(?:[-=]+\+)+\s*$/.test(lines[j - 1])) {
+        const groups = [];
+        let curGroup = [];
+        let headerSplitIdx = -1;
+        for (let k = tableStart + 1; k < j - 1; k++) {
+          const rowLine = lines[k].trim();
+          if (/^\+(?:=+\+)+\s*$/.test(rowLine)) {
+            if (curGroup.length > 0) {
+              groups.push(curGroup);
+              curGroup = [];
+            }
+            headerSplitIdx = groups.length;
+          } else if (/^\+(?:-+\+)+\s*$/.test(rowLine)) {
+            if (curGroup.length > 0) {
+              groups.push(curGroup);
+              curGroup = [];
+            }
+          } else if (rowLine.startsWith('|') && rowLine.endsWith('|')) {
+            const rawCells = rowLine.slice(1, -1).split('|').map((c) => c.trim());
+            curGroup.push(rawCells);
+          }
+        }
+        if (curGroup.length > 0) groups.push(curGroup);
+
+        const mergedRows = groups.map((rowLines) => {
+          const cols = Math.max(...rowLines.map((r) => r.length));
+          const acc = Array.from({ length: cols }, () => []);
+          for (const r of rowLines) {
+            for (let c = 0; c < cols; c++) {
+              if (r[c]) acc[c].push(r[c]);
+            }
+          }
+          return acc.map((parts) =>
+            convertInlineRst(parts.join(' ').replace(/\s+/g, ' ').trim(), extLinksMap).replace(/\|/g, '\\|') || ' '
+          );
+        });
+
+        if (mergedRows.length >= 1) {
+          const colCount = Math.max(...mergedRows.map((r) => r.length));
+          const pad = (r) => Array.from({ length: colCount }, (_, idx) => r[idx] ?? ' ');
+          const hdrCount = headerSplitIdx > 0 ? headerSplitIdx : 1;
+          const hdrRow = Array.from({ length: colCount }, (_, c) =>
+            mergedRows
+              .slice(0, hdrCount)
+              .map((r) => (r[c] || '').trim())
+              .filter(Boolean)
+              .join(' ') || ' '
+          );
+          const bodyRows = mergedRows.slice(hdrCount);
+          out.push('');
+          out.push(`| ${pad(hdrRow).join(' | ')} |`);
+          out.push(`| ${Array.from({ length: colCount }, () => ':---').join(' | ')} |`);
+          for (const r of bodyRows) {
+            out.push(`| ${pad(r).join(' | ')} |`);
+          }
+          out.push('');
+          i = j;
+          continue;
+        }
+      }
     }
 
     // Check overline+underline pattern FIRST (e.g. ***\nTitle\n***) so top rule isn't emitted
@@ -248,6 +353,24 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
   }
 
   let md = balanceCodeFences(sanitizeEducationalProse(out.join('\n')));
+
+  // Clean any remaining multi-line or domain-specific Sphinx roles outside fenced code blocks
+  md = md
+    .split(/(```[\s\S]*?```)/g)
+    .map((chunk, idx) => {
+      if (idx % 2 === 1) return chunk;
+      return chunk.replace(/:([a-z_-]+):`([^`]+)`/g, (_, role, body) => {
+        const cleanBody = body.replace(/\s+/g, ' ').trim();
+        const label = cleanBody.includes('<') ? cleanBody.replace(/\s*<[^>]*>$/, '').trim() : cleanBody.replace(/^~/, '');
+        const text = label || cleanBody;
+        if (role === 'ref' || role === 'term' || role === 'dfn' || role === 'doc') {
+          return `**${text}**`;
+        }
+        return `\`${text}\``;
+      });
+    })
+    .join('');
+
   if (headingFilterRegex) {
     const match = md.match(headingFilterRegex);
     if (match) md = match[0];
@@ -316,6 +439,36 @@ export function decodeXmlEntities(text) {
       (_, name) => NAMED_XML_ENTITIES[name] ?? `&${name};`
     )
     .replace(/&amp;/g, '&');
+}
+
+/**
+ * Slices and converts one or more `<sect1 id="...">...</sect1>` sections from a PostgreSQL SGML chapter
+ * while resolving cross-section `<xref linkend="..." />` labels against the full file's heading table.
+ */
+export function parseSgmlSect1(sgmlRaw, sect1Ids) {
+  const fullIdMap = new Map();
+  for (const m of String(sgmlRaw || '').matchAll(/<(sect[1-4]|chapter|table)\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]{0,600}?)<title>([\s\S]*?)<\/title>/gi)) {
+    const cleanTitle = decodeXmlEntities(m[4].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (cleanTitle) fullIdMap.set(m[2], cleanTitle);
+  }
+
+  const slices = [];
+  for (const id of sect1Ids) {
+    const re = new RegExp(`<sect1\\b[^>]*\\bid="${id}"[^>]*>[\\s\\S]*?<\\/sect1>`, 'i');
+    const match = String(sgmlRaw || '').match(re);
+    if (!match) {
+      throw new Error(`PostgreSQL SGML section id="${id}" not found in source file.`);
+    }
+    // Pre-resolve xrefs pointing outside the local slice using full-chapter titles
+    const resolvedXml = match[0].replace(/<xref\s+linkend="([^"]+)"\s*\/?>/gi, (raw, targetId) => {
+      if (fullIdMap.has(targetId)) {
+        return `<emphasis>${fullIdMap.get(targetId)}</emphasis>`;
+      }
+      return raw;
+    });
+    slices.push(resolvedXml);
+  }
+  return parseSgmlToMarkdown(slices.join('\n\n'));
 }
 
 const SGML_CODE_TAGS_RE =

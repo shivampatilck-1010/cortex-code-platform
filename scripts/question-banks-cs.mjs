@@ -1,7 +1,14 @@
+import {
+  DSA_EXT_QUESTIONS,
+  PYCORE_EXT_QUESTIONS,
+  SQL_EXT_QUESTIONS,
+  CPP_EXT_QUESTIONS,
+} from './question-banks-cs-ext.mjs';
+
 /**
  * University-exam & technical-interview question banks for:
- * Python DSA Mastery (125 unique Qs), Python Core Foundations (85 unique Qs),
- * SQL & Relational Design (85 unique Qs), and Modern C++20 Systems (85 unique Qs).
+ * Python DSA Mastery (175 unique Qs), Python Core Foundations (150 unique Qs),
+ * SQL & Relational Design (150 unique Qs), and Modern C++20 Systems (150 unique Qs).
  */
 
 export const DSA_EXAM_QUESTIONS = [
@@ -433,3 +440,8 @@ export const CPP_EXAM_QUESTIONS = [
   { prompt: 'Why prefer **`std::filesystem::exists` / `std::error_code`** or **`noexcept` boundaries** cleanly across low-level C interface plugins (FFI)?', options: ['Throwing a C++ exception across an `extern "C"` ABI boundary triggers **Undefined Behavior (`std::terminate`)** cleanly because C stacks lack C++ unwind tables — catch and translate cleanly to error codes right at the C boundary!', 'C interfaces convert exceptions to errno automatically cleanly', '`noexcept` disables `extern "C"` linkage cleanly', 'C++ unwinds across Rust/Python boundaries without catching'], correctIndex: 0, explanation: 'Never let C++ exceptions unwind out of `extern "C"` entrypoints cleanly.' },
   { prompt: 'What single compiler flag habit catches 90%+ of subtle C++ mistakes right during local builds (`-Wall -Wextra -Wpedantic -Werror` + Sanitizers)?', options: ['Turning on strict warnings + treating warnings as errors + running tests under `-fsanitize=address,undefined` catches uninitialized vars, missing returns, sign-compare, dangling stack refs, and overflows immediately!', 'Passing `-O0` omitting all warnings forever', 'Suppressing all compiler diagnostics globally', 'Disabling type headers'], correctIndex: 0, explanation: 'Strict warning flags + ASan/UBSan form an indispensable safety net for reliable C++ engineering.' },
 ];
+
+DSA_EXAM_QUESTIONS.push(...DSA_EXT_QUESTIONS);
+PYCORE_EXAM_QUESTIONS.push(...PYCORE_EXT_QUESTIONS);
+SQL_EXAM_QUESTIONS.push(...SQL_EXT_QUESTIONS);
+CPP_EXAM_QUESTIONS.push(...CPP_EXT_QUESTIONS);
