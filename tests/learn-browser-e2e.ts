@@ -1917,7 +1917,13 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
         status === 200 || status === 404,
         `/learn/nonexistent-course should return HTTP 200 or 404, got ${status}`
       );
-      await page.waitForTimeout(300);
+      await page
+        .waitForFunction(
+          () => !/Loading course/i.test(document.body.innerText || ''),
+          undefined,
+          { timeout: 10000 }
+        )
+        .catch(() => {});
       const html = await page.content();
       ctx.harness.assertEquals(
         detectNextJsCrashMarkers(html).length,
