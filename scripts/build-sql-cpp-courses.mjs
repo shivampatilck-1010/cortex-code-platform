@@ -215,6 +215,11 @@ WITH ranked_reps AS (
 )
 SELECT region, rep, amount, region_total FROM ranked_reps WHERE rn = 1 ORDER BY region ASC;
 \`\`\`
+
+## 4. Query Plan Diagnosis: \`EXPLAIN ANALYZE\` & Hash vs Nested Loop Joins
+1. **\`Seq Scan\` vs \`Index Scan\` vs \`Index Only Scan\`**: Choosing an index is NOT always faster! If a predicate matches more than ~15–25% of table rows, sequential block reads outperform random heap page hopping across B-Tree leaves.
+2. **Physical Join Strategies**: Databases pick **Nested Loop Join** when the outer relation is tiny and inner key is indexed, **Hash Join** for unindexed large equijoins fitting \`work_mem\`, and **Merge Join** when both streams arrive pre-sorted cleanly!
+3. **Avoid Correlated Scalar Subqueries Inside \`SELECT\`**: A correlated subquery in the projection list re-executes once per outer row (\`N+1\` query explosion inside SQL!); rewrite it as a single \`LEFT JOIN\` against an aggregated CTE cleanly.
 `;
 
 const SQL_M6_ACID_MD = `
@@ -249,6 +254,7 @@ Under **Multi-Version Concurrency Control (MVCC)**, \`UPDATE\` never overwrites 
 1. **Atomic Conditional Update (Prevent Lost Updates)**: Never \`SELECT balance\` in Python, compute \`balance - 50\`, and \`UPDATE SET balance = ...\` — concurrent workers overwrite each other! Execute single-statement \`UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1 RETURNING balance;\` or optimistic CAS versioning (\`WHERE id = $id AND version = $expected\`).
 2. **High-Throughput Worker Queues (\`SKIP LOCKED\`)**: Workers polling a \`jobs\` table with \`SELECT id FROM jobs WHERE status = 'ready' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED;\` grab distinct unlocked tasks cleanly without blocking behind peers!
 3. **Canonical Lock Ordering (Preventing Deadlocks)**: Deadlocks require a circular wait graph (\`T1 holds A waits B\`, \`T2 holds B waits A\`). Always acquire row locks in ascending ID order (\`min(src_id, dst_id)\` BEFORE \`max(src_id, dst_id)\`), structurally forbidding cycles!
+4. **Short Transaction Boundaries**: Never call slow third-party HTTP APIs or LLM endpoints *inside* an open \`BEGIN ... COMMIT\` database transaction; holding row locks or MVCC snapshots across seconds stalls concurrent writers AND prevents \`VACUUM\` from reclaiming dead tuples cleanly across the entire cluster!
 `;
 
 // =========================================================================
@@ -309,6 +315,10 @@ int main() {
     return 0;
 }
 \`\`\`
+
+## 3. Strict Compile Flags, Sanitizers & Undefined Behavior Defense
+- **Compile Defensively**: Enable \`-Wall -Wextra -Wpedantic -Wconversion -Werror\` on every systems build so narrowing \`double -> int\` and signed/unsigned mismatches fail compilation immediately rather than corrupting indices silently at 3 AM!
+- **Sanitizers in Testing**: Link Debug tests with \`-fsanitize=address,undefined\` (ASan + UBSan) to trap out-of-bounds buffer reads, stack-use-after-return, signed overflow, and unaligned dereferences deterministically on the exact faulting instruction!
 `;
 
 const CPP_M1_MD = `
@@ -355,6 +365,10 @@ int main() {
     return 0;
 }
 \`\`\`
+
+## 4. Moved-From Guarantees, Copy-and-Swap & Custom Deleters
+1. **Moved-From Object Invariant**: After \`auto b = std::move(a);\`, standard library types leave \`a\` in a *"valid but unspecified state"* — safe to destroy or reassign (\`a.clear()\` or \`a = new_val\`), NEVER assume it holds old elements or is necessarily zeroed unless documented (\`std::unique_ptr\` is explicitly guaranteed \`nullptr\` after move!).
+2. **Preventing Object Slicing**: Passing derived instances **by value** to a base parameter \`void log(Base b)\` truncates derived fields and vtable bindings! Always pass polymorphic bases by reference or pointer (\`const Base&\` / \`std::unique_ptr<Base>\`) and mark polymorphic base destructors \`virtual ~Base() = default;\`!
 `;
 
 const CPP_M2_MD = `
@@ -398,6 +412,10 @@ int main() {
     return 0;
 }
 \`\`\`
+
+## 3. Small String Optimization (SSO), \`emplace_back\` vs \`push_back\` & \`std::views\`
+- **Small String Optimization**: Short \`std::string\` values (~15–22 bytes depending on standard library ABI) live inline directly inside the string struct with zero \`malloc\`, while \`push_back\` takes a constructed \`T\` whereas \`emplace_back(args...)\` forwards constructor arguments directly into uninitialized buffer memory.
+- **Avoid Invalid \`std::vector<bool>\` References**: \`std::vector<bool>\` packs bits instead of \`bool\` bytes (proxy bitfield references!), so \`auto& ref = flags[0]\` fails compilation! Use \`std::vector<uint8_t>\` or \`std::bitset<N>\` when true addressable booleans or fast bitsets are required.
 `;
 
 // =========================================================================

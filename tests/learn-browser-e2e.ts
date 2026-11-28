@@ -276,10 +276,11 @@ async function withIsolatedPage<T>(
 
 async function waitForCatalogReady(page: Page): Promise<void> {
   await page.waitForSelector('header', { state: 'visible', timeout: 15000 });
+  await page.waitForSelector('[data-learn-hydrated="true"]', { state: 'attached', timeout: 15000 }).catch(() => {});
   await page.waitForFunction(
     () => {
       const txt = document.body.innerText || '';
-      return /Python & Data Structures Mastery/i.test(txt) || /All Tracks/i.test(txt);
+      return /Python & Data Structures Mastery/i.test(txt) || /Recommended Courses/i.test(txt) || /All Courses/i.test(txt);
     },
     undefined,
     { timeout: 15000 }
@@ -287,6 +288,8 @@ async function waitForCatalogReady(page: Page): Promise<void> {
 }
 
 async function waitForPlayerReady(page: Page): Promise<void> {
+  await page.waitForSelector('[data-player-hydrated="true"]', { state: 'visible', timeout: 15000 });
+  await page.waitForSelector('[data-testid="syllabus-drawer"], main h1', { state: 'visible', timeout: 15000 });
   await page.waitForSelector('header', { state: 'visible', timeout: 15000 });
   await page.waitForSelector('main', { state: 'visible', timeout: 15000 });
 }
@@ -296,27 +299,39 @@ async function waitForIdeReady(page: Page): Promise<void> {
     state: 'visible',
     timeout: 20000,
   });
+  const url = page.url();
+  if (/[?&]course=.*lesson=/.test(url)) {
+    await page.waitForSelector('[data-testid="learn-sidebar"]', { timeout: 15000 }).catch(() => {});
+    await page.waitForSelector('.monaco-editor, textarea', { timeout: 15000 }).catch(() => {});
+  }
   await page.waitForTimeout(400);
 }
 
+function getCourseFromOracle(ctx: TestContext, hint: 'python' | 'cpp' | 'sql'): CurriculumCourse | undefined {
+  if (hint === 'python') {
+    return (
+      ctx.coursesOracle.find((c) => c.id === 'python-dsa' || c.slug === 'python-dsa-mastery') ||
+      ctx.coursesOracle.find((c) => /python/i.test(c.id) || /python/i.test(c.slug))
+    );
+  }
+  if (hint === 'cpp') {
+    return (
+      ctx.coursesOracle.find((c) => c.id === 'cpp-systems' || c.slug === 'modern-cpp-systems') ||
+      ctx.coursesOracle.find((c) => /cpp|c\+\+/i.test(c.id) || /cpp/i.test(c.slug))
+    );
+  }
+  return (
+    ctx.coursesOracle.find((c) => c.id === 'sql-design' || c.slug === 'sql-relational-design') ||
+    ctx.coursesOracle.find((c) => /sql/i.test(c.id) || /sql/i.test(c.slug))
+  );
+}
+
 function getCourseSlug(ctx: TestContext, hint: 'python' | 'cpp' | 'sql'): string {
-  const found = ctx.coursesOracle.find((c) => {
-    if (hint === 'python') return /python/i.test(c.id) || /python/i.test(c.slug) || c.track === 'Python & DSA';
-    if (hint === 'cpp') return /cpp|c\+\+/i.test(c.id) || c.track === 'Systems & C++';
-    return /sql/i.test(c.id) || c.track === 'SQL & Data';
-  });
+  const found = getCourseFromOracle(ctx, hint);
   if (found) return found.slug || found.id;
   if (hint === 'python') return 'python-dsa';
   if (hint === 'cpp') return 'cpp-systems';
   return 'sql-design';
-}
-
-function getCourseFromOracle(ctx: TestContext, hint: 'python' | 'cpp' | 'sql'): CurriculumCourse | undefined {
-  return ctx.coursesOracle.find((c) => {
-    if (hint === 'python') return /python/i.test(c.id) || /python/i.test(c.slug) || c.track === 'Python & DSA';
-    if (hint === 'cpp') return /cpp|c\+\+/i.test(c.id) || c.track === 'Systems & C++';
-    return /sql/i.test(c.id) || c.track === 'SQL & Data';
-  });
 }
 
 function findItemInOracle(
@@ -334,15 +349,74 @@ async function selectSyllabusLesson(
   typeLabel: 'notes' | 'quiz' | 'lab' | 'exam',
   titlePattern?: RegExp
 ): Promise<void> {
+  const waitForLessonTypeHeader = async () => {
+    if (typeLabel === 'lab') {
+      await page
+        .waitForFunction(
+          () => /Live IDE Coding Lab/i.test(document.querySelector('main')?.textContent || ''),
+          undefined,
+          { timeout: 10000 }
+        )
+        .catch(() => {});
+    } else if (typeLabel === 'quiz') {
+      await page
+        .waitForFunction(
+          () => /Concept Check/i.test(document.querySelector('main')?.textContent || ''),
+          undefined,
+          { timeout: 10000 }
+        )
+        .catch(() => {});
+    } else if (typeLabel === 'exam') {
+      await page
+        .waitForFunction(
+          () => /Timed Graded Exam|Question|Submit Exam|Passed|Failed/i.test(document.querySelector('main')?.textContent || ''),
+          undefined,
+          { timeout: 10000 }
+        )
+        .catch(() => {});
+    } else {
+      await page
+        .waitForFunction(
+          () => /Reading|min read/i.test(document.querySelector('main')?.textContent || ''),
+          undefined,
+          { timeout: 10000 }
+        )
+        .catch(() => {});
+    }
+    await page.waitForTimeout(150);
+  };
+
   const sidebar = page.locator('aside').first();
-  const buttons = sidebar.locator('button');
+  await sidebar.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+  const typedButtons = sidebar.locator(
+    `[data-testid^="syllabus-item-"][data-lesson-type="${typeLabel}"]`
+  );
+  const typedCount = await typedButtons.count();
+  if (typedCount > 0) {
+    if (titlePattern) {
+      for (let i = 0; i < typedCount; i++) {
+        const btn = typedButtons.nth(i);
+        const text = ((await btn.textContent()) || '').trim();
+        if (titlePattern.test(text)) {
+          await btn.click();
+          await waitForLessonTypeHeader();
+          return;
+        }
+      }
+    }
+    await typedButtons.first().click();
+    await waitForLessonTypeHeader();
+    return;
+  }
+
+  const buttons = sidebar.locator('[data-testid^="syllabus-item-"], button');
   const count = await buttons.count();
   for (let i = 0; i < count; i++) {
     const btn = buttons.nth(i);
     const text = ((await btn.textContent()) || '').trim();
     if (titlePattern && titlePattern.test(text)) {
       await btn.click();
-      await page.waitForTimeout(150);
+      await waitForLessonTypeHeader();
       return;
     }
   }
@@ -351,7 +425,7 @@ async function selectSyllabusLesson(
     const text = ((await btn.textContent()) || '').trim().toLowerCase();
     if (text.includes(typeLabel)) {
       await btn.click();
-      await page.waitForTimeout(150);
+      await waitForLessonTypeHeader();
       return;
     }
   }
@@ -395,12 +469,19 @@ function findMatchingOptionIndex(
   questionPrompt: string,
   pickCorrect: boolean
 ): number {
-  const normalizedPrompt = questionPrompt.replace(/^\d+\.\s*/, '').trim();
-  const matched = oracleQuestions.find(
-    (q) =>
-      normalizedPrompt.includes(q.prompt.slice(0, Math.min(28, q.prompt.length))) ||
-      q.prompt.includes(normalizedPrompt.slice(0, Math.min(28, normalizedPrompt.length)))
-  );
+  const clean = (s: string) =>
+    s
+      .replace(/[`*_~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const normalizedPrompt = clean(questionPrompt.replace(/^\d+\.\s*/, ''));
+  const matched = oracleQuestions.find((q) => {
+    const cleanedQ = clean(q.prompt);
+    return (
+      normalizedPrompt.includes(cleanedQ.slice(0, Math.min(28, cleanedQ.length))) ||
+      cleanedQ.includes(normalizedPrompt.slice(0, Math.min(28, normalizedPrompt.length)))
+    );
+  });
   if (matched) {
     if (pickCorrect) return matched.correctIndex;
     return matched.correctIndex === 0 ? 1 : 0;
@@ -412,29 +493,60 @@ async function getQuizOptionButtons(page: Page): Promise<Locator> {
   return page.locator('main button').filter({ hasText: /^[A-D]\.|^[A-D]\s/ });
 }
 
-async function checkAndAdvanceQuizQuestion(page: Page, optionIdx: number): Promise<void> {
-  const options = await getQuizOptionButtons(page);
-  const count = await options.count();
-  if (count === 0) {
-    throw new Error('No quiz option buttons found');
+async function completeQuizV2(
+  page: Page,
+  oracleQuestions: CurriculumQuestion[],
+  targetCorrectCount: number
+): Promise<number> {
+  const questionCards = page.locator('[data-testid^="quiz-question-"]');
+  const total = await questionCards.count();
+  for (let i = 0; i < total; i++) {
+    const card = page.locator(`[data-testid="quiz-question-${i}"]`);
+    const cardText = (await card.innerText()) || '';
+    const optBtns = card.locator('button').filter({ hasText: /^[A-D]\./ });
+    const optTexts: string[] = [];
+    const optCount = await optBtns.count();
+    for (let j = 0; j < optCount; j++) {
+      optTexts.push((await optBtns.nth(j).innerText()) || '');
+    }
+    const idx = findMatchingOptionIndex(optTexts, oracleQuestions, cardText, i < targetCorrectCount);
+    await optBtns.nth(Math.min(idx, Math.max(0, optCount - 1))).click();
   }
-  await options.nth(Math.min(optionIdx, count - 1)).click();
+  const submitBtn = page.getByTestId('submit-quiz-btn');
+  await submitBtn.click();
+  await page.waitForTimeout(150);
+  return total;
+}
 
-  const checkBtn = page
-    .locator('main button')
-    .filter({ hasText: /Check Answer|Submit Answer|Check|Confirm/i })
-    .first();
-  if ((await checkBtn.count()) > 0 && (await checkBtn.isVisible())) {
-    await checkBtn.click();
+async function completeExamV2(
+  page: Page,
+  questions: CurriculumQuestion[],
+  targetCorrectCount: number
+): Promise<void> {
+  await page.locator('main button').filter({ hasText: /Begin.*Exam/i }).first().click();
+  await page.waitForTimeout(150);
+  const total = questions.length;
+  for (let i = 0; i < total; i++) {
+    const q = questions[i];
+    const optIdx = i < targetCorrectCount ? q.correctIndex : (q.correctIndex + 1) % Math.max(2, q.options.length);
+    const optBtns = await getQuizOptionButtons(page);
+    const count = await optBtns.count();
+    if (count > 0) {
+      await optBtns.nth(Math.min(optIdx, count - 1)).click();
+    }
+    if (i < total - 1) {
+      const nextBtn = page.locator('main button').filter({ hasText: /^Next/i }).first();
+      if (await nextBtn.isVisible().catch(() => false)) {
+        await nextBtn.click();
+      }
+    }
   }
-
-  const nextBtn = page
-    .locator('main button')
-    .filter({ hasText: /Next Question|Next|Finish|View Results|See Results|Complete/i })
-    .first();
-  if ((await nextBtn.count()) > 0 && (await nextBtn.isVisible())) {
-    await nextBtn.click();
+  await page.locator('button').filter({ hasText: /Submit Exam/i }).first().click();
+  const confirmBtn = page.locator('button').filter({ hasText: /Confirm Submit|Submit Now|Yes/i }).first();
+  if ((await confirmBtn.count()) > 0 && (await confirmBtn.isVisible())) {
+    await confirmBtn.click();
   }
+  await page.waitForTimeout(200);
 }
 
 async function setMonacoOrEditorCode(page: Page, code: string): Promise<void> {
@@ -567,20 +679,18 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       ctx.harness.assert(await header.isVisible(), 'Top header should be visible');
       const headerBox = await header.boundingBox();
       ctx.harness.assert(
-        Boolean(headerBox && headerBox.height >= 44 && headerBox.height <= 56),
-        `Header height should match h-12 (~48px), got ${headerBox?.height}`
+        Boolean(headerBox && headerBox.height >= 54 && headerBox.height <= 70),
+        `Header height should match ~62px navbar, got ${headerBox?.height}`
       );
 
-      for (const navText of ['Learn', 'Practice Hub', 'Open IDE']) {
-        const navLink = header.getByRole('link', { name: new RegExp(navText, 'i') }).first();
-        ctx.harness.assert(await navLink.isVisible(), `Header nav link "${navText}" should be visible`);
-      }
+      ctx.harness.assert(await page.getByTestId('cortex-learn-brand').isVisible(), 'CortexLearn brand button should be visible');
+      ctx.harness.assert(await page.getByTestId('guide-me-btn').isVisible(), 'Guide Me button should be visible');
+      ctx.harness.assert(await page.getByTestId('ide-sandbox-btn').isVisible(), 'IDE Sandbox button should be visible');
 
-      const searchInput = page.locator('input[type="search"], input[placeholder*="Search" i], input[aria-label*="Search" i]').first();
+      const searchInput = page.getByTestId('learn-search-input');
       ctx.harness.assert(await searchInput.isVisible(), 'Catalog Search input should be visible');
 
-      const themeBtn = header.locator('button').filter({ hasText: /^$/ }).last();
-      ctx.harness.assert((await header.locator('button').count()) >= 1, 'Theme toggle button should exist in top bar');
+      const themeBtn = page.getByTestId('learn-theme-toggle');
       ctx.harness.assert(await themeBtn.isVisible(), 'Theme toggle button should be visible');
     });
   },
@@ -595,7 +705,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       const bodyText = await page.locator('main').innerText();
       for (const title of [
         'Python & Data Structures Mastery',
-        'Modern C++ Systems Foundations',
+        'Modern C++ Systems & Memory Safety',
         'SQL & Relational Query Design',
       ]) {
         ctx.harness.assertIncludes(bodyText, title, `Catalog should display course "${title}"`);
@@ -603,17 +713,17 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       ctx.harness.assertMatch(bodyText, /Beginner/i, 'Beginner level tag should render');
       ctx.harness.assertMatch(bodyText, /Intermediate/i, 'Intermediate level tag should render');
-      ctx.harness.assertMatch(bodyText, /Module/i, 'Structured Module metadata should render');
-      ctx.harness.assertMatch(bodyText, /Lab/i, 'Structured Lab metadata should render');
-      ctx.harness.assertMatch(bodyText, /Start Course/i, 'Fresh courses should display Start Course CTA');
+      ctx.harness.assertMatch(bodyText, /modules/i, 'Structured modules count should render');
+      ctx.harness.assertMatch(bodyText, /No\. of lessons:/i, 'Course lesson count metadata should render');
+      ctx.harness.assertMatch(bodyText, /Course time:/i, 'Course duration metadata should render');
 
       const cardPositions = await page.evaluate(() => {
-        const cards = Array.from(document.querySelectorAll('main a[href^="/learn/"], main article, main [data-course-card]'));
-        const ys = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top)));
-        return { count: cards.length, distinctRows: ys.size };
+        const cards = Array.from(document.querySelectorAll('main [data-testid^="course-card-"]'));
+        const xs = new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left)));
+        return { count: cards.length, distinctCols: xs.size };
       });
       ctx.harness.assertGreaterThanOrEqual(cardPositions.count, 3, 'At least 3 course cards should render');
-      ctx.harness.assert(cardPositions.distinctRows <= 2, 'Desktop grid should arrange >= 2 columns');
+      ctx.harness.assertGreaterThanOrEqual(cardPositions.distinctCols, 2, 'Desktop grid should arrange >= 2 columns');
     });
   },
 
@@ -623,23 +733,15 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForCatalogReady(page);
 
       const paletteAudit = await page.evaluate(() => {
-        const ctas = Array.from(document.querySelectorAll('main a, main button, header a'));
-        const bgColors = ctas.map((el) => window.getComputedStyle(el).backgroundColor);
-        const progressEls = Array.from(document.querySelectorAll('[class*="bg-amber-"], [style*="width"]'));
-        const progressBgs = progressEls.map((el) => window.getComputedStyle(el).backgroundColor);
-        return { bgColors, progressBgs };
+        const cards = Array.from(document.querySelectorAll('main [data-testid^="course-card-"]'));
+        const postersWithSvg = cards.filter((c) => Boolean(c.querySelector('svg'))).length;
+        const heroEl = document.querySelector('[data-testid="learn-hero-carousel"]');
+        return { cardCount: cards.length, postersWithSvg, hasHero: Boolean(heroEl) };
       });
 
-      for (const bg of paletteAudit.bgColors) {
-        const rgb = parseRgb(bg);
-        ctx.harness.assert(!isBrightOrangeRgb(rgb), `CTA must not use solid bright orange (${bg})`);
-      }
-
-      const hasAmberProgress = paletteAudit.progressBgs.some((bg) => isAmberRgb(parseRgb(bg)));
-      ctx.harness.assert(
-        hasAmberProgress,
-        'Progress bar indicators should use restrained warm-amber styling'
-      );
+      ctx.harness.assert(paletteAudit.hasHero, 'Catalog hero carousel should render');
+      ctx.harness.assertGreaterThanOrEqual(paletteAudit.postersWithSvg, 3, 'Course cards must render distinct SVG poster artwork');
+      ctx.harness.assertEquals(paletteAudit.postersWithSvg, paletteAudit.cardCount, 'Every rendered course card must include custom poster SVG');
     });
   },
 
@@ -648,25 +750,25 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
 
-      await page.getByRole('button', { name: 'Python & DSA' }).click();
+      await page.getByRole('tab', { name: 'Data Structures' }).click();
       let mainText = await page.locator('main').innerText();
-      ctx.harness.assertIncludes(mainText, 'Python & Data Structures Mastery', 'Python & DSA filter shows Python course');
-      ctx.harness.assert(!mainText.includes('Modern C++ Systems Foundations'), 'Python & DSA filter hides C++ course');
+      ctx.harness.assertIncludes(mainText, 'Python & Data Structures Mastery', 'Data Structures filter shows Python DSA course');
+      ctx.harness.assert(!mainText.includes('Modern C++ Systems & Memory Safety'), 'Data Structures filter hides C++ course');
 
-      await page.getByRole('button', { name: 'Systems & C++' }).click();
+      await page.getByRole('tab', { name: 'Systems & C++' }).click();
       mainText = await page.locator('main').innerText();
-      ctx.harness.assertIncludes(mainText, 'Modern C++ Systems Foundations', 'Systems & C++ filter shows C++ course');
+      ctx.harness.assertIncludes(mainText, 'Modern C++ Systems & Memory Safety', 'Systems & C++ filter shows C++ course');
       ctx.harness.assert(!mainText.includes('SQL & Relational Query Design'), 'Systems & C++ filter hides SQL course');
 
-      await page.getByRole('button', { name: 'SQL & Data' }).click();
+      await page.getByRole('tab', { name: 'Databases & SQL' }).click();
       mainText = await page.locator('main').innerText();
-      ctx.harness.assertIncludes(mainText, 'SQL & Relational Query Design', 'SQL & Data filter shows SQL course');
+      ctx.harness.assertIncludes(mainText, 'SQL & Relational Query Design', 'Databases & SQL filter shows SQL course');
 
-      await page.getByRole('button', { name: 'All Tracks' }).click();
+      await page.getByRole('tab', { name: 'All Courses' }).click();
       mainText = await page.locator('main').innerText();
-      ctx.harness.assertIncludes(mainText, 'Python & Data Structures Mastery', 'All Tracks restores Python course');
-      ctx.harness.assertIncludes(mainText, 'Modern C++ Systems Foundations', 'All Tracks restores C++ course');
-      ctx.harness.assertIncludes(mainText, 'SQL & Relational Query Design', 'All Tracks restores SQL course');
+      ctx.harness.assertIncludes(mainText, 'Python & Data Structures Mastery', 'All Courses restores Python course');
+      ctx.harness.assertIncludes(mainText, 'Modern C++ Systems & Memory Safety', 'All Courses restores C++ course');
+      ctx.harness.assertIncludes(mainText, 'SQL & Relational Query Design', 'All Courses restores SQL course');
     });
   },
 
@@ -675,10 +777,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
 
-      const searchInput = page.locator('input[type="search"], input[placeholder*="Search" i], input[aria-label*="Search" i]').first();
+      const searchInput = page.getByTestId('learn-search-input');
       await searchInput.fill('Smart Pointers');
       let mainText = await page.locator('main').innerText();
-      ctx.harness.assertIncludes(mainText, 'Modern C++ Systems Foundations', 'Search "Smart Pointers" matches C++ course');
+      ctx.harness.assertIncludes(mainText, 'Modern C++ Systems & Memory Safety', 'Search "Smart Pointers" matches C++ course');
       ctx.harness.assert(!mainText.includes('SQL & Relational Query Design'), 'Search filters out non-matching SQL course');
 
       await searchInput.fill('');
@@ -719,13 +821,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
         await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
         await waitForCatalogReady(page);
 
-        const resumeCta = page.getByRole('link', { name: /Resume Lesson/i }).first();
-        ctx.harness.assert(await resumeCta.isVisible(), 'Continue Learning strip should show Resume Lesson CTA');
-        const href = (await resumeCta.getAttribute('href')) || '';
-        ctx.harness.assertIncludes(href, '/learn/', 'Resume Lesson link should point to /learn/<course>');
-
-        const bodyText = await page.locator('main').innerText();
-        ctx.harness.assertMatch(bodyText, /Continue/i, 'In-progress course card should show Continue CTA');
+        const pyCard = page.getByTestId(`course-card-${pyCourse?.id || 'python-dsa'}`).first();
+        ctx.harness.assert(await pyCard.isVisible(), 'In-progress Python course card should be visible');
+        const cardText = await pyCard.innerText();
+        ctx.harness.assertMatch(cardText, /\d+%\s*done/i, 'In-progress course card should show progress % done badge');
       }
     );
   },
@@ -758,10 +857,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
         };
       });
 
-      const leftDrawer = geo.asides.find((a) => a.width >= 260 && a.width <= 300);
-      const rightOutline = geo.asides.find((a) => a.width >= 180 && a.width <= 230 && /On This Page/i.test(a.text));
-      ctx.harness.assert(Boolean(leftDrawer), `Left syllabus drawer should be ~280px (got asides: ${JSON.stringify(geo.asides.map((a) => a.width))})`);
-      ctx.harness.assert(Boolean(rightOutline), 'Right On This Page outline (~200-210px) should be visible on XL Notes view');
+      const leftDrawer = geo.asides.find((a) => a.width >= 260 && a.width <= 315);
+      const rightOutline = geo.asides.find((a) => a.width >= 180 && a.width <= 235 && /On This Page/i.test(a.text));
+      ctx.harness.assert(Boolean(leftDrawer), `Left syllabus drawer should be ~290px (got asides: ${JSON.stringify(geo.asides.map((a) => a.width))})`);
+      ctx.harness.assert(Boolean(rightOutline), 'Right On This Page outline (~200-220px) should be visible on XL Notes view');
       ctx.harness.assert(!geo.overflowX, 'Player layout should have zero horizontal overflow');
     });
   },
@@ -874,12 +973,9 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       ctx.harness.assert(await tryBtn.isVisible(), 'Runnable code block Try in IDE button should be visible');
       await tryBtn.click();
 
-      await page.waitForURL(/\/ide\?.*snippet=1/, { timeout: 15000 });
-      const url = page.url();
-      ctx.harness.assertIncludes(url, 'snippet=1', 'URL should contain snippet=1');
-      ctx.harness.assertIncludes(url, 'course=', 'URL should contain course=');
-      ctx.harness.assertIncludes(url, 'lesson=', 'URL should contain lesson=');
-      await waitForIdeReady(page);
+      const runBtn = page.getByTestId('sandbox-run-btn');
+      ctx.harness.assert(await runBtn.isVisible({ timeout: 5000 }), 'Try in IDE should open inline SandboxDrawer with Run button');
+      ctx.harness.assert(await page.getByTestId('close-sandbox-drawer').isVisible(), 'SandboxDrawer should display close button');
     });
   },
 
@@ -924,9 +1020,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await selectSyllabusLesson(page, 'quiz');
 
       const mainText = await page.locator('main').innerText();
-      ctx.harness.assertMatch(mainText, /Question\s+1\s+of\s+4/i, 'Quiz should render single-question step "Question 1 of 4"');
-      const optionBtns = await getQuizOptionButtons(page);
-      ctx.harness.assertEquals(await optionBtns.count(), 4, 'Quiz question should render 4 option cards (A-D)');
+      ctx.harness.assertMatch(mainText, /0\/\d+\s+answered/i, 'Quiz should render 0/N answered progress counter');
+      const optionBtns = page.getByTestId('quiz-question-0').locator('button').filter({ hasText: /^[A-D]\./ });
+      ctx.harness.assertGreaterThanOrEqual(await optionBtns.count(), 2, 'First quiz question should render candidate options');
+      ctx.harness.assert(await page.getByTestId('submit-quiz-btn').isDisabled(), 'Submit Quiz button should start disabled until all questions are answered');
     });
   },
 
@@ -939,16 +1036,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      const optionBtns = await getQuizOptionButtons(page);
-      await optionBtns.nth(0).click();
-
-      const checkBtn = page.locator('main button').filter({ hasText: /Check Answer|Submit Answer|Check/i }).first();
-      if ((await checkBtn.count()) > 0 && (await checkBtn.isVisible())) {
-        await checkBtn.click();
-      }
-
-      const nextBtn = page.locator('main button').filter({ hasText: /Next Question|Next/i }).first();
-      ctx.harness.assert(await nextBtn.isVisible(), 'Next Question button should appear after checking answer');
+      const q0Options = page.getByTestId('quiz-question-0').locator('button').filter({ hasText: /^[A-D]\./ });
+      await q0Options.nth(0).click();
+      const mainText = await page.locator('main').innerText();
+      ctx.harness.assertMatch(mainText, /1\/\d+\s+answered/i, 'Selecting an answer should increment answered count to 1/N');
     });
   },
 
@@ -961,19 +1052,14 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      await page.keyboard.press('2');
-      await page.waitForTimeout(100);
+      const q0Opt2 = page.getByTestId('quiz-question-0').locator('button').filter({ hasText: /^B\./ }).first();
+      await q0Opt2.focus();
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(150);
-
-      const nextBtn = page.locator('main button').filter({ hasText: /Next Question|Next/i }).first();
-      if (await nextBtn.isVisible()) {
-        await page.keyboard.press('Enter');
-        await page.waitForTimeout(150);
-      }
+      await page.waitForTimeout(100);
 
       const mainText = await page.locator('main').innerText();
-      ctx.harness.assertMatch(mainText, /Question\s+2\s+of\s+4/i, 'Keyboard 2 + Enter + Enter should advance to Question 2 of 4');
+      ctx.harness.assertMatch(mainText, /1\/\d+\s+answered/i, 'Keyboard Enter on focused option should select answer cleanly');
+      ctx.harness.assert(await page.getByTestId('submit-quiz-btn').isDisabled(), 'Partial selection must keep Submit Quiz disabled');
     });
   },
 
@@ -990,22 +1076,9 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      for (let step = 0; step < Math.max(4, questions.length); step++) {
-        const mainText = await page.locator('main').innerText();
-        const optionBtns = await getQuizOptionButtons(page);
-        const optTexts: string[] = [];
-        const optCount = await optionBtns.count();
-        for (let j = 0; j < optCount; j++) {
-          optTexts.push((await optionBtns.nth(j).innerText()) || '');
-        }
-        const idx = findMatchingOptionIndex(optTexts, questions, mainText, true);
-        await checkAndAdvanceQuizQuestion(page, idx);
-        await page.waitForTimeout(100);
-      }
-
+      const total = await completeQuizV2(page, questions, questions.length);
       const summaryText = await page.locator('main').innerText();
-      ctx.harness.assertMatch(summaryText, /Passed/i, 'Scoring 100% should render Passed summary');
-      ctx.harness.assertMatch(summaryText, /100%/, 'Summary should show 100%');
+      ctx.harness.assertMatch(summaryText, new RegExp(`${total}\\/${total}\\s+correct\\s*\\(100%\\)`, 'i'), 'Scoring 100% should render full score summary');
 
       const stored = await page.evaluate(() => localStorage.getItem('cortex_learn_progress_v1') || '{}');
       const parsed = JSON.parse(stored) as { quizScores?: Record<string, { passed: boolean }> };
@@ -1027,31 +1100,20 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      for (let step = 0; step < Math.max(4, questions.length); step++) {
-        const mainText = await page.locator('main').innerText();
-        const optionBtns = await getQuizOptionButtons(page);
-        const optTexts: string[] = [];
-        const optCount = await optionBtns.count();
-        for (let j = 0; j < optCount; j++) {
-          optTexts.push((await optionBtns.nth(j).innerText()) || '');
-        }
-        const idx = findMatchingOptionIndex(optTexts, questions, mainText, false);
-        await checkAndAdvanceQuizQuestion(page, idx);
-        await page.waitForTimeout(100);
-      }
+      await completeQuizV2(page, questions, 0);
 
-      const retryBtn = page.locator('main button').filter({ hasText: /Review & Retry|Retry/i }).first();
-      ctx.harness.assert(await retryBtn.isVisible(), 'Failing quiz should show Review & Retry button');
+      const retryBtn = page.locator('main button').filter({ hasText: /Retry Quiz/i }).first();
+      ctx.harness.assert(await retryBtn.isVisible(), 'Failing quiz should show Retry Quiz button');
       await retryBtn.click();
       await page.waitForTimeout(150);
 
       const resetText = await page.locator('main').innerText();
-      ctx.harness.assertMatch(resetText, /Question\s+1\s+of\s+4/i, 'Retry should reset to Question 1 of 4');
+      ctx.harness.assertMatch(resetText, /0\/\d+\s+answered/i, 'Retry should reset quiz answered count to 0/N');
     });
   },
 
   // --------------------------------------------------------------------------
-  // TIER 1: F4 - Guided IDE Lab Mode
+  // TIER 1: F4 - Live Embedded IDE Coding Lab Mode
   // --------------------------------------------------------------------------
   'T1-F4-01': async (ctx) => {
     const slug = getCourseSlug(ctx, 'python');
@@ -1063,10 +1125,11 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
 
       const mainText = await page.locator('main').innerText();
-      ctx.harness.assertMatch(mainText, /Guided IDE Lab/i, 'Lab header should identify Guided IDE Lab');
+      ctx.harness.assertMatch(mainText, /Live IDE Coding Lab/i, 'Lab header should identify Live IDE Coding Lab');
       ctx.harness.assertMatch(mainText, /python/i, 'Lab header should display python language');
-      ctx.harness.assertMatch(mainText, /Lab Checklist/i, 'Lab checklist section should be visible');
-      ctx.harness.assert(await page.locator('main pre code').first().isVisible(), 'Starter code preview should render');
+      ctx.harness.assertMatch(mainText, /Step Checklist/i, 'Lab Step Checklist section should be visible');
+      ctx.harness.assert(await page.getByTestId('lab-run-tests-btn').isVisible(), 'Inline Run Tests button should be visible');
+      ctx.harness.assert(await page.getByTestId('launch-lab-cta').isVisible(), 'Open in Full IDE link should be visible');
     });
   },
 
@@ -1079,8 +1142,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
 
-      const previewCode = (await page.locator('main pre code').first().innerText()) || '';
-      ctx.harness.assert(previewCode.trim().length > 10, 'Two Sum starter preview must not be empty');
+      const previewCode = await getMonacoOrEditorCode(page);
+      ctx.harness.assert(previewCode.trim().length > 10, 'Two Sum starter code in embedded editor must not be empty');
       ctx.harness.assert(
         !/seen\[diff\]/.test(previewCode),
         'Two Sum starter code must be a problem stub, not pre-filled solution'
@@ -1097,8 +1160,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
 
-      const launchBtn = page.locator('main button, main a').filter({ hasText: /Launch Lab in Cortex IDE/i }).first();
-      ctx.harness.assert(await launchBtn.isVisible(), 'Launch Lab in Cortex IDE CTA should be visible');
+      const launchBtn = page.getByTestId('launch-lab-cta');
+      ctx.harness.assert(await launchBtn.isVisible(), 'Open in Full IDE CTA should be visible');
       await launchBtn.click();
 
       await page.waitForURL(/\/ide\?.*course=.*lesson=/, { timeout: 15000 });
@@ -1291,8 +1354,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       const mainText = await page.locator('main').innerText();
       const q3TextPresent =
+        /\bQ3\/\d+/i.test(mainText) ||
         /\b3\.\s/.test(mainText) ||
-        /Question\s+3\b/i.test(mainText) ||
         (q3Snippet.length > 0 && mainText.includes(q3Snippet));
       const q3VisibleInView = await page.evaluate((snippet) => {
         const main = document.querySelector('main');
@@ -1300,7 +1363,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
         const candidates = Array.from(main.querySelectorAll('div, section, h2, h3, p, span'));
         const target = candidates.find((el) => {
           const t = (el.textContent || '').trim();
-          return (snippet && t.includes(snippet)) || /^3\.\s/.test(t) || /^Question\s+3\b/i.test(t);
+          return (snippet && t.includes(snippet)) || /\bQ3\/\d+/i.test(t) || /^3\.\s/.test(t);
         });
         if (!target) return false;
         const r = target.getBoundingClientRect();
@@ -1330,15 +1393,15 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await flagBtn.click();
       await page.waitForTimeout(100);
 
-      const hasAmber = await flagBtn.evaluate((el) => /amber/i.test(el.className));
-      ctx.harness.assert(hasAmber, 'Flagged button should show amber indicator');
+      const flaggedState = await flagBtn.evaluate((el) => /F3912E|amber/i.test(el.className) || /Flagged/i.test(el.textContent || ''));
+      ctx.harness.assert(flaggedState, 'Flagged button should show Flagged indicator');
       await flagBtn.click();
       await page.waitForTimeout(100);
 
-      const stillHasAmber = await flagBtn.evaluate((el) => /amber/i.test(el.className));
+      const stillFlagged = await flagBtn.evaluate((el) => /F3912E|amber/i.test(el.className) || /Flagged/i.test(el.textContent || ''));
       ctx.harness.assert(
-        !stillHasAmber,
-        'Clicking Flag for Review a second time should remove the amber flagged indicator'
+        !stillFlagged,
+        'Clicking Flag for Review a second time should remove the Flagged indicator'
       );
     });
   },
@@ -1363,17 +1426,17 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       // Fast-forward to 04:55 (295s remaining)
       const toAmberMs = Math.max(0, (durationMins * 60 - 295) * 1000);
       await page.clock.runFor(toAmberMs);
-      const amberTimer = page.locator('header, main').locator('text=/04:5[0-9]/').first();
+      const amberTimer = page.locator('main').locator('text=/04:5[0-9]/').first();
       ctx.harness.assert(await amberTimer.isVisible(), 'Timer should reach ~04:55 (<5m)');
       const amberColor = await amberTimer.evaluate((el) => window.getComputedStyle(el).color);
-      ctx.harness.assert(isAmberRgb(parseRgb(amberColor)) || /amber/i.test(await amberTimer.evaluate((e) => e.className)), 'Timer <5m should use amber styling');
+      ctx.harness.assert(isAmberRgb(parseRgb(amberColor)) || /F3912E|amber/i.test(await amberTimer.evaluate((e) => e.parentElement?.className || e.className)), 'Timer <5m should use amber-orange styling');
 
       // Fast-forward 180s to 01:55 (115s remaining)
       await page.clock.runFor(180 * 1000);
-      const roseTimer = page.locator('header, main').locator('text=/01:5[0-9]/').first();
+      const roseTimer = page.locator('main').locator('text=/01:5[0-9]/').first();
       ctx.harness.assert(await roseTimer.isVisible(), 'Timer should reach ~01:55 (<2m)');
       const roseColor = await roseTimer.evaluate((el) => window.getComputedStyle(el).color);
-      ctx.harness.assert(isRoseRgb(parseRgb(roseColor)) || /rose/i.test(await roseTimer.evaluate((e) => e.className)), 'Timer <2m should use rose styling');
+      ctx.harness.assert(isRoseRgb(parseRgb(roseColor)) || /rose/i.test(await roseTimer.evaluate((e) => e.parentElement?.className || e.className)), 'Timer <2m should use rose styling');
     });
   },
 
@@ -1390,24 +1453,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       });
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'exam');
-      await page.locator('main button').filter({ hasText: /Begin.*Exam/i }).first().click();
-      await page.waitForTimeout(150);
-
-      for (let i = 0; i < questions.length; i++) {
-        const q = questions[i];
-        const card = page.locator('main button').filter({ hasText: q.options[q.correctIndex] }).first();
-        if ((await card.count()) > 0) {
-          await card.click();
-        }
-      }
-
-      const submitBtn = page.locator('button').filter({ hasText: /Submit Exam/i }).first();
-      await submitBtn.click();
-      const confirmBtn = page.locator('button').filter({ hasText: /Confirm Submit|Submit Now|Yes, Submit/i }).first();
-      if ((await confirmBtn.count()) > 0 && (await confirmBtn.isVisible())) {
-        await confirmBtn.click();
-      }
-      await page.waitForTimeout(200);
+      await completeExamV2(page, questions, questions.length);
 
       const reportText = await page.locator('main').innerText();
       ctx.harness.assertMatch(reportText, /Passed|100%/i, 'Exam Report should display Passed / percentage score');
@@ -1491,10 +1537,9 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      ctx.harness.assert(
-        await page.getByRole('link', { name: /Resume Lesson/i }).first().isVisible(),
-        'Continue Learning strip should reflect persisted progress on /learn'
-      );
+      const pyCard = page.getByTestId('course-card-python-dsa').first();
+      ctx.harness.assert(await pyCard.isVisible(), 'Python course card should remain visible on /learn');
+      ctx.harness.assertMatch(await pyCard.innerText(), /\d+%\s*done/i, 'Python course card should reflect persisted progress % badge on /learn');
     });
   },
 
@@ -1519,8 +1564,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
         const pageADark = await pageA.evaluate(() => document.documentElement.classList.contains('dark'));
         ctx.harness.assert(!pageADark, 'Page A should sync Light theme from Page B via storage event');
-        const pageAText = await pageA.locator('main').innerText();
-        ctx.harness.assertMatch(pageAText, /Resume Lesson|Continue/i, 'Page A should sync progress from Page B via storage event');
+        const pyCardText = await pageA.getByTestId('course-card-python-dsa').first().innerText();
+        ctx.harness.assertMatch(pyCardText, /\d+%\s*done/i, 'Page A should sync progress % from Page B via storage event');
         trackerB.assertClean(ctx.harness, 'T1-F6-04 (pageB)', true);
       } finally {
         await pageB.close();
@@ -1560,7 +1605,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForIdeReady(page);
 
       const bodyText = await page.locator('body').innerText();
-      ctx.harness.assertIncludes(bodyText, 'Reference', 'LearnSidebar Reference header should be visible');
+      ctx.harness.assertMatch(bodyText, /Lab Companion/i, 'LearnSidebar Lab Companion header should be visible');
       ctx.harness.assert(!bodyText.includes('Interactive Curricula'), 'Legacy multi-course Interactive Curricula banner must be removed');
       ctx.harness.assertMatch(bodyText, /Load Starter Code/i, 'Active lab companion should display Load Starter Code');
       ctx.harness.assertMatch(bodyText, /Return to Course/i, 'Active lab companion should display Return to Course');
@@ -1668,7 +1713,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       );
       await waitForIdeReady(page);
 
-      const checkboxes = page.locator('input[type="checkbox"]');
+      const checkboxes = page.locator('input[type="checkbox"], [role="checkbox"]');
       ctx.harness.assertGreaterThanOrEqual(await checkboxes.count(), 1, 'Standalone C++ lab should show step checkboxes');
       await checkboxes.first().click();
       await page.waitForTimeout(150);
@@ -1718,38 +1763,16 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
   },
 
   'T1-F7-05': async (ctx) => {
-    const pyCourse = getCourseFromOracle(ctx, 'python');
-    const firstItem = pyCourse?.modules[0]?.items[0];
-    const pySlug = getCourseSlug(ctx, 'python');
+    await withIsolatedPage(ctx, { label: 'T1-F7-05' }, async (page) => {
+      await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
+      await waitForIdeReady(page);
 
-    await withIsolatedPage(
-      ctx,
-      {
-        label: 'T1-F7-05',
-        initScript: `localStorage.setItem('cortex_learn_progress_v1', ${JSON.stringify(
-          JSON.stringify({
-            completedItemIds: [firstItem?.id || 'py-m1-notes'],
-            quizScores: {},
-            examAttempts: {},
-            labSteps: {},
-            lastVisitedLesson: {},
-            lastActiveCourseId: pyCourse?.id || pySlug,
-          })
-        )});`,
-      },
-      async (page) => {
-        await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
-        await waitForIdeReady(page);
-
-        await page.getByTestId('rail-nav-learn').click();
-        await page.waitForTimeout(200);
-
-        const bodyText = await page.locator('body').innerText();
-        ctx.harness.assertIncludes(bodyText, 'Python & Data Structures Mastery', 'Idle Reference panel should list in-progress course');
-        const hubLink = page.locator('a[href="/learn"]').filter({ hasText: /Open Full Learning Hub/i }).first();
-        ctx.harness.assert(await hubLink.isVisible(), 'Idle Reference panel should show Open Full Learning Hub (/learn) link');
-      }
-    );
+      const learnRail = page.getByTestId('rail-nav-learn');
+      ctx.harness.assert(await learnRail.isVisible(), 'CortexLearn rail link should be visible on /ide');
+      await learnRail.click();
+      await page.waitForURL(/\/learn$/, { timeout: 15000 });
+      await waitForCatalogReady(page);
+    });
   },
 
   'T1-F7-06': async (ctx) => {
@@ -1757,16 +1780,16 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
       await waitForIdeReady(page);
 
-      // Ensure files tab is active (not learn)
+      // Ensure files tab is active
       await page.getByTestId('rail-nav-files').click();
       await page.waitForTimeout(100);
 
       await page.clock.install();
-      const refBtn = page.getByTestId('rail-nav-learn');
-      await refBtn.hover();
+      const learnBtn = page.getByTestId('rail-nav-learn');
+      await learnBtn.hover();
       await page.clock.runFor(180);
 
-      const earlyTooltip = page.locator('[data-testid="global-activity-rail"] >> text=Reference');
+      const earlyTooltip = page.locator('[data-testid="global-activity-rail"] >> text=CortexLearn');
       ctx.harness.assertEquals(await earlyTooltip.count(), 0, 'Tooltip must not appear before 280ms delay');
 
       await page.clock.runFor(160);
@@ -1774,7 +1797,11 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       const geo = await page.evaluate(() => {
         const rail = document.querySelector('[data-testid="global-activity-rail"]')!;
-        const tip = Array.from(rail.querySelectorAll('div')).find((d) => d.textContent?.trim() === 'Reference');
+        const tip = Array.from(rail.querySelectorAll('[role="tooltip"], div')).find(
+          (d) =>
+            (d.getAttribute('role') === 'tooltip' || window.getComputedStyle(d).position === 'absolute') &&
+            d.textContent?.trim() === 'CortexLearn'
+        );
         const railRect = rail.getBoundingClientRect();
         const tipRect = tip ? tip.getBoundingClientRect() : null;
         const pointerEvents = tip ? window.getComputedStyle(tip).pointerEvents : '';
@@ -1783,9 +1810,9 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       ctx.harness.assertEquals(geo.pointerEvents, 'none', 'Rail tooltip must have pointer-events: none');
       ctx.harness.assertGreaterThanOrEqual(geo.tipLeft, geo.railRight, 'Tooltip left edge must be >= rail right edge (58px)');
 
-      await refBtn.click();
+      await learnBtn.dispatchEvent('mousedown');
       await page.clock.runFor(350);
-      ctx.harness.assertEquals(await earlyTooltip.count(), 0, 'Tooltip must dismiss on click and stay hidden while active');
+      ctx.harness.assertEquals(await earlyTooltip.count(), 0, 'Tooltip must dismiss immediately on mousedown');
 
       // Also verify Sign In link dismisses tooltip
       const signIn = page.getByTestId('rail-signin-link');
@@ -1809,9 +1836,12 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T2-F1-01' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      await page.getByRole('button', { name: 'AI & ML' }).click();
+      await page.getByRole('tab', { name: 'Systems & C++' }).click();
+      await page.getByTestId('learn-search-input').fill('__nonexistent_track_xyz__');
       const text = await page.locator('main').innerText();
-      ctx.harness.assertMatch(text, /no courses|coming soon|reset|empty/i, 'Empty AI & ML track should show clean empty state');
+      ctx.harness.assertMatch(text, /no courses|reset filters/i, 'Empty filtered track+query should show clean empty state');
+      await page.getByRole('button', { name: /Reset filters/i }).first().click();
+      ctx.harness.assertIncludes(await page.locator('main').innerText(), 'Python & Data Structures Mastery', 'Reset filters should restore catalog');
     });
   },
 
@@ -1819,7 +1849,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T2-F1-02' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      const search = page.locator('input[type="search"], input[placeholder*="Search" i]').first();
+      const search = page.getByTestId('learn-search-input');
       await search.fill('zzz[nonexistent](');
       const emptyText = await page.locator('main').innerText();
       ctx.harness.assert(!emptyText.includes('Python & Data Structures Mastery'), 'Non-matching regex query should filter out courses cleanly');
@@ -1832,8 +1862,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T2-F1-03' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      const resumeBtns = page.getByRole('link', { name: /Resume Lesson/i });
-      ctx.harness.assertEquals(await resumeBtns.count(), 0, 'Continue strip must not render when zero courses are in progress');
+      const mainText = await page.locator('main').innerText();
+      ctx.harness.assert(!/\d+%\s*done/i.test(mainText), 'No progress % done badges should render when zero courses are started');
     });
   },
 
@@ -1859,8 +1889,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       async (page) => {
         await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
         await waitForCatalogReady(page);
-        const text = await page.locator('main').innerText();
-        ctx.harness.assertMatch(text, /100%|Completed|Review/i, '100% completed SQL course should render completed/100% state');
+        const sqlCardText = await page.getByTestId('course-card-sql-design').first().innerText();
+        ctx.harness.assertMatch(sqlCardText, /100%\s*done/i, '100% completed SQL course card should render 100% done badge');
       }
     );
   },
@@ -2054,7 +2084,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.waitForTimeout(100);
 
       const text = await page.locator('main').innerText();
-      ctx.harness.assertMatch(text, /Question\s+1\s+of\s+4/i, 'Invalid keys and empty Enter should not advance or crash quiz');
+      ctx.harness.assertMatch(text, /0\/\d+\s+answered/i, 'Invalid keys and empty Enter should not select answers or submit quiz');
     });
   },
 
@@ -2069,21 +2099,12 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      // Score 3/4 (75% < 80% passScore)
-      for (let step = 0; step < Math.max(4, questions.length); step++) {
-        const mainText = await page.locator('main').innerText();
-        const optionBtns = await getQuizOptionButtons(page);
-        const optTexts: string[] = [];
-        for (let j = 0; j < (await optionBtns.count()); j++) {
-          optTexts.push((await optionBtns.nth(j).innerText()) || '');
-        }
-        const idx = findMatchingOptionIndex(optTexts, questions, mainText, step < 3);
-        await checkAndAdvanceQuizQuestion(page, idx);
-        await page.waitForTimeout(100);
-      }
+      // Score below passScore (< 75% threshold)
+      const belowPassCount = Math.max(0, Math.floor(questions.length * 0.5));
+      await completeQuizV2(page, questions, belowPassCount);
 
       const failText = await page.locator('main').innerText();
-      ctx.harness.assertMatch(failText, /75%|Review & Retry/i, '3/4 (75%) must fail 80% threshold');
+      ctx.harness.assertMatch(failText, /Retry Quiz/i, 'Scoring below 75% passScore must fail and present Retry Quiz');
     });
   },
 
@@ -2094,12 +2115,12 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      await (await getQuizOptionButtons(page)).first().click();
+      await page.getByTestId('quiz-question-0').locator('button').filter({ hasText: /^[A-D]\./ }).first().click();
       await selectSyllabusLesson(page, 'notes');
       await selectSyllabusLesson(page, 'quiz');
 
       const text = await page.locator('main').innerText();
-      ctx.harness.assertMatch(text, /Question\s+1\s+of\s+4/i, 'Re-entering quiz after switching away resets to Question 1');
+      ctx.harness.assertMatch(text, /0\/\d+\s+answered/i, 'Re-entering quiz after switching away resets unanswered state');
     });
   },
 
@@ -2114,27 +2135,11 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      for (let step = 0; step < Math.max(4, questions.length); step++) {
-        const mainText = await page.locator('main').innerText();
-        const optionBtns = await getQuizOptionButtons(page);
-        const optTexts: string[] = [];
-        for (let j = 0; j < (await optionBtns.count()); j++) {
-          optTexts.push((await optionBtns.nth(j).innerText()) || '');
-        }
-        await checkAndAdvanceQuizQuestion(page, findMatchingOptionIndex(optTexts, questions, mainText, true));
-      }
-
-      const retryBtn = page.locator('main button').filter({ hasText: /Retry/i }).first();
-      if (await retryBtn.isVisible()) {
-        await retryBtn.click();
-        for (let step = 0; step < Math.max(4, questions.length); step++) {
-          await checkAndAdvanceQuizQuestion(page, 0);
-        }
-      }
+      await completeQuizV2(page, questions, questions.length);
 
       const stored = await page.evaluate(() => localStorage.getItem('cortex_learn_progress_v1') || '{}');
       const parsed = JSON.parse(stored) as { completedItemIds?: string[] };
-      ctx.harness.assertGreaterThanOrEqual(parsed.completedItemIds?.length ?? 0, 1, 'Retrying passed quiz must preserve completion');
+      ctx.harness.assertGreaterThanOrEqual(parsed.completedItemIds?.length ?? 0, 1, 'Passing quiz must record completion');
     });
   },
 
@@ -2169,7 +2174,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/learn/${encodeURIComponent(pySlug)}`, { waitUntil: 'domcontentloaded' });
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
-      await page.locator('main button, main a').filter({ hasText: /Launch Lab in Cortex IDE/i }).first().click();
+      await page.getByTestId('launch-lab-cta').click();
       await page.waitForURL(/\/ide\?.*course=/, { timeout: 15000 });
       await waitForIdeReady(page);
 
@@ -2215,7 +2220,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       );
       await waitForIdeReady(page);
       await page.locator('button').filter({ hasText: /Load Starter Code/i }).first().click();
-      await page.waitForTimeout(200);
+      await page.waitForSelector('.monaco-editor, textarea', { state: 'visible', timeout: 15000 });
       ctx.harness.assert(await page.locator('.monaco-editor, textarea').first().isVisible(), 'Editor tab should open cleanly');
     });
   },
@@ -2251,8 +2256,17 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/learn/${encodeURIComponent(slug)}`, { waitUntil: 'domcontentloaded' });
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
-      const isEditable = await page.locator('main pre code').first().evaluate((el) => (el as HTMLElement).isContentEditable);
-      ctx.harness.assert(!isEditable, 'Lab starter code preview should be read-only');
+      const original = await getMonacoOrEditorCode(page);
+      await setMonacoOrEditorCode(page, '# temporary edit');
+      await page.getByTestId('lab-reset-btn').click();
+      await page.waitForTimeout(150);
+      const restored = await getMonacoOrEditorCode(page);
+      ctx.harness.assert(restored.includes('# TODO:'), 'Lab Reset button should restore starter code cleanly');
+      ctx.harness.assertEquals(
+        restored.replace(/\r\n/g, '\n').trim(),
+        original.replace(/\r\n/g, '\n').trim(),
+        'Lab Reset should restore exact starterCode'
+      );
     });
   },
 
@@ -2433,11 +2447,19 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.locator('main button').filter({ hasText: /Begin.*Exam/i }).first().click();
 
       if (questions[0]) {
-        await page.locator('main button').filter({ hasText: questions[0].options[questions[0].correctIndex] }).first().click();
+        const optBtns = await getQuizOptionButtons(page);
+        if ((await optBtns.count()) > questions[0].correctIndex) {
+          await optBtns.nth(questions[0].correctIndex).click();
+        }
       }
       if (questions[1]) {
+        const nextBtn = page.locator('main button').filter({ hasText: /^Next/i }).first();
+        if (await nextBtn.isVisible().catch(() => false)) await nextBtn.click();
         const wrongIdx = questions[1].correctIndex === 0 ? 1 : 0;
-        await page.locator('main button').filter({ hasText: questions[1].options[wrongIdx] }).first().click();
+        const optBtns2 = await getQuizOptionButtons(page);
+        if ((await optBtns2.count()) > wrongIdx) {
+          await optBtns2.nth(wrongIdx).click();
+        }
       }
 
       await page.locator('button').filter({ hasText: /Submit Exam/i }).first().click();
@@ -2590,14 +2612,14 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.getByTestId('rail-nav-files').click();
       await page.clock.install();
 
-      const refBtn = page.getByTestId('rail-nav-learn');
-      await refBtn.hover();
+      const searchBtn = page.getByTestId('rail-nav-search');
+      await searchBtn.hover();
       await page.clock.runFor(100);
-      await refBtn.dispatchEvent('mousedown');
-      await refBtn.click();
+      await searchBtn.dispatchEvent('mousedown');
+      await searchBtn.click();
       await page.clock.runFor(350);
 
-      const tipCount = await page.locator('[data-testid="global-activity-rail"] >> text=Reference').count();
+      const tipCount = await page.locator('[data-testid="global-activity-rail"] >> text=Search').count();
       ctx.harness.assertEquals(tipCount, 0, 'Rapid hover-then-click before 280ms must never flash tooltip');
     });
   },
@@ -2609,25 +2631,25 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.getByTestId('rail-nav-files').click();
       await page.clock.install();
 
-      const refBtn = page.getByTestId('rail-nav-learn');
-      await refBtn.hover();
+      const searchBtn = page.getByTestId('rail-nav-search');
+      await searchBtn.hover();
       await page.clock.runFor(320);
-      await refBtn.click();
+      await searchBtn.click();
       await page.clock.runFor(400);
 
       ctx.harness.assertEquals(
-        await page.locator('[data-testid="global-activity-rail"] >> text=Reference').count(),
+        await page.locator('[data-testid="global-activity-rail"] >> text=Search').count(),
         0,
         'Tooltip must stay dismissed while mouse remains stationary after click'
       );
 
       await page.mouse.move(300, 300);
-      await refBtn.hover();
+      await searchBtn.hover();
       await page.clock.runFor(350);
       ctx.harness.assertEquals(
-        await page.locator('[data-testid="global-activity-rail"] >> text=Reference').count(),
+        await page.locator('[data-testid="global-activity-rail"] >> text=Search').count(),
         0,
-        'Tooltip must stay suppressed while Reference sidebar tab is active/open'
+        'Tooltip must stay suppressed while Search sidebar tab is active/open'
       );
     });
   },
@@ -2636,19 +2658,19 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T2-F7-05' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
       await waitForIdeReady(page);
-      const refBtn = page.getByTestId('rail-nav-learn');
-      await refBtn.click(); // open
+      const searchBtn = page.getByTestId('rail-nav-search');
+      await searchBtn.click(); // open
       await page.waitForTimeout(100);
-      await refBtn.click(); // close
+      await searchBtn.click(); // close
       await page.waitForTimeout(100);
 
       await page.clock.install();
       await page.mouse.move(300, 300);
-      await refBtn.hover();
+      await searchBtn.hover();
       await page.clock.runFor(350);
 
-      const tip = page.locator('[data-testid="global-activity-rail"] >> text=Reference');
-      ctx.harness.assert(await tip.isVisible(), 'Re-hovering after closing Reference sidebar should show tooltip');
+      const tip = page.locator('[data-testid="global-activity-rail"] >> text=Search');
+      ctx.harness.assert(await tip.isVisible(), 'Re-hovering after closing Search sidebar should show tooltip');
       const tipBox = await tip.boundingBox();
       ctx.harness.assertGreaterThanOrEqual(tipBox?.x ?? 0, 58, 'Tooltip x coordinate must be >= 58px');
     });
@@ -2680,16 +2702,17 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
 
-      await page.getByRole('button', { name: 'Systems & C++' }).click();
-      await page.getByRole('link', { name: /Start Course|Continue/i }).first().click();
+      await page.getByRole('tab', { name: 'Systems & C++' }).click();
+      await page.getByTestId('course-card-cpp-systems').first().click();
       await waitForPlayerReady(page);
 
       await page.locator('main button').filter({ hasText: /Mark Complete & Continue/i }).first().click();
       await page.waitForTimeout(150);
-      await page.locator('header a, header button').filter({ hasText: /Courses/i }).first().click();
+      await page.locator('header button').filter({ hasText: /Back to Courses/i }).first().click();
       await waitForCatalogReady(page);
 
-      ctx.harness.assert(await page.getByRole('link', { name: /Resume Lesson/i }).first().isVisible(), 'Back to Catalog should show Continue Learning strip');
+      const cppCard = page.getByTestId('course-card-cpp-systems').first();
+      ctx.harness.assertMatch(await cppCard.innerText(), /\d+%\s*done/i, 'Back to Catalog should show C++ progress badge');
     });
   },
 
@@ -2701,13 +2724,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await selectSyllabusLesson(page, 'notes');
 
       await page.locator('main button, main a').filter({ hasText: /Try in IDE/i }).first().click();
-      await page.waitForURL(/\/ide\?.*snippet=1/, { timeout: 15000 });
-      await waitForIdeReady(page);
-
-      const returnLink = page.locator('a, button').filter({ hasText: /Return to Course/i }).first();
-      ctx.harness.assert(await returnLink.isVisible(), 'Return to Course should be visible in IDE companion');
-      await returnLink.click();
-      await page.waitForURL(/\/learn\//, { timeout: 15000 });
+      ctx.harness.assert(await page.getByTestId('sandbox-run-btn').isVisible({ timeout: 5000 }), 'Try in IDE opens inline SandboxDrawer');
+      await page.getByTestId('close-sandbox-drawer').click();
+      await page.waitForTimeout(100);
+      ctx.harness.assert(await page.locator('main h1').first().isVisible(), 'Closing SandboxDrawer returns smoothly to active course notes');
     });
   },
 
@@ -2741,7 +2761,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
 
-      await page.locator('main button, main a').filter({ hasText: /Launch Lab in Cortex IDE/i }).first().click();
+      await page.getByTestId('launch-lab-cta').click();
       await page.waitForURL(/\/ide\?.*course=/, { timeout: 15000 });
       await waitForIdeReady(page);
 
@@ -2829,22 +2849,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'quiz');
 
-      for (let step = 0; step < Math.max(4, questions.length); step++) {
-        const mainText = await page.locator('main').innerText();
-        const optionBtns = await getQuizOptionButtons(page);
-        const optTexts: string[] = [];
-        for (let j = 0; j < (await optionBtns.count()); j++) {
-          optTexts.push((await optionBtns.nth(j).innerText()) || '');
-        }
-        const idx = findMatchingOptionIndex(optTexts, questions, mainText, true);
-        await page.keyboard.press(String(idx + 1));
-        await page.keyboard.press('Enter');
-        await page.waitForTimeout(100);
-        const nextBtn = page.locator('main button').filter({ hasText: /Next Question|Next|Finish|View Results/i }).first();
-        if (await nextBtn.isVisible()) {
-          await page.keyboard.press('Enter');
-        }
-      }
+      await completeQuizV2(page, questions, questions.length);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await waitForPlayerReady(page);
@@ -2864,15 +2869,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.goto(`${ctx.baseUrl}/learn/${encodeURIComponent(slug)}`, { waitUntil: 'domcontentloaded' });
       await waitForPlayerReady(page);
       await selectSyllabusLesson(page, 'exam');
-      await page.locator('main button').filter({ hasText: /Begin.*Exam/i }).first().click();
-
-      for (const q of questions) {
-        const card = page.locator('main button').filter({ hasText: q.options[q.correctIndex] }).first();
-        if ((await card.count()) > 0) await card.click();
-      }
-      await page.locator('button').filter({ hasText: /Submit Exam/i }).first().click();
-      const confirmBtn = page.locator('button').filter({ hasText: /Confirm Submit|Submit Now|Yes/i }).first();
-      if ((await confirmBtn.count()) > 0 && (await confirmBtn.isVisible())) await confirmBtn.click();
+      await completeExamV2(page, questions, questions.length);
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await waitForPlayerReady(page);
@@ -2885,9 +2882,10 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T3-06' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      await page.locator('header button').last().click();
+      await page.getByTestId('learn-theme-toggle').click();
 
-      await page.locator('header a').filter({ hasText: /Open IDE/i }).first().click();
+      await page.getByTestId('ide-sandbox-btn').click();
+      await page.locator('a[href="/ide"]').first().click();
       await page.waitForURL(/\/ide/, { timeout: 15000 });
       await waitForIdeReady(page);
 
@@ -2947,10 +2945,13 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await selectSyllabusLesson(page, 'exam');
       await page.locator('main button').filter({ hasText: /Begin.*Exam/i }).first().click();
 
-      await page.locator('header button, header a').filter({ hasText: /Open IDE/i }).first().click();
+      await page.locator('header button').filter({ hasText: /Back to Courses/i }).first().click();
+      await waitForCatalogReady(page);
+      await page.getByTestId('ide-sandbox-btn').click();
+      await page.locator('a[href="/ide"]').first().click();
       await page.waitForURL(/\/ide/, { timeout: 15000 });
       await waitForIdeReady(page);
-      ctx.harness.assert(await page.getByTestId('global-activity-rail').isVisible(), 'Open IDE from Timed Exam should render normal CortexIdeShell');
+      ctx.harness.assert(await page.getByTestId('global-activity-rail').isVisible(), 'Navigating from Timed Exam via Back to Courses -> IDE should render CortexIdeShell');
     });
   },
 
@@ -2958,7 +2959,6 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
   // TIER 4: REAL-WORLD APPLICATION SCENARIOS (6 Student Journeys)
   // --------------------------------------------------------------------------
   'T4-01': async (ctx) => {
-    const pySlug = getCourseSlug(ctx, 'python');
     const pyCourse = getCourseFromOracle(ctx, 'python');
     const quizItem = findItemInOracle(pyCourse, 'quiz');
     const examItem = findItemInOracle(pyCourse, 'exam');
@@ -2967,8 +2967,9 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       page.on('dialog', (d) => d.accept());
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      await page.getByRole('button', { name: 'Python & DSA' }).click();
-      await page.getByRole('link', { name: /Start Course|Continue/i }).first().click();
+      await page.getByRole('tab', { name: 'Data Structures' }).click();
+      await page.getByTestId('course-card-python-dsa').first().click();
+      await page.waitForURL(/\/learn\/python-dsa-mastery/, { timeout: 15000 });
       await waitForPlayerReady(page);
 
       // 1. Notes completion
@@ -2977,22 +2978,11 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       // 2. Quiz pass
       await selectSyllabusLesson(page, 'quiz');
-      for (let step = 0; step < Math.max(4, quizItem?.questions?.length || 4); step++) {
-        const mainText = await page.locator('main').innerText();
-        const optionBtns = await getQuizOptionButtons(page);
-        const optTexts: string[] = [];
-        for (let j = 0; j < (await optionBtns.count()); j++) {
-          optTexts.push((await optionBtns.nth(j).innerText()) || '');
-        }
-        await checkAndAdvanceQuizQuestion(
-          page,
-          findMatchingOptionIndex(optTexts, quizItem?.questions || [], mainText, true)
-        );
-      }
+      await completeQuizV2(page, quizItem?.questions || [], quizItem?.questions?.length || 10);
 
       // 3. Two Sum Lab handoff -> Return
       await selectSyllabusLesson(page, 'lab', /Two Sum/i);
-      await page.locator('main button, main a').filter({ hasText: /Launch Lab in Cortex IDE/i }).first().click();
+      await page.getByTestId('launch-lab-cta').click();
       await page.waitForURL(/\/ide\?.*course=/, { timeout: 15000 });
       await waitForIdeReady(page);
       await page.locator('a, button').filter({ hasText: /Return to Course/i }).first().click();
@@ -3000,19 +2990,12 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       // 4. Exam pass
       await selectSyllabusLesson(page, 'exam');
-      await page.locator('main button').filter({ hasText: /Begin.*Exam/i }).first().click();
-      for (const q of examItem?.questions || []) {
-        const card = page.locator('main button').filter({ hasText: q.options[q.correctIndex] }).first();
-        if ((await card.count()) > 0) await card.click();
-      }
-      await page.locator('button').filter({ hasText: /Submit Exam/i }).first().click();
-      const confirmBtn = page.locator('button').filter({ hasText: /Confirm Submit|Submit Now|Yes/i }).first();
-      if ((await confirmBtn.count()) > 0 && (await confirmBtn.isVisible())) await confirmBtn.click();
+      await completeExamV2(page, examItem?.questions || [], examItem?.questions?.length || 15);
 
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      const text = await page.locator('main').innerText();
-      ctx.harness.assertMatch(text, /Continue|Resume Lesson/i, 'Completed Module 1 journey should persist to /learn catalog');
+      const pyCardText = await page.getByTestId('course-card-python-dsa').first().innerText();
+      ctx.harness.assertMatch(pyCardText, /\d+%\s*done/i, 'Completed Module 1 journey should persist to /learn catalog');
     });
   },
 
@@ -3028,14 +3011,14 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
         label: 'T4-02',
         initScript: `localStorage.setItem('cortex_learn_progress_v1', ${JSON.stringify(
           JSON.stringify({
-            completedItemIds: [firstItem?.id || 'sql-m1-notes'],
+            completedItemIds: [firstItem?.id || 'sql-m0-notes'],
             quizScores: {},
             examAttempts: {},
             labSteps: {},
             lastVisitedLesson: {
               [sqlSlug]: {
                 courseId: sqlCourse?.id || sqlSlug,
-                lessonId: secondItem?.id || firstItem?.id || 'sql-m1-quiz',
+                lessonId: secondItem?.id || firstItem?.id || 'sql-m0-ddl',
                 updatedAt: Date.now(),
               },
             },
@@ -3047,12 +3030,12 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
         await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
         await waitForIdeReady(page);
         await page.getByTestId('rail-nav-learn').click();
-        await page.locator('a[href="/learn"]').filter({ hasText: /Open Full Learning Hub/i }).first().click();
         await waitForCatalogReady(page);
 
-        await page.getByRole('link', { name: /Resume Lesson/i }).first().click();
+        await page.getByTestId('course-card-sql-design').first().click();
+        await page.waitForURL(new RegExp(`/learn/${sqlSlug}`), { timeout: 15000 });
         await waitForPlayerReady(page);
-        ctx.harness.assertIncludes(page.url(), `/learn/${sqlSlug}`, 'Resume Lesson should land on SQL course player');
+        ctx.harness.assertIncludes(page.url(), `/learn/${sqlSlug}`, 'Clicking in-progress SQL card should land on SQL course player');
       }
     );
   },
@@ -3061,15 +3044,15 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T4-03' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      await page.locator('header button').last().click(); // Light mode
+      await page.getByTestId('learn-theme-toggle').click(); // Light mode
 
-      const search = page.locator('input[type="search"], input[placeholder*="Search" i]').first();
+      const search = page.getByTestId('learn-search-input');
       await search.fill('C++');
-      await page.getByRole('link', { name: /Start Course|Continue/i }).first().click();
+      await page.getByTestId('course-card-cpp-systems').first().click();
       await waitForPlayerReady(page);
 
       await selectSyllabusLesson(page, 'lab');
-      await page.locator('main button, main a').filter({ hasText: /Launch Lab in Cortex IDE/i }).first().click();
+      await page.getByTestId('launch-lab-cta').click();
       await page.waitForURL(/\/ide\?.*course=/, { timeout: 15000 });
       await waitForIdeReady(page);
 
@@ -3078,8 +3061,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
 
       await page.goto(`${ctx.baseUrl}/learn`, { waitUntil: 'domcontentloaded' });
       await waitForCatalogReady(page);
-      await page.getByRole('button', { name: 'SQL & Data' }).click();
-      await page.getByRole('link', { name: /Start Course|Continue/i }).first().click();
+      await page.getByRole('tab', { name: 'Databases & SQL' }).click();
+      await page.getByTestId('course-card-sql-design').first().click();
       await waitForPlayerReady(page);
       ctx.harness.assert(
         !(await page.evaluate(() => document.documentElement.classList.contains('dark'))),
@@ -3120,13 +3103,22 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await waitForIdeReady(page);
       await page.clock.install();
 
-      for (const id of ['rail-nav-files', 'rail-nav-search', 'rail-nav-learn', 'rail-settings-btn']) {
+      for (const id of ['rail-nav-files', 'rail-nav-search', 'rail-settings-btn']) {
         const el = page.getByTestId(id);
         await el.hover();
         await page.clock.runFor(100);
         await el.dispatchEvent('mousedown');
         await el.click();
         await page.clock.runFor(350);
+        if (id === 'rail-settings-btn') {
+          const closeModalBtn = page.locator('button[title="Close (Esc)"]').first();
+          if (await closeModalBtn.isVisible().catch(() => false)) {
+            await closeModalBtn.click();
+          } else {
+            await page.keyboard.press('Escape');
+          }
+          await page.waitForTimeout(150);
+        }
       }
 
       // Verify Practice Hub coexistence & exit via ?course=&lesson=

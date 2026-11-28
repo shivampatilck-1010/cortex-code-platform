@@ -173,8 +173,8 @@ export const CourseCatalog: React.FC = () => {
   );
 
   const recommendedDisplay = useMemo(
-    () => (isFiltered ? filteredAndSorted : filteredAndSorted.slice(0, 4)),
-    [isFiltered, filteredAndSorted]
+    () => filteredAndSorted,
+    [filteredAndSorted]
   );
 
   const slide = HERO_SLIDES[heroIdx] ?? HERO_SLIDES[0];
@@ -196,6 +196,7 @@ export const CourseCatalog: React.FC = () => {
 
   return (
     <div
+      data-learn-hydrated={hydrated ? 'true' : 'false'}
       className={`min-h-screen bg-[#F4F6F9] dark:bg-[#15181E] text-[#0F172A] dark:text-zinc-100 antialiased ${
         isDarkMode ? 'dark' : ''
       }`}

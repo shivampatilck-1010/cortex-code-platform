@@ -433,7 +433,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
                   </Link>
 
                   {hoveredId === item.id && !(isIdeRoute && isSidebarOpen && activeSidebarTab === item.id) && (
-                    <div className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
+                    <div role="tooltip" className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
                       {item.name}
                     </div>
                   )}
@@ -462,7 +462,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
               <Settings className="w-5 h-5 shrink-0" />
             </button>
             {hoveredId === 'settings' && (
-              <div className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
+              <div role="tooltip" className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
                 Settings
               </div>
             )}
@@ -550,7 +550,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
             )}
 
             {hoveredId === 'account' && !isAccountOpen && (
-              <div className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
+              <div role="tooltip" className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
                 {user ? user.name : 'Sign In'}
               </div>
             )}

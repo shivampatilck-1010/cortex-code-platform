@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, Clock, Flag, RotateCcw, XCircle } from 'lucide-react';
+import { renderInlineMarkdown } from './inlineMarkdown';
 import type { ExamLesson } from '@/types/learn';
 
 interface ExamLessonViewProps {
@@ -94,7 +95,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
         <div className="flex flex-wrap gap-6 text-[13px] text-[#64748B] dark:text-zinc-300 font-mono">
           <span>Duration: {lesson.durationMins} mins</span>
           <span>Questions: {totalQuestions}</span>
-          <span>Pass Score: {lesson.passScore}%</span>
+          <span>Pass Threshold: {lesson.passScore}%</span>
         </div>
         <p className="text-[14px] text-[#64748B] dark:text-zinc-400 leading-relaxed max-w-[60ch]">
           Starting the exam automatically collapses the syllabus sidebar for distraction-free focus. Flag questions to review before submitting.
@@ -188,7 +189,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
                     <span className="font-mono text-[#64748B] dark:text-zinc-400 mr-2">
                       {idx + 1}.
                     </span>
-                    {q.prompt}
+                    {renderInlineMarkdown(q.prompt)}
                   </div>
                   {isCorrect ? (
                     <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -216,7 +217,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
                         <span className="font-mono text-[11px] opacity-60 mr-2">
                           {String.fromCharCode(65 + optIdx)}.
                         </span>
-                        {opt}
+                        {renderInlineMarkdown(opt)}
                       </div>
                     );
                   })}
@@ -229,7 +230,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
                       : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                   }`}
                 >
-                  {q.explanation}
+                  {renderInlineMarkdown(q.explanation)}
                 </div>
               </div>
             );
@@ -344,7 +345,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
               <span className="font-mono text-[#64748B] dark:text-zinc-400 mr-2">
                 Q{activeQIndex + 1}/{totalQuestions}.
               </span>
-              {currentQ.prompt}
+              {renderInlineMarkdown(currentQ.prompt)}
             </div>
             <button
               type="button"
@@ -389,7 +390,7 @@ export const ExamLessonView: React.FC<ExamLessonViewProps> = ({
                   <span className="font-mono text-[11.5px] opacity-65 mr-2.5">
                     {String.fromCharCode(65 + optIdx)}.
                   </span>
-                  {opt}
+                  {renderInlineMarkdown(opt)}
                 </button>
               );
             })}

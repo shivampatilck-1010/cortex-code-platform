@@ -381,6 +381,8 @@ export const LearnSidebar: React.FC<LearnSidebarProps> = ({
                       <button
                         key={idx}
                         type="button"
+                        role="checkbox"
+                        aria-checked={checked}
                         onClick={() =>
                           toggleLabStep(resolvedCourse.id, activeLab.id, idx)
                         }

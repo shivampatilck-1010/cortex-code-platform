@@ -171,6 +171,10 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
       prevFileIdRef.current = activeFileId;
       lastReportedValueRef.current = activeFile?.content || '';
       pendingReportedValuesRef.current.clear();
+      const switchedModel = editorRef.current.getModel?.();
+      if (switchedModel && monacoRef.current?.editor?.EndOfLineSequence) {
+        switchedModel.setEOL(monacoRef.current.editor.EndOfLineSequence.LF);
+      }
       if (activeFile && currentVal !== activeFile.content) {
         editorRef.current.setValue(activeFile.content || '');
       }
@@ -347,6 +351,10 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     });
 
     monaco.editor.setTheme(effectiveTheme);
+    const initialModel = editor.getModel?.();
+    if (initialModel && monaco.editor?.EndOfLineSequence) {
+      initialModel.setEOL(monaco.editor.EndOfLineSequence.LF);
+    }
 
     // Register standard VS Code Snippets & IntelliSense across all languages once
     if (!snippetsRegisteredRef.current) {

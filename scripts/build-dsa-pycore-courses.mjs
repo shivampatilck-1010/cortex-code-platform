@@ -356,6 +356,11 @@ print(merge_sort_count_inversions([2, 4, 1, 3, 5]))  # ([1, 2, 3, 4, 5], 3)
 
 ### Timsort Stability & Multi-Key Sorting in Python
 Python \`sorted()\` and \`list.sort()\` execute **Timsort** — merging naturally ascending/descending runs with Insertion Sort on small blocks while guaranteeing **O(n log n)** worst case, **O(n)** on nearly sorted data, and strict **stability** (tied keys retain original relative order).
+
+### Partitioning Pitfalls: Lomuto vs Hoare & Randomized Pivots
+1. **Sorted Input Worst-Case Trap**: Always picking the rightmost or leftmost element as pivot makes Quicksort spend \`(n - 1) + (n - 2) + ... = O(n^2)\` comparisons on already-sorted or reverse-sorted arrays! Randomizing the pivot index (\`random.randint(lo, hi)\`) or choosing median-of-three pushes worst-case probability negligibly low (\`O(n log n)\` expected).
+2. **In-Place Space Overhead**: Quicksort allocates zero extra array memory for elements, yet recursive partition frames still occupy **\`O(log n)\` expected stack depth** (and **\`O(n)\`** if the smaller half is NOT recursed first or tail-call eliminated!).
+3. **Stability Criterion**: When sorting employee records first by \`department\` then breaking ties by \`salary\`, sort by secondary key \`salary\` FIRST (or return tuple \`(dept, salary)\`), relying on Merge Sort / Timsort stability to retain tie ordering!
 `;
 
 const PY_M4_TREE_MD = `
@@ -409,6 +414,10 @@ print("Valid:", is_valid_bst(good), "Bad:", is_valid_bst(bad), "Dia:", tree_diam
 1. **Iterative In-Order Traversal**: Walk left pushing nodes onto an explicit heap stack until hitting \`None\`, pop, record value, then step \`cur = cur.right\`. Because CPython defaults to ~1,000 recursion frames, skewed trees of \`5,000\` nodes raise \`RecursionError\` recursively whereas iterative stack DFS handles millions of nodes on heap RAM cleanly!
 2. **Lowest Common Ancestor (LCA)**: In a **BST**, walk downward in **O(h)** checking if both \`p, q < cur.val\` (go left) or both \`> cur.val\` (go right) — the split node IS the LCA! In an arbitrary **Binary Tree**, use Post-order DFS returning \`node\` when \`node in (p, q)\` or when BOTH left and right calls return non-null (**O(n)**).
 3. **Why Self-Balancing Matters**: Inserting sorted keys \`1..n\` sequentially into a plain BST creates a linked chain of height \`n\`, degrading lookup to **O(n)**; **AVL** and **Red-Black Trees** apply local O(1) rotations preserving strict **O(log n)** height bounds.
+
+## 3. Reconstructing Trees & Amortized Serialization Guarantees
+- **Unique Reconstruction Rule**: Can Pre-order + Post-order alone rebuild any binary tree uniquely? **No** — when a parent has only ONE child, both placements satisfy the exact same pre/post sequences! Pairing **In-order** with EITHER **Pre-order** or **Post-order** (on distinct keys) determines root position and exact left/right subtree sizes uniquely in **O(n)** using a value-to-inorder-index map!
+- **BFS / Pre-order Null Markers**: Storing \`#\` sentinel markers for empty children encodes even duplicate-key trees uniquely in one linear pass without requiring two separate traversal arrays.
 `;
 
 const PY_M6_HEAP_TRIE_MD = `
@@ -666,6 +675,11 @@ slug = "-".join(tokens)
 print("Slug:", slug)  # cortex-learn-python
 print("Suffix fix:", "app_py.py".removesuffix(".py"))  # app_py
 \`\`\`
+
+## 4. Reference Counting, Cycle GC & Exam Pitfalls Checklist
+1. **CPython Deterministic Reference Counting**: Every \`PyObject\` carries an \`ob_refcnt\` counter incremented on alias assignment and decremented immediately when names go out of scope or \`del x\` runs. Once \`ob_refcnt == 0\`, memory frees instantly — yet cyclic references (\`a.next = b; b.next = a\`) keep \`ob_refcnt >= 1\`, requiring CPython's periodic generational garbage collector to sweep unreachable cycles.
+2. **Floating-Point Representation Hazard**: Binary IEEE-754 floats cannot represent base-10 fractions like \`0.1\` or \`0.2\` cleanly (\`0.1 + 0.2 == 0.30000000000000004\`)! Never assert exact \`==\` on floats — compare tolerances via \`math.isclose(a, b, rel_tol=1e-9)\`, or perform financial ledger calculations using exact \`decimal.Decimal("0.1")\` / integer cents.
+3. **Boolean Precedence Trap**: \`x == 1 or 2\` parses as \`(x == 1) or (2)\`, ALWAYS evaluating truthy! Always compare explicitly (\`x in (1, 2)\`) and chain range inequalities directly (\`0 <= idx < len(arr)\`).
 `;
 
 const PYCORE_M1_NOTES_MD = `
@@ -713,6 +727,10 @@ print("Safe:", safe_append("a"), safe_append("b"))     # ['a'] ['b']
 | Keyword-Only Divider | \`def save(data, *, atomic: bool = True):\` | Eliminates swapped boolean arguments at call sites |
 | Eager Loop Binding | \`lambda x, idx=i: x + idx\` | Prevents all callbacks from reading the final loop index |
 | Lexical Rebinding | \`nonlocal count\` | Avoids \`UnboundLocalError\` when incrementing outer closure counters |
+
+### Positional-Only \`/\`, Docstrings & Modular Testing Habits
+- Use **\`def divide(num, denom, /):\`** when parameter names are arbitrary implementation details so callers passing positional arguments won't break if internal variable names rename later.
+- Remember Python passes **object references by value (call-by-object-reference)**: mutating a passed \`list\` inside a helper (\`items.append(x)\`) mutates the caller's list too, whereas rebinding the parameter name (\`items = []\`) only updates the function's local frame binding!
 `;
 
 const PYCORE_M2_MD = `
@@ -755,6 +773,7 @@ print("Top counts:", Counter(["py", "sql", "py", "cpp"]).most_common(2))
 2. **Dictionary View Objects (\`.keys()\`, \`.values()\`, \`.items()\`)**: Views stay dynamically linked to the dictionary with **O(1)** extra RAM (never allocate temporary lists in hot paths) and even support set-like intersections (\`d1.keys() & d2.keys()\`) directly!
 3. **List vs Generator Comprehensions**: List comprehensions (\`[x*2 for x in seq if x > 0]\`) materialize eager lists and keep loop variables strictly inside their own comprehension scope (Python 3 never leaks \`x\` into enclosing locals!); replacing \`[]\` with \`()\` creates a zero-memory lazy generator!
 4. **Common Exam Trap — Unpacking & Slice Assignment**: \`head, *middle, tail = records\` unpacks variable-length sequences cleanly without off-by-one slicing errors, while \`xs.sort()\` returns \`None\` in place whereas \`sorted(xs)\` returns a brand-new sorted \`list\` leaving \`xs\` intact!
+5. **FIFO Queue Performance (\`collections.deque\` vs \`list.pop(0)\`)**: Calling \`list.pop(0)\` shifts every remaining element leftward in **\`O(n)\`** time per pop (\`O(n^2)\` over \`n\` messages!); use \`collections.deque\` for **\`O(1)\`** \`append()\` and \`popleft()\` on queues, BFS frontiers, and bounded ring buffers (\`deque(maxlen=k)\`).
 `;
 
 const PYCORE_M3_MD = `
@@ -807,6 +826,10 @@ print("JSON:", json.loads('{"status": "ok", "count": 2}'))
 
 ### Custom Exceptions & Python 3.11+ Exception Hygiene
 Subclass \`class ValidationError(ValueError):\` rather than \`BaseException\` directly so callers catching \`Exception\` can handle domain errors cleanly while signals like \`KeyboardInterrupt\` and \`SystemExit\` (which inherit from \`BaseException\`, NOT \`Exception\`) still interrupt processes reliably!
+
+### Structured Data Safety: \`json\` vs \`pickle\` & Context Cleanup Order
+- **Never deserialize untrusted bytes with \`pickle\`**: Unpickling untrusted payloads executes arbitrary bytecode constructors (\`__reduce__\`), yielding instant Remote Code Execution (RCE); stick to \`json.loads\` and schema validation!
+- **Atomic Multiple Context Managers**: Python supports single \`with\` cleanup spanning multiple files/locks cleanly (\`with open(src, encoding="utf-8") as fin, open(dst, "w", encoding="utf-8") as fout:\`) — unwinding in strict reverse order even when write exceptions occur mid-stream!
 `;
 
 const PYCORE_M4_MD = `
@@ -955,7 +978,12 @@ m = OpenAddressMap()
 m.put("alpha", 10)
 m.put("beta", 20)
 print("Lookup beta:", m.get("beta"), "Missing:", m.get("omega"))
-\`\`\``)
+\`\`\`
+
+### Choosing Rehash Factors & Avoiding Mutual Recursive Growth
+1. **Why Prime Capacity or Coprime Step Sizes Matter**: Under Double Hashing \`(h1(k) + i * h2(k)) % M\`, ensuring \`gcd(h2(k), M) == 1\` guarantees the probe cycle visits **all \`M\` slots** instead of getting trapped inside a small periodic subset! Making \`M\` prime (or \`M = 2^r\` while forcing odd \`h2(k)\`) enforces full-table coverage cleanly.
+2. **Load Factor Sweet Spot**: Linear probing remains cache-blistering below \`alpha = 0.7\`, yet probe sequence length escalates sharply as \`alpha -> 1\`; doubling capacity once \`size * 3 >= cap * 2\` keeps amortized insertion \`O(1)\`.
+3. **Never Implement \`__eq__\` Without Preserving Hashability**: Defining custom \`__eq__\` on a Python class without \`__hash__\` automatically sets \`__hash__ = None\` so un-synchronized mutable instances fail fast instead of corrupting dictionary buckets silently!`)
   );
 
   const m2LinkedAndQueue = combineJsAlgoDocs('Linked Lists, Queues & LRU Cache Mechanics', [
@@ -1106,6 +1134,7 @@ print("3-Way:", dutch_flag_sort([2, 0, 2, 1, 1, 0]))
       summary: 'RAM addressing, Big-O/Theta/Omega bounds, hash collisions, load factors, and single-pass O(1) complement maps.',
       items: [
         { id: 'py-m1-notes', type: 'notes', title: 'Memory Layout, Big-O & Hash Table Lookup', readMins: 16, markdown: PY_M1_MD.trim() },
+        { id: 'py-m1b-notes', type: 'notes', title: 'Hash Collisions, Open Addressing & Rehash Mechanics', readMins: 18, markdown: pyM1HashDeep },
         {
           id: 'py-m1-quiz',
           type: 'quiz',
@@ -1124,17 +1153,8 @@ print("3-Way:", dutch_flag_sort([2, 0, 2, 1, 1, 0]))
           steps: ['Create `seen = {}` mapping value -> index.', 'Compute `diff = target - num` per element and check membership first.', 'Return `[seen[diff], i]` when found; otherwise store `seen[num] = i`.'],
           hints: ['Check `if diff in seen:` strictly BEFORE storing `seen[num] = i`.'],
           solutionTakeaway: 'Complement hashing collapses O(n^2) nested loops into O(n) single-pass lookup.',
-          starterCode: `import sys\n\ndef two_sum(nums, target):\n    # TODO: use a dict for O(n) complement lookup\n    pass\n\nif __name__ == "__main__":\n    data = sys.stdin.read().strip().splitlines()\n    if len(data) >= 2:\n        nums = list(map(int, data[0].split()))\n        target = int(data[1].strip())\n        res = two_sum(nums, target)\n        print(" ".join(map(str, res)))\n`,
+          starterCode: `import sys\n\ndef two_sum(nums, target):\n    # TODO: use a dict for O(n) complement lookup\n    pass\n\nif __name__ == "__main__":\n    data = sys.stdin.read().strip().splitlines()\n    if len(data) >= 2:\n        nums = list(map(int, data[0].split()))\n        target = int(data[1].strip())\n        res = two_sum(nums, target)\n        print(f"[{res[0]}, {res[1]}]" if res else "[]")\n`,
         },
-        {
-          id: 'py-m1-exam',
-          type: 'exam',
-          title: 'Midterm Checkpoint Exam: Foundations, Trees & Algorithmic Thinking',
-          durationMins: 24,
-          passScore: 75,
-          questions: takeUniqueCourseQuestions('py-e', dsaExamPool, examCursor, 15, DSA_EXAM_QUESTIONS, seenPrompts),
-        },
-        { id: 'py-m1b-notes', type: 'notes', title: 'Hash Collisions, Open Addressing & Rehash Mechanics', readMins: 18, markdown: pyM1HashDeep },
       ],
     },
     {
@@ -1227,6 +1247,14 @@ print("3-Way:", dutch_flag_sort([2, 0, 2, 1, 1, 0]))
           title: 'Trees & Self-Balancing BST Check',
           passScore: 75,
           questions: takeUniqueCourseQuestions('py-m4-q', selectByIndices(DSA_EXAM_QUESTIONS, dsaQuizMap.m4tree), { idx: 0 }, 10, DSA_EXAM_QUESTIONS, seenPrompts),
+        },
+        {
+          id: 'py-m1-exam',
+          type: 'exam',
+          title: 'Midterm Checkpoint Exam: Foundations, Trees & Algorithmic Thinking',
+          durationMins: 24,
+          passScore: 75,
+          questions: takeUniqueCourseQuestions('py-e', dsaExamPool, examCursor, 15, DSA_EXAM_QUESTIONS, seenPrompts),
         },
       ],
     },

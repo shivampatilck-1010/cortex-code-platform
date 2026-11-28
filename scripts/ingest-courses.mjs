@@ -68,14 +68,24 @@ function sparseClone(repoUrl, targetDir, branch = 'main', customPaths = null) {
   fs.writeFileSync(readyMarker, 'ok\n', 'utf8');
 }
 
-function resolveRepoUrl(rawUrl, rawBase, relDir) {
-  const cleaned = String(rawUrl || '').trim().split(/\s+/)[0].replace(/[<>]/g, '');
+function resolveRepoUrl(rawUrl, rawBase, relDir, isBlob = false) {
+  const cleaned = String(rawUrl || '')
+    .trim()
+    .replace(/\s+['"][^'"]*['"]\s*$/, '')
+    .split(/\s+/)[0]
+    .replace(/[<>]/g, '');
   if (!cleaned || /^https?:\/\//i.test(cleaned) || cleaned.startsWith('#')) {
     return cleaned;
   }
   const normalized = cleaned.startsWith('/')
     ? cleaned.replace(/^\/+/, '')
-    : path.posix.normalize(path.posix.join(relDir, cleaned.replace(/^\.\//, '')));
+    : path.posix.normalize(path.posix.join(relDir || '', cleaned.replace(/^\.\//, '')));
+  if (isBlob) {
+    const githubBase = rawBase
+      .replace('https://raw.githubusercontent.com/', 'https://github.com/')
+      .replace(/\/([^/]+)\/$/, '/blob/$1/');
+    return `${githubBase}${normalized}`;
+  }
   return `${rawBase}${normalized}`;
 }
 
@@ -127,37 +137,70 @@ export function balanceCodeFences(md) {
   return out.join('\n');
 }
 
+const SUBSCRIPT_MAP = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', i: 'ᵢ', j: 'ⱼ', n: 'ₙ', k: 'ₖ', p: 'ₚ', x: 'ₓ', '+': '₊', '-': '₋' };
+const SUPERSCRIPT_MAP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', n: 'ⁿ', i: 'ⁱ', '+': '⁺', '-': '⁻' };
+const PROSE_HTML_ENTITIES = {
+  nbsp: ' ',
+  zwsp: '',
+  times: '×',
+  mdash: ' — ',
+  ndash: '–',
+  hellip: '...',
+  ge: '>=',
+  geq: '>=',
+  le: '<=',
+  leq: '<=',
+  ne: '≠',
+  asymp: '≈',
+  pm: '±',
+  plusmn: '±',
+  radic: '√',
+  infin: '∞',
+  rarr: '→',
+  larr: '←',
+  sigma: 'σ',
+  Sigma: 'Σ',
+  mu: 'μ',
+  alpha: 'α',
+  beta: 'β',
+  gamma: 'γ',
+  delta: 'δ',
+  lambda: 'λ',
+  theta: 'θ',
+  pi: 'π',
+  sum: '∑',
+  prod: '∏',
+  Ropf: 'ℝ',
+  Nopf: 'ℕ',
+  Zopf: 'ℤ',
+  Qopf: 'ℚ',
+};
+
+function toScriptText(raw, map, fallbackPrefix) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  let allMapped = true;
+  let out = '';
+  for (const ch of s) {
+    if (map[ch]) out += map[ch];
+    else {
+      allMapped = false;
+      break;
+    }
+  }
+  return allMapped ? out : `${fallbackPrefix}(${s})`;
+}
+
 export function cleanMarkdown(md, repoUrl, relDir, branch = 'main') {
   const rawBase = repoUrl
     .replace('https://github.com/', 'https://raw.githubusercontent.com/')
     .replace(/\.git$/, `/${branch}/`);
 
-  const withoutBadges = md
-    .replace(/\r\n/g, '\n')
-    .replace(/\[!\[.*?\]\(.*?\)\]\(.*?\)/g, '')
-    // Strip HTML anchor tags cleanly to Markdown links
-    .replace(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
-    // Convert HTML <img> tags to clean Markdown images with resolved GitHub raw URLs
-    .replace(/<img\s+[^>]*src=["']([^"']+)["'][^>]*>/gi, (fullTag, src) => {
-      const altMatch = fullTag.match(/alt=["']([^"']*)["']/i);
-      const alt = stripEmojis(altMatch ? altMatch[1] : 'Lesson diagram');
-      return `![${alt}](${resolveRepoUrl(src, rawBase, relDir)})`;
-    })
-    // Strip structural HTML wrappers that ReactMarkdown without rehype-raw renders literally
-    .replace(/<\/?(?:details|summary|div|span|center|p|figure|figcaption)[^>]*>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    // Strip upstream external quiz sections & quiz headings (replaced by native CortexLearn quizzes)
-    .replace(/^#{1,4}\s*\[?(?:Pre|Post)[-\s]*[Ll]ecture\s+[Qq]uiz.*?(?=\n#{1,4}\s|\n---|$)/gms, '')
-    .replace(/##\s*(Pre-lecture|Post-lecture|Challenge|Review & Self Study|Review\s*&\s*Self\s*Study)\s*[\s\S]*?(?=\n##\s|$)/gi, '')
-    // Resolve relative Markdown images
-    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, imgPath) => {
-      return `![${stripEmojis(alt)}](${resolveRepoUrl(imgPath, rawBase, relDir)})`;
-    });
-
-  // Drop stray orphan closing ``` lines when outside a code block (upstream markdown typos)
+  // Step 1: Normalize line endings & fix malformed/orphan code fences BEFORE mutating HTML/links inside prose
+  const normalizedInput = String(md || '').replace(/\r\n/g, '\n');
   const sanitizedLines = [];
   let inBlock = false;
-  for (const ln of withoutBadges.split('\n')) {
+  for (const ln of normalizedInput.split('\n')) {
     const singleTriple = ln.match(/^(\s*)```([^`\n]+)```\s*$/);
     if (!inBlock && singleTriple) {
       sanitizedLines.push(`${singleTriple[1]}\`${singleTriple[2].trim()}\``);
@@ -167,7 +210,6 @@ export function cleanMarkdown(md, repoUrl, relDir, branch = 'main') {
     if (fm) {
       const info = fm[1].trim();
       if (!inBlock && !info) {
-        // Orphan closing fence outside any open code block — drop it cleanly
         continue;
       }
       if (!inBlock) {
@@ -177,7 +219,6 @@ export function cleanMarkdown(md, repoUrl, relDir, branch = 'main') {
         inBlock = false;
         sanitizedLines.push('```');
       } else {
-        // Upstream forgot to close previous fence before opening a new one
         sanitizedLines.push('```');
         sanitizedLines.push(`\`\`\`${info}`);
       }
@@ -186,8 +227,87 @@ export function cleanMarkdown(md, repoUrl, relDir, branch = 'main') {
     sanitizedLines.push(ln);
   }
   if (inBlock) sanitizedLines.push('```');
+  const fencedNormalized = balanceCodeFences(sanitizedLines.join('\n'));
 
-  return stripEmojis(balanceCodeFences(sanitizedLines.join('\n')))
+  // Step 2: Process prose segments ONLY (never corrupt <div>/<script>/<a> inside code fences or inline backticks)
+  const fenceParts = fencedNormalized.split(/(```[\s\S]*?```)/g);
+  const cleanedParts = fenceParts.map((part) => {
+    if (part.startsWith('```')) {
+      return stripEmojis(part).replace(/\\(\$\{)/g, '$1');
+    }
+
+    const codeSpans = [];
+    let prose = part
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^#{1,4}\s*\[?(?:Pre|Post)[-\s]*[Ll]ecture\s+[Qq]uiz.*?(?=\n#{1,4}\s|\n---|$)/gms, '')
+      .replace(/##\s*(Pre-lecture|Post-lecture|Challenge|Review & Self Study|Review\s*&\s*Self\s*Study)\s*[\s\S]*?(?=\n##\s|$)/gi, '');
+
+    // Protect inline backtick code spans (e.g. OWASP `<a href="...">`, `<script>`)
+    prose = prose.replace(/`[^`\n]+`/g, (m) => {
+      const tok = `__CORTEX_CODESPAN_${codeSpans.length}__`;
+      codeSpans.push(m);
+      return tok;
+    });
+
+    prose = prose
+      .replace(/\[!\[.*?\]\(.*?\)\]\(.*?\)/g, '')
+      .replace(/\{:[^}\n]+\}/g, '')
+      .replace(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => {
+        const cleanLabel = label.replace(/<[^>]+>/g, '').trim() || href;
+        const resolved = resolveRepoUrl(href, rawBase, relDir, true);
+        return `[${cleanLabel}](${resolved})`;
+      })
+      .replace(/<img\s+[^>]*src=["']([^"']+)["'][^>]*>/gi, (fullTag, src) => {
+        const altMatch = fullTag.match(/alt=["']([^"']*)["']/i);
+        const alt = stripEmojis(altMatch ? altMatch[1] : 'Lesson diagram');
+        return `![${alt}](${resolveRepoUrl(src, rawBase, relDir, false)})`;
+      })
+      // Unwrap definition lists (<dl><dt>...</dt><dd>...</dd></dl>) into clean bullet points
+      .replace(/<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/gi, (_, term, desc) => {
+        const cleanTerm = term.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        const cleanDesc = desc.replace(/<\/?(?:b|strong)>/gi, '**').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+        return `\n- **${cleanTerm}**: ${cleanDesc}\n`;
+      })
+      .replace(/<\/?(?:dl|dt|dd)[^>]*>/gi, '')
+      .replace(/<(?:b|strong)[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, '**$1**')
+      .replace(/<(?:i|em)[^>]*>([\s\S]*?)<\/(?:i|em)>/gi, '*$1*')
+      .replace(/<\/?u>/gi, '')
+      .replace(/<kbd[^>]*>([\s\S]*?)<\/kbd>/gi, '`$1`')
+      .replace(/<sub[^>]*>([\s\S]*?)<\/sub>/gi, (_, inner) => toScriptText(inner, SUBSCRIPT_MAP, '_'))
+      .replace(/<sup[^>]*>([\s\S]*?)<\/sup>/gi, (_, inner) => toScriptText(inner, SUPERSCRIPT_MAP, '^'))
+      .replace(/<\/?(?:details|summary|div|span|center|p|figure|figcaption)[^>]*>/gi, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      // Resolve Markdown images including nested link/parens alt text like Sketchnotes
+      .replace(/!\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\n]+)\)/g, (_, alt, rawTarget) => {
+        const plainAlt = stripEmojis(
+          alt.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim()
+        );
+        return `![${plainAlt || 'Lesson diagram'}](${resolveRepoUrl(rawTarget, rawBase, relDir, false)})`;
+      })
+      // Unwrap 1-column Sketchnote layout table wrappers (`| ![Sketchnote...](...) |\n| --- |\n| ... |`)
+      .replace(/^\|\s*(!\[[^\]]*\]\([^)]*sketchnotes[^)]*\))\s*\|\s*\n(?:\|\s*:?-{2,}:?\s*\|\s*\n)?(?:\|[^|\n]*\|\s*\n?)*/gim, '$1\n\n')
+      .replace(/^>\s*(?:Sketchnote by|\[?Click.*?(?:video|here)).*$/gim, '')
+      // Resolve relative non-image Markdown links to upstream GitHub blob URLs
+      .replace(/(\!?)\[([^\]]+)\]\(([^)\n]+)\)/g, (full, bang, label, rawTarget) => {
+        if (bang) return full;
+        const t = rawTarget.trim().replace(/\s+['"][^'"]*['"]\s*$/, '');
+        if (!t || /^https?:\/\/|^#|mailto:/i.test(t)) return `[${label}](${t || rawTarget})`;
+        return `[${label}](${resolveRepoUrl(t, rawBase, relDir, true)})`;
+      })
+      .replace(
+        /&(nbsp|zwsp|times|mdash|ndash|hellip|geq?|leq?|ne|asymp|pm|plusmn|radic|infin|rarr|larr|sigma|Sigma|mu|alpha|beta|gamma|delta|lambda|theta|pi|sum|prod|Ropf|Nopf|Zopf|Qopf);/g,
+        (_, name) => PROSE_HTML_ENTITIES[name] ?? `&${name};`
+      )
+      .replace(/\\(\[|\])/g, '$1')
+      .replace(/\\(\$\{)/g, '$1');
+
+    codeSpans.forEach((span, idx) => {
+      prose = prose.replace(`__CORTEX_CODESPAN_${idx}__`, () => span);
+    });
+    return prose;
+  });
+
+  return stripEmojis(balanceCodeFences(cleanedParts.join('')))
     .replace(/\\(\$\{)/g, '$1')
     .replace(/^---\s*$/gm, (match, offset) => (offset < 80 ? '' : match))
     .replace(/\n{3,}/g, '\n\n')

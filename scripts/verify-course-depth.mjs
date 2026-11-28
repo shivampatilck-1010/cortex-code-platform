@@ -103,16 +103,51 @@ for (const file of files) {
         failuresRef.count++;
       }
       const proseOnly = stripFencedBlocks(md);
-      if (/^\s*\.\.\s+(doctest|method|function|class|module|highlight|testsetup|testcode|testoutput|seealso)::/m.test(proseOnly)) {
-        console.error(`  FAIL [${file} -> ${n.id}]: Raw Sphinx directive leaked in Markdown`);
+      const proseNoInlineCode = proseOnly.replace(/`[^`\n]+`/g, '');
+      if (
+        /^\s*\.\.\s+(?:doctest|method|function|class|module|highlight|testsetup|testcode|testoutput|seealso|impl-detail|parsed-literal|tabularcolumns|versionremoved)::/m.test(
+          proseOnly
+        ) ||
+        /^\s*\.\.\s+(?:_[a-zA-Z0-9-]+:|%|XXX\b)/m.test(proseOnly) ||
+        /^:\s*$/m.test(proseOnly)
+      ) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Raw Sphinx/RST directive, comment, or stray ':' line leaked`);
         failuresRef.count++;
       }
-      if (/:(?:func|meth|class|mod|data|const|attr|ref|term|exc):`[^`]+`/.test(proseOnly)) {
-        console.error(`  FAIL [${file} -> ${n.id}]: Unreplaced Sphinx role (:func:/:meth:/etc.) leaked in Markdown`);
+      if (
+        /:(?:(?:py|c):)?(?:func|meth|class|mod|data|const|attr|ref|doc|term|exc|code|keyword|file|samp|literal|dfn|kbd|opcode):`[^`]+`/.test(
+          proseOnly
+        )
+      ) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Unreplaced Sphinx inline role (:func:/:code:/etc.) leaked`);
         failuresRef.count++;
       }
-      if (/<(?:prompt|userinput|computeroutput)\b|<co\s*\/>/i.test(md)) {
-        console.error(`  FAIL [${file} -> ${n.id}]: Raw PostgreSQL SGML tag (<prompt>/<userinput>/<computeroutput>/<co/>) leaked`);
+      if (/<(?:prompt|userinput|computeroutput|varlistentry|tgroup|informaltable)\b|<co\s*\/>|`mvcc-isolevel-table`/i.test(md)) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Raw PostgreSQL SGML tag or unresolved table xref leaked`);
+        failuresRef.count++;
+      }
+      if (/<\/?(?:dl|dt|dd|sub|sup|u)\b[^>]*>/i.test(proseNoInlineCode)) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Raw HTML formatting tag (<dl>/<sub>/<sup>/<u>) leaked outside code`);
+        failuresRef.count++;
+      }
+      if (
+        /&(?:nbsp|zwsp|Ropf|Nopf|Zopf|Qopf|sigma|Sigma|mu|infin|rarr|larr|radic|times|pm|plusmn|le|leq|ge|geq|ne|asymp|ldquo|rdquo|hellip);/i.test(
+          proseNoInlineCode
+        )
+      ) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Raw HTML/XML entity (&Ropf;/&zwsp;/&nbsp;/etc.) leaked in prose`);
+        failuresRef.count++;
+      }
+      if (/^\s*(?:\*\s*)?\?\?\?/m.test(proseNoInlineCode) || /#\?\?\?/.test(proseNoInlineCode) || /\?\?\?\s*$/.test(proseNoInlineCode)) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Unfinished editorial '???' marker leaked`);
+        failuresRef.count++;
+      }
+      if (/!?\[[^\]]*\]\((?!https?:\/\/|#|mailto:)[^)]+\)/.test(proseNoInlineCode)) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Unresolved relative Markdown link/image leaked`);
+        failuresRef.count++;
+      }
+      if (/\|\s*!\[[^\]]*Sketchnote/i.test(proseOnly)) {
+        console.error(`  FAIL [${file} -> ${n.id}]: Broken 1-column Sketchnote layout table leaked`);
         failuresRef.count++;
       }
       if (/\\\$\{/.test(md)) {

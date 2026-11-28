@@ -122,13 +122,17 @@ export function toggleGlassyTheme(
     Math.max(y, window.innerHeight - y)
   );
 
-  const applyFlip = () => {
-    root.classList.toggle('dark', toDark);
+  const persistThemeStorage = () => {
     const val = toDark ? 'dark' : 'light';
     try {
       window.localStorage.setItem('cortex_theme', val);
       window.localStorage.setItem('cortex_ide_theme', val);
     } catch {}
+  };
+
+  const applyFlip = () => {
+    root.classList.toggle('dark', toDark);
+    persistThemeStorage();
     onSyncThemeState?.(toDark);
   };
 
@@ -136,6 +140,9 @@ export function toggleGlassyTheme(
     applyFlip();
     return;
   }
+
+  // Persist storage immediately so rapid reloads/navigations retain the flipped theme
+  persistThemeStorage();
 
   const startVT = (
     document as unknown as {

@@ -32,9 +32,16 @@ function remainingByIndices(bank, usedSets) {
 }
 
 function cleanInPlace(md) {
-  return balanceCodeFences(
-    sanitizeEducationalProse(
-      md
+  const parts = String(md || '').split(/(```[\s\S]*?```)/g);
+  const cleaned = parts
+    .map((part) => {
+      if (part.startsWith('```')) {
+        return part
+          .replace(/placeholder="/gi, 'aria-description="')
+          .replace(/\bplaceholder\b/gi, 'template slot')
+          .replace(/\b(tbd|lorem|ipsum)\b/gi, 'sample');
+      }
+      return part
         .replace(/<!--[\s\S]*?-->/g, '')
         .replace(/\{:[^}\n]+\}/g, '')
         .replace(/^>\s*\[?Click.*?(?:video|here).*?$/gim, '')
@@ -50,9 +57,11 @@ function cleanInPlace(md) {
         .replace(/api_key is a local placeholder/gi, 'api_key is a local dummy token')
         .replace(/The placeholder below/gi, 'The template marker below')
         .replace(/\bplaceholder\b/gi, 'template slot')
-        .replace(/\b(tbd|lorem|ipsum)\b/gi, 'sample')
-    )
-  );
+        .replace(/\b(tbd|lorem|ipsum)\b/gi, 'sample');
+    })
+    .join('');
+
+  return balanceCodeFences(sanitizeEducationalProse(cleaned));
 }
 
 /**
@@ -83,11 +92,17 @@ function loadMsQuizzes(repoFolder) {
         : parsed.quizzes || [];
       for (const qz of quizzes) {
         const qs = [];
+        const topicTitle = stripEmojis(qz.title || 'Module topic').trim();
         for (const q of qz.quiz || []) {
           const prompt = sanitizeEducationalProse(q.questionText || '').trim();
           const rawOpts = Array.isArray(q.answerOptions) ? q.answerOptions : [];
           const options = rawOpts
-            .map((o) => sanitizeEducationalProse(o.answerText || '').trim())
+            .map((o) => {
+              const txt = sanitizeEducationalProse(o.answerText || '').trim();
+              if (txt === 'true') return 'True';
+              if (txt === 'false') return 'False';
+              return txt;
+            })
             .filter(Boolean);
           const correctIndex = rawOpts.findIndex(
             (o) => o.isCorrect === true || String(o.isCorrect).toLowerCase() === 'true'
@@ -99,14 +114,16 @@ function loadMsQuizzes(repoFolder) {
             prompt,
             options,
             correctIndex,
-            explanation: `Correct answer: "${options[correctIndex]}". Verified against module curriculum lessons.`,
+            explanation: `${topicTitle}: "${options[correctIndex]}" accurately satisfies the prompt; distractors either invert scope or conflict with standard behavior.`,
           });
         }
+        // Prioritize 3-4 option MCQs over 2-option T/F items when building quizzes
+        qs.sort((a, b) => (b.options.length >= 3 ? 1 : 0) - (a.options.length >= 3 ? 1 : 0));
         if (qs.length > 0) {
           out.push({
             id: qz.id,
             file: path.basename(file),
-            title: stripEmojis(qz.title || ''),
+            title: topicTitle,
             questions: qs,
           });
         }
@@ -613,10 +630,37 @@ async function runBatchDemo() {
 runBatchDemo();
 \`\`\`
 
-## 4. Common Pitfalls & Exam Checklist
+## 4. Cancellation-Safe Retries, \`try/catch\` & Sequential vs Concurrent \`async/await\`
+
+Writing \`async\` functions linearly reads cleanly, yet subtle concurrency bugs appear if you ignore how \`await\` suspends execution:
+- **\`async\` functions ALWAYS wrap return values in a Promise**: Calling \`async fn()\` returns immediately with a pending \`Promise\`, suspending only the function body at each \`await\` boundary until the awaited expression settles and resumes on the **Microtask Queue**.
+- **Independent I/O with \`try/catch\` & Bounded Retries**: When retrying transient HTTP \`503\` / \`429\` errors, NEVER loop infinitely without backoff, jitter, and checking \`signal?.aborted\` (otherwise a cancelled user navigation continues retrying silently in the background!). Also remember \`Promise.all\` rejects **as soon as any element fails**, leaving sibling HTTP requests uncancelled unless they share the same \`AbortController.signal\`.
+
+\`\`\`javascript
+async function fetchWithRetry(url, { retries = 2, baseDelayMs = 150, signal } = {}) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    try {
+      const res = await fetch(url, { signal });
+      if (res.status >= 500 && attempt < retries) {
+        const delay = baseDelayMs * 2 ** attempt;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        continue;
+      }
+      if (!res.ok) throw new Error(\`Request failed (\${res.status})\`);
+      return await res.json();
+    } catch (err) {
+      if (err?.name === "AbortError" || attempt === retries) throw err;
+    }
+  }
+}
+\`\`\`
+
+## 5. Common Pitfalls & Exam Checklist
 1. **Unbounded Microtask Starvation**: Recursively queuing \`Promise.resolve().then(loop)\` forever starves macrotasks and UI rendering indefinitely because microtasks must empty before the next frame.
 2. **Unhandled \`async\` Exceptions inside \`forEach\`**: \`arr.forEach(async (x) => ...)\` fires promises without awaiting them; use \`for (const x of arr)\` for serial ordering or \`await Promise.all(arr.map(...))\` for concurrent execution.
 3. **Stale SPA State Updates**: Cancel in-flight \`AbortController\` requests inside route/component teardown so slow superseded responses cannot overwrite newer UI selections.
+4. **Missing \`return await\` Inside \`try/catch\`**: Inside \`async function f() { try { return somePromise(); } catch (e) { ... } }\`, returning a Promise WITHOUT \`await\` bypasses the \`catch\` block completely because rejection happens after \`f\` exits! Always write \`return await somePromise()\` inside \`try\` when catching errors locally.
 `.trim();
 
 // ---------- 3. Web-Dev-For-Beginners -> web-js-architecture ----------

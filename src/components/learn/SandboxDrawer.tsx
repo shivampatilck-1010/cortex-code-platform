@@ -82,34 +82,6 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
     if (isRunning) return;
     setIsRunning(true);
     try {
-      if (langConfig.id === 'sql') {
-        const res = await fetch('/api/v1/sql/execute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            projectId: 'demo_sql_project',
-            query: code,
-            dialect: 'sqlite',
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const rows: unknown[][] = Array.isArray(data?.result?.rows)
-            ? data.result.rows
-            : [];
-          const formattedRows = rows
-            .map((r) => r.map((v) => (v === null || v === undefined ? 'NULL' : String(v))).join(' | '))
-            .join('\n');
-          setOutput({
-            status: data?.result?.error ? 'error' : 'success',
-            stdout: formattedRows || (data?.result?.error ? '' : '(Query executed successfully)'),
-            stderr: data?.result?.error || '',
-            timeMs: data?.result?.executionTimeMs ?? 0,
-          });
-          return;
-        }
-      }
-
       const file: ProjectFile = {
         id: 'sandbox-drawer-file',
         name: filename,
@@ -125,7 +97,11 @@ export const SandboxDrawer: React.FC<SandboxDrawerProps> = ({
       });
       setOutput({
         status: res.status,
-        stdout: res.stdout || '',
+        stdout:
+          res.stdout ||
+          (langConfig.id === 'sql' && res.status === 'success' && !res.stderr
+            ? '(Query executed successfully)'
+            : ''),
         stderr: res.stderr || '',
         timeMs: res.executionTimeMs,
       });

@@ -209,6 +209,8 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
                   <button
                     key={idx}
                     type="button"
+                    role="checkbox"
+                    aria-checked={checked}
                     onClick={() => onToggleStep(idx)}
                     className="w-full flex items-start gap-2.5 text-left rounded-lg px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-[#1A1D24] transition-colors"
                   >

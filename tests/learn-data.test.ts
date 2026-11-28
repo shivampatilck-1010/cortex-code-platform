@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { detectEmojisInText } from './test-utils';
+import { resolveLabTestCases } from '../src/lib/execution/lab-runner';
 import {
   COURSE_CATEGORIES,
   COURSE_TRACKS,
@@ -327,7 +329,10 @@ function main(): void {
     const found = findLessonInCourse(pyCourse, 'py-m2-notes');
     assert.ok(found);
     assert.equal(found.moduleIndex, 1);
-    assert.equal(found.flatIndex, 5);
+    assert.equal(found.flatIndex, 4);
+    const pyMidterm = findLessonInCourse(pyCourse, 'py-m1-exam');
+    assert.ok(pyMidterm);
+    assert.equal(pyMidterm.moduleIndex, 4);
     assert.equal(findLessonInCourse(pyCourse, 'missing-lesson'), undefined);
   });
 
@@ -345,14 +350,21 @@ function main(): void {
       'src/data/courses/stats.ts',
       'src/data/courses/index.ts',
       'src/components/learn/CoursePoster.tsx',
+      'src/components/learn/inlineMarkdown.tsx',
       'src/components/learn/NotesLessonView.tsx',
       'src/components/learn/RevisionLessonView.tsx',
+      'src/components/learn/QuizLessonView.tsx',
+      'src/components/learn/ExamLessonView.tsx',
+      'src/components/learn/SandboxDrawer.tsx',
       'src/lib/execution/lab-runner.ts',
       'src/hooks/useCortexTheme.ts',
       'src/hooks/useLearnProgress.ts',
       'src/hooks/index.ts',
       'src/app/globals.css',
       'scripts/ingest-courses.mjs',
+      'scripts/parsers.mjs',
+      'scripts/question-banks-cs.mjs',
+      'scripts/question-banks-ingested.mjs',
       'scripts/build-ingested-courses.mjs',
       'scripts/build-dsa-pycore-courses.mjs',
       'scripts/build-sql-cpp-courses.mjs',
@@ -651,6 +663,42 @@ ORDER BY total_spend DESC, dept ASC;`;
       rows5.map((r) => Object.values(r).join('|')).join('\n'),
       sqlLab5.testCases![0].expectedStdout
     );
+  });
+
+  runSection('7. IDE-Linked Python Lab I/O Contract Execution (two-sum & valid-parentheses)', () => {
+    const pyCourse = getCourseByIdOrSlug('python-dsa')!;
+    const py1 = findLessonInCourse(pyCourse, 'py-m1-lab')!.item as LabLesson;
+    const py2 = findLessonInCourse(pyCourse, 'py-m2-lab')!.item as LabLesson;
+
+    const twoSumCases = resolveLabTestCases(py1);
+    assert.ok(twoSumCases.length >= 2);
+    const twoSumImpl = py1.starterCode.replace(
+      '    # TODO: use a dict for O(n) complement lookup\n    pass',
+      '    seen = {}\n    for i, num in enumerate(nums):\n        diff = target - num\n        if diff in seen:\n            return [seen[diff], i]\n        seen[num] = i\n    return []'
+    );
+    assert.notEqual(twoSumImpl, py1.starterCode, 'py-m1-lab starterCode placeholder mismatch');
+    for (const tc of twoSumCases) {
+      const stdout = execFileSync('python', ['-c', twoSumImpl], {
+        input: tc.stdin,
+        encoding: 'utf8',
+      }).trim();
+      assert.equal(stdout, tc.expectedStdout.trim(), `py-m1-lab (${tc.id}) stdout mismatch`);
+    }
+
+    const validParensCases = resolveLabTestCases(py2);
+    assert.ok(validParensCases.length >= 2);
+    const validParensImpl = py2.starterCode.replace(
+      '    # TODO: use a LIFO stack and closing-to-opening dictionary\n    return False',
+      '    pairs = {")": "(", "]": "[", "}": "{"}\n    stack = []\n    for ch in s:\n        if ch in pairs:\n            if not stack or stack.pop() != pairs[ch]:\n                return False\n        else:\n            stack.append(ch)\n    return len(stack) == 0'
+    );
+    assert.notEqual(validParensImpl, py2.starterCode, 'py-m2-lab starterCode placeholder mismatch');
+    for (const tc of validParensCases) {
+      const stdout = execFileSync('python', ['-c', validParensImpl], {
+        input: tc.stdin,
+        encoding: 'utf8',
+      }).trim();
+      assert.equal(stdout, tc.expectedStdout.trim(), `py-m2-lab (${tc.id}) stdout mismatch`);
+    }
   });
 
   console.log('All M1 learn-data tests passed.');

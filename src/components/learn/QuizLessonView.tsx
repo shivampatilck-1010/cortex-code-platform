@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
+import { renderInlineMarkdown } from './inlineMarkdown';
 import type { QuizLesson } from '@/types/learn';
 
 interface QuizLessonViewProps {
@@ -105,7 +106,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
                   <span className="font-mono text-[#64748B] dark:text-zinc-400 mr-2">
                     {qIdx + 1}.
                   </span>
-                  {q.prompt}
+                  {renderInlineMarkdown(q.prompt)}
                 </div>
                 {submitted && (
                   <span className="shrink-0 mt-0.5">
@@ -164,7 +165,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
                       <span className="font-mono text-[11.5px] opacity-70 mr-2.5">
                         {String.fromCharCode(65 + optIdx)}.
                       </span>
-                      {opt}
+                      {renderInlineMarkdown(opt)}
                     </button>
                   );
                 })}
@@ -178,7 +179,7 @@ export const QuizLessonView: React.FC<QuizLessonViewProps> = ({
                       : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                   }`}
                 >
-                  {q.explanation}
+                  {renderInlineMarkdown(q.explanation)}
                 </div>
               )}
             </div>

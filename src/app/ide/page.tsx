@@ -780,6 +780,15 @@ function CloudIDEPageInner() {
     setFiles((prev) =>
       prev.map((f) => (f.id === activeFileId ? { ...f, content: newContent } : f))
     );
+    if (
+      activeLabContext &&
+      (!activeLabContext.fileId || activeLabContext.fileId === activeFileId) &&
+      typeof window !== 'undefined'
+    ) {
+      try {
+        window.localStorage.setItem(`cortex_learn_lab_code_${activeLabContext.lesson.id}`, newContent);
+      } catch {}
+    }
     if (collabBrokerRef.current) {
       collabBrokerRef.current.broadcastFileChange(activeFileId, newContent);
     }
@@ -1063,20 +1072,22 @@ function CloudIDEPageInner() {
         );
 
         let data: any = null;
-        try {
-          const res = await fetch('/api/v1/sql/execute', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              projectId: projectId || getGuestSqlProjectId(),
-              query: currentActive.content,
-              dialect: selectedSqlDialect,
-            }),
-          });
-          if (res.ok) {
-            data = await res.json();
-          }
-        } catch {}
+        if (!activeLabContext && !activeLearnSnippet) {
+          try {
+            const res = await fetch('/api/v1/sql/execute', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                projectId: projectId || getGuestSqlProjectId(),
+                query: currentActive.content,
+                dialect: selectedSqlDialect,
+              }),
+            });
+            if (res.ok) {
+              data = await res.json();
+            }
+          } catch {}
+        }
 
         const isUnavailable =
           !data ||
@@ -1417,20 +1428,22 @@ function CloudIDEPageInner() {
           let timeMs = 0;
 
           let sqlApiData: any = null;
-          try {
-            const res = await fetch('/api/v1/sql/execute', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                projectId: projectId || 'demo_sql_project',
-                query: targetFile.content,
-                dialect: selectedSqlDialect,
-              }),
-            });
-            if (res.ok) {
-              sqlApiData = await res.json();
-            }
-          } catch {}
+          if (!activeLabContext && !activeLearnSnippet) {
+            try {
+              const res = await fetch('/api/v1/sql/execute', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  projectId: projectId || 'demo_sql_project',
+                  query: targetFile.content,
+                  dialect: selectedSqlDialect,
+                }),
+              });
+              if (res.ok) {
+                sqlApiData = await res.json();
+              }
+            } catch {}
+          }
 
           const isSqlUnavailable =
             !sqlApiData ||
@@ -1748,11 +1761,31 @@ function CloudIDEPageInner() {
     async (course: Course, lab: LabLesson, forceResetStarter = false) => {
       const targetLang = getLanguageConfig(lab.language || 'python');
       const fileName = getLabFileName(lab, targetLang);
+      const labStorageKey = `cortex_learn_lab_code_${lab.id}`;
+      let savedLabCode: string | null = null;
+      if (typeof window !== 'undefined') {
+        try {
+          if (forceResetStarter) {
+            window.localStorage.removeItem(labStorageKey);
+          } else {
+            const stored = window.localStorage.getItem(labStorageKey);
+            if (stored && stored.trim().length > 0) {
+              savedLabCode = stored;
+            }
+          }
+        } catch {}
+      }
+      const existingLabFile = filesRef.current.find(
+        (f) => !f.isFolder && f.name.toLowerCase() === fileName.toLowerCase()
+      );
+      const shouldApplySaved = Boolean(
+        savedLabCode && (!existingLabFile || existingLabFile.content.trim() === lab.starterCode.trim())
+      );
       const resolvedFile = await upsertWorkspaceFile({
         fileName,
-        content: lab.starterCode,
+        content: savedLabCode ?? lab.starterCode,
         targetLang,
-        forceOverwrite: forceResetStarter,
+        forceOverwrite: forceResetStarter || shouldApplySaved,
         idPrefix: `lab_${lab.id}`,
       });
 
@@ -1994,6 +2027,7 @@ function CloudIDEPageInner() {
       try {
         const raw = window.sessionStorage.getItem('cortex_ide_pending_snippet');
         if (raw) {
+          window.sessionStorage.removeItem('cortex_ide_pending_snippet');
           const parsed = JSON.parse(raw) as Partial<ActiveLearnSnippetContext>;
           if (typeof parsed.code === 'string' && parsed.code.trim().length > 0) {
             void hydrateSnippetContext({

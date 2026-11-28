@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
 import { ArrowLeft, ArrowRight, Check, Code2, Copy } from 'lucide-react';
+import { renderGfmTextChildren, renderInlineMarkdown } from './inlineMarkdown';
 import type { CourseAttribution, NotesCodeBlock, NotesLesson } from '@/types/learn';
 
 interface NotesLessonViewProps {
@@ -107,12 +108,50 @@ function extractMarkdownHeadings(markdown: string): MarkdownHeading[] {
 
 function splitTableCells(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-  return trimmed.split('|').map((c) => c.trim());
+  const cells: string[] = [];
+  let buf = '';
+  let inBacktick = false;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '\\' && i + 1 < trimmed.length) {
+      const next = trimmed[i + 1];
+      if (next === '|') {
+        buf += '|';
+        i++;
+        continue;
+      }
+      buf += ch;
+      continue;
+    }
+    if (ch === '`') {
+      inBacktick = !inBacktick;
+      buf += ch;
+      continue;
+    }
+    if (ch === '|' && !inBacktick) {
+      cells.push(buf.trim());
+      buf = '';
+      continue;
+    }
+    buf += ch;
+  }
+  cells.push(buf.trim());
+  return cells;
 }
 
 function isTableSeparator(line: string): boolean {
   const trimmed = line.trim();
-  return /^\|?(\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(trimmed);
+  return trimmed.includes('|') && /^\|?(?:\s*:?-+:?\s*\|)*\s*:?-+:?\s*\|?$/.test(trimmed);
+}
+
+function hashSnippet(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
 }
 
 function splitMarkdownSegments(markdown: string): MarkdownSegment[] {
@@ -168,23 +207,6 @@ function splitMarkdownSegments(markdown: string): MarkdownSegment[] {
   return segments;
 }
 
-function renderInlineCode(text: string): React.ReactNode {
-  const parts = text.split(/(`[^`]+`)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      return (
-        <code
-          key={idx}
-          className="font-mono text-[13px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/[0.08] text-[#0F172A] dark:text-[#F3912E]"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
-  });
-}
-
 function getNodeText(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map(getNodeText).join('');
@@ -216,7 +238,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
     window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1500);
   };
 
-  const tldr = lesson.tldr ?? [];
+  const rawTldr = lesson.tldr ?? [];
   const sections = lesson.sections ?? [];
   const keyTakeaways = lesson.keyTakeaways ?? [];
   const hasMarkdown = Boolean(lesson.markdown && lesson.markdown.trim().length > 0);
@@ -231,6 +253,15 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
       text: sec.heading,
     }));
   }, [hasMarkdown, lesson.markdown, sections]);
+
+  const tldr = useMemo(() => {
+    if (rawTldr.length > 0) return rawTldr;
+    const topHeadings = outlineHeadings
+      .filter((h) => h.level === 2)
+      .slice(0, 4)
+      .map((h) => h.text);
+    return topHeadings;
+  }, [rawTldr, outlineHeadings]);
 
   const markdownSegments = useMemo(() => {
     if (!hasMarkdown || !lesson.markdown) return [];
@@ -272,7 +303,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
             </div>
             <ul className="list-disc pl-5 space-y-1.5 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
               {tldr.map((pt, idx) => (
-                <li key={idx}>{renderInlineCode(pt)}</li>
+                <li key={idx}>{renderInlineMarkdown(pt)}</li>
               ))}
             </ul>
           </div>
@@ -295,7 +326,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                               key={hIdx}
                               className="px-4 py-2.5 font-mono text-[12px] font-semibold text-[#64748B] dark:text-zinc-300 whitespace-nowrap"
                             >
-                              {renderInlineCode(header)}
+                              {renderInlineMarkdown(header)}
                             </th>
                           ))}
                         </tr>
@@ -308,7 +339,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                                 key={cIdx}
                                 className="px-4 py-2.5 text-[#0F172A] dark:text-zinc-200 text-[13px] align-top"
                               >
-                                {renderInlineCode(cell)}
+                                {renderInlineMarkdown(cell)}
                               </td>
                             ))}
                           </tr>
@@ -352,7 +383,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                     },
                     p: ({ children }) => (
                       <p className="text-[15.5px] leading-[1.75] text-slate-700 dark:text-zinc-300 my-3">
-                        {children}
+                        {renderGfmTextChildren(children)}
                       </p>
                     ),
                     ul: ({ children }) => (
@@ -365,10 +396,33 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                         {children}
                       </ol>
                     ),
-                    li: ({ children }) => <li>{children}</li>,
+                    li: ({ children }) => {
+                      const arr = React.Children.toArray(children);
+                      const first = arr[0];
+                      if (typeof first === 'string') {
+                        const taskMatch = first.match(/^\[([ xX])\]\s+([\s\S]*)$/);
+                        if (taskMatch) {
+                          const checked = taskMatch[1].toLowerCase() === 'x';
+                          const rest = [taskMatch[2], ...arr.slice(1)];
+                          return (
+                            <li className="list-none -ml-5 flex items-start gap-2">
+                              <input
+                                type="checkbox"
+                                readOnly
+                                checked={checked}
+                                aria-label={checked ? 'Completed task' : 'Task item'}
+                                className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded accent-[#F3912E]"
+                              />
+                              <span>{renderGfmTextChildren(rest)}</span>
+                            </li>
+                          );
+                        }
+                      }
+                      return <li>{renderGfmTextChildren(children)}</li>;
+                    },
                     blockquote: ({ children }) => (
                       <blockquote className="my-4 rounded-xl border-l-4 border-l-[#F3912E] border border-[#E2E8F0] dark:border-white/[0.07] bg-white dark:bg-[#22252C] px-4 py-3 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
-                        {children}
+                        {renderGfmTextChildren(children)}
                       </blockquote>
                     ),
                     a: ({ href, children }) => (
@@ -408,7 +462,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                       }
 
                       const resolved = normalizeIdeLanguage(langMatch?.[1] || '');
-                      const blockKey = `md-code-${sIdx}-${rawCode.slice(0, 24)}`;
+                      const blockKey = `md-code-${sIdx}-${hashSnippet(rawCode)}-${rawCode.length}`;
                       return (
                         <div className="my-4 rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-white/[0.08] bg-[#12141A] text-zinc-100">
                           <div className="h-10 px-3.5 bg-[#1A1D25] border-b border-white/[0.07] flex items-center justify-between text-[12px] font-mono text-zinc-300">
@@ -472,7 +526,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                 key={idx}
                 className="text-[15.5px] leading-[1.75] text-slate-700 dark:text-zinc-300"
               >
-                {renderInlineCode(p)}
+                {renderInlineMarkdown(p)}
               </p>
             ))}
 
@@ -490,7 +544,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                   {sec.callout.kind} · {sec.callout.title}
                 </div>
                 <p className="text-[14px] leading-relaxed text-slate-700 dark:text-zinc-300">
-                  {renderInlineCode(sec.callout.body)}
+                  {renderInlineMarkdown(sec.callout.body)}
                 </p>
               </div>
             )}
@@ -507,7 +561,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                 </div>
                 <ol className="list-decimal pl-5 space-y-1 text-[14px] leading-relaxed text-slate-700 dark:text-zinc-300">
                   {sec.workedExample.walkthroughSteps.map((step, sIdx) => (
-                    <li key={sIdx}>{renderInlineCode(step)}</li>
+                    <li key={sIdx}>{renderInlineMarkdown(step)}</li>
                   ))}
                 </ol>
                 <div className="font-mono text-[12px] pt-1.5 border-t border-[#F3912E]/20 text-emerald-600 dark:text-emerald-400">
@@ -531,7 +585,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                           key={hIdx}
                           className="px-4 py-2.5 font-mono text-[11.5px] font-semibold text-[#64748B] dark:text-zinc-400"
                         >
-                          {header}
+                          {renderInlineMarkdown(header)}
                         </th>
                       ))}
                     </tr>
@@ -544,7 +598,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
                             key={cIdx}
                             className="px-4 py-2.5 text-[#0F172A] dark:text-zinc-200 font-mono text-[12.5px]"
                           >
-                            {renderInlineCode(cell)}
+                            {renderInlineMarkdown(cell)}
                           </td>
                         ))}
                       </tr>
@@ -598,7 +652,7 @@ export const NotesLessonView: React.FC<NotesLessonViewProps> = ({
             </div>
             <ul className="list-disc pl-5 space-y-1.5 text-[14.5px] leading-relaxed text-slate-700 dark:text-zinc-300">
               {keyTakeaways.map((item, idx) => (
-                <li key={idx}>{renderInlineCode(item)}</li>
+                <li key={idx}>{renderInlineMarkdown(item)}</li>
               ))}
             </ul>
           </div>

@@ -214,6 +214,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
 
   return (
     <div
+      data-player-hydrated={hydrated ? 'true' : 'false'}
       className={`h-screen w-screen overflow-hidden flex flex-col bg-[#F4F6F9] dark:bg-[#15181E] text-[#0F172A] dark:text-zinc-100 antialiased ${
         isDarkMode ? 'dark' : ''
       }`}
@@ -400,6 +401,7 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
                                 type="button"
                                 onClick={() => selectItem(item)}
                                 data-testid={`syllabus-item-${item.id}`}
+                                data-lesson-type={item.type}
                                 className={`relative w-full px-3 py-2 rounded-lg flex items-start gap-2.5 text-left transition-colors ${
                                   isActive
                                     ? 'bg-[#F3912E]/12 dark:bg-[#F3912E]/15 text-[#0F172A] dark:text-white'

@@ -12,13 +12,14 @@ export function sanitizeEducationalProse(text) {
     .trim();
 }
 
-function convertInlineRst(line) {
-  return String(line || '')
+function convertInlineRst(line, extLinksMap = null) {
+  let s = String(line || '')
     .replace(/``([^`]+)``/g, '`$1`')
     .replace(
-      /:(?:(?:py|c):)?(?:func|meth|class|mod|data|const|exc|attr|keyword|file|envvar|command|option|program|samp|literal|dfn|term|kbd|opcode):`[!~]?([^`<]+?)(?:\s*<[^>]+>)?`/g,
+      /:(?:(?:py|c):)?(?:func|meth|class|mod|data|const|exc|attr|keyword|file|envvar|command|option|program|samp|literal|dfn|term|kbd|opcode|code):`[!~]?([^`<]+?)(?:\s*<[^>]+>)?`/g,
       '`$1`'
     )
+    .replace(/:abbr:`([^`<]+)`/g, '$1')
     .replace(/:(?:ref|doc):`([^`<]+?)\s*(?:<[^>]+>)?`/g, '**$1**')
     .replace(/:(?:pep|rfc):`(\d+)`/gi, (_, num, offset, str) => {
       const prefix = str.slice(Math.max(0, offset - 5), offset).toLowerCase().includes('rfc') ? 'RFC' : 'PEP';
@@ -26,7 +27,11 @@ function convertInlineRst(line) {
     })
     .replace(/:(?:issue|gh):`(\d+)`/gi, 'Issue #$1')
     .replace(/`([^`<]+?)\s*<(https?:\/\/[^>]+)>`_/g, '[$1]($2)')
-    .replace(/`([^`<]+?)`_/g, '$1');
+    .replace(/`([^`<]+?)`_/g, (_, label) => {
+      const url = extLinksMap ? extLinksMap.get(label.trim().toLowerCase()) : null;
+      return url ? `[${label}](${url})` : label;
+    });
+  return s;
 }
 
 /**
@@ -34,6 +39,14 @@ function convertInlineRst(line) {
  */
 export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
   const lines = String(rstRaw || '').replace(/\r\n/g, '\n').split('\n');
+  const extLinksMap = new Map();
+  for (const raw of lines) {
+    const extMatch = raw.match(/^\.\.\s+_([^:\n]+):\s+(https?:\/\/\S+)\s*$/);
+    if (extMatch) {
+      extLinksMap.set(extMatch[1].trim().toLowerCase(), extMatch[2].trim());
+    }
+  }
+
   const out = [];
   let i = 0;
   let inCodeBlock = false;
@@ -44,8 +57,8 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
   while (i < lines.length) {
     const line = lines[i];
 
-    // Skip Sphinx anchor labels like .. _tut-classes:
-    if (/^\.\.\s+_[a-zA-Z0-9_.-]+:\s*$/.test(line)) {
+    // Skip Sphinx anchor labels & external hyperlink target definitions
+    if (/^\s*\.\.\s+_[a-zA-Z0-9_.-]+:\s*$/.test(line) || /^\s*\.\.\s+_[^:\n]+:\s+https?:\/\/\S+\s*$/.test(line)) {
       i++;
       continue;
     }
@@ -69,7 +82,7 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
       }
     }
 
-    // Handle skipped directives (index, doctest setup, section meta)
+    // Handle skipped directives or comment blocks
     if (inSkippedDirective) {
       if (line.trim() === '' || line.search(/\S/) > skipIndent) {
         i++;
@@ -90,16 +103,16 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
         name === 'sourcecode' ||
         name === 'doctest' ||
         name === 'testcode' ||
-        name === 'testoutput'
+        name === 'testoutput' ||
+        name === 'parsed-literal'
       ) {
-        const lang = name === 'testoutput' ? 'text' : arg === 'python3' || !arg ? 'python' : arg;
+        const lang = name === 'testoutput' || name === 'parsed-literal' ? 'text' : arg === 'python3' || !arg ? 'python' : arg;
         i++;
         while (i < lines.length && (lines[i].trim() === '' || /^\s*:[\w-]+:/.test(lines[i]))) {
           i++;
         }
-        if (i < lines.length) {
-          codeIndent = Math.max(indent + 1, lines[i].search(/\S/));
-          if (codeIndent < 0) codeIndent = indent + 3;
+        if (i < lines.length && lines[i].search(/\S/) > indent) {
+          codeIndent = lines[i].search(/\S/);
           inCodeBlock = true;
           out.push(`\`\`\`${lang}`);
         }
@@ -112,7 +125,9 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
         name === 'class' ||
         name === 'data' ||
         name === 'attribute' ||
-        name === 'exception'
+        name === 'exception' ||
+        name === 'c:function' ||
+        name === 'c:macro'
       ) {
         i++;
         while (i < lines.length && /^\s*:[\w-]+:/.test(lines[i])) {
@@ -123,13 +138,12 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
       }
 
       if (name === 'rubric') {
-        out.push(`\n### ${convertInlineRst(arg)}\n`);
+        out.push(`\n### ${convertInlineRst(arg, extLinksMap)}\n`);
         i++;
         continue;
       }
 
       if (name === 'only') {
-        // Unwrap prose cleanly without showing raw ".. only:: html"
         i++;
         continue;
       }
@@ -141,27 +155,37 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
         name === 'seealso' ||
         name === 'versionadded' ||
         name === 'versionchanged' ||
-        name === 'deprecated'
+        name === 'deprecated' ||
+        name === 'impl-detail' ||
+        name === 'versionremoved'
       ) {
-        const label = name.toUpperCase();
-        out.push(arg ? `> **${label}**: ${convertInlineRst(arg)}` : `> **${label}**:`);
+        const label = name === 'impl-detail' ? 'CPYTHON IMPLEMENTATION NOTE' : name.toUpperCase();
+        out.push(arg ? `> **${label}**: ${convertInlineRst(arg, extLinksMap)}` : `> **${label}**:`);
         i++;
         continue;
       }
 
-      if (
-        name === 'index' ||
-        name === 'toctree' ||
-        name === 'highlight' ||
-        name === 'sectionauthor' ||
-        name === 'testsetup' ||
-        name === 'testcleanup'
-      ) {
-        inSkippedDirective = true;
-        skipIndent = indent;
-        i++;
-        continue;
-      }
+      // Skip index, toctree, highlight, meta, tabularcolumns, or unhandled Sphinx directives
+      inSkippedDirective = true;
+      skipIndent = indent;
+      i++;
+      continue;
+    }
+
+    // Footnote directives (must run before generic RST comment skip)
+    if (/^\s*\.\.\s+\[#[^\]]*\]/.test(line)) {
+      const fnBody = line.trim().replace(/^\.\.\s+\[#[^\]]*\]\s*/, '');
+      out.push(`- ${convertInlineRst(fnBody, extLinksMap)}`);
+      i++;
+      continue;
+    }
+
+    // Generic RST comments (e.g. ".. %", ".. XXX ...", ".. comment")
+    if (/^\s*\.\.(?:\s+.*|\s*)$/.test(line)) {
+      inSkippedDirective = true;
+      skipIndent = Math.max(0, line.search(/\S/));
+      i++;
+      continue;
     }
 
     // Check overline+underline pattern FIRST (e.g. ***\nTitle\n***) so top rule isn't emitted
@@ -175,7 +199,7 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
     ) {
       const ch = thirdLine.trim()[0];
       const prefix = ch === '*' || ch === '#' ? '#' : ch === '=' ? '##' : '###';
-      out.push(`${prefix} ${convertInlineRst(nextLine.trim())}`);
+      out.push(`${prefix} ${convertInlineRst(nextLine.trim(), extLinksMap)}`);
       out.push('');
       i += 3;
       continue;
@@ -189,19 +213,25 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
     ) {
       const ch = nextLine.trim()[0];
       const prefix = ch === '*' || ch === '#' ? '#' : ch === '=' ? '##' : '###';
-      out.push(`${prefix} ${convertInlineRst(line.trim())}`);
+      out.push(`${prefix} ${convertInlineRst(line.trim(), extLinksMap)}`);
       out.push('');
       i += 2;
       continue;
     }
 
-    // Double-colon code blocks (`foo::` followed by indented >>> prompt or python statements)
+    // Double-colon code blocks (`foo::` or standalone `::` followed by indented code)
     if (/::\s*$/.test(line) && !line.trim().startsWith('..')) {
-      const cleanedLead = convertInlineRst(line.replace(/::\s*$/, ':'));
-      if (cleanedLead.trim()) out.push(cleanedLead);
+      const baseIndent = Math.max(0, line.search(/\S/));
+      const trimmed = line.trim();
+      if (trimmed !== '::') {
+        const cleanedLead = convertInlineRst(line.replace(/\s*::\s*$/, ':'), extLinksMap);
+        if (cleanedLead.trim() && cleanedLead.trim() !== ':') {
+          out.push(cleanedLead);
+        }
+      }
       i++;
       while (i < lines.length && lines[i].trim() === '') i++;
-      if (i < lines.length && lines[i].search(/\S/) > 0) {
+      if (i < lines.length && lines[i].search(/\S/) > baseIndent) {
         codeIndent = lines[i].search(/\S/);
         inCodeBlock = true;
         out.push('```python');
@@ -209,15 +239,7 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
       continue;
     }
 
-    // Clean footnote directives and inline RST roles
-    if (/^\.\.\s+\[#[^\]]*\]/.test(line.trim())) {
-      const fnBody = line.trim().replace(/^\.\.\s+\[#[^\]]*\]\s*/, '');
-      out.push(`- ${convertInlineRst(fnBody)}`);
-      i++;
-      continue;
-    }
-
-    out.push(convertInlineRst(line).replace(/\[#\w*\]_/g, ''));
+    out.push(convertInlineRst(line, extLinksMap).replace(/\[#\w*\]_/g, ''));
     i++;
   }
 
@@ -233,22 +255,142 @@ export function parseRstToMarkdown(rstRaw, headingFilterRegex = null) {
   return md;
 }
 
-function decodeXmlEntities(text) {
+const NAMED_XML_ENTITIES = {
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ldquo: '"',
+  rdquo: '"',
+  lsquo: "'",
+  rsquo: "'",
+  mdash: ' — ',
+  ndash: '–',
+  hellip: '...',
+  nbsp: ' ',
+  zwsp: '',
+  ge: '>=',
+  geq: '>=',
+  le: '<=',
+  leq: '<=',
+  ne: '≠',
+  asymp: '≈',
+  times: '×',
+  pm: '±',
+  plusmn: '±',
+  radic: '√',
+  infin: '∞',
+  rarr: '→',
+  larr: '←',
+  harr: '↔',
+  sigma: 'σ',
+  Sigma: 'Σ',
+  mu: 'μ',
+  alpha: 'α',
+  beta: 'β',
+  gamma: 'γ',
+  delta: 'δ',
+  lambda: 'λ',
+  theta: 'θ',
+  pi: 'π',
+  sum: '∑',
+  prod: '∏',
+  Ropf: 'ℝ',
+  Nopf: 'ℕ',
+  Zopf: 'ℤ',
+  Qopf: 'ℚ',
+};
+
+export function decodeXmlEntities(text) {
   return String(text || '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&mdash;/g, ' — ')
-    .replace(/&ndash;/g, '–')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&ge;/g, '>=')
-    .replace(/&le;/g, '<=');
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : '';
+    })
+    .replace(
+      /&(lt|gt|quot|apos|ldquo|rdquo|lsquo|rsquo|mdash|ndash|hellip|nbsp|zwsp|geq?|leq?|ne|asymp|times|pm|plusmn|radic|infin|rarr|larr|harr|sigma|Sigma|mu|alpha|beta|gamma|delta|lambda|theta|pi|sum|prod|Ropf|Nopf|Zopf|Qopf);/g,
+      (_, name) => NAMED_XML_ENTITIES[name] ?? `&${name};`
+    )
+    .replace(/&amp;/g, '&');
+}
+
+const SGML_CODE_TAGS_RE =
+  /<(?:command|literal|structname|structfield|type|function|varname|replaceable|filename|token|keycap|envar|systemitem|application|prompt|userinput|computeroutput|parameter|classname)[^>]*>([\s\S]*?)<\/(?:command|literal|structname|structfield|type|function|varname|replaceable|filename|token|keycap|envar|systemitem|application|prompt|userinput|computeroutput|parameter|classname)>/gi;
+
+function resolveXrefLabel(id, idTitleMap) {
+  if (idTitleMap && idTitleMap.has(id)) {
+    return idTitleMap.get(id);
+  }
+  return id
+    .replace(/^(?:mvcc|ddl|dml|sql|indexes|queries|plpgsql|datatype|func|xact)-/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .trim();
+}
+
+function sgmlFragmentToInlineMd(fragment, idTitleMap) {
+  let out = String(fragment || '')
+    .replace(/<co\b[^>]*\/?>/gi, '')
+    .replace(SGML_CODE_TAGS_RE, '`$1`')
+    .replace(/<(?:emphasis|firstterm|quote|guilabel)[^>]*>([\s\S]*?)<\/(?:emphasis|firstterm|quote|guilabel)>/gi, '**$1**')
+    .replace(/<citation>([\s\S]*?)<\/citation>/gi, '[$1]')
+    .replace(/<xref\s+linkend="([^"]+)"\s*\/?>/gi, (_, id) => `**${resolveXrefLabel(id, idTitleMap)}**`)
+    .replace(/<link[^>]*>([\s\S]*?)<\/link>/gi, '$1')
+    .replace(/<[^>]+>/g, ' ');
+  return decodeXmlEntities(out).replace(/\s+/g, ' ').trim();
+}
+
+function renderSgmlTableToMarkdown(innerHtml, idTitleMap) {
+  const titleMatch = innerHtml.match(/<title>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? sgmlFragmentToInlineMd(titleMatch[1], idTitleMap) : '';
+
+  const parseRows = (sectionXml) => {
+    const rows = [];
+    const rowMatches = sectionXml.match(/<row[^>]*>[\s\S]*?<\/row>/gi) || [];
+    for (const rowXml of rowMatches) {
+      const cells = [];
+      const entryMatches = rowXml.match(/<entry[^>]*>[\s\S]*?<\/entry>/gi) || [];
+      for (const entryXml of entryMatches) {
+        const content = entryXml.replace(/^<entry[^>]*>|<\/entry>$/gi, '');
+        const cleanCell = sgmlFragmentToInlineMd(content, idTitleMap).replace(/\|/g, '\\|');
+        cells.push(cleanCell || ' ');
+      }
+      if (cells.length > 0) rows.push(cells);
+    }
+    return rows;
+  };
+
+  const theadMatch = innerHtml.match(/<thead[^>]*>([\s\S]*?)<\/thead>/i);
+  const tbodyMatch = innerHtml.match(/<tbody[^>]*>([\s\S]*?)<\/tbody>/i);
+
+  let headerRows = theadMatch ? parseRows(theadMatch[1]) : [];
+  let bodyRows = tbodyMatch ? parseRows(tbodyMatch[1]) : [];
+  if (headerRows.length === 0 && bodyRows.length > 0) {
+    headerRows = [bodyRows[0]];
+    bodyRows = bodyRows.slice(1);
+  }
+  if (headerRows.length === 0) return '';
+
+  const header = headerRows[headerRows.length - 1];
+  const colCount = Math.max(header.length, ...bodyRows.map((r) => r.length));
+  const padRow = (row) => Array.from({ length: colCount }, (_, idx) => row[idx] ?? ' ');
+
+  const mdLines = [];
+  if (title) mdLines.push(`#### ${title}`, '');
+  mdLines.push(`| ${padRow(header).join(' | ')} |`);
+  mdLines.push(`| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`);
+  for (const row of bodyRows) {
+    mdLines.push(`| ${padRow(row).join(' | ')} |`);
+  }
+  return `\n\n${mdLines.join('\n')}\n\n`;
 }
 
 /**
- * Converts PostgreSQL DocBook SGML manual chapters into crisp Markdown with SQL code fences & tables.
+ * Converts PostgreSQL DocBook SGML manual chapters into crisp Markdown with SQL code fences & GFM tables.
  */
 export function parseSgmlToMarkdown(sgmlRaw) {
   let s = String(sgmlRaw || '')
@@ -256,18 +398,51 @@ export function parseSgmlToMarkdown(sgmlRaw) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<indexterm[\s\S]*?<\/indexterm>/gi, '');
 
+  const idTitleMap = new Map();
+  s.replace(/<(?:chapter|sect1|sect2|sect3|table|figure|example)[^>]*\bid="([^"]+)"[^>]*>\s*<title>([\s\S]*?)<\/title>/gi, (_, id, rawTitle) => {
+    const clean = decodeXmlEntities(rawTitle.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (clean) idTitleMap.set(id, clean);
+    return _;
+  });
+
   // Preserve programlisting & screen code blocks cleanly first via token placeholders
-  const codeBlocks = [];
+  const preservedBlocks = [];
+  const pushPreserved = (md) => {
+    const token = `__CORTEX_SGML_BLOCK_${preservedBlocks.length}__`;
+    preservedBlocks.push(md);
+    return token;
+  };
+
   s = s.replace(/<(programlisting|screen|synopsis)>([\s\S]*?)<\/\1>/gi, (_, tag, inner) => {
     const strippedInner = inner
       .replace(/<co\b[^>]*\/?>/gi, '')
       .replace(/<\/?[a-zA-Z][a-zA-Z0-9_.:-]*\b[^>]*\/?>/g, '');
     const cleanInner = decodeXmlEntities(strippedInner).trim();
     const lang = tag.toLowerCase() === 'programlisting' ? 'sql' : 'text';
-    const token = `__CORTEX_SGML_BLOCK_${codeBlocks.length}__`;
-    codeBlocks.push(`\n\`\`\`${lang}\n${cleanInner}\n\`\`\`\n`);
-    return token;
+    return pushPreserved(`\n\`\`\`${lang}\n${cleanInner}\n\`\`\`\n`);
   });
+
+  // Preserve DocBook <table> and <informaltable> structures as crisp GFM tables before stripping tags
+  s = s.replace(/<(?:table|informaltable)[^>]*>([\s\S]*?)<\/(?:table|informaltable)>/gi, (_, inner) => {
+    const tableMd = renderSgmlTableToMarkdown(inner, idTitleMap);
+    return tableMd ? pushPreserved(tableMd) : '';
+  });
+
+  // Parse <variablelist> and <calloutlist> into clean bullet lists before paragraph flattening
+  s = s.replace(/<varlistentry[^>]*>\s*([\s\S]*?)\s*<\/varlistentry>/gi, (_, inner) => {
+    const terms = [];
+    const stripped = inner.replace(/<term[^>]*>([\s\S]*?)<\/term>/gi, (__, t) => {
+      const cleanTerm = sgmlFragmentToInlineMd(t, idTitleMap);
+      if (cleanTerm) terms.push(cleanTerm);
+      return '';
+    });
+    const listMatch = stripped.match(/<listitem[^>]*>([\s\S]*?)<\/listitem>/i);
+    const body = listMatch ? listMatch[1] : stripped;
+    const termLabel = terms.map((t) => `**${t}**`).join(', ');
+    return termLabel ? `\n- ${termLabel}: ${body.trim()}\n` : `\n- ${body.trim()}\n`;
+  });
+
+  s = s.replace(/<callout\b[^>]*>([\s\S]*?)<\/callout>/gi, (_, inner) => `\n- ${inner.trim()}\n`);
 
   // Headings & Inline tags
   s = s
@@ -278,27 +453,27 @@ export function parseSgmlToMarkdown(sgmlRaw) {
     .replace(
       /<(note|tip|warning|important|caution)>\s*(?:<title>([\s\S]*?)<\/title>)?([\s\S]*?)<\/\1>/gi,
       (_, kind, title, body) => {
-        const cleanBody = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const cleanBody = sgmlFragmentToInlineMd(body, idTitleMap);
         return `\n> **${(title || kind).toUpperCase()}**: ${cleanBody}\n\n`;
       }
     )
     .replace(/<listitem>\s*<para>([\s\S]*?)<\/para>[\s\S]*?<\/listitem>/gi, '\n- $1\n')
-    .replace(
-      /<(?:command|literal|structname|structfield|type|function|varname|replaceable|filename|token|keycap|envar|systemitem|application|prompt|userinput|computeroutput|parameter|classname)[^>]*>([\s\S]*?)<\/(?:command|literal|structname|structfield|type|function|varname|replaceable|filename|token|keycap|envar|systemitem|application|prompt|userinput|computeroutput|parameter|classname)>/gi,
-      '`$1`'
-    )
+    .replace(SGML_CODE_TAGS_RE, '`$1`')
     .replace(/<(?:emphasis|firstterm|quote|guilabel)[^>]*>([\s\S]*?)<\/(?:emphasis|firstterm|quote|guilabel)>/gi, '**$1**')
     .replace(/<citation>([\s\S]*?)<\/citation>/gi, '[$1]')
-    .replace(/<xref\s+linkend="([^"]+)"\s*\/>/gi, '`$1`')
+    .replace(/<xref\s+linkend="([^"]+)"\s*\/?>/gi, (_, id) => `**${resolveXrefLabel(id, idTitleMap)}**`)
     .replace(/<link[^>]*>([\s\S]*?)<\/link>/gi, '$1')
     .replace(/<para[^>]*>/gi, '\n\n')
     .replace(/<\/para>/gi, '\n\n')
     .replace(/<[^>]+>/g, '');
 
   s = decodeXmlEntities(s);
-  codeBlocks.forEach((blk, idx) => {
-    s = s.replace(`__CORTEX_SGML_BLOCK_${idx}__`, blk);
-  });
+  // Restore preserved tables & code blocks (expand any __CORTEX_SGML_BLOCK_i__ nested inside tables/lists if present)
+  for (let pass = 0; pass < 2; pass++) {
+    preservedBlocks.forEach((blk, idx) => {
+      s = s.replace(`__CORTEX_SGML_BLOCK_${idx}__`, () => blk);
+    });
+  }
 
   // Clean stray whitespace-only lines or leading indentation inside paragraphs while keeping code blocks intact
   const segments = s.split(/(```[\s\S]*?```)/g);
@@ -361,14 +536,60 @@ export function sliceMarkdownSections(mdRaw, headingMatchers) {
     }
   }
 
-  return sanitizeEducationalProse(
-    cleanMarkdown(
-      matchedBodies.join('\n\n'),
-      'https://github.com/isocpp/CppCoreGuidelines.git',
-      '',
-      'master'
-    )
+  let cleaned = cleanMarkdown(
+    matchedBodies.join('\n\n'),
+    'https://github.com/isocpp/CppCoreGuidelines.git',
+    '',
+    'master'
   );
+
+  // Strip CppCoreGuidelines unfinished editorial "???" stubs & wrap bare C++ lambdas outside fences
+  const fenceSegs = cleaned.split(/(```[\s\S]*?```)/g);
+  cleaned = fenceSegs
+    .map((seg) => {
+      if (seg.startsWith('```')) {
+        return seg.replace(/\s*\/\/\s*\?\?\?.*$/gm, '');
+      }
+      return seg
+        .split('\n')
+        .filter((ln) => {
+          const t = ln.trim();
+          if (/^(?:\*\s*)?\?\?\?/.test(t)) return false;
+          return true;
+        })
+        .map((ln) => {
+          let lineOut = ln
+            .replace(/\[([^\]]+)\]\(#\?\?\?\)/g, '$1')
+            .replace(/\s*\?\?\?[\s\?]*$/g, '')
+            .replace(/\?\?\?\s*\([^)]+\)\s*/g, '')
+            .replace(/\s+\?\?\?\s+/g, ' ');
+          // Protect unbackticked C++ lambda syntax `[capture](params)` in prose so Markdown never parses it as `[](url)`
+          const codeSpans = [];
+          lineOut = lineOut.replace(/`[^`]+`/g, (m) => {
+            const tok = `__CPPSPAN_${codeSpans.length}__`;
+            codeSpans.push(m);
+            return tok;
+          });
+          lineOut = lineOut.replace(
+            /\[([&=*,\w\s]*)\]\(([^)\n]{0,80})\)/g,
+            (full, cap, params) => {
+              if (/^https?:\/\/|^#|^\//.test(params.trim())) return full;
+              if (cap.trim() === '' || cap.trim() === '&' || cap.trim() === '=' || cap.includes('this')) {
+                return `\`[${cap}](${params})\``;
+              }
+              return full;
+            }
+          );
+          codeSpans.forEach((m, idx) => {
+            lineOut = lineOut.replace(`__CPPSPAN_${idx}__`, () => m);
+          });
+          return lineOut;
+        })
+        .join('\n');
+    })
+    .join('');
+
+  return balanceCodeFences(sanitizeEducationalProse(cleaned));
 }
 
 function fnv1aHash(str) {
