@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   
@@ -13,6 +15,15 @@ const nextConfig = {
       net: false,
       tls: false,
       child_process: false,
+    };
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      '@huggingface/transformers': path.resolve(
+        process.cwd(),
+        'node_modules/@huggingface/transformers/dist/transformers.web.js'
+      ),
+      sharp: false,
+      'onnxruntime-node': false,
     };
     return config;
   },
@@ -45,7 +56,7 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://*.challenges.cloudflare.com",
+              "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'unsafe-inline' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com https://*.challenges.cloudflare.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
               "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net",
               "img-src 'self' data: blob: https:",

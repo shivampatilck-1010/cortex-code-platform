@@ -17,6 +17,17 @@ export default defineConfig({
       },
     }),
   ],
+  worker: {
+    format: "es",
+  },
+  optimizeDeps: {
+    exclude: [
+      "@huggingface/transformers",
+      "onnxruntime-web",
+      "onnxruntime-node",
+      "sharp",
+    ],
+  },
   build: {
     sourcemap: false,
     minify: false,

@@ -4,7 +4,9 @@ import React, { useRef, useState, useEffect } from 'react';
 import Editor, { OnMount, Monaco } from '@monaco-editor/react';
 import { X, Plus, FileCode, Sparkles, Play, ChevronDown, Bug } from 'lucide-react';
 import { ProjectFile, DiagnosticError } from '@/lib/execution/types';
-import { AIFixResult, fetchInlineSuggestion } from '@/lib/ai/assistant';
+import { AIFixResult } from '@/lib/ai/assistant';
+import { localInlineClient } from '@/lib/ai/local-inline-client';
+import { sliceFimContext } from '@/lib/ai/fim-helpers';
 import { registerMonacoSnippets } from '@/lib/editor/snippets';
 import { InlineQuickFixWidget } from './InlineQuickFixWidget';
 
@@ -56,6 +58,10 @@ export interface MonacoCodeEditorProps {
   tabSize?: number;
   jumpToLine?: { fileId: string; line: number; nonce: number } | null;
   onFormatReady?: (formatFn: () => void) => void;
+  onEditorActionsReady?: (actions: {
+    insertAtCursor: (code: string) => void;
+    applyCode: (code: string) => void;
+  } | null) => void;
 }
 
 export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
@@ -105,6 +111,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   tabSize = 4,
   jumpToLine = null,
   onFormatReady,
+  onEditorActionsReady,
 }) => {
   const [isRunDropdownOpen, setIsRunDropdownOpen] = useState(false);
   const runDropdownRef = useRef<HTMLDivElement>(null);
@@ -137,6 +144,8 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   enableInlineSuggestionsRef.current = enableInlineSuggestions;
   const languageRef = useRef(language);
   languageRef.current = language;
+  const onEditorActionsReadyRef = useRef(onEditorActionsReady);
+  onEditorActionsReadyRef.current = onEditorActionsReady;
   
   
 
@@ -161,6 +170,9 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   useEffect(() => {
     if (!activeFile) {
       prevFileIdRef.current = '';
+      editorRef.current = null;
+      monacoRef.current = null;
+      onEditorActionsReadyRef.current?.(null);
       return;
     }
     if (!editorRef.current) return;
@@ -224,6 +236,60 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     if (onFormatReady) {
       onFormatReady(() => {
         editor.getAction('editor.action.formatDocument')?.run();
+      });
+    }
+
+    let isEditorDisposed = false;
+    editor.onDidDispose(() => {
+      isEditorDisposed = true;
+      if (editorRef.current === editor) {
+        editorRef.current = null;
+        monacoRef.current = null;
+      }
+      onEditorActionsReadyRef.current?.(null);
+    });
+
+    if (onEditorActionsReady) {
+      onEditorActionsReady({
+        insertAtCursor: (code: string) => {
+          if (isEditorDisposed || editorRef.current !== editor) return;
+          const selection = editor.getSelection();
+          if (selection) {
+            editor.executeEdits('ai-assistant-insert', [
+              {
+                range: selection,
+                text: code,
+                forceMoveMarkers: true,
+              },
+            ]);
+          } else {
+            const pos = editor.getPosition() || { lineNumber: 1, column: 1 };
+            editor.executeEdits('ai-assistant-insert', [
+              {
+                range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column),
+                text: code,
+                forceMoveMarkers: true,
+              },
+            ]);
+          }
+          editor.focus();
+        },
+        applyCode: (code: string) => {
+          if (isEditorDisposed || editorRef.current !== editor) return;
+          const model = editor.getModel();
+          if (model) {
+            editor.executeEdits('ai-assistant-apply', [
+              {
+                range: model.getFullModelRange(),
+                text: code,
+                forceMoveMarkers: true,
+              },
+            ]);
+          } else {
+            editor.setValue(code);
+          }
+          editor.focus();
+        },
       });
     }
 
@@ -354,92 +420,77 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
       snippetsRegisteredRef.current = true;
     }
 
-    // Register Inline Completions Provider for Ghost Text (Copilot-style)
+    // Register Inline Completions Provider for Ghost Text (single wildcard registration prevents duplicate calls)
     if (!inlineProviderDisposableRef.current && monaco.languages.registerInlineCompletionsProvider) {
       try {
-        const supportedLangs = [
-          'cpp', 'c', 'python', 'javascript', 'typescript', 'java',
-          'rust', 'go', 'csharp', 'php', 'ruby', 'kotlin', 'swift',
-          'dart', 'sql', 'r', '*'
-        ];
+        const disposable = monaco.languages.registerInlineCompletionsProvider('*', {
+          provideInlineCompletions: async (model: any, position: any, _context: any, token: any) => {
+            // If disabled, return no suggestions
+            if (!enableInlineSuggestionsRef.current) {
+              return { items: [] };
+            }
 
-        const providerDisposables: { dispose: () => void }[] = [];
+            const lineContent = model.getLineContent(position.lineNumber);
+            const currentLinePrefix = lineContent.substring(0, position.column - 1);
 
-        for (const langSelector of supportedLangs) {
-          const d = monaco.languages.registerInlineCompletionsProvider(langSelector, {
-            provideInlineCompletions: async (model: any, position: any, context: any, token: any) => {
-              // If disabled, return no suggestions
-              if (!enableInlineSuggestionsRef.current) {
-                return { items: [] };
-              }
+            const word = model.getWordUntilPosition(position);
+            const currentWord = word?.word || '';
 
-              const lineContent = model.getLineContent(position.lineNumber);
-              const currentLinePrefix = lineContent.substring(0, position.column - 1);
+            const textBefore = model.getValueInRange({
+              startLineNumber: Math.max(1, position.lineNumber - 50),
+              startColumn: 1,
+              endLineNumber: position.lineNumber,
+              endColumn: position.column,
+            });
 
-              // Don't suggest on empty blank line
-              if (!currentLinePrefix.trim()) {
-                return { items: [] };
-              }
+            // Don't suggest if there is no code context at all before the cursor
+            if (!currentLinePrefix.trim() && !textBefore.trim()) {
+              return { items: [] };
+            }
 
-              const word = model.getWordUntilPosition(position);
-              const currentWord = word?.word || '';
+            const lastSuffixLine = Math.min(model.getLineCount(), position.lineNumber + 20);
+            const textAfter = model.getValueInRange({
+              startLineNumber: position.lineNumber,
+              startColumn: position.column,
+              endLineNumber: lastSuffixLine,
+              endColumn: model.getLineMaxColumn(lastSuffixLine),
+            });
 
-              const textBefore = model.getValueInRange({
-                startLineNumber: Math.max(1, position.lineNumber - 20),
-                startColumn: 1,
-                endLineNumber: position.lineNumber,
-                endColumn: position.column,
-              });
+            const sliced = sliceFimContext(textBefore, textAfter, 50, 20);
+            const suggestion = await localInlineClient.requestCompletion(
+              sliced.prefix,
+              sliced.suffix,
+              () => Boolean(token.isCancellationRequested)
+            );
 
-              const textAfter = model.getValueInRange({
-                startLineNumber: position.lineNumber,
-                startColumn: position.column,
-                endLineNumber: Math.min(model.getLineCount(), position.lineNumber + 10),
-                endColumn: 100,
-              });
+            if (!suggestion || token.isCancellationRequested) {
+              return { items: [] };
+            }
 
-              const suggestion = await fetchInlineSuggestion(
-                textBefore,
-                currentLinePrefix,
-                languageRef.current,
-                textAfter,
-                undefined
-              );
+            // If suggestion starts with currentWord, start replacement range at word.startColumn
+            let startCol = position.column;
+            if (currentWord && suggestion.toLowerCase().startsWith(currentWord.toLowerCase())) {
+              startCol = word.startColumn;
+            }
 
-              if (!suggestion || token.isCancellationRequested) {
-                return { items: [] };
-              }
-
-              // If suggestion starts with currentWord, start replacement range at word.startColumn
-              let startCol = position.column;
-              if (currentWord && suggestion.toLowerCase().startsWith(currentWord.toLowerCase())) {
-                startCol = word.startColumn;
-              }
-
-              return {
-                items: [
-                  {
-                    insertText: suggestion,
-                    range: new monaco.Range(
-                      position.lineNumber,
-                      startCol,
-                      position.lineNumber,
-                      position.column
-                    ),
-                  },
-                ],
-              };
-            },
-            freeInlineCompletions: () => {},
-          });
-          providerDisposables.push(d);
-        }
-
-        inlineProviderDisposableRef.current = {
-          dispose: () => {
-            providerDisposables.forEach((p) => p.dispose());
+            return {
+              items: [
+                {
+                  insertText: suggestion,
+                  range: new monaco.Range(
+                    position.lineNumber,
+                    startCol,
+                    position.lineNumber,
+                    position.column
+                  ),
+                },
+              ],
+            };
           },
-        };
+          freeInlineCompletions: () => {},
+        });
+
+        inlineProviderDisposableRef.current = disposable;
       } catch (e) {
         console.warn('Failed to register inline completions provider:', e);
       }
@@ -475,12 +526,16 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     }
   }, [enableInlineSuggestions]);
 
-  // Clean up inline provider on unmount
+  // Clean up inline provider and editor actions on unmount
   useEffect(() => {
     return () => {
       if (inlineProviderDisposableRef.current) {
         inlineProviderDisposableRef.current.dispose();
+        inlineProviderDisposableRef.current = null;
       }
+      editorRef.current = null;
+      monacoRef.current = null;
+      onEditorActionsReadyRef.current?.(null);
     };
   }, []);
 

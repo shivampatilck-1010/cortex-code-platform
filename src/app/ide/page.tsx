@@ -68,6 +68,7 @@ import {
   convertCode,
   AIAnalysisResult 
 } from '@/lib/ai/assistant';
+import { localInlineClient, type InlineClientSnapshot } from '@/lib/ai/local-inline-client';
 import { CollaborationBroker, Collaborator } from '@/lib/collaboration/broker';
 import { detectLanguage, detectLanguageFromFilename, getMonacoLanguage } from '@/lib/editor/language-detector';
 import { zipSync, strToU8 } from 'fflate';
@@ -364,6 +365,10 @@ function CloudIDEPageInner() {
     Record<string, PracticeSubmissionRecord[]>
   >({});
   const practiceFormatFnRef = useRef<(() => void) | null>(null);
+  const practiceEditorActionsRef = useRef<{
+    insertAtCursor: (code: string) => void;
+    applyCode: (code: string) => void;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -455,31 +460,39 @@ function CloudIDEPageInner() {
   const [isAnalyzingFix, setIsAnalyzingFix] = useState(false);
   const [previousCodeSnapshot, setPreviousCodeSnapshot] = useState<string | null>(null);
   const [enableInlineSuggestions, setEnableInlineSuggestions] = useState(false);
+  const [inlineAiState, setInlineAiState] = useState<InlineClientSnapshot>(() =>
+    localInlineClient.getSnapshot()
+  );
 
-  // Load saved Gemini API Key and inline suggestions setting from browser storage
+  useEffect(() => {
+    return localInlineClient.subscribe((snap) => {
+      setInlineAiState(snap);
+    });
+  }, []);
+
+  // Load saved Gemini API Key from browser storage (never auto-load local 0.5B model on startup)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedKey = localStorage.getItem('cortex_gemini_api_key');
       if (savedKey) {
         setAiSettings((prev) => ({ ...prev, apiKey: savedKey, provider: 'gemini' }));
       }
-      const savedSuggestions = localStorage.getItem('cortex_inline_suggestions');
-      if (savedSuggestions === 'true') {
-        setEnableInlineSuggestions(true);
-        setAiSettings((prev) => ({ ...prev, enableInlineSuggestions: true }));
-      }
     }
   }, []);
 
   const handleToggleInlineSuggestions = () => {
-    setEnableInlineSuggestions((prev) => {
-      const next = !prev;
-      setAiSettings((s) => ({ ...s, enableInlineSuggestions: next }));
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('cortex_inline_suggestions', String(next));
-      }
-      return next;
-    });
+    if (enableInlineSuggestions && inlineAiState.status === 'error') {
+      localInlineClient.init();
+      return;
+    }
+    const next = !enableInlineSuggestions;
+    setEnableInlineSuggestions(next);
+    setAiSettings((s) => ({ ...s, enableInlineSuggestions: next }));
+    if (next) {
+      localInlineClient.init();
+    } else {
+      localInlineClient.pause();
+    }
   };
 
   // 6. Settings & Share Modals
@@ -498,6 +511,10 @@ function CloudIDEPageInner() {
     nonce: number;
   } | null>(null);
   const ideFormatFnRef = useRef<(() => void) | null>(null);
+  const ideEditorActionsRef = useRef<{
+    insertAtCursor: (code: string) => void;
+    applyCode: (code: string) => void;
+  } | null>(null);
   const [selectedSqlDialect, setSelectedSqlDialect] = useState<
     'sqlite' | 'postgresql' | 'mysql' | 'mssql' | 'oracle'
   >('sqlite');
@@ -2607,6 +2624,9 @@ function CloudIDEPageInner() {
                 onFormatReady={(fn) => {
                   practiceFormatFnRef.current = fn;
                 }}
+                onEditorActionsReady={(actions) => {
+                  practiceEditorActionsRef.current = actions;
+                }}
                 isDarkMode={isDarkMode}
                 onToggleDarkMode={handleToggleDarkMode}
                 quickFixResult={fixResult}
@@ -2629,6 +2649,24 @@ function CloudIDEPageInner() {
                 isDarkMode={isDarkMode}
                 currentCode={activeFile?.content || ''}
                 language={currentLang.id}
+                activeFileName={activeFile?.name}
+                isActiveTab={practiceBottomTab === 'assistant'}
+                onInsertCode={
+                  activeFile
+                    ? (code) => practiceEditorActionsRef.current?.insertAtCursor(code)
+                    : undefined
+                }
+                onApplyCode={
+                  activeFile
+                    ? (code) => {
+                        if (practiceEditorActionsRef.current) {
+                          practiceEditorActionsRef.current.applyCode(code);
+                        } else {
+                          handleContentChange(code);
+                        }
+                      }
+                    : undefined
+                }
                 settings={aiSettings}
                 onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
                 onTriggerExplain={async () => {
@@ -2764,6 +2802,9 @@ function CloudIDEPageInner() {
               onCloseTab={handleCloseFileTab}
               onNewFile={handleCreateNewTabFile}
               aiCompleteEnabled={enableInlineSuggestions}
+              aiCompleteStatus={inlineAiState.status}
+              aiCompleteProgress={inlineAiState.progress}
+              aiCompleteBackend={inlineAiState.backend}
               onToggleAiComplete={handleToggleInlineSuggestions}
               isRunning={isRunning}
               onRun={handleRun}
@@ -3147,6 +3188,9 @@ function CloudIDEPageInner() {
                       onFormatReady={(fn) => {
                         ideFormatFnRef.current = fn;
                       }}
+                      onEditorActionsReady={(actions) => {
+                        ideEditorActionsRef.current = actions;
+                      }}
                       files={files}
                       openFileIds={openFileIds}
                       activeFileId={activeFileId}
@@ -3263,6 +3307,24 @@ function CloudIDEPageInner() {
                   isDarkMode={isDarkMode}
                   currentCode={activeFile?.content || ''}
                   language={currentLang.id}
+                  activeFileName={activeIdeTab?.name || activeFile?.name}
+                  isActiveTab={activeBottomTab === 'ai' && !isBottomCollapsed}
+                  onInsertCode={
+                    activeFile
+                      ? (code) => ideEditorActionsRef.current?.insertAtCursor(code)
+                      : undefined
+                  }
+                  onApplyCode={
+                    activeFile
+                      ? (code) => {
+                          if (ideEditorActionsRef.current) {
+                            ideEditorActionsRef.current.applyCode(code);
+                          } else {
+                            handleContentChange(code);
+                          }
+                        }
+                      : undefined
+                  }
                   settings={aiSettings}
                   onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
                   onTriggerExplain={async () => {
@@ -3354,6 +3416,11 @@ function CloudIDEPageInner() {
             setAiSettings((prev) => ({ ...prev, ...s }));
             if (s.enableInlineSuggestions !== undefined) {
               setEnableInlineSuggestions(s.enableInlineSuggestions);
+              if (s.enableInlineSuggestions) {
+                localInlineClient.init();
+              } else {
+                localInlineClient.pause();
+              }
             }
           }}
           fontSize={fontSize}
