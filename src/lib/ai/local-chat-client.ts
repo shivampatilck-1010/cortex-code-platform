@@ -11,6 +11,7 @@ export interface ChatClientSnapshot {
   status: ChatModelStatus;
   progress: number;
   backend: InferenceDevice | null;
+  modelId: string | null;
   isGenerating: boolean;
   error: string | null;
 }
@@ -34,6 +35,7 @@ export class LocalChatClient {
   private status: ChatModelStatus = 'idle';
   private progress = 0;
   private backend: InferenceDevice | null = null;
+  private modelId: string | null = null;
   private isGenerating = false;
   private error: string | null = null;
 
@@ -50,6 +52,7 @@ export class LocalChatClient {
       status: this.status,
       progress: this.progress,
       backend: this.backend,
+      modelId: this.modelId,
       isGenerating: this.isGenerating,
       error: this.error,
     };
@@ -93,6 +96,9 @@ export class LocalChatClient {
 
       if (msg.type === 'progress') {
         this.progress = msg.progress;
+        if (msg.modelId) {
+          this.modelId = msg.modelId;
+        }
         if (this.status !== 'ready') {
           this.status = 'loading';
         }
@@ -104,6 +110,7 @@ export class LocalChatClient {
         this.status = 'ready';
         this.progress = 100;
         this.backend = msg.backend;
+        this.modelId = msg.modelId ?? null;
         this.error = null;
         this.emit();
         return;
@@ -112,6 +119,7 @@ export class LocalChatClient {
       if (msg.type === 'disposed') {
         this.status = 'disposed';
         this.progress = 0;
+        this.modelId = null;
         this.isGenerating = false;
         this.emit();
         return;
@@ -147,6 +155,8 @@ export class LocalChatClient {
           this.isGenerating = false;
           if (this.status === 'loading') {
             this.status = 'error';
+            this.modelId = null;
+            this.backend = null;
           }
           this.emit();
           handlers.reject(new Error(msg.error));
@@ -156,6 +166,8 @@ export class LocalChatClient {
             this.isGenerating = false;
             if (this.status === 'loading') {
               this.status = 'error';
+              this.modelId = null;
+              this.backend = null;
             }
           }
           this.emit();
@@ -191,6 +203,8 @@ export class LocalChatClient {
       this.isGenerating = false;
       this.status = 'error';
       this.error = errorMessage;
+      this.modelId = null;
+      this.backend = null;
       worker.terminate?.();
       this.worker = null;
       this.emit();
@@ -224,6 +238,8 @@ export class LocalChatClient {
     const w = this.ensureWorker();
     if (!w) {
       this.status = 'error';
+      this.modelId = null;
+      this.backend = null;
       this.error = 'Web Workers are unavailable in this environment.';
       this.emit();
       return;
@@ -232,6 +248,8 @@ export class LocalChatClient {
     this.error = null;
     this.status = 'loading';
     this.progress = 0;
+    this.modelId = null;
+    this.backend = null;
     this.emit();
     w.postMessage({ type: 'init' });
   }
@@ -249,6 +267,8 @@ export class LocalChatClient {
       this.status = 'loading';
       this.progress = 0;
       this.error = null;
+      this.modelId = null;
+      this.backend = null;
     }
 
     if (this.activeGeneration) {

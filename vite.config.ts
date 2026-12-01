@@ -19,6 +19,20 @@ export default defineConfig({
   ],
   worker: {
     format: "es",
+    plugins: () => [
+      {
+        name: "worker-preserve-typeof-window",
+        enforce: "post",
+        options: {
+          order: "post",
+          handler(opts) {
+            if (opts.transform?.define && "typeof window" in opts.transform.define) {
+              delete opts.transform.define["typeof window"];
+            }
+          },
+        },
+      },
+    ],
   },
   optimizeDeps: {
     exclude: [

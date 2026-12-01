@@ -327,6 +327,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     );
   };
 
+  const modelBadgeLabel = chatState.modelId?.includes('0.5B')
+    ? 'Qwen2.5-Coder-0.5B (Fallback)'
+    : 'Qwen2.5-Coder-1.5B';
+
   const hardwareBadgeLabel =
     chatState.backend === 'webgpu'
       ? 'WebGPU'
@@ -393,7 +397,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} />
-            <span>Qwen2.5-Coder-1.5B</span>
+            <span>{modelBadgeLabel}</span>
           </span>
           <span
             data-testid="assistant-hardware-badge"
@@ -482,7 +486,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 <div className="flex items-center justify-between text-[11px] mb-1.5">
                   <span className="flex items-center gap-1.5 font-semibold text-[#ff9100]">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Loading Qwen2.5-Coder-1.5B ({chatState.progress}%)</span>
+                    <span>Loading {modelBadgeLabel} ({chatState.progress}%)</span>
                   </span>
                   <span className="text-zinc-500 text-[10px]">Cached in browser after first fetch</span>
                 </div>

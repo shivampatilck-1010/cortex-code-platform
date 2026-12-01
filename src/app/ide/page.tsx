@@ -2640,6 +2640,7 @@ function CloudIDEPageInner() {
                 isAnalyzingFix={isAnalyzingFix}
                 onReanalyzeWithKey={handleReanalyzeWithKey}
                 enableInlineSuggestions={enableInlineSuggestions}
+                aiCompleteStatus={inlineAiState.status}
                 onToggleInlineSuggestions={handleToggleInlineSuggestions}
                 isExecutable={currentLang.executable !== false}
               />
@@ -3228,6 +3229,7 @@ function CloudIDEPageInner() {
                       isAnalyzingFix={isAnalyzingFix}
                       onReanalyzeWithKey={handleReanalyzeWithKey}
                       enableInlineSuggestions={enableInlineSuggestions}
+                      aiCompleteStatus={inlineAiState.status}
                       onToggleInlineSuggestions={handleToggleInlineSuggestions}
                       onRun={handleRun}
                       isRunning={isRunning}

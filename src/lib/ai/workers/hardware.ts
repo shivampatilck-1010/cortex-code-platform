@@ -3,10 +3,84 @@
  */
 
 export type InferenceDevice = 'webgpu' | 'wasm';
+export type InferenceDtype = 'q4' | 'q4f16';
 
 export interface InferenceBackendConfig {
   device: InferenceDevice;
-  dtype: 'q4';
+  dtype: InferenceDtype;
+}
+
+export const DEFAULT_ORT_WEB_VERSION = '1.31.0-dev.20260914-8d85527a0';
+
+export interface OnnxWasmEnvLike {
+  backends?: {
+    onnx?: {
+      versions?: {
+        web?: string;
+      };
+      wasm?: {
+        wasmPaths?: unknown;
+        proxy?: boolean;
+      };
+    };
+  };
+}
+
+/**
+ * Forces ONNX Runtime Web WASM assets to load from jsdelivr CDN rather than
+ * local `/_next/static/ort-wasm-*.wasm` paths, which are pruned in Cloudflare
+ * Workers (`dist/client`) due to the 25 MiB static asset limit.
+ */
+export function configureOnnxWasmCdn(
+  targetEnv: OnnxWasmEnvLike | null | undefined
+): string | null {
+  if (!targetEnv || typeof targetEnv !== 'object') {
+    return null;
+  }
+  if (!targetEnv.backends) {
+    targetEnv.backends = {};
+  }
+  if (!targetEnv.backends.onnx) {
+    targetEnv.backends.onnx = {};
+  }
+  if (!targetEnv.backends.onnx.wasm) {
+    targetEnv.backends.onnx.wasm = {};
+  }
+
+  const ortVersion = targetEnv.backends.onnx.versions?.web || DEFAULT_ORT_WEB_VERSION;
+  const cdnPrefix = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ortVersion}/dist/`;
+  targetEnv.backends.onnx.wasm.wasmPaths = {
+    mjs: `${cdnPrefix}ort-wasm-simd-threaded.asyncify.mjs`,
+    wasm: `${cdnPrefix}ort-wasm-simd-threaded.asyncify.wasm`,
+  };
+  targetEnv.backends.onnx.wasm.proxy = false;
+  return cdnPrefix;
+}
+
+/**
+ * Detects ONNX Runtime / browser OOM errors (e.g. `std::bad_alloc` / `ERROR_CODE: 6`)
+ * when loading large quantized models in constrained browser memory.
+ */
+export function isOomOrBadAllocError(err: unknown): boolean {
+  let msg = '';
+  if (err instanceof Error) {
+    msg = err.message;
+  } else if (err && typeof err === 'object') {
+    const obj = err as { message?: unknown; error?: unknown };
+    const parts: string[] = [];
+    if (obj.message !== undefined && obj.message !== null) {
+      parts.push(String(obj.message));
+    }
+    if (obj.error !== undefined && obj.error !== null) {
+      parts.push(String(obj.error));
+    }
+    msg = parts.length > 0 ? parts.join(' ') : String(err);
+  } else {
+    msg = String(err ?? '');
+  }
+  return /std::bad_alloc|bad_alloc|ERROR_CODE:\s*6|out of memory|\bOOM\b|Array buffer allocation failed|allocation failed|could not allocate memory|Cannot enlarge memory/i.test(
+    msg
+  );
 }
 
 interface NavigatorWithGpu {
@@ -17,7 +91,7 @@ interface NavigatorWithGpu {
 
 /**
  * Checks WebGPU availability (`navigator.gpu && await navigator.gpu.requestAdapter()`).
- * Falls back cleanly to CPU WASM (`q4`) on laptops without WebGPU support.
+ * Prefers `q4f16` on WebGPU and falls back cleanly to CPU WASM (`q4`).
  */
 export async function detectInferenceBackend(
   navOverride?: NavigatorWithGpu | null
@@ -35,7 +109,7 @@ export async function detectInferenceBackend(
     if (nav?.gpu && typeof nav.gpu.requestAdapter === 'function') {
       const adapter = await nav.gpu.requestAdapter();
       if (adapter) {
-        return { device: 'webgpu', dtype: 'q4' };
+        return { device: 'webgpu', dtype: 'q4f16' };
       }
     }
   } catch {

@@ -1,13 +1,22 @@
 /// <reference lib="webworker" />
 
 import {
+  env,
   InterruptableStoppingCriteria,
   pipeline,
   TextStreamer,
 } from '@huggingface/transformers';
-import { createProgressTracker, detectInferenceBackend, type InferenceDevice } from './hardware';
+import {
+  configureOnnxWasmCdn,
+  createProgressTracker,
+  detectInferenceBackend,
+  isOomOrBadAllocError,
+  type InferenceDevice,
+  type InferenceDtype,
+} from './hardware';
 
 export const CHAT_MODEL_ID = 'onnx-community/Qwen2.5-Coder-1.5B-Instruct';
+export const CHAT_FALLBACK_MODEL_ID = 'onnx-community/Qwen2.5-Coder-0.5B-Instruct';
 export const IDLE_DISPOSE_MS = 10 * 60 * 1000;
 
 export interface ChatWorkerMessageInput {
@@ -21,8 +30,8 @@ export type ChatWorkerRequest =
   | { type: 'stop' };
 
 export type ChatWorkerResponse =
-  | { type: 'progress'; progress: number; status: string }
-  | { type: 'ready'; backend: InferenceDevice }
+  | { type: 'progress'; progress: number; status: string; modelId?: string }
+  | { type: 'ready'; backend: InferenceDevice; modelId?: string }
   | { type: 'token'; requestId: number; token: string }
   | { type: 'done'; requestId: number }
   | { type: 'disposed' }
@@ -54,7 +63,7 @@ export interface ChatWorkerControllerDeps {
     model: string,
     options: {
       device: InferenceDevice;
-      dtype: 'q4';
+      dtype: InferenceDtype;
       progress_callback?: (info: Record<string, unknown>) => void;
     }
   ) => Promise<ChatPipelineLike>;
@@ -68,6 +77,7 @@ export interface ChatWorkerControllerDeps {
   ) => unknown;
   createStoppingCriteria?: () => StoppingCriteriaLike;
   detectBackend?: typeof detectInferenceBackend;
+  configureWasmCdn?: () => void;
   idleDisposeMs?: number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
   clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
@@ -77,12 +87,14 @@ export function createChatWorkerController(deps: ChatWorkerControllerDeps) {
   let generatorInstance: ChatPipelineLike | null = null;
   let generatorPromise: Promise<ChatPipelineLike> | null = null;
   let activeBackend: InferenceDevice = 'wasm';
+  let activeModelId: string = CHAT_MODEL_ID;
   let activeRequestId: number | null = null;
   let activeStoppingCriteria: StoppingCriteriaLike | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   const post = deps.postMessage;
   const detectBackend = deps.detectBackend ?? detectInferenceBackend;
+  const configureWasmCdn = deps.configureWasmCdn ?? (() => configureOnnxWasmCdn(env));
   const idleDisposeMs = deps.idleDisposeMs ?? IDLE_DISPOSE_MS;
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((id) => clearTimeout(id));
@@ -137,25 +149,75 @@ export function createChatWorkerController(deps: ChatWorkerControllerDeps) {
     const tracker = createProgressTracker();
     generatorPromise = (async () => {
       try {
-        const { device, dtype } = await detectBackend();
-        activeBackend = device;
+        configureWasmCdn();
+        const detected = await detectBackend();
 
-        post({ type: 'progress', progress: 0, status: 'initializing' });
+        const loadAttempt = async (
+          model: string,
+          device: InferenceDevice,
+          dtype: InferenceDtype
+        ) => {
+          tracker.reset();
+          activeBackend = device;
+          activeModelId = model;
+          post({ type: 'progress', progress: 0, status: 'initializing', modelId: model });
 
-        const pipe = await createPipe('text-generation', CHAT_MODEL_ID, {
-          device,
-          dtype,
-          progress_callback: (info: Record<string, unknown>) => {
-            const update = tracker.update(info);
-            if (update) {
-              post({ type: 'progress', progress: update.progress, status: update.status });
+          return createPipe('text-generation', model, {
+            device,
+            dtype,
+            progress_callback: (info: Record<string, unknown>) => {
+              const update = tracker.update(info);
+              if (update) {
+                post({ type: 'progress', progress: update.progress, status: update.status, modelId: model });
+              }
+            },
+          });
+        };
+
+        let pipe: ChatPipelineLike | null = null;
+        let lastErr: unknown = null;
+        let tryFallbackOnWebGpu = false;
+
+        try {
+          pipe = await loadAttempt(CHAT_MODEL_ID, detected.device, detected.dtype);
+        } catch (primaryErr) {
+          lastErr = primaryErr;
+          if (detected.device === 'webgpu') {
+            if (isOomOrBadAllocError(primaryErr)) {
+              // 1.5B OOM on WebGPU -> skip 1.5B WASM and try 0.5B on WebGPU first
+              tryFallbackOnWebGpu = true;
+            } else {
+              // Non-OOM failure on WebGPU -> try 1.5B on WASM; if that fails, skip broken WebGPU
+              try {
+                pipe = await loadAttempt(CHAT_MODEL_ID, 'wasm', 'q4');
+              } catch (wasm15bErr) {
+                lastErr = wasm15bErr;
+              }
             }
-          },
-        });
+          }
+        }
+
+        if (!pipe) {
+          // Fall back to 0.5B Instruct when 1.5B fails (e.g. Chrome std::bad_alloc / ERROR_CODE: 6)
+          if (tryFallbackOnWebGpu) {
+            try {
+              pipe = await loadAttempt(CHAT_FALLBACK_MODEL_ID, 'webgpu', 'q4f16');
+            } catch (fallbackGpuErr) {
+              lastErr = fallbackGpuErr;
+              pipe = await loadAttempt(CHAT_FALLBACK_MODEL_ID, 'wasm', 'q4');
+            }
+          } else {
+            pipe = await loadAttempt(CHAT_FALLBACK_MODEL_ID, 'wasm', 'q4');
+          }
+        }
+
+        if (!pipe) {
+          throw lastErr instanceof Error ? lastErr : new Error('Failed to initialize assistant model');
+        }
 
         generatorInstance = pipe;
         post({ type: 'progress', progress: 100, status: 'ready' });
-        post({ type: 'ready', backend: activeBackend });
+        post({ type: 'ready', backend: activeBackend, modelId: activeModelId });
         scheduleIdleDispose();
         return pipe;
       } catch (err) {
@@ -254,6 +316,7 @@ export function createChatWorkerController(deps: ChatWorkerControllerDeps) {
     getState: () => ({
       loaded: Boolean(generatorInstance),
       backend: activeBackend,
+      modelId: activeModelId,
       activeRequestId,
       hasIdleTimer: idleTimer !== null,
     }),

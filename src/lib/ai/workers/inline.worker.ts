@@ -1,8 +1,14 @@
 /// <reference lib="webworker" />
 
-import { pipeline } from '@huggingface/transformers';
+import { env, pipeline } from '@huggingface/transformers';
 import { buildFimPrompt, sliceFimContext, stripControlTokens } from '../fim-helpers';
-import { createProgressTracker, detectInferenceBackend, type InferenceDevice } from './hardware';
+import {
+  configureOnnxWasmCdn,
+  createProgressTracker,
+  detectInferenceBackend,
+  type InferenceDevice,
+  type InferenceDtype,
+} from './hardware';
 
 export const INLINE_MODEL_ID = 'onnx-community/Qwen2.5-Coder-0.5B-Instruct';
 
@@ -35,11 +41,12 @@ export interface InlineWorkerControllerDeps {
     model: string,
     options: {
       device: InferenceDevice;
-      dtype: 'q4';
+      dtype: InferenceDtype;
       progress_callback?: (info: Record<string, unknown>) => void;
     }
   ) => Promise<InlinePipelineLike>;
   detectBackend?: typeof detectInferenceBackend;
+  configureWasmCdn?: () => void;
 }
 
 export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
@@ -50,6 +57,7 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
 
   const post = deps.postMessage;
   const detectBackend = deps.detectBackend ?? detectInferenceBackend;
+  const configureWasmCdn = deps.configureWasmCdn ?? (() => configureOnnxWasmCdn(env));
   const createPipe =
     deps.createPipeline ??
     ((task, model, options) =>
@@ -62,21 +70,36 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
     const tracker = createProgressTracker();
     generatorPromise = (async () => {
       try {
-        const { device, dtype } = await detectBackend();
-        activeBackend = device;
+        configureWasmCdn();
+        const detected = await detectBackend();
 
-        post({ type: 'progress', progress: 0, status: 'initializing' });
+        const loadAttempt = async (device: InferenceDevice, dtype: InferenceDtype) => {
+          tracker.reset();
+          activeBackend = device;
+          post({ type: 'progress', progress: 0, status: 'initializing' });
 
-        const pipe = await createPipe('text-generation', INLINE_MODEL_ID, {
-          device,
-          dtype,
-          progress_callback: (info: Record<string, unknown>) => {
-            const update = tracker.update(info);
-            if (update) {
-              post({ type: 'progress', progress: update.progress, status: update.status });
-            }
-          },
-        });
+          return createPipe('text-generation', INLINE_MODEL_ID, {
+            device,
+            dtype,
+            progress_callback: (info: Record<string, unknown>) => {
+              const update = tracker.update(info);
+              if (update) {
+                post({ type: 'progress', progress: update.progress, status: update.status });
+              }
+            },
+          });
+        };
+
+        let pipe: InlinePipelineLike;
+        try {
+          pipe = await loadAttempt(detected.device, detected.dtype);
+        } catch (err) {
+          if (detected.device === 'webgpu') {
+            pipe = await loadAttempt('wasm', 'q4');
+          } else {
+            throw err;
+          }
+        }
 
         generatorInstance = pipe;
         post({ type: 'progress', progress: 100, status: 'ready' });

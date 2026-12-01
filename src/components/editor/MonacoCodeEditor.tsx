@@ -43,6 +43,7 @@ export interface MonacoCodeEditorProps {
   isAnalyzingFix?: boolean;
   onReanalyzeWithKey?: (key: string) => void;
   enableInlineSuggestions?: boolean;
+  aiCompleteStatus?: 'off' | 'loading' | 'ready' | 'error';
   onToggleInlineSuggestions?: () => void;
   onEditorMount?: (editor: any, monaco: any) => void;
   saveStatus?: 'saved' | 'saving' | 'error' | 'conflict';
@@ -96,6 +97,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   isAnalyzingFix = false,
   onReanalyzeWithKey,
   enableInlineSuggestions = false,
+  aiCompleteStatus,
   onToggleInlineSuggestions,
   onEditorMount,
   saveStatus = 'saved',
@@ -423,7 +425,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     // Register Inline Completions Provider for Ghost Text (single wildcard registration prevents duplicate calls)
     if (!inlineProviderDisposableRef.current && monaco.languages.registerInlineCompletionsProvider) {
       try {
-        const disposable = monaco.languages.registerInlineCompletionsProvider('*', {
+        const inlineProvider = {
           provideInlineCompletions: async (model: any, position: any, _context: any, token: any) => {
             // If disabled, return no suggestions
             if (!enableInlineSuggestionsRef.current) {
@@ -488,7 +490,9 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
             };
           },
           freeInlineCompletions: () => {},
-        });
+          disposeInlineCompletions: () => {},
+        };
+        const disposable = monaco.languages.registerInlineCompletionsProvider('*', inlineProvider);
 
         inlineProviderDisposableRef.current = disposable;
       } catch (e) {
@@ -512,19 +516,60 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
         onCursorChange(e.position.lineNumber, e.position.column);
       }
     });
+
+    editor.updateOptions({
+      inlineSuggest: {
+        enabled: Boolean(enableInlineSuggestionsRef.current),
+        mode: 'subwordSmart',
+      },
+    });
+    if (enableInlineSuggestionsRef.current && effectiveInlineStatusRef.current === 'ready') {
+      prevInlineStatusRef.current = 'ready';
+      prevInlineEnabledRef.current = true;
+      editor.trigger('ai-complete', 'editor.action.inlineSuggest.trigger', {});
+    }
   };
 
-  // Sync inline suggestion state with Monaco editor
+  const [clientInlineStatus, setClientInlineStatus] = useState<'off' | 'loading' | 'ready' | 'error'>(
+    () => localInlineClient.getSnapshot().status
+  );
+  const effectiveInlineStatus = aiCompleteStatus ?? clientInlineStatus;
+  const effectiveInlineStatusRef = useRef<'off' | 'loading' | 'ready' | 'error'>(effectiveInlineStatus);
+  effectiveInlineStatusRef.current = effectiveInlineStatus;
+  const prevInlineStatusRef = useRef<'off' | 'loading' | 'ready' | 'error'>(effectiveInlineStatus);
+  const prevInlineEnabledRef = useRef<boolean>(Boolean(enableInlineSuggestions));
+
   useEffect(() => {
-    if (editorRef.current) {
-      editorRef.current.updateOptions({
-        inlineSuggest: {
-          enabled: Boolean(enableInlineSuggestions),
-          mode: 'subwordSmart',
-        },
-      });
+    return localInlineClient.subscribe((snap) => {
+      setClientInlineStatus(snap.status);
+    });
+  }, []);
+
+  // Sync inline suggestion state with Monaco editor and auto-trigger when 0.5B becomes ready
+  useEffect(() => {
+    if (!editorRef.current) {
+      return;
     }
-  }, [enableInlineSuggestions]);
+
+    const prevStatus = prevInlineStatusRef.current;
+    const prevEnabled = prevInlineEnabledRef.current;
+    prevInlineStatusRef.current = effectiveInlineStatus;
+    prevInlineEnabledRef.current = Boolean(enableInlineSuggestions);
+
+    editorRef.current.updateOptions({
+      inlineSuggest: {
+        enabled: Boolean(enableInlineSuggestions),
+        mode: 'subwordSmart',
+      },
+    });
+    if (
+      enableInlineSuggestions &&
+      effectiveInlineStatus === 'ready' &&
+      (prevStatus !== 'ready' || !prevEnabled)
+    ) {
+      editorRef.current.trigger('ai-complete', 'editor.action.inlineSuggest.trigger', {});
+    }
+  }, [enableInlineSuggestions, effectiveInlineStatus]);
 
   // Clean up inline provider and editor actions on unmount
   useEffect(() => {

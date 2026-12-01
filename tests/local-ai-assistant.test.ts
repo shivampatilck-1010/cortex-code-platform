@@ -8,8 +8,11 @@ import {
 } from '../src/lib/ai/fim-helpers';
 import { tokenizeCode } from '../src/lib/ai/syntax-highlight';
 import {
+  configureOnnxWasmCdn,
   createProgressTracker,
+  DEFAULT_ORT_WEB_VERSION,
   detectInferenceBackend,
+  isOomOrBadAllocError,
 } from '../src/lib/ai/workers/hardware';
 import {
   INLINE_DEBOUNCE_MS,
@@ -28,6 +31,7 @@ import {
   type ChatWorkerLike,
 } from '../src/lib/ai/local-chat-client';
 import {
+  CHAT_FALLBACK_MODEL_ID,
   CHAT_MODEL_ID,
   createChatWorkerController,
   IDLE_DISPOSE_MS,
@@ -170,7 +174,94 @@ export async function runLocalAiAssistantSuite(
       gpu: { requestAdapter: async () => ({ name: 'MockGPU' }) },
     });
     harness.assertEquals(gpuBackend.device, 'webgpu', 'WebGPU adapter selects webgpu device');
-    harness.assertEquals(gpuBackend.dtype, 'q4', 'WebGPU backend uses q4 quantization');
+    harness.assertEquals(gpuBackend.dtype, 'q4f16', 'WebGPU backend prefers q4f16 quantization');
+
+    const mockEnvWithVer: {
+      backends: {
+        onnx: {
+          versions: { web: string };
+          wasm: { wasmPaths?: { mjs?: string; wasm?: string }; proxy?: boolean };
+        };
+      };
+    } = { backends: { onnx: { versions: { web: '1.31.0-test' }, wasm: {} } } };
+    const cdnPrefix = configureOnnxWasmCdn(mockEnvWithVer);
+    harness.assertEquals(
+      cdnPrefix,
+      'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-test/dist/',
+      'configureOnnxWasmCdn uses ONNX versions.web when present'
+    );
+    harness.assertEquals(
+      mockEnvWithVer.backends.onnx.wasm.wasmPaths?.mjs,
+      'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-test/dist/ort-wasm-simd-threaded.asyncify.mjs',
+      'configureOnnxWasmCdn sets wasmPaths.mjs to jsdelivr CDN'
+    );
+    harness.assertEquals(
+      mockEnvWithVer.backends.onnx.wasm.wasmPaths?.wasm,
+      'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-test/dist/ort-wasm-simd-threaded.asyncify.wasm',
+      'configureOnnxWasmCdn sets wasmPaths.wasm to jsdelivr CDN'
+    );
+    harness.assertEquals(
+      mockEnvWithVer.backends.onnx.wasm.proxy,
+      false,
+      'configureOnnxWasmCdn sets onnx.wasm.proxy to false'
+    );
+
+    const emptyEnv: {
+      backends?: { onnx?: { wasm?: { wasmPaths?: { mjs?: string; wasm?: string }; proxy?: boolean } } };
+    } = {};
+    const defaultPrefix = configureOnnxWasmCdn(emptyEnv);
+    harness.assertEquals(
+      defaultPrefix,
+      `https://cdn.jsdelivr.net/npm/onnxruntime-web@${DEFAULT_ORT_WEB_VERSION}/dist/`,
+      'configureOnnxWasmCdn falls back to DEFAULT_ORT_WEB_VERSION'
+    );
+    harness.assertEquals(
+      emptyEnv.backends?.onnx?.wasm?.proxy,
+      false,
+      'configureOnnxWasmCdn sets proxy=false on empty env'
+    );
+    harness.assertEquals(configureOnnxWasmCdn(null), null, 'configureOnnxWasmCdn handles null safely');
+
+    harness.assertEquals(
+      isOomOrBadAllocError(new Error("Can't create a session. ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc")),
+      true,
+      'isOomOrBadAllocError detects std::bad_alloc / ERROR_CODE: 6 Error'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError({ message: 'std::bad_alloc' }),
+      true,
+      'isOomOrBadAllocError detects plain object { message }'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError({ error: 'could not allocate memory for tensor' }),
+      true,
+      'isOomOrBadAllocError detects plain object { error }'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError('Array buffer allocation failed'),
+      true,
+      'isOomOrBadAllocError detects Array buffer allocation failed string'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError('Cannot enlarge memory arrays to size 2147483648 bytes'),
+      true,
+      'isOomOrBadAllocError detects Cannot enlarge memory'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError('Out of memory (OOM)'),
+      true,
+      'isOomOrBadAllocError detects OOM'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError(new Error('Network timeout while fetching tokenizer.json')),
+      false,
+      'isOomOrBadAllocError returns false for non-OOM errors'
+    );
+    harness.assertEquals(
+      isOomOrBadAllocError('bloom filter mismatch'),
+      false,
+      'isOomOrBadAllocError word boundary avoids false positive on bloom'
+    );
 
     const nullAdapterBackend = await detectInferenceBackend({
       gpu: { requestAdapter: async () => null },
@@ -308,10 +399,15 @@ export async function runLocalAiAssistantSuite(
       return [{ generated_text: 'a + b<|endoftext|>' }];
     };
 
+    const inlineCallOrder: string[] = [];
     const controller = createInlineWorkerController({
       postMessage: (msg) => emitted.push(msg),
-      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4' }),
+      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4f16' }),
+      configureWasmCdn: () => {
+        inlineCallOrder.push('configureWasmCdn');
+      },
       createPipeline: async (task, model, options) => {
+        inlineCallOrder.push('createPipeline');
         pipelineCalls.push({
           task,
           model,
@@ -325,11 +421,21 @@ export async function runLocalAiAssistantSuite(
     harness.assertEquals(pipelineCalls.length, 0, 'Worker controller must not load model before init/complete');
 
     await controller.handleMessage({ type: 'init' });
+    harness.assertEquals(
+      inlineCallOrder[0],
+      'configureWasmCdn',
+      'Inline worker configures ONNX WASM CDN before createPipeline()'
+    );
+    harness.assertEquals(
+      inlineCallOrder[1],
+      'createPipeline',
+      'Inline worker invokes createPipeline after configureWasmCdn()'
+    );
     harness.assertEquals(pipelineCalls.length, 1, 'init loads 0.5B pipeline once');
     harness.assertEquals(pipelineCalls[0].model, INLINE_MODEL_ID, 'Inline worker uses Qwen2.5-Coder-0.5B-Instruct');
     harness.assertEquals(INLINE_MODEL_ID, 'onnx-community/Qwen2.5-Coder-0.5B-Instruct', 'INLINE_MODEL_ID constant matches');
     harness.assertEquals(pipelineCalls[0].options.device, 'webgpu', 'Passes detected backend device');
-    harness.assertEquals(pipelineCalls[0].options.dtype, 'q4', 'Passes q4 dtype');
+    harness.assertEquals(pipelineCalls[0].options.dtype, 'q4f16', 'Passes q4f16 dtype for webgpu');
     harness.assert(
       emitted.some((m) => m.type === 'ready' && m.backend === 'webgpu'),
       'Worker posts ready with detected backend'
@@ -362,6 +468,36 @@ export async function runLocalAiAssistantSuite(
     harness.assertEquals(inferCalls[1].options.do_sample, false, 'Inline worker sets do_sample: false');
     harness.assertEquals(inferCalls[1].options.return_full_text, false, 'Inline worker sets return_full_text: false');
     harness.assertIncludes(inferCalls[1].prompt, '<|fim_prefix|>def mul(a, b):', 'Worker formats FIM prompt');
+
+    // Inline worker WebGPU -> WASM fallback on session creation error
+    const fallbackEmitted: InlineWorkerResponse[] = [];
+    const fallbackCalls: Array<{ device: string; dtype: string }> = [];
+    const fallbackController = createInlineWorkerController({
+      postMessage: (msg) => fallbackEmitted.push(msg),
+      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4f16' }),
+      configureWasmCdn: () => {},
+      createPipeline: async (_task, _model, options) => {
+        fallbackCalls.push({ device: options.device, dtype: options.dtype });
+        if (options.device === 'webgpu') {
+          throw new Error('WebGPU session creation failed');
+        }
+        return fakePipeline;
+      },
+    });
+    await fallbackController.handleMessage({ type: 'init' });
+    harness.assertEquals(fallbackCalls.length, 2, 'Inline worker retries with wasm after webgpu failure');
+    harness.assertEquals(fallbackCalls[0].device, 'webgpu', 'First attempt uses webgpu');
+    harness.assertEquals(fallbackCalls[1].device, 'wasm', 'Fallback attempt uses wasm');
+    harness.assertEquals(fallbackCalls[1].dtype, 'q4', 'WASM fallback uses q4 dtype');
+    harness.assert(
+      fallbackEmitted.some((m) => m.type === 'ready' && m.backend === 'wasm'),
+      'Inline worker emits ready with wasm backend after fallback'
+    );
+    harness.assertEquals(
+      fallbackController.getState().backend,
+      'wasm',
+      'Inline worker getState().backend updates to wasm after fallback'
+    );
     harness.endTest();
   } catch (err: unknown) {
     harness.endTest('failed', err instanceof Error ? err.message : String(err));
@@ -527,7 +663,8 @@ export async function runLocalAiAssistantSuite(
 
     const controller = createChatWorkerController({
       postMessage: (msg) => emitted.push(msg),
-      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4' }),
+      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4f16' }),
+      configureWasmCdn: () => {},
       createPipeline: async (_task, model, _options) => {
         createPipelineCalls += 1;
         harness.assertEquals(model, CHAT_MODEL_ID, 'Chat worker loads 1.5B model');
@@ -662,6 +799,157 @@ export async function runLocalAiAssistantSuite(
     await pOverlap1;
     releaseBlockedGen?.();
     await pOverlap2;
+
+    // OOM (std::bad_alloc / ERROR_CODE: 6) fallback from 1.5B -> 0.5B
+    const oomEmitted: ChatWorkerResponse[] = [];
+    const oomAttempts: Array<{ model: string; device: string; dtype: string }> = [];
+    const chatCallOrder: string[] = [];
+    const oomController = createChatWorkerController({
+      postMessage: (msg) => oomEmitted.push(msg),
+      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4f16' }),
+      configureWasmCdn: () => {
+        chatCallOrder.push('configureWasmCdn');
+      },
+      createPipeline: async (_task, model, options) => {
+        chatCallOrder.push(`createPipeline:${model}:${options.device}`);
+        oomAttempts.push({ model, device: options.device, dtype: options.dtype });
+        if (model === CHAT_MODEL_ID) {
+          throw new Error("Can't create a session. ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc");
+        }
+        return fakePipeline;
+      },
+      createStreamer: (_t, opts) => ({ emit: opts.callback_function }),
+      createStoppingCriteria: () => ({ interrupted: false, interrupt() {} }),
+      setTimer: (fn, ms) => {
+        const id = nextTimerId++;
+        scheduledTimers.set(id, { fn, ms });
+        return id as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimer: (id) => scheduledTimers.delete(id as unknown as number),
+    });
+
+    await oomController.handleMessage({ type: 'init' });
+    harness.assertEquals(
+      chatCallOrder[0],
+      'configureWasmCdn',
+      'Chat worker configures ONNX WASM CDN before createPipeline()'
+    );
+    harness.assertEquals(oomAttempts.length, 2, 'OOM on 1.5B skips 1.5B WASM and falls back directly to 0.5B');
+    harness.assertEquals(oomAttempts[0].model, CHAT_MODEL_ID, 'First attempt tries 1.5B');
+    harness.assertEquals(oomAttempts[1].model, CHAT_FALLBACK_MODEL_ID, 'Fallback uses 0.5B Instruct');
+    harness.assertEquals(oomAttempts[1].device, 'webgpu', 'OOM on 1.5B WebGPU tries 0.5B on WebGPU first');
+    harness.assertEquals(
+      CHAT_FALLBACK_MODEL_ID,
+      'onnx-community/Qwen2.5-Coder-0.5B-Instruct',
+      'CHAT_FALLBACK_MODEL_ID matches 0.5B Instruct'
+    );
+    const oomReady = oomEmitted.find((m) => m.type === 'ready');
+    harness.assert(
+      Boolean(oomReady && oomReady.type === 'ready' && oomReady.modelId === CHAT_FALLBACK_MODEL_ID && oomReady.backend === 'webgpu'),
+      'Chat worker emits ready with fallback 0.5B modelId and webgpu backend'
+    );
+    harness.assertEquals(
+      oomController.getState().modelId,
+      CHAT_FALLBACK_MODEL_ID,
+      'Chat worker getState().modelId reports fallback 0.5B model'
+    );
+
+    // WebGPU 1.5B OOM + 0.5B WebGPU failure -> 0.5B WASM fallback
+    const doubleGpuFailEmitted: ChatWorkerResponse[] = [];
+    const doubleGpuAttempts: Array<{ model: string; device: string; dtype: string }> = [];
+    const doubleGpuController = createChatWorkerController({
+      postMessage: (msg) => doubleGpuFailEmitted.push(msg),
+      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4f16' }),
+      configureWasmCdn: () => {},
+      createPipeline: async (_task, model, options) => {
+        doubleGpuAttempts.push({ model, device: options.device, dtype: options.dtype });
+        if (options.device === 'webgpu') {
+          throw new Error('std::bad_alloc during WebGPU session creation');
+        }
+        return fakePipeline;
+      },
+      createStreamer: (_t, opts) => ({ emit: opts.callback_function }),
+      createStoppingCriteria: () => ({ interrupted: false, interrupt() {} }),
+      setTimer: (fn, ms) => {
+        const id = nextTimerId++;
+        scheduledTimers.set(id, { fn, ms });
+        return id as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimer: (id) => scheduledTimers.delete(id as unknown as number),
+    });
+    await doubleGpuController.handleMessage({ type: 'init' });
+    harness.assertEquals(doubleGpuAttempts.length, 3, 'Tries 1.5B WebGPU -> 0.5B WebGPU -> 0.5B WASM');
+    harness.assertEquals(doubleGpuAttempts[2].model, CHAT_FALLBACK_MODEL_ID, 'Final fallback uses 0.5B');
+    harness.assertEquals(doubleGpuAttempts[2].device, 'wasm', 'Final fallback uses wasm');
+    harness.assertEquals(doubleGpuAttempts[2].dtype, 'q4', 'WASM fallback uses q4');
+    harness.assertEquals(doubleGpuController.getState().backend, 'wasm', 'getState().backend is wasm');
+    harness.assertEquals(doubleGpuController.getState().modelId, CHAT_FALLBACK_MODEL_ID, 'getState().modelId is 0.5B');
+
+    // Non-OOM WebGPU error -> tries 1.5B WASM -> if OOM, falls straight to 0.5B WASM (skips broken WebGPU)
+    const nonOomEmitted: ChatWorkerResponse[] = [];
+    const nonOomAttempts: Array<{ model: string; device: string; dtype: string }> = [];
+    const nonOomController = createChatWorkerController({
+      postMessage: (msg) => nonOomEmitted.push(msg),
+      detectBackend: async () => ({ device: 'webgpu', dtype: 'q4f16' }),
+      configureWasmCdn: () => {},
+      createPipeline: async (_task, model, options) => {
+        nonOomAttempts.push({ model, device: options.device, dtype: options.dtype });
+        if (options.device === 'webgpu') {
+          throw new Error('WebGPU adapter lost');
+        }
+        if (model === CHAT_MODEL_ID) {
+          throw new Error('ERROR_CODE: 6, ERROR_MESSAGE: std::bad_alloc');
+        }
+        return fakePipeline;
+      },
+      createStreamer: (_t, opts) => ({ emit: opts.callback_function }),
+      createStoppingCriteria: () => ({ interrupted: false, interrupt() {} }),
+      setTimer: (fn, ms) => {
+        const id = nextTimerId++;
+        scheduledTimers.set(id, { fn, ms });
+        return id as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimer: (id) => scheduledTimers.delete(id as unknown as number),
+    });
+    await nonOomController.handleMessage({ type: 'init' });
+    harness.assertEquals(nonOomAttempts.length, 3, 'Non-OOM WebGPU error tries 1.5B WebGPU -> 1.5B WASM -> 0.5B WASM');
+    harness.assertEquals(nonOomAttempts[1].model, CHAT_MODEL_ID, 'Second attempt tries 1.5B on WASM');
+    harness.assertEquals(nonOomAttempts[1].device, 'wasm', 'Second attempt uses WASM');
+    harness.assertEquals(nonOomAttempts[2].model, CHAT_FALLBACK_MODEL_ID, 'Third attempt uses 0.5B');
+    harness.assertEquals(nonOomAttempts[2].device, 'wasm', 'Skips retrying broken WebGPU for 0.5B');
+    harness.assertEquals(nonOomController.getState().modelId, CHAT_FALLBACK_MODEL_ID, 'getState().modelId is 0.5B');
+
+    // WASM 1.5B OOM -> direct 0.5B WASM fallback
+    const wasmOomAttempts: Array<{ model: string; device: string; dtype: string }> = [];
+    const wasmOomEmitted: ChatWorkerResponse[] = [];
+    const wasmOomController = createChatWorkerController({
+      postMessage: (msg) => wasmOomEmitted.push(msg),
+      detectBackend: async () => ({ device: 'wasm', dtype: 'q4' }),
+      configureWasmCdn: () => {},
+      createPipeline: async (_task, model, options) => {
+        wasmOomAttempts.push({ model, device: options.device, dtype: options.dtype });
+        if (model === CHAT_MODEL_ID) {
+          throw new Error('std::bad_alloc');
+        }
+        return fakePipeline;
+      },
+      createStreamer: (_t, opts) => ({ emit: opts.callback_function }),
+      createStoppingCriteria: () => ({ interrupted: false, interrupt() {} }),
+      setTimer: (fn, ms) => {
+        const id = nextTimerId++;
+        scheduledTimers.set(id, { fn, ms });
+        return id as unknown as ReturnType<typeof setTimeout>;
+      },
+      clearTimer: (id) => scheduledTimers.delete(id as unknown as number),
+    });
+    await wasmOomController.handleMessage({ type: 'init' });
+    harness.assertEquals(wasmOomAttempts.length, 2, 'WASM 1.5B OOM falls back directly to 0.5B WASM');
+    harness.assertEquals(wasmOomAttempts[1].model, CHAT_FALLBACK_MODEL_ID, 'WASM fallback uses 0.5B');
+    harness.assertEquals(wasmOomAttempts[1].device, 'wasm', 'WASM fallback uses wasm');
+    harness.assert(
+      wasmOomEmitted.some((m) => m.type === 'ready' && m.backend === 'wasm' && m.modelId === CHAT_FALLBACK_MODEL_ID),
+      'WASM fallback emits ready with 0.5B modelId and wasm backend'
+    );
     harness.endTest();
   } catch (err: unknown) {
     harness.endTest('failed', err instanceof Error ? err.message : String(err));
@@ -682,9 +970,25 @@ export async function runLocalAiAssistantSuite(
     harness.assertEquals(workerCreatedCount, 0, 'Chat worker must not spawn on construction');
     client.init();
     harness.assertEquals(workerCreatedCount, 1, 'init() spawns chat worker');
-    mock.emit({ type: 'ready', backend: 'webgpu' });
+    mock.emit({
+      type: 'progress',
+      progress: 42,
+      status: 'progress',
+      modelId: 'onnx-community/Qwen2.5-Coder-0.5B-Instruct',
+    });
+    harness.assertEquals(
+      client.getSnapshot().modelId,
+      'onnx-community/Qwen2.5-Coder-0.5B-Instruct',
+      'LocalChatClient tracks fallback modelId from progress events'
+    );
+    mock.emit({ type: 'ready', backend: 'webgpu', modelId: 'onnx-community/Qwen2.5-Coder-0.5B-Instruct' });
     harness.assertEquals(client.getSnapshot().status, 'ready', 'Status becomes ready');
     harness.assertEquals(client.getSnapshot().backend, 'webgpu', 'Backend stored as webgpu');
+    harness.assertEquals(
+      client.getSnapshot().modelId,
+      'onnx-community/Qwen2.5-Coder-0.5B-Instruct',
+      'LocalChatClient tracks active modelId from ready event'
+    );
 
     // Stop flow
     const stopTokens: string[] = [];
@@ -744,7 +1048,8 @@ export async function runLocalAiAssistantSuite(
     harness.assertEquals(lazyFailClient.getSnapshot().isGenerating, false, 'Lazy init failure clears isGenerating');
 
     // Verify ready -> inference error keeps status ready, while disposed -> reload failure transitions to error
-    lazyFailMock.emit({ type: 'ready', backend: 'wasm' });
+    lazyFailMock.emit({ type: 'ready', backend: 'wasm', modelId: CHAT_MODEL_ID });
+    harness.assertEquals(lazyFailClient.getSnapshot().modelId, CHAT_MODEL_ID, 'Ready stores active 1.5B modelId');
     harness.assertEquals(lazyFailClient.getSnapshot().status, 'ready', 'Retry/ready restores ready status');
     const readyErrPromise = lazyFailClient.generate([{ role: 'user', content: 'second prompt' }], () => {});
     const readyGenMsg = lazyFailMock.posted.filter((m) => m.type === 'generate').at(-1);
@@ -758,6 +1063,7 @@ export async function runLocalAiAssistantSuite(
 
     lazyFailMock.emit({ type: 'disposed' });
     harness.assertEquals(lazyFailClient.getSnapshot().status, 'disposed', 'Disposed event sets status to disposed');
+    harness.assertEquals(lazyFailClient.getSnapshot().modelId, null, 'Disposed event resets modelId to null');
     const reloadErrPromise = lazyFailClient.generate([{ role: 'user', content: 'reload prompt' }], () => {});
     harness.assertEquals(lazyFailClient.getSnapshot().status, 'loading', 'Post-disposed generate enters loading');
     const reloadGenMsg = lazyFailMock.posted.filter((m) => m.type === 'generate').at(-1);
@@ -804,6 +1110,7 @@ export async function runLocalAiAssistantSuite(
 
     // Superseded requestId error on ready model does not clear isGenerating or break active request
     overlapMock.emit({ type: 'ready', backend: 'wasm' });
+    harness.assertEquals(overlapClient.getSnapshot().modelId, null, 'ready without modelId resets modelId to null');
     const r1 = overlapClient.generate([{ role: 'user', content: 'old' }], () => {});
     const r2 = overlapClient.generate([{ role: 'user', content: 'new' }], () => {});
     await r1;
@@ -818,6 +1125,71 @@ export async function runLocalAiAssistantSuite(
     overlapMock.emit({ type: 'done', requestId: newReq.requestId });
     await r2;
     harness.assertEquals(overlapClient.getSnapshot().isGenerating, false, 'Active request done clears isGenerating');
+
+    // Init error after progress(modelId) resets modelId & backend to null, and retry starts clean
+    const initErrMock = createMockChatWorker();
+    const initErrClient = new LocalChatClient({ workerFactory: () => initErrMock.worker });
+    initErrClient.init();
+    initErrMock.emit({
+      type: 'progress',
+      progress: 15,
+      status: 'downloading',
+      modelId: CHAT_FALLBACK_MODEL_ID,
+    });
+    harness.assertEquals(
+      initErrClient.getSnapshot().modelId,
+      CHAT_FALLBACK_MODEL_ID,
+      'Progress event populates fallback modelId during init'
+    );
+    initErrMock.emit({ type: 'error', error: 'Init failed' });
+    harness.assertEquals(initErrClient.getSnapshot().status, 'error', 'Init error sets status to error');
+    harness.assertEquals(initErrClient.getSnapshot().modelId, null, 'Init error resets modelId to null');
+    harness.assertEquals(initErrClient.getSnapshot().backend, null, 'Init error resets backend to null');
+    initErrClient.init();
+    harness.assertEquals(initErrClient.getSnapshot().status, 'loading', 'Fresh init retry sets loading');
+    harness.assertEquals(initErrClient.getSnapshot().modelId, null, 'Fresh init retry keeps modelId null');
+    harness.assertEquals(initErrClient.getSnapshot().backend, null, 'Fresh init retry keeps backend null');
+
+    // Lazy generate() init error after progress(modelId) resets modelId & backend to null
+    const lazyProgressMock = createMockChatWorker();
+    const lazyProgressClient = new LocalChatClient({ workerFactory: () => lazyProgressMock.worker });
+    const lazyProgressPromise = lazyProgressClient.generate([{ role: 'user', content: 'hi' }], () => {});
+    const lazyProgressGen = lazyProgressMock.posted.find(
+      (m): m is Extract<ChatWorkerRequest, { type: 'generate' }> => m.type === 'generate'
+    );
+    lazyProgressMock.emit({
+      type: 'progress',
+      progress: 25,
+      status: 'progress',
+      modelId: CHAT_FALLBACK_MODEL_ID,
+    });
+    harness.assertEquals(
+      lazyProgressClient.getSnapshot().modelId,
+      CHAT_FALLBACK_MODEL_ID,
+      'Lazy generate progress populates modelId'
+    );
+    if (lazyProgressGen) {
+      lazyProgressMock.emit({ type: 'error', requestId: lazyProgressGen.requestId, error: 'Lazy init failed' });
+    }
+    try {
+      await lazyProgressPromise;
+    } catch {}
+    harness.assertEquals(lazyProgressClient.getSnapshot().status, 'error', 'Lazy generate init error sets error status');
+    harness.assertEquals(lazyProgressClient.getSnapshot().modelId, null, 'Lazy generate init error resets modelId to null');
+    harness.assertEquals(lazyProgressClient.getSnapshot().backend, null, 'Lazy generate init error resets backend to null');
+
+    // handleWorkerFailure (emitError) after ready resets modelId & backend to null
+    const crashMock = createMockChatWorker();
+    const crashClient = new LocalChatClient({ workerFactory: () => crashMock.worker });
+    crashClient.init();
+    crashMock.emit({ type: 'ready', backend: 'webgpu', modelId: CHAT_FALLBACK_MODEL_ID });
+    harness.assertEquals(crashClient.getSnapshot().modelId, CHAT_FALLBACK_MODEL_ID, 'Ready records modelId before crash');
+    harness.assertEquals(crashClient.getSnapshot().backend, 'webgpu', 'Ready records backend before crash');
+    crashMock.emitError('Worker crashed');
+    harness.assertEquals(crashClient.getSnapshot().status, 'error', 'Worker failure sets status to error');
+    harness.assertEquals(crashClient.getSnapshot().modelId, null, 'Worker failure resets modelId to null');
+    harness.assertEquals(crashClient.getSnapshot().backend, null, 'Worker failure resets backend to null');
+    harness.assertEquals(crashMock.isTerminated(), true, 'Worker failure terminates broken worker');
 
     // Mid-stream unmount persistence via chat-store
     resetChatStoreForTesting();
@@ -875,7 +1247,18 @@ export async function runLocalAiAssistantSuite(
       'Registers single wildcard inline completion provider (no duplicate per-language loop)'
     );
     harness.assertIncludes(monacoSrc, 'inlineSuggest:', 'Configures Monaco inlineSuggest for Tab accept');
+    harness.assertIncludes(monacoSrc, 'disposeInlineCompletions:', 'Provides disposeInlineCompletions for monaco-editor 0.55+ compatibility');
+    harness.assertIncludes(monacoSrc, 'editor.action.inlineSuggest.trigger', 'Auto-triggers inlineSuggest when 0.5B becomes ready');
+    harness.assertIncludes(monacoSrc, 'effectiveInlineStatusRef.current === \'ready\'', 'MonacoCodeEditor handles mount-time ready auto-trigger');
     harness.assertIncludes(monacoSrc, 'onEditorActionsReadyRef.current?.(null)', 'Clears editor actions on dispose/unmount');
+
+    const chatWorkerSrc = fs.readFileSync(path.join(projectRoot, 'src/lib/ai/workers/chat.worker.ts'), 'utf8');
+    harness.assertIncludes(chatWorkerSrc, 'configureOnnxWasmCdn', 'chat.worker.ts imports/uses configureOnnxWasmCdn');
+    harness.assertIncludes(chatWorkerSrc, 'configureWasmCdn()', 'chat.worker.ts invokes configureWasmCdn() before pipeline()');
+
+    const inlineWorkerSrc = fs.readFileSync(path.join(projectRoot, 'src/lib/ai/workers/inline.worker.ts'), 'utf8');
+    harness.assertIncludes(inlineWorkerSrc, 'configureOnnxWasmCdn', 'inline.worker.ts imports/uses configureOnnxWasmCdn');
+    harness.assertIncludes(inlineWorkerSrc, 'configureWasmCdn()', 'inline.worker.ts invokes configureWasmCdn() before pipeline()');
 
     const shellSrc = fs.readFileSync(path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');
     harness.assertIncludes(shellSrc, 'data-testid="ide-ai-complete-toggle"', 'Shell renders AI Complete toggle');
@@ -897,9 +1280,15 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(panelSrc, 'canEditActiveFile && onApplyCode', 'Apply button guarded by activeFileName');
     harness.assertIncludes(panelSrc, "id: 'convert'", 'Convert sub-tab preserved');
     harness.assertIncludes(panelSrc, "id: 'settings'", 'Settings sub-tab preserved');
+    harness.assertIncludes(panelSrc, 'Qwen2.5-Coder-0.5B (Fallback)', 'Assistant panel reflects 0.5B fallback model badge');
     harness.assert(!/\bdark:/.test(panelSrc), 'AIAssistantPanel uses explicit isDarkMode conditionals without dark: utility classes');
 
     const idePageSrc = fs.readFileSync(path.join(projectRoot, 'src/app/ide/page.tsx'), 'utf8');
+    const aiCompleteStatusMatches = idePageSrc.match(/aiCompleteStatus=\{inlineAiState\.status\}/g) || [];
+    harness.assert(
+      aiCompleteStatusMatches.length >= 3,
+      'IDE page passes aiCompleteStatus={inlineAiState.status} to CortexIdeShell and both MonacoCodeEditor instances'
+    );
     harness.assertMatch(
       idePageSrc,
       /activeFile\s*\?\s*\(code\)\s*=>\s*practiceEditorActionsRef/,
@@ -910,6 +1299,41 @@ export async function runLocalAiAssistantSuite(
       /activeFile\s*\?\s*\(code\)\s*=>\s*ideEditorActionsRef/,
       'IDE AIAssistantPanel guards onInsertCode on activeFile'
     );
+
+    const viteConfigSrc = fs.readFileSync(path.join(projectRoot, 'vite.config.ts'), 'utf8');
+    harness.assertIncludes(viteConfigSrc, 'worker:', 'vite.config.ts configures worker options');
+    harness.assertIncludes(viteConfigSrc, 'plugins:', 'vite.config.ts configures worker plugins');
+    harness.assertIncludes(
+      viteConfigSrc,
+      'opts.transform.define["typeof window"]',
+      'vite.config.ts worker plugin removes typeof window from opts.transform.define'
+    );
+    harness.assertMatch(
+      viteConfigSrc,
+      /delete\s+opts\.transform\.define\["typeof window"\]/,
+      'vite.config.ts worker plugin deletes typeof window define'
+    );
+
+    const distWorkersDir = path.join(projectRoot, 'dist/client/_next/static/workers');
+    if (fs.existsSync(distWorkersDir)) {
+      const workerFiles = fs.readdirSync(distWorkersDir);
+      const inlineBundles = workerFiles.filter((f) => /^inline\.worker-.*\.js$/.test(f));
+      const chatBundles = workerFiles.filter((f) => /^chat\.worker-.*\.js$/.test(f));
+      harness.assert(inlineBundles.length > 0, 'dist/client/_next/static/workers contains built inline.worker-*.js');
+      harness.assert(chatBundles.length > 0, 'dist/client/_next/static/workers contains built chat.worker-*.js');
+      for (const bundleName of [...inlineBundles, ...chatBundles]) {
+        const bundleSrc = fs.readFileSync(path.join(distWorkersDir, bundleName), 'utf8');
+        harness.assert(
+          !/IS_BROWSER_ENV\s*=\s*typeof window\.document/.test(bundleSrc),
+          `${bundleName} must not fold typeof window in IS_BROWSER_ENV`
+        );
+        harness.assertIncludes(
+          bundleSrc,
+          'typeof window !== "undefined" && typeof window.document !== "undefined"',
+          `${bundleName} must retain typeof window !== "undefined" guard for IS_BROWSER_ENV`
+        );
+      }
+    }
 
     // Zero-emoji TC4.1 check across all Local AI Assistant files
     const aiFiles = [
@@ -925,6 +1349,7 @@ export async function runLocalAiAssistantSuite(
       'src/components/layout/CortexIdeShell.tsx',
       'src/components/editor/MonacoCodeEditor.tsx',
       'src/app/ide/page.tsx',
+      'vite.config.ts',
       'tests/local-ai-assistant.test.ts',
     ];
     for (const rel of aiFiles) {
