@@ -7,6 +7,7 @@ import {
   TextStreamer,
 } from '@huggingface/transformers';
 import {
+  configureHuggingFaceFetch,
   configureOnnxWasmCdn,
   createProgressTracker,
   detectInferenceBackend,
@@ -94,7 +95,12 @@ export function createChatWorkerController(deps: ChatWorkerControllerDeps) {
 
   const post = deps.postMessage;
   const detectBackend = deps.detectBackend ?? detectInferenceBackend;
-  const configureWasmCdn = deps.configureWasmCdn ?? (() => configureOnnxWasmCdn(env));
+  const configureWasmCdn =
+    deps.configureWasmCdn ??
+    (() => {
+      configureOnnxWasmCdn(env);
+      configureHuggingFaceFetch(env);
+    });
   const idleDisposeMs = deps.idleDisposeMs ?? IDLE_DISPOSE_MS;
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((id) => clearTimeout(id));

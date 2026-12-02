@@ -13,6 +13,7 @@ export interface InferenceBackendConfig {
 export const DEFAULT_ORT_WEB_VERSION = '1.31.0-dev.20260914-8d85527a0';
 
 export interface OnnxWasmEnvLike {
+  fetch?: typeof fetch;
   backends?: {
     onnx?: {
       versions?: {
@@ -24,6 +25,76 @@ export interface OnnxWasmEnvLike {
       };
     };
   };
+}
+
+const HF_HOST_RE = /(?:^|\.)(?:huggingface\.co|hf\.co)$/i;
+const WRAPPED_HF_FETCH = Symbol.for('cortex.hfNoReferrerFetch');
+
+export function isHuggingFaceUrl(input: RequestInfo | URL): boolean {
+  try {
+    const rawUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    if (!rawUrl || !/^https?:/i.test(rawUrl)) return false;
+    const { hostname } = new URL(rawUrl);
+    return HF_HOST_RE.test(hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function createNoReferrerHfFetch(baseFetch: typeof fetch): typeof fetch {
+  if ((baseFetch as unknown as Record<symbol, unknown>)[WRAPPED_HF_FETCH]) {
+    return baseFetch;
+  }
+  const wrapped: typeof fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    if (isHuggingFaceUrl(input)) {
+      if (typeof Request !== 'undefined' && input instanceof Request) {
+        return baseFetch(new Request(input, { ...init, referrerPolicy: 'no-referrer' }));
+      }
+      return baseFetch(input, { ...init, referrerPolicy: 'no-referrer' });
+    }
+    return baseFetch(input, init);
+  };
+  (wrapped as unknown as Record<symbol, unknown>)[WRAPPED_HF_FETCH] = true;
+  return wrapped;
+}
+
+/**
+ * Strips the `Referer` header on HuggingFace Hub / LFS requests (`referrerPolicy: 'no-referrer'`).
+ * HuggingFace's CloudFront WAF returns `404 Error from cloudfront` (without CORS headers) when
+ * `Referer` is a `*.workers.dev` origin, causing `MissingAllowOriginHeader` / `Failed to fetch`.
+ */
+export function configureHuggingFaceFetch(
+  targetEnv?: { fetch?: typeof fetch } | null
+): void {
+  const rawGlobalFetch =
+    typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined;
+  let wrappedGlobal: typeof fetch | undefined;
+  if (rawGlobalFetch) {
+    if ((rawGlobalFetch as unknown as Record<symbol, unknown>)[WRAPPED_HF_FETCH]) {
+      wrappedGlobal = rawGlobalFetch;
+    } else {
+      wrappedGlobal = createNoReferrerHfFetch(
+        rawGlobalFetch.bind(globalThis) as typeof fetch
+      );
+      globalThis.fetch = wrappedGlobal;
+    }
+  }
+  if (targetEnv && typeof targetEnv === 'object') {
+    if (typeof targetEnv.fetch === 'function' && targetEnv.fetch !== rawGlobalFetch) {
+      if (!(targetEnv.fetch as unknown as Record<symbol, unknown>)[WRAPPED_HF_FETCH]) {
+        targetEnv.fetch = createNoReferrerHfFetch(
+          targetEnv.fetch.bind(targetEnv) as typeof fetch
+        );
+      }
+    } else if (wrappedGlobal) {
+      targetEnv.fetch = wrappedGlobal;
+    }
+  }
 }
 
 /**

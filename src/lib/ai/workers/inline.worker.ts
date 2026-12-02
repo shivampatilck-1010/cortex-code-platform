@@ -3,6 +3,7 @@
 import { env, pipeline } from '@huggingface/transformers';
 import { buildFimPrompt, sliceFimContext, stripControlTokens } from '../fim-helpers';
 import {
+  configureHuggingFaceFetch,
   configureOnnxWasmCdn,
   createProgressTracker,
   detectInferenceBackend,
@@ -57,7 +58,12 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
 
   const post = deps.postMessage;
   const detectBackend = deps.detectBackend ?? detectInferenceBackend;
-  const configureWasmCdn = deps.configureWasmCdn ?? (() => configureOnnxWasmCdn(env));
+  const configureWasmCdn =
+    deps.configureWasmCdn ??
+    (() => {
+      configureOnnxWasmCdn(env);
+      configureHuggingFaceFetch(env);
+    });
   const createPipe =
     deps.createPipeline ??
     ((task, model, options) =>

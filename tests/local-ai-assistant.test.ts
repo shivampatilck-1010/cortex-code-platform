@@ -8,10 +8,13 @@ import {
 } from '../src/lib/ai/fim-helpers';
 import { tokenizeCode } from '../src/lib/ai/syntax-highlight';
 import {
+  configureHuggingFaceFetch,
   configureOnnxWasmCdn,
+  createNoReferrerHfFetch,
   createProgressTracker,
   DEFAULT_ORT_WEB_VERSION,
   detectInferenceBackend,
+  isHuggingFaceUrl,
   isOomOrBadAllocError,
 } from '../src/lib/ai/workers/hardware';
 import {
@@ -1333,6 +1336,103 @@ export async function runLocalAiAssistantSuite(
           `${bundleName} must retain typeof window !== "undefined" guard for IS_BROWSER_ENV`
         );
       }
+    }
+
+    // HuggingFace no-referrer fetch wrapper (CloudFront *.workers.dev 404/CORS fix)
+    harness.assertEquals(
+      isHuggingFaceUrl('https://huggingface.co/onnx-community/Qwen2.5-Coder-0.5B-Instruct/resolve/main/config.json'),
+      true,
+      'isHuggingFaceUrl matches huggingface.co'
+    );
+    harness.assertEquals(
+      isHuggingFaceUrl('https://cas-bridge.xethub.hf.co/xet-bridge-us/model.onnx'),
+      true,
+      'isHuggingFaceUrl matches *.hf.co'
+    );
+    harness.assertEquals(
+      isHuggingFaceUrl('https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort-wasm.wasm'),
+      false,
+      'isHuggingFaceUrl ignores non-HF CDN URLs'
+    );
+    const seenFetches: Array<{ url: string; referrerPolicy?: ReferrerPolicy }> = [];
+    const mockBaseFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const rp = init?.referrerPolicy ?? (typeof Request !== 'undefined' && input instanceof Request ? input.referrerPolicy : undefined);
+      seenFetches.push({ url, referrerPolicy: rp });
+      return new Response('ok', { status: 200 });
+    }) as typeof fetch;
+    const wrappedFetch = createNoReferrerHfFetch(mockBaseFetch);
+    await wrappedFetch('https://huggingface.co/onnx-community/Qwen2.5-Coder-0.5B-Instruct/resolve/main/config.json');
+    await wrappedFetch('https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort-wasm.wasm');
+    harness.assertEquals(seenFetches[0]?.referrerPolicy, 'no-referrer', 'HuggingFace fetch sets referrerPolicy: no-referrer');
+    harness.assertEquals(seenFetches[1]?.referrerPolicy, undefined, 'Non-HuggingFace fetch leaves referrerPolicy untouched');
+    const mockEnvWithFetch: { fetch?: typeof fetch } = { fetch: mockBaseFetch };
+    const prevGlobalFetch = globalThis.fetch;
+    try {
+      configureHuggingFaceFetch(mockEnvWithFetch);
+      harness.assert(typeof mockEnvWithFetch.fetch === 'function', 'configureHuggingFaceFetch sets env.fetch');
+
+      // Receiver binding (Illegal invocation guard) & idempotency
+      const globalCalls: Array<{ url: string; referrerPolicy?: ReferrerPolicy }> = [];
+      const envCalls: Array<{ url: string; referrerPolicy?: ReferrerPolicy }> = [];
+
+      globalThis.fetch = (async function (
+        this: unknown,
+        input: RequestInfo | URL,
+        init?: RequestInit
+      ) {
+        if (this !== globalThis) {
+          throw new TypeError("Failed to execute 'fetch': Illegal invocation");
+        }
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const rp =
+          init?.referrerPolicy ??
+          (typeof Request !== 'undefined' && input instanceof Request ? input.referrerPolicy : undefined);
+        globalCalls.push({ url, referrerPolicy: rp });
+        return new Response('ok', { status: 200 });
+      }) as typeof fetch;
+
+      const strictEnv: { fetch?: typeof fetch } = {
+        fetch: (async function (
+          this: unknown,
+          input: RequestInfo | URL,
+          init?: RequestInit
+        ) {
+          if (this !== strictEnv) {
+            throw new TypeError("Failed to execute 'fetch' on 'Env': Illegal invocation");
+          }
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+          const rp =
+            init?.referrerPolicy ??
+            (typeof Request !== 'undefined' && input instanceof Request ? input.referrerPolicy : undefined);
+          envCalls.push({ url, referrerPolicy: rp });
+          return new Response('ok', { status: 200 });
+        }) as typeof fetch,
+      };
+
+      configureHuggingFaceFetch(strictEnv);
+      const wrappedGlobalRef = globalThis.fetch;
+      const wrappedEnvRef = strictEnv.fetch;
+
+      await globalThis.fetch('https://huggingface.co/test');
+      await globalThis.fetch('https://cdn.jsdelivr.net/test');
+      await strictEnv.fetch!('https://huggingface.co/test');
+      await strictEnv.fetch!('https://cdn.jsdelivr.net/test');
+
+      harness.assertEquals(globalCalls.length, 2, 'Bound globalThis.fetch handled HF and non-HF calls without Illegal invocation');
+      harness.assertEquals(globalCalls[0]?.referrerPolicy, 'no-referrer', 'Bound globalThis.fetch sets no-referrer on HF URL');
+      harness.assertEquals(globalCalls[1]?.referrerPolicy, undefined, 'Bound globalThis.fetch preserves referrerPolicy on non-HF URL');
+
+      harness.assertEquals(envCalls.length, 2, 'Bound strictEnv.fetch handled HF and non-HF calls without Illegal invocation');
+      harness.assertEquals(envCalls[0]?.referrerPolicy, 'no-referrer', 'Bound strictEnv.fetch sets no-referrer on HF URL');
+      harness.assertEquals(envCalls[1]?.referrerPolicy, undefined, 'Bound strictEnv.fetch preserves referrerPolicy on non-HF URL');
+
+      // Idempotency: second call does not double-wrap either reference
+      configureHuggingFaceFetch(strictEnv);
+      harness.assertEquals(globalThis.fetch, wrappedGlobalRef, 'configureHuggingFaceFetch is idempotent on globalThis.fetch');
+      harness.assertEquals(strictEnv.fetch, wrappedEnvRef, 'configureHuggingFaceFetch is idempotent on env.fetch');
+    } finally {
+      globalThis.fetch = prevGlobalFetch;
     }
 
     // Zero-emoji TC4.1 check across all Local AI Assistant files
