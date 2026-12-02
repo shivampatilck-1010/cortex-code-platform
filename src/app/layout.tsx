@@ -214,7 +214,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="bg-[#FFFFFF] text-zinc-950 dark:bg-[#0b0c0e] dark:text-[#e6edf3] font-sans antialiased selection:bg-[#ff9100]/30 selection:text-[#ff9100] transition-colors duration-200">
+      <body className="bg-[#FFFFFF] text-zinc-950 dark:bg-[#0b0c0e] dark:text-[#e6edf3] font-sans antialiased selection:bg-[#ff9100]/30 selection:text-[#ff9100]">
         <ThemeGlassOverlay />
         {children}
       </body>

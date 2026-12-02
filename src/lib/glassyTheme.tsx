@@ -1,81 +1,34 @@
 'use client';
 
 import React from 'react';
-
-let activeGlassAnims: Animation[] = [];
-let fallbackTimer: number | null = null;
+import { flushSync } from 'react-dom';
 
 interface ViewTransitionLike {
   ready: Promise<void>;
   finished: Promise<void>;
+  skipTransition?: () => void;
 }
 
+let activeTransition: ViewTransitionLike | null = null;
+let activeRevealAnim: Animation | null = null;
+let snapCleanupTimer: number | null = null;
+
+/**
+ * Retained as a zero-overhead component for layout compatibility;
+ * avoids mounting permanent full-viewport backdrop-filter compositor layers.
+ */
 export function ThemeGlassOverlay() {
-  return (
-    <>
-      <div
-        id="themeGlassVeil"
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[90]"
-      />
-      <div id="themeGlassRing" aria-hidden="true" className="z-[91]" />
-    </>
-  );
+  return null;
 }
 
-function triggerGlassWaveOverlay(
-  x: number,
-  y: number,
-  maxRadius: number,
-  toDark: boolean
-) {
-  if (typeof document === 'undefined') return;
-  const veil = document.getElementById('themeGlassVeil');
-  const ring = document.getElementById('themeGlassRing');
-  if (!veil || !ring || typeof veil.animate !== 'function' || typeof ring.animate !== 'function') {
-    return;
+function clearSnapClassSoon(root: HTMLElement, delayMs: number) {
+  if (snapCleanupTimer) {
+    window.clearTimeout(snapCleanupTimer);
   }
-
-  activeGlassAnims.forEach((a) => {
-    try {
-      a.cancel();
-    } catch {}
-  });
-  activeGlassAnims = [];
-
-  veil.style.background = toDark
-    ? `radial-gradient(circle at ${x}px ${y}px, rgba(15, 18, 26, 0.28), rgba(21, 24, 30, 0.14))`
-    : `radial-gradient(circle at ${x}px ${y}px, rgba(255, 255, 255, 0.34), rgba(244, 246, 249, 0.16))`;
-
-  const diameter = Math.ceil(maxRadius * 2.15);
-  ring.style.left = `${x}px`;
-  ring.style.top = `${y}px`;
-  ring.style.width = `${diameter}px`;
-  ring.style.height = `${diameter}px`;
-  ring.style.border = toDark
-    ? '1.5px solid rgba(255, 255, 255, 0.24)'
-    : '1.5px solid rgba(255, 255, 255, 0.65)';
-  ring.style.background = toDark
-    ? 'radial-gradient(circle, rgba(243, 145, 46, 0.04) 48%, rgba(255, 255, 255, 0.14) 86%, rgba(243, 145, 46, 0.22) 96%, transparent 100%)'
-    : 'radial-gradient(circle, rgba(255, 255, 255, 0.08) 48%, rgba(255, 255, 255, 0.38) 86%, rgba(243, 145, 46, 0.22) 96%, transparent 100%)';
-  ring.style.boxShadow = toDark
-    ? 'inset 0 0 36px rgba(255, 255, 255, 0.16), 0 0 32px rgba(243, 145, 46, 0.16)'
-    : 'inset 0 0 36px rgba(255, 255, 255, 0.55), 0 0 32px rgba(243, 145, 46, 0.18)';
-
-  const veilAnim = veil.animate(
-    [{ opacity: 0 }, { opacity: 1, offset: 0.22 }, { opacity: 0 }],
-    { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-  );
-  const ringAnim = ring.animate(
-    [
-      { transform: 'translate(-50%, -50%) scale(0.02)', opacity: 0.92 },
-      { transform: 'translate(-50%, -50%) scale(0.55)', opacity: 0.72, offset: 0.45 },
-      { transform: 'translate(-50%, -50%) scale(1.08)', opacity: 0 },
-    ],
-    { duration: 660, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-  );
-
-  activeGlassAnims.push(veilAnim, ringAnim);
+  snapCleanupTimer = window.setTimeout(() => {
+    root.classList.remove('cortex-theme-snap');
+    snapCleanupTimer = null;
+  }, delayMs);
 }
 
 export function toggleGlassyTheme(
@@ -103,9 +56,10 @@ export function toggleGlassyTheme(
       x = Math.round(rect.left + rect.width / 2);
       y = Math.round(rect.top + rect.height / 2);
       btn.classList.remove('is-morphing');
-      void btn.offsetWidth;
-      btn.classList.add('is-morphing');
-      window.setTimeout(() => btn.classList.remove('is-morphing'), 480);
+      window.requestAnimationFrame(() => {
+        btn.classList.add('is-morphing');
+      });
+      window.setTimeout(() => btn.classList.remove('is-morphing'), 300);
     }
   } else if (
     eventOrOrigin &&
@@ -133,15 +87,34 @@ export function toggleGlassyTheme(
   const applyFlip = () => {
     root.classList.toggle('dark', toDark);
     persistThemeStorage();
-    onSyncThemeState?.(toDark);
+    if (onSyncThemeState) {
+      flushSync(() => {
+        onSyncThemeState(toDark);
+      });
+    }
   };
 
-  if (prefersReduced) {
+  // Cancel any in-flight reveal cleanly on rapid repeat clicks
+  if (activeRevealAnim) {
+    try {
+      activeRevealAnim.cancel();
+    } catch {}
+    activeRevealAnim = null;
+  }
+  if (activeTransition?.skipTransition) {
+    try {
+      activeTransition.skipTransition();
+    } catch {}
+    activeTransition = null;
+  }
+
+  if (prefersReduced || document.visibilityState === 'hidden') {
+    root.classList.add('cortex-theme-snap');
     applyFlip();
+    root.classList.remove('cortex-theme-snap');
     return;
   }
 
-  // Persist storage immediately so rapid reloads/navigations retain the flipped theme
   persistThemeStorage();
 
   const startVT = (
@@ -152,58 +125,55 @@ export function toggleGlassyTheme(
 
   if (typeof startVT === 'function') {
     try {
+      // Suppress per-element CSS color transitions during snapshot capture to prevent mid-frame flicker
+      root.classList.add('cortex-theme-snap');
       const transition = startVT.call(document, () => applyFlip());
+      activeTransition = transition;
+      clearSnapClassSoon(root, 400);
+
       transition.ready
         .then(() => {
-          document.documentElement.animate(
+          const anim = document.documentElement.animate(
             {
               clipPath: [
                 `circle(0px at ${x}px ${y}px)`,
                 `circle(${Math.ceil(maxRadius)}px at ${x}px ${y}px)`,
               ],
-              opacity: [0.3, 0.92, 1],
-              filter: [
-                toDark
-                  ? 'blur(14px) saturate(140%) brightness(1.12)'
-                  : 'blur(14px) saturate(140%) brightness(1.08)',
-                'blur(4px) saturate(115%) brightness(1.02)',
-                'blur(0px) saturate(100%) brightness(1)',
-              ],
             },
             {
-              duration: 620,
+              duration: 280,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: 'both',
               pseudoElement: '::view-transition-new(root)',
             }
           );
-
-          document.documentElement.animate(
-            {
-              filter: ['blur(0px)', 'blur(7px)'],
-              opacity: [1, 0.84],
-            },
-            {
-              duration: 620,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              pseudoElement: '::view-transition-old(root)',
-            }
-          );
+          activeRevealAnim = anim;
         })
-        .catch(() => {});
+        .catch(() => {
+          root.classList.remove('cortex-theme-snap');
+        });
 
       transition.finished
-        .then(() => triggerGlassWaveOverlay(x, y, maxRadius, toDark))
-        .catch(() => {});
+        .then(() => {
+          if (activeTransition === transition) activeTransition = null;
+          activeRevealAnim = null;
+          root.classList.remove('cortex-theme-snap');
+        })
+        .catch(() => {
+          if (activeTransition === transition) activeTransition = null;
+          activeRevealAnim = null;
+          root.classList.remove('cortex-theme-snap');
+        });
       return;
-    } catch {}
+    } catch {
+      root.classList.remove('cortex-theme-snap');
+    }
   }
 
-  // Fallback glassy radial wave + smooth surface crossfade
-  root.classList.add('theme-glass-switching');
-  if (fallbackTimer) window.clearTimeout(fallbackTimer);
-  triggerGlassWaveOverlay(x, y, maxRadius, toDark);
-  window.requestAnimationFrame(() => applyFlip());
-  fallbackTimer = window.setTimeout(() => {
-    root.classList.remove('theme-glass-switching');
-  }, 650);
+  // Fallback for browsers without View Transitions: clean crisp snap without full-DOM transition stalls
+  root.classList.add('cortex-theme-snap');
+  applyFlip();
+  window.requestAnimationFrame(() => {
+    root.classList.remove('cortex-theme-snap');
+  });
 }
