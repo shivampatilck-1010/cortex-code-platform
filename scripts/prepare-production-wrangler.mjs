@@ -60,8 +60,48 @@ if (config.d1_databases && config.d1_databases.length > 0) {
 delete config.r2_buckets;
 
 fs.writeFileSync(distWranglerPath, JSON.stringify(config, null, 2), 'utf-8');
+
+// Prune oversized ONNX Runtime WASM assets (> 25 MiB Cloudflare Workers static asset limit).
+// transformers.web.js sets ONNX_ENV.wasm.wasmPaths to cdn.jsdelivr.net at runtime,
+// so local ort-wasm-*.wasm emitted by Vite from onnxruntime-web's static fallback is unused in production.
+const CLOUDFLARE_MAX_ASSET_BYTES = 25 * 1024 * 1024; // 26,214,400 bytes
+const distClientDir = path.resolve('dist/client');
+const prunedAssets = [];
+
+function walkClientAssets(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkClientAssets(fullPath);
+    } else if (entry.isFile()) {
+      const stats = fs.statSync(fullPath);
+      if (stats.size > CLOUDFLARE_MAX_ASSET_BYTES) {
+        if (/^ort-wasm-.*\.wasm$/i.test(entry.name)) {
+          fs.unlinkSync(fullPath);
+          prunedAssets.push({ path: path.relative(distClientDir, fullPath), bytes: stats.size });
+        } else {
+          console.error(
+            `Static asset exceeds Cloudflare Workers 25 MiB limit (${stats.size} bytes): ${fullPath}`
+          );
+          process.exit(1);
+        }
+      }
+    }
+  }
+}
+
+walkClientAssets(distClientDir);
+
 console.log('Successfully prepared dist/server/wrangler.json for production:');
 console.log(`Worker name: ${config.name}`);
 console.log(`Database name: ${config.d1_databases[0].database_name}`);
 console.log(`Database ID: ${config.d1_databases[0].database_id}`);
 console.log(`Vars APP_ENV: ${config.vars.APP_ENV}`);
+if (prunedAssets.length > 0) {
+  console.log(
+    `Pruned oversized CDN-backed ONNX WASM assets from dist/client: ${prunedAssets
+      .map((a) => `${a.path} (${(a.bytes / (1024 * 1024)).toFixed(2)} MiB)`)
+      .join(', ')}`
+  );
+}

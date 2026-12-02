@@ -787,12 +787,16 @@ async function runPracticeHubTests() {
 
   const ideShellContent = fs.readFileSync(path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');
   assert.ok(
-    ideShellContent.includes('ide-command-palette-trigger') &&
+    ideShellContent.includes('ide-file-tabs') &&
       ideShellContent.includes('ide-ai-complete-toggle') &&
       ideShellContent.includes('ide-run-btn') &&
-      ideShellContent.includes('ide-status-bar') &&
-      ideShellContent.includes('status-bar-feedback-btn'),
-    'CortexIdeShell must render flagship titlebar, Cmd+K palette, AI dot toggle, graphite Run button, and status bar'
+      ideShellContent.includes('ide-run-dropdown-btn') &&
+      ideShellContent.includes('ide-theme-toggle') &&
+      ideShellContent.includes('ide-command-palette-modal') &&
+      !ideShellContent.includes('ide-command-palette-trigger') &&
+      !ideShellContent.includes('ide-status-bar') &&
+      !ideShellContent.includes('status-bar-feedback-btn'),
+    'CortexIdeShell must render file tabs with relocated AI Complete, Run split button, Theme toggle, and Cmd+K modal without top titlebar trigger or bottom status bar'
   );
 
   const outputPanelContent = fs.readFileSync(path.join(projectRoot, 'src/components/panels/OutputPanel.tsx'), 'utf8');

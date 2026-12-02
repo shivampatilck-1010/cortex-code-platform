@@ -12,25 +12,50 @@ import {
   Copy,
   Check,
   Loader2,
-  Key,
-  ExternalLink,
-  CheckCircle2,
+  Square,
+  Cpu,
+  FileCode2,
+  CornerDownLeft,
+  FileCheck2,
   AlertTriangle,
-  X,
 } from 'lucide-react';
 import { AISettings, AIAnalysisResult } from '@/lib/ai/assistant';
+import { localChatClient, type ChatClientSnapshot } from '@/lib/ai/local-chat-client';
+import {
+  getChatStoreMessages,
+  resetChatStoreForTesting,
+  subscribeChatStore,
+  updateChatStore,
+  type ChatMessage,
+} from '@/lib/ai/chat-store';
+import { tokenizeCode, type SyntaxTokenType } from '@/lib/ai/syntax-highlight';
+import type { ChatWorkerMessageInput } from '@/lib/ai/workers/chat.worker';
 import { SUPPORTED_LANGUAGES } from '@/config/languages';
 import { LanguageIcon } from '@/components/common/LanguageIcon';
 
-interface ChatMessage {
-  sender: 'user' | 'ai';
-  text: string;
-  isCode?: boolean;
-}
+export {
+  getChatStoreMessages,
+  resetChatStoreForTesting,
+  subscribeChatStore,
+  updateChatStore,
+  type ChatMessage,
+};
+
+const TOKEN_COLOR_CLASSES: Record<SyntaxTokenType, string> = {
+  comment: 'text-zinc-500 italic',
+  string: 'text-emerald-300',
+  keyword: 'text-purple-300 font-medium',
+  number: 'text-amber-300',
+  plain: 'text-zinc-100',
+};
 
 interface AIAssistantPanelProps {
   currentCode: string;
   language: string;
+  activeFileName?: string;
+  isActiveTab?: boolean;
+  onInsertCode?: (code: string) => void;
+  onApplyCode?: (code: string) => void;
   settings: AISettings;
   onUpdateSettings: (newSettings: Partial<AISettings>) => void;
   onTriggerExplain: () => void;
@@ -47,6 +72,10 @@ interface AIAssistantPanelProps {
 export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   currentCode,
   language,
+  activeFileName,
+  isActiveTab = false,
+  onInsertCode,
+  onApplyCode,
   settings,
   onUpdateSettings,
   onTriggerExplain,
@@ -60,113 +89,107 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'assistant' | 'convert' | 'settings'>('assistant');
   const [targetLang, setTargetLang] = useState('cpp');
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
-    {
-      sender: 'ai',
-      text: 'Hi! I\'m Cortex AI. Ask me anything about your code — explanations, bugs, optimizations, or how to improve it.',
-    },
-  ]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => getChatStoreMessages());
+
+  useEffect(() => {
+    return subscribeChatStore(setChatMessages);
+  }, []);
   const [chatInput, setChatInput] = useState('');
-  const [isChatLoading, setIsChatLoading] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [includeFileContext, setIncludeFileContext] = useState(true);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [chatState, setChatState] = useState<ChatClientSnapshot>(() => localChatClient.getSnapshot());
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const hasTriggeredLazyInitRef = useRef(false);
 
-  // Inline API key connection
-  const [showKeyBanner, setShowKeyBanner] = useState(true);
-  const [keyInput, setKeyInput] = useState('');
-  const [isValidatingKey, setIsValidatingKey] = useState(false);
-  const [keyStatus, setKeyStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
-  const [keyMsg, setKeyMsg] = useState('');
-  const isConnected = Boolean(settings.apiKey);
+  // Subscribe to local 1.5B chat worker state
+  useEffect(() => {
+    return localChatClient.subscribe((snap) => {
+      setChatState(snap);
+    });
+  }, []);
 
-  const handleConnectKey = async (keyVal: string) => {
-    const trimmed = keyVal.trim();
-    if (!trimmed) return;
-    setIsValidatingKey(true);
-    setKeyStatus('idle');
-    setKeyMsg('');
-    try {
-      const res = await fetch('/api/v1/ai/verify-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: trimmed }),
-      });
-      const data = await res.json();
-      if (res.ok && data.valid) {
-        setKeyStatus('valid');
-        setKeyMsg('Connected! Gemini AI is ready.');
-        onUpdateSettings({ apiKey: trimmed, provider: 'gemini' });
-        if (typeof window !== 'undefined') localStorage.setItem('cortex_gemini_api_key', trimmed);
-        setTimeout(() => setShowKeyBanner(false), 1500);
-      } else {
-        setKeyStatus('invalid');
-        setKeyMsg(data.error || 'Invalid key. Check your key and try again.');
-      }
-    } catch {
-      setKeyStatus('invalid');
-      setKeyMsg('Network error. Please try again.');
-    } finally {
-      setIsValidatingKey(false);
+  // Lazy-load 1.5B model ONLY when user opens the Assistant tab for the first time
+  useEffect(() => {
+    if (isActiveTab && !hasTriggeredLazyInitRef.current) {
+      hasTriggeredLazyInitRef.current = true;
+      localChatClient.init();
     }
-  };
-
-  const handleKeyPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const pasted = e.clipboardData.getData('text').trim();
-    if (pasted.length >= 15) {
-      setKeyInput(pasted);
-      setTimeout(() => handleConnectKey(pasted), 100);
-    }
-  };
+  }, [isActiveTab]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatMessages, isChatLoading]);
+  }, [chatMessages, chatState.isGenerating]);
 
   const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = chatInput.trim();
-    if (!trimmed || isChatLoading) return;
+    if (!trimmed || chatState.isGenerating) return;
 
-    setChatMessages((prev) => [...prev, { sender: 'user', text: trimmed }]);
+    hasTriggeredLazyInitRef.current = true;
+
+    const userMsgId = `user-${Date.now()}`;
+    const aiMsgId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    updateChatStore((prev) => [
+      ...prev,
+      { id: userMsgId, sender: 'user', text: trimmed },
+      { id: aiMsgId, sender: 'ai', text: '', isStreaming: true },
+    ]);
     setChatInput('');
-    setIsChatLoading(true);
+
+    const fileLabel = activeFileName || `code.${language}`;
+    const userPrompt =
+      includeFileContext && currentCode.trim()
+        ? `Active file: ${fileLabel} (${language})\n\`\`\`${language}\n${currentCode}\n\`\`\`\n\nRequest: ${trimmed}`
+        : trimmed;
+
+    const messages: ChatWorkerMessageInput[] = [
+      {
+        role: 'system',
+        content:
+          'You are Cortex AI, an expert coding assistant. Answer concisely and put generated code inside fenced markdown code blocks with the language tag.',
+      },
+      {
+        role: 'user',
+        content: userPrompt,
+      },
+    ];
 
     try {
-      const res = await fetch('/api/v1/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          apiKey: settings.apiKey || undefined,
-          userMessage: trimmed,
-          code: currentCode,
-          language,
-          
-        }),
+      await localChatClient.generate(messages, (token) => {
+        updateChatStore((prev) =>
+          prev.map((m) =>
+            m.id === aiMsgId ? { ...m, text: m.text + token } : m
+          )
+        );
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setChatMessages((prev) => [...prev, { sender: 'ai', text: data.reply || 'No response.' }]);
-      } else {
-        setChatMessages((prev) => [
-          ...prev,
-          { sender: 'ai', text: 'Error connecting to Gemini AI. Check your API key in Settings.' },
-        ]);
-      }
-    } catch {
-      setChatMessages((prev) => [
-        ...prev,
-        { sender: 'ai', text: 'Network error. Please check your connection and try again.' },
-      ]);
-    } finally {
-      setIsChatLoading(false);
+      updateChatStore((prev) =>
+        prev.map((m) =>
+          m.id === aiMsgId
+            ? {
+                ...m,
+                isStreaming: false,
+                text: m.text.trim() ? m.text : 'Generation stopped.',
+              }
+            : m
+        )
+      );
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : 'Local model generation failed.';
+      updateChatStore((prev) =>
+        prev.map((m) =>
+          m.id === aiMsgId
+            ? { ...m, isStreaming: false, text: `Error: ${errMsg}` }
+            : m
+        )
+      );
     }
   };
 
-  const handleCopyCode = (text: string) => {
+  const handleCopyCode = (text: string, key: string) => {
     navigator.clipboard.writeText(text).then(() => {
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 1500);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1500);
     });
   };
 
@@ -183,13 +206,14 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     return <HelpCircle className="w-4 h-4" />;
   };
 
-  // Render a chat message — handles code blocks inside text
-  const renderMessage = (msg: ChatMessage, idx: number) => {
+  const canEditActiveFile = Boolean(activeFileName && activeFileName.trim().length > 0);
+
+  const renderMessage = (msg: ChatMessage) => {
     const isUser = msg.sender === 'user';
 
-    // Split text on ```…``` blocks
+    // Split text on fenced ```...``` blocks (also handles unclosed trailing block while streaming)
     const parts: { type: 'text' | 'code'; content: string; lang?: string }[] = [];
-    const codeBlockRegex = /```(\w*)\n?([\s\S]*?)```/g;
+    const codeBlockRegex = /```([^\s`]*)\r?\n?([\s\S]*?)(?:```|$)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
 
@@ -197,47 +221,95 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       if (match.index > lastIndex) {
         parts.push({ type: 'text', content: msg.text.slice(lastIndex, match.index) });
       }
-      parts.push({ type: 'code', content: match[2].trim(), lang: match[1] || 'code' });
+      parts.push({
+        type: 'code',
+        content: match[2].replace(/^\n+|\n+$/g, ''),
+        lang: match[1] || language || 'code',
+      });
       lastIndex = match.index + match[0].length;
     }
     if (lastIndex < msg.text.length) {
       parts.push({ type: 'text', content: msg.text.slice(lastIndex) });
     }
 
+    if (parts.length === 0 && msg.isStreaming) {
+      parts.push({ type: 'text', content: '' });
+    }
+
     return (
       <div
-        key={idx}
-        className={`flex flex-col max-w-[92%] leading-relaxed text-xs gap-1 ${
+        key={msg.id}
+        className={`flex flex-col max-w-[94%] leading-relaxed text-xs gap-1.5 ${
           isUser ? 'ml-auto items-end' : 'mr-auto items-start'
         }`}
       >
-        {parts.map((part, pi) =>
-          part.type === 'code' ? (
-            <div key={pi} className={`w-full rounded border overflow-hidden ${
-              isDarkMode ? 'border-[#303340] bg-[#111215]' : 'border-slate-200 bg-slate-900'
-            }`}>
-              <div className={`flex items-center justify-between px-2.5 py-1 border-b ${
-                isDarkMode ? 'bg-[#1c1e26] border-[#303340]' : 'bg-slate-800 border-slate-700'
-              }`}>
-                <span className="text-[10px] text-gray-400 font-heading font-semibold uppercase tracking-wider">
-                  {part.lang}
-                </span>
-                <button
-                  onClick={() => handleCopyCode(part.content)}
-                  className="flex items-center space-x-1 text-[10px] text-gray-400 hover:text-[#ff9100] transition"
+        {parts.map((part, pi) => {
+          const blockKey = `${msg.id}-${pi}`;
+          if (part.type === 'code') {
+            return (
+              <div
+                key={blockKey}
+                className={`w-full rounded-md border overflow-hidden ${
+                  isDarkMode ? 'border-[#303340] bg-[#0e1014]' : 'border-slate-200 bg-slate-900'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 border-b ${
+                    isDarkMode ? 'bg-[#181a22] border-[#303340]' : 'bg-slate-800 border-slate-700'
+                  }`}
                 >
-                  {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedCode ? 'Copied' : 'Copy'}</span>
-                </button>
+                  <span className="text-[10px] text-zinc-400 font-heading font-semibold uppercase tracking-wider">
+                    {part.lang}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(part.content, blockKey)}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-zinc-300 hover:text-[#ff9100] hover:bg-white/5 transition"
+                      title="Copy code"
+                    >
+                      {copiedKey === blockKey ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedKey === blockKey ? 'Copied' : 'Copy'}</span>
+                    </button>
+                    {canEditActiveFile && onInsertCode && (
+                      <button
+                        type="button"
+                        onClick={() => onInsertCode(part.content)}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-zinc-300 hover:text-[#ff9100] hover:bg-white/5 transition"
+                        title={`Insert at cursor in ${activeFileName || 'editor'}`}
+                      >
+                        <CornerDownLeft className="w-3 h-3" />
+                        <span>Insert</span>
+                      </button>
+                    )}
+                    {canEditActiveFile && onApplyCode && (
+                      <button
+                        type="button"
+                        onClick={() => onApplyCode(part.content)}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#ff9100]/15 text-[#ff9100] hover:bg-[#ff9100]/25 transition font-semibold"
+                        title={`Apply to ${activeFileName || 'active file'}`}
+                      >
+                        <FileCheck2 className="w-3 h-3" />
+                        <span>Apply to Editor</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <pre className="p-2.5 text-[11px] font-mono overflow-x-auto whitespace-pre-wrap">
+                  {tokenizeCode(part.content).map((tok, ti) => (
+                    <span key={ti} className={TOKEN_COLOR_CLASSES[tok.type]}>
+                      {tok.value}
+                    </span>
+                  ))}
+                </pre>
               </div>
-              <pre className="p-2.5 text-[11px] text-green-300 font-mono overflow-x-auto whitespace-pre-wrap">
-                {part.content}
-              </pre>
-            </div>
-          ) : (
+            );
+          }
+
+          return (
             <div
-              key={pi}
-              className={`px-3 py-2 rounded-xl ${
+              key={blockKey}
+              className={`px-3 py-2 rounded-xl whitespace-pre-wrap ${
                 isUser
                   ? isDarkMode
                     ? 'bg-[#ff9100]/20 border border-[#ff9100]/40 text-amber-100'
@@ -247,22 +319,50 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                     : 'bg-slate-100 border border-slate-200 text-slate-800 shadow-sm'
               }`}
             >
-              {part.content.trim()}
+              {part.content.trim() || (msg.isStreaming ? 'Generating...' : '')}
             </div>
-          )
-        )}
+          );
+        })}
       </div>
     );
   };
 
+  const modelBadgeLabel = chatState.modelId?.includes('0.5B')
+    ? 'Qwen2.5-Coder-0.5B (Fallback)'
+    : 'Qwen2.5-Coder-1.5B';
+
+  const hardwareBadgeLabel =
+    chatState.backend === 'webgpu'
+      ? 'WebGPU'
+      : chatState.backend === 'wasm'
+        ? 'CPU (WASM)'
+        : chatState.status === 'loading'
+          ? 'Detecting...'
+          : 'Local';
+
+  const statusDotClass =
+    chatState.status === 'ready'
+      ? 'bg-emerald-500'
+      : chatState.status === 'loading'
+        ? 'bg-amber-400 animate-pulse'
+        : chatState.status === 'error'
+          ? 'bg-rose-500'
+          : isDarkMode
+            ? 'bg-zinc-600'
+            : 'bg-zinc-400';
+
   return (
-    <div className={`h-full flex flex-col text-xs font-mono select-text overflow-hidden transition-colors duration-200 ${
-      isDarkMode ? 'bg-[#141518] text-gray-200' : 'bg-white text-slate-800'
-    }`}>
-      {/* Sub Tabs */}
-      <div className={`px-3 border-b flex items-center transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#18191d] border-[#252830]' : 'bg-slate-100 border-slate-200'
-      }`}>
+    <div
+      className={`h-full flex flex-col text-xs font-mono select-text overflow-hidden transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#141518] text-gray-200' : 'bg-white text-slate-800'
+      }`}
+    >
+      {/* Sub Tabs + Local Model Hardware Status */}
+      <div
+        className={`px-3 border-b flex items-center justify-between gap-2 transition-colors duration-200 ${
+          isDarkMode ? 'bg-[#18191d] border-[#252830]' : 'bg-slate-100 border-slate-200'
+        }`}
+      >
         <div className="flex space-x-1">
           {[
             { id: 'assistant', label: 'Assistant', Icon: Sparkles },
@@ -271,6 +371,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           ].map(({ id, label, Icon }) => (
             <button
               key={id}
+              type="button"
               onClick={() => setActiveSubTab(id as typeof activeSubTab)}
               className={`py-2 px-3.5 border-b-2 font-heading font-semibold text-xs tracking-wide transition ${
                 activeSubTab === id
@@ -287,6 +388,37 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             </button>
           ))}
         </div>
+
+        {/* Model + Hardware Badge */}
+        <div className="flex items-center gap-2 text-[11px] shrink-0">
+          <span
+            className={`hidden sm:inline-flex items-center gap-1.5 ${
+              isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} />
+            <span>{modelBadgeLabel}</span>
+          </span>
+          <span
+            data-testid="assistant-hardware-badge"
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold ${
+              chatState.backend === 'webgpu'
+                ? isDarkMode
+                  ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-400'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : isDarkMode
+                  ? 'bg-[#1f2129] border-[#303340] text-zinc-300'
+                  : 'bg-white border-slate-200 text-slate-700'
+            }`}
+          >
+            {chatState.backend === 'webgpu' ? (
+              <Zap className="w-2.5 h-2.5" />
+            ) : (
+              <Cpu className="w-2.5 h-2.5" />
+            )}
+            <span>{hardwareBadgeLabel}</span>
+          </span>
+        </div>
       </div>
 
       {/* Main Content */}
@@ -295,13 +427,16 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         {activeSubTab === 'assistant' && (
           <div className="flex flex-col h-full overflow-hidden">
             {/* Action Buttons */}
-            <div className={`grid grid-cols-3 gap-2 p-3 border-b transition-colors duration-200 ${
-              isDarkMode ? 'border-[#1f2129]' : 'border-slate-200 bg-slate-50'
-            }`}>
+            <div
+              className={`grid grid-cols-3 gap-2 p-2.5 border-b transition-colors duration-200 ${
+                isDarkMode ? 'border-[#1f2129]' : 'border-slate-200 bg-slate-50'
+              }`}
+            >
               <button
+                type="button"
                 onClick={onTriggerExplain}
                 disabled={isAnalyzing}
-                className={`flex items-center justify-center space-x-1.5 py-2 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
+                className={`flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
                   isDarkMode
                     ? 'bg-[#1f2129] hover:bg-[#282b36] border-[#303340] text-gray-200'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
@@ -311,9 +446,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 <span>Explain</span>
               </button>
               <button
+                type="button"
                 onClick={onTriggerOptimize}
                 disabled={isAnalyzing}
-                className={`flex items-center justify-center space-x-1.5 py-2 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
+                className={`flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
                   isDarkMode
                     ? 'bg-[#1f2129] hover:bg-[#282b36] border-[#303340] text-gray-200'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
@@ -323,9 +459,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 <span>Optimize</span>
               </button>
               <button
+                type="button"
                 onClick={onTriggerRefactor}
                 disabled={isAnalyzing}
-                className={`flex items-center justify-center space-x-1.5 py-2 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
+                className={`flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
                   isDarkMode
                     ? 'bg-[#1f2129] hover:bg-[#282b36] border-[#303340] text-gray-200'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
@@ -336,185 +473,175 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               </button>
             </div>
 
-            {/* API Key Connection Banner — shows when no key is set */}
-            {!isConnected && showKeyBanner && (
-              <div className={`mx-3 mt-2 rounded border overflow-hidden flex-shrink-0 transition-colors duration-200 ${
-                isDarkMode ? 'border-[#252830] bg-[#18191e]' : 'border-slate-200 bg-slate-50 shadow-sm'
-              }`}>
-                <div className="px-3 py-2.5 space-y-2">
-                  {/* Header */}
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center space-x-1.5 text-[#ff9100] font-heading font-bold text-xs">
-                      <Key className="w-3.5 h-3.5" />
-                      <span>Connect Gemini AI (Free)</span>
-                    </span>
-                    <button
-                      onClick={() => setShowKeyBanner(false)}
-                      className={`p-0.5 rounded transition ${isDarkMode ? 'text-gray-500 hover:text-gray-300' : 'text-slate-400 hover:text-slate-600'}`}
-                      aria-label="Dismiss banner"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Steps */}
-                  <div className={`text-[11px] space-y-1 ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
-                    <div className="flex items-start space-x-2">
-                      <span className="text-[#ff9100] font-bold">1.</span>
-                      <span>
-                        Get your free API key from{' '}
-                        <a
-                          href="https://aistudio.google.com/app/apikey"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#ff9100] underline hover:text-[#e08000] inline-flex items-center space-x-0.5"
-                        >
-                          <span>Google AI Studio</span>
-                          <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      </span>
-                    </div>
-                    <div className="flex items-start space-x-2">
-                      <span className="text-[#ff9100] font-bold">2.</span>
-                      <span>Paste your key below — it connects automatically</span>
-                    </div>
-                  </div>
-
-                  {/* Key Input */}
-                  <div className="flex items-center space-x-1.5">
-                    <div className="relative flex-1">
-                      <input
-                        type="password"
-                        placeholder="Paste API key here (AIzaSy...)"
-                        value={keyInput}
-                        onChange={(e) => setKeyInput(e.target.value)}
-                        onPaste={handleKeyPaste}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleConnectKey(keyInput);
-                        }}
-                        className={`w-full px-2.5 py-1.5 rounded text-xs font-mono focus:outline-none focus:border-[#ff9100] pr-7 border ${
-                          isDarkMode
-                            ? 'bg-[#0b0c0e] border-[#282a34] text-white placeholder:text-gray-500'
-                            : 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 shadow-inner'
-                        }`}
-                      />
-                      {isValidatingKey && (
-                        <Loader2 className="w-3 h-3 text-[#ff9100] animate-spin absolute right-2 top-2" />
-                      )}
-                    </div>
-                    <button
-                      onClick={() => handleConnectKey(keyInput)}
-                      disabled={!keyInput.trim() || isValidatingKey}
-                      className="px-3 py-1.5 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold text-xs rounded transition disabled:opacity-40"
-                    >
-                      Connect
-                    </button>
-                  </div>
-
-                  {/* Validation Result */}
-                  {keyStatus === 'valid' && (
-                    <div className="text-emerald-500 text-[11px] flex items-center space-x-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>{keyMsg}</span>
-                    </div>
-                  )}
-                  {keyStatus === 'invalid' && (
-                    <div className="text-rose-500 text-[11px] flex items-center space-x-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>{keyMsg}</span>
-                    </div>
-                  )}
+            {/* Download / Loading Progress Bar */}
+            {chatState.status === 'loading' && (
+              <div
+                data-testid="assistant-model-progress"
+                className={`mx-3 mt-2.5 p-2.5 rounded border flex-shrink-0 ${
+                  isDarkMode
+                    ? 'border-[#252830] bg-[#18191e]'
+                    : 'border-slate-200 bg-slate-50 shadow-sm'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] mb-1.5">
+                  <span className="flex items-center gap-1.5 font-semibold text-[#ff9100]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Loading {modelBadgeLabel} ({chatState.progress}%)</span>
+                  </span>
+                  <span className="text-zinc-500 text-[10px]">Cached in browser after first fetch</span>
+                </div>
+                <div
+                  className={`w-full h-1.5 rounded-full overflow-hidden ${
+                    isDarkMode ? 'bg-[#0b0c0e]' : 'bg-slate-200'
+                  }`}
+                >
+                  <div
+                    className="h-full bg-[#ff9100] transition-all duration-200"
+                    style={{ width: `${Math.max(4, chatState.progress)}%` }}
+                  />
                 </div>
               </div>
             )}
 
-            {/* Connected indicator */}
-            {isConnected && showKeyBanner && (
-              <div className={`mx-3 mt-2 px-3 py-1.5 rounded border flex items-center justify-between flex-shrink-0 ${
-                isDarkMode ? 'bg-emerald-950/30 border-emerald-800/40 text-emerald-400' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              }`}>
-                <span className="text-[11px] flex items-center space-x-1.5 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Gemini AI connected</span>
+            {/* Idle Disposal Notice */}
+            {chatState.status === 'disposed' && (
+              <div
+                className={`mx-3 mt-2 px-3 py-1.5 rounded border text-[11px] flex items-center justify-between flex-shrink-0 ${
+                  isDarkMode
+                    ? 'border-[#252830] bg-[#18191e] text-zinc-400'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+              >
+                <span>Model unloaded after 10m idle to free RAM. Send a prompt to reload.</span>
+                <button
+                  type="button"
+                  onClick={() => localChatClient.init()}
+                  className="text-[#ff9100] hover:underline font-semibold ml-2 shrink-0"
+                >
+                  Reload Now
+                </button>
+              </div>
+            )}
+
+            {/* Error Notice */}
+            {chatState.status === 'error' && chatState.error && (
+              <div
+                className={`mx-3 mt-2 px-3 py-2 rounded border text-[11px] flex items-center justify-between gap-2 flex-shrink-0 ${
+                  isDarkMode
+                    ? 'border-rose-900/50 bg-rose-950/30 text-rose-300'
+                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+              >
+                <span className="flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{chatState.error}</span>
                 </span>
                 <button
-                  onClick={() => setShowKeyBanner(false)}
-                  className={`p-0.5 rounded transition ${isDarkMode ? 'text-gray-500 hover:text-gray-300' : 'text-emerald-600 hover:text-emerald-800'}`}
-                  aria-label="Dismiss banner"
+                  type="button"
+                  onClick={() => localChatClient.init()}
+                  className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  Retry
                 </button>
               </div>
             )}
 
             {/* Analysis Result */}
             {(isAnalyzing || analysisResult) && (
-              <div className={`mx-3 mt-2.5 mb-1 rounded border overflow-hidden flex-shrink-0 transition-colors duration-200 ${
-                isDarkMode ? 'border-[#252830] bg-[#18191e]' : 'border-slate-200 bg-slate-50 shadow-sm'
-              }`}>
+              <div
+                className={`mx-3 mt-2.5 mb-1 rounded border overflow-hidden flex-shrink-0 transition-colors duration-200 ${
+                  isDarkMode ? 'border-[#252830] bg-[#18191e]' : 'border-slate-200 bg-slate-50 shadow-sm'
+                }`}
+              >
                 {isAnalyzing ? (
                   <div className={`flex items-center space-x-2 p-3 ${isDarkMode ? 'text-gray-300' : 'text-slate-600'}`}>
                     <RefreshCw className="w-4 h-4 text-[#ff9100] animate-spin" />
-                    <span className="text-xs font-heading">Analyzing with Gemini AI...</span>
+                    <span className="text-xs font-heading">Analyzing code...</span>
                   </div>
                 ) : analysisResult ? (
                   <div className="p-3 space-y-2 max-h-48 overflow-y-auto">
-                    {/* Header */}
                     <div className="flex items-center justify-between">
                       <span className="flex items-center space-x-1.5 text-[#ff9100] font-heading font-bold text-xs">
                         {getModeIcon()}
                         <span>{getModeLabel()}</span>
                       </span>
-                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                        isDarkMode ? 'text-gray-400 bg-[#111215]' : 'text-slate-600 bg-slate-200'
-                      }`}>
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                          isDarkMode ? 'text-gray-400 bg-[#111215]' : 'text-slate-600 bg-slate-200'
+                        }`}
+                      >
                         {analysisResult.complexityEstimate}
                       </span>
                     </div>
 
-                    {/* Explanation */}
-                    <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>{analysisResult.explanation}</p>
+                    <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
+                      {analysisResult.explanation}
+                    </p>
 
-                    {/* Bugs */}
-                    {analysisResult.bugs && analysisResult.bugs.length > 0 && analysisResult.bugs[0] !== 'No critical static syntax defects detected in current scope.' && (
-                      <div>
-                        <span className="text-xs text-rose-500 font-heading font-bold block mb-1">Issues Found:</span>
-                        <ul className={`list-disc list-inside space-y-0.5 text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                          {analysisResult.bugs.map((b, i) => <li key={i}>{b}</li>)}
-                        </ul>
-                      </div>
-                    )}
+                    {analysisResult.bugs &&
+                      analysisResult.bugs.length > 0 &&
+                      analysisResult.bugs[0] !== 'No critical static syntax defects detected in current scope.' && (
+                        <div>
+                          <span className="text-xs text-rose-500 font-heading font-bold block mb-1">Issues Found:</span>
+                          <ul className={`list-disc list-inside space-y-0.5 text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
+                            {analysisResult.bugs.map((b, i) => (
+                              <li key={i}>{b}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
 
-                    {/* Optimizations */}
                     {(analysisResult.optimizations?.length ?? 0) > 0 && (
                       <div>
                         <span className="text-xs text-[#ff9100] font-heading font-bold block mb-1">
-                          {analysisMode === 'optimize' ? 'Optimizations:' : analysisMode === 'refactor' ? 'Improvements:' : 'Notes:'}
+                          {analysisMode === 'optimize'
+                            ? 'Optimizations:'
+                            : analysisMode === 'refactor'
+                              ? 'Improvements:'
+                              : 'Notes:'}
                         </span>
                         <ul className={`list-disc list-inside space-y-0.5 text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                          {analysisResult.optimizations.map((opt, i) => <li key={i}>{opt}</li>)}
+                          {analysisResult.optimizations.map((opt, i) => (
+                            <li key={i}>{opt}</li>
+                          ))}
                         </ul>
                       </div>
                     )}
 
-                    {/* Suggested Code */}
                     {analysisResult.suggestedCode && analysisResult.suggestedCode.trim() && (
-                      <div className={`rounded border overflow-hidden ${
-                        isDarkMode ? 'border-[#303340] bg-[#111215]' : 'border-slate-200 bg-slate-900'
-                      }`}>
-                        <div className={`flex items-center justify-between px-2.5 py-1 border-b ${
-                          isDarkMode ? 'bg-[#1c1e26] border-[#303340]' : 'bg-slate-800 border-slate-700'
-                        }`}>
+                      <div
+                        className={`rounded border overflow-hidden ${
+                          isDarkMode ? 'border-[#303340] bg-[#111215]' : 'border-slate-200 bg-slate-900'
+                        }`}
+                      >
+                        <div
+                          className={`flex items-center justify-between px-2.5 py-1 border-b ${
+                            isDarkMode ? 'bg-[#1c1e26] border-[#303340]' : 'bg-slate-800 border-slate-700'
+                          }`}
+                        >
                           <span className="text-[10px] text-gray-400 font-heading font-semibold uppercase tracking-wider">
                             {analysisMode === 'refactor' ? 'Refactored Code' : 'Suggested Code'}
                           </span>
-                          <button
-                            onClick={() => handleCopyCode(analysisResult.suggestedCode!)}
-                            className="flex items-center space-x-1 text-[10px] text-gray-400 hover:text-[#ff9100] transition"
-                          >
-                            {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                            <span>{copiedCode ? 'Copied' : 'Copy'}</span>
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCode(analysisResult.suggestedCode!, 'analysis')}
+                              className="flex items-center space-x-1 text-[10px] text-gray-400 hover:text-[#ff9100] transition"
+                            >
+                              {copiedKey === 'analysis' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                              <span>{copiedKey === 'analysis' ? 'Copied' : 'Copy'}</span>
+                            </button>
+                            {canEditActiveFile && onApplyCode && (
+                              <button
+                                type="button"
+                                onClick={() => onApplyCode(analysisResult.suggestedCode!)}
+                                className="flex items-center space-x-1 text-[10px] text-[#ff9100] hover:underline font-semibold"
+                              >
+                                <FileCheck2 className="w-3 h-3" />
+                                <span>Apply</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <pre className="p-2.5 text-[10px] text-green-300 font-mono overflow-x-auto whitespace-pre-wrap max-h-28">
                           {analysisResult.suggestedCode}
@@ -527,43 +654,84 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             )}
 
             {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2">
-              {chatMessages.map((msg, idx) => renderMessage(msg, idx))}
-              {isChatLoading && (
-                <div className={`mr-auto flex items-center space-x-2 px-3 py-2 rounded-xl text-xs border ${
-                  isDarkMode ? 'bg-[#18191e] border-[#252830] text-gray-400' : 'bg-slate-100 border-slate-200 text-slate-600'
-                }`}>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#ff9100]" />
-                  <span className="font-heading">Cortex AI is thinking...</span>
+            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2.5">
+              {chatMessages.map((msg) => renderMessage(msg))}
+              {chatState.isGenerating && (
+                <div
+                  className={`mr-auto flex items-center space-x-2 px-2.5 py-1.5 rounded-lg text-[11px] border ${
+                    isDarkMode
+                      ? 'bg-[#18191e] border-[#252830] text-zinc-400'
+                      : 'bg-slate-100 border-slate-200 text-slate-600'
+                  }`}
+                >
+                  <Loader2 className="w-3 h-3 animate-spin text-[#ff9100]" />
+                  <span>Streaming response...</span>
                 </div>
               )}
               <div ref={chatEndRef} />
             </div>
 
-            {/* Chat Input */}
-            <form onSubmit={handleSendChat} className={`flex items-center space-x-2 p-3 border-t transition-colors duration-200 ${
-              isDarkMode ? 'border-[#262832]' : 'border-slate-200 bg-slate-50'
-            }`}>
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Ask about your code, bugs, or how to improve it..."
-                disabled={isChatLoading}
-                className={`flex-1 px-3.5 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#ff9100] text-xs disabled:opacity-60 ${
-                  isDarkMode
-                    ? 'bg-[#141518] text-gray-200 border-[#252830] placeholder:text-gray-500'
-                    : 'bg-white text-slate-900 border-slate-300 placeholder:text-slate-400 shadow-inner'
-                }`}
-              />
-              <button
-                type="submit"
-                disabled={isChatLoading || !chatInput.trim()}
-                className="p-2 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded transition shadow-sm disabled:opacity-50"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </form>
+            {/* Prompt Input & Controls */}
+            <div
+              className={`border-t transition-colors duration-200 ${
+                isDarkMode ? 'border-[#262832]' : 'border-slate-200 bg-slate-50'
+              }`}
+            >
+              <div className="px-3 pt-2 flex items-center justify-between text-[11px]">
+                <label
+                  className={`inline-flex items-center gap-1.5 cursor-pointer select-none ${
+                    isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeFileContext}
+                    onChange={(e) => setIncludeFileContext(e.target.checked)}
+                    className="rounded accent-[#ff9100] w-3.5 h-3.5 cursor-pointer"
+                  />
+                  <FileCode2 className="w-3 h-3 text-[#ff9100]" />
+                  <span>
+                    Include {activeFileName || 'active file'} ({language})
+                  </span>
+                </label>
+              </div>
+              <form onSubmit={handleSendChat} className="flex items-center space-x-2 p-2.5">
+                <input
+                  type="text"
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  placeholder={`Ask Qwen2.5-Coder about ${activeFileName || 'your code'}...`}
+                  disabled={chatState.isGenerating}
+                  className={`flex-1 px-3 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#ff9100] text-xs disabled:opacity-60 ${
+                    isDarkMode
+                      ? 'bg-[#141518] text-gray-200 border-[#252830] placeholder:text-gray-500'
+                      : 'bg-white text-slate-900 border-slate-300 placeholder:text-slate-400 shadow-inner'
+                  }`}
+                />
+                {chatState.isGenerating ? (
+                  <button
+                    type="button"
+                    onClick={() => localChatClient.stop()}
+                    data-testid="assistant-stop-btn"
+                    className="px-2.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-heading font-bold rounded transition shadow-sm inline-flex items-center gap-1"
+                    title="Stop generation"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>Stop</span>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!chatInput.trim()}
+                    data-testid="assistant-send-btn"
+                    className="p-2 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded transition shadow-sm disabled:opacity-50"
+                    title="Send prompt"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </form>
+            </div>
           </div>
         )}
 
@@ -571,18 +739,26 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         {activeSubTab === 'convert' && (
           <div className="p-3.5 space-y-4 overflow-y-auto">
             <div>
-              <h4 className={`font-heading font-bold text-sm mb-1 ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>Convert Language</h4>
-              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>Translate your code from {language} to another language using Gemini AI.</p>
+              <h4 className={`font-heading font-bold text-sm mb-1 ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
+                Convert Language
+              </h4>
+              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
+                Translate your code from {language} to another language.
+              </p>
             </div>
 
-            <div className={`flex items-center space-x-3 p-3 rounded-lg border ${
-              isDarkMode ? 'bg-[#141518] border-[#23252d]' : 'bg-slate-50 border-slate-200 shadow-sm'
-            }`}>
+            <div
+              className={`flex items-center space-x-3 p-3 rounded-lg border ${
+                isDarkMode ? 'bg-[#141518] border-[#23252d]' : 'bg-slate-50 border-slate-200 shadow-sm'
+              }`}
+            >
               <div className="flex items-center space-x-2">
                 <LanguageIcon languageId={language} size={20} />
-                <span className={`text-xs font-heading font-bold capitalize ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>{language}</span>
+                <span className={`text-xs font-heading font-bold capitalize ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {language}
+                </span>
               </div>
-              <span className={`text-xs ${isDarkMode ? 'text-gray-500' : 'text-slate-400'}`}>→</span>
+              <span className={`text-xs ${isDarkMode ? 'text-gray-500' : 'text-slate-400'}`}>-&gt;</span>
               <div className="flex items-center space-x-2">
                 <LanguageIcon languageId={targetLang} size={20} />
                 <span className="text-xs font-heading font-bold text-[#ff9100] capitalize">{targetLang}</span>
@@ -590,7 +766,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label className={`text-xs font-heading font-semibold block ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>Target Language:</label>
+              <label className={`text-xs font-heading font-semibold block ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
+                Target Language:
+              </label>
               <div className="relative flex items-center">
                 <div className="absolute left-3 pointer-events-none">
                   <LanguageIcon languageId={targetLang} size={16} />
@@ -612,6 +790,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={() => onTriggerConvert(targetLang)}
               className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded shadow-sm transition text-xs flex items-center justify-center space-x-2"
             >
@@ -624,11 +803,14 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         {/* SUBTAB 3: Settings */}
         {activeSubTab === 'settings' && (
           <div className="p-3.5 space-y-4 overflow-y-auto">
-            <h4 className={`font-heading font-bold text-sm ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>Assistant Settings</h4>
+            <h4 className={`font-heading font-bold text-sm ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
+              Assistant Settings
+            </h4>
 
-            {/* Operational Mode */}
             <div className="space-y-2">
-              <span className={`text-xs block font-heading font-semibold ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>Operational Mode:</span>
+              <span className={`text-xs block font-heading font-semibold ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
+                Operational Mode:
+              </span>
               <div className="space-y-2">
                 {[
                   { id: 'manual', label: 'Manual', desc: 'Only analyze and suggest; do not generate automatic diffs.' },
@@ -653,7 +835,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                       className="mt-0.5 accent-[#ff9100]"
                     />
                     <div>
-                      <span className={`font-heading font-bold block text-xs ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>{mode.label}</span>
+                      <span className={`font-heading font-bold block text-xs ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
+                        {mode.label}
+                      </span>
                       <span className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-500'}`}>{mode.desc}</span>
                     </div>
                   </label>
@@ -661,7 +845,6 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               </div>
             </div>
 
-            {/* Toggles */}
             <div className={`space-y-2 pt-2 border-t ${isDarkMode ? 'border-[#262832]' : 'border-slate-200'}`}>
               {[
                 { key: 'autoFixErrors', label: 'Auto Fix Errors' },
@@ -670,7 +853,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 { key: 'generateTestCases', label: 'Generate Test Cases' },
               ].map((item) => (
                 <div key={item.key} className="flex items-center justify-between py-1.5">
-                  <span className={`text-xs font-heading font-semibold ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>{item.label}</span>
+                  <span className={`text-xs font-heading font-semibold ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
+                    {item.label}
+                  </span>
                   <input
                     type="checkbox"
                     checked={(settings as unknown as Record<string, boolean>)[item.key]}
