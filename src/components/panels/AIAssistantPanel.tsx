@@ -353,13 +353,13 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   return (
     <div
-      className={`h-full flex flex-col text-xs font-mono select-text overflow-hidden transition-colors duration-200 ${
+      className={`h-full min-h-0 flex flex-col text-xs font-mono select-text overflow-hidden transition-colors duration-200 ${
         isDarkMode ? 'bg-[#141518] text-gray-200' : 'bg-white text-slate-800'
       }`}
     >
       {/* Sub Tabs + Local Model Hardware Status */}
       <div
-        className={`px-3 border-b flex items-center justify-between gap-2 transition-colors duration-200 ${
+        className={`shrink-0 px-3 border-b flex items-center justify-between gap-2 transition-colors duration-200 ${
           isDarkMode ? 'bg-[#18191d] border-[#252830]' : 'bg-slate-100 border-slate-200'
         }`}
       >
@@ -392,7 +392,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         {/* Model + Hardware Badge */}
         <div className="flex items-center gap-2 text-[11px] shrink-0">
           <span
-            className={`hidden sm:inline-flex items-center gap-1.5 ${
+            className={`hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap ${
               isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
             }`}
           >
@@ -401,7 +401,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           </span>
           <span
             data-testid="assistant-hardware-badge"
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold ${
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${
               chatState.backend === 'webgpu'
                 ? isDarkMode
                   ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-400'
@@ -422,13 +422,13 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-hidden flex flex-col">
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {/* SUBTAB 1: Assistant */}
         {activeSubTab === 'assistant' && (
-          <div className="flex flex-col h-full overflow-hidden">
+          <div className="flex flex-col h-full min-h-0 overflow-hidden">
             {/* Action Buttons */}
             <div
-              className={`grid grid-cols-3 gap-2 p-2.5 border-b transition-colors duration-200 ${
+              className={`shrink-0 grid grid-cols-3 gap-2 p-2.5 border-b transition-colors duration-200 ${
                 isDarkMode ? 'border-[#1f2129]' : 'border-slate-200 bg-slate-50'
               }`}
             >
@@ -473,188 +473,188 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               </button>
             </div>
 
-            {/* Download / Loading Progress Bar */}
-            {chatState.status === 'loading' && (
-              <div
-                data-testid="assistant-model-progress"
-                className={`mx-3 mt-2.5 p-2.5 rounded border flex-shrink-0 ${
-                  isDarkMode
-                    ? 'border-[#252830] bg-[#18191e]'
-                    : 'border-slate-200 bg-slate-50 shadow-sm'
-                }`}
-              >
-                <div className="flex items-center justify-between text-[11px] mb-1.5">
-                  <span className="flex items-center gap-1.5 font-semibold text-[#ff9100]">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Loading {modelBadgeLabel} ({chatState.progress}%)</span>
-                  </span>
-                  <span className="text-zinc-500 text-[10px]">Cached in browser after first fetch</span>
-                </div>
+            {/* Scrollable Status, Analysis & Chat Messages */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
+              {/* Download / Loading Progress Bar */}
+              {chatState.status === 'loading' && (
                 <div
-                  className={`w-full h-1.5 rounded-full overflow-hidden ${
-                    isDarkMode ? 'bg-[#0b0c0e]' : 'bg-slate-200'
+                  data-testid="assistant-model-progress"
+                  className={`p-2.5 rounded border ${
+                    isDarkMode
+                      ? 'border-[#252830] bg-[#18191e]'
+                      : 'border-slate-200 bg-slate-50 shadow-sm'
                   }`}
                 >
-                  <div
-                    className="h-full bg-[#ff9100] transition-all duration-200"
-                    style={{ width: `${Math.max(4, chatState.progress)}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Idle Disposal Notice */}
-            {chatState.status === 'disposed' && (
-              <div
-                className={`mx-3 mt-2 px-3 py-1.5 rounded border text-[11px] flex items-center justify-between flex-shrink-0 ${
-                  isDarkMode
-                    ? 'border-[#252830] bg-[#18191e] text-zinc-400'
-                    : 'border-slate-200 bg-slate-50 text-slate-600'
-                }`}
-              >
-                <span>Model unloaded after 10m idle to free RAM. Send a prompt to reload.</span>
-                <button
-                  type="button"
-                  onClick={() => localChatClient.init()}
-                  className="text-[#ff9100] hover:underline font-semibold ml-2 shrink-0"
-                >
-                  Reload Now
-                </button>
-              </div>
-            )}
-
-            {/* Error Notice */}
-            {chatState.status === 'error' && chatState.error && (
-              <div
-                className={`mx-3 mt-2 px-3 py-2 rounded border text-[11px] flex items-center justify-between gap-2 flex-shrink-0 ${
-                  isDarkMode
-                    ? 'border-rose-900/50 bg-rose-950/30 text-rose-300'
-                    : 'border-rose-200 bg-rose-50 text-rose-700'
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span>{chatState.error}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => localChatClient.init()}
-                  className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-
-            {/* Analysis Result */}
-            {(isAnalyzing || analysisResult) && (
-              <div
-                className={`mx-3 mt-2.5 mb-1 rounded border overflow-hidden flex-shrink-0 transition-colors duration-200 ${
-                  isDarkMode ? 'border-[#252830] bg-[#18191e]' : 'border-slate-200 bg-slate-50 shadow-sm'
-                }`}
-              >
-                {isAnalyzing ? (
-                  <div className={`flex items-center space-x-2 p-3 ${isDarkMode ? 'text-gray-300' : 'text-slate-600'}`}>
-                    <RefreshCw className="w-4 h-4 text-[#ff9100] animate-spin" />
-                    <span className="text-xs font-heading">Analyzing code...</span>
+                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                    <span className="flex items-center gap-1.5 font-semibold text-[#ff9100]">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Loading {modelBadgeLabel} ({chatState.progress}%)</span>
+                    </span>
+                    <span className="text-zinc-500 text-[10px]">Cached in browser after first fetch</span>
                   </div>
-                ) : analysisResult ? (
-                  <div className="p-3 space-y-2 max-h-48 overflow-y-auto">
-                    <div className="flex items-center justify-between">
-                      <span className="flex items-center space-x-1.5 text-[#ff9100] font-heading font-bold text-xs">
-                        {getModeIcon()}
-                        <span>{getModeLabel()}</span>
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                          isDarkMode ? 'text-gray-400 bg-[#111215]' : 'text-slate-600 bg-slate-200'
-                        }`}
-                      >
-                        {analysisResult.complexityEstimate}
-                      </span>
+                  <div
+                    className={`w-full h-1.5 rounded-full overflow-hidden ${
+                      isDarkMode ? 'bg-[#0b0c0e]' : 'bg-slate-200'
+                    }`}
+                  >
+                    <div
+                      className="h-full bg-[#ff9100] transition-all duration-200"
+                      style={{ width: `${Math.max(4, chatState.progress)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Idle Disposal Notice */}
+              {chatState.status === 'disposed' && (
+                <div
+                  className={`px-3 py-1.5 rounded border text-[11px] flex items-center justify-between ${
+                    isDarkMode
+                      ? 'border-[#252830] bg-[#18191e] text-zinc-400'
+                      : 'border-slate-200 bg-slate-50 text-slate-600'
+                  }`}
+                >
+                  <span>Model unloaded after 10m idle to free RAM. Send a prompt to reload.</span>
+                  <button
+                    type="button"
+                    onClick={() => localChatClient.init()}
+                    className="text-[#ff9100] hover:underline font-semibold ml-2 shrink-0"
+                  >
+                    Reload Now
+                  </button>
+                </div>
+              )}
+
+              {/* Error Notice */}
+              {chatState.status === 'error' && chatState.error && (
+                <div
+                  className={`px-3 py-2 rounded border text-[11px] flex items-center justify-between gap-2 ${
+                    isDarkMode
+                      ? 'border-rose-900/50 bg-rose-950/30 text-rose-300'
+                      : 'border-rose-200 bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{chatState.error}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => localChatClient.init()}
+                    className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {/* Analysis Result */}
+              {(isAnalyzing || analysisResult) && (
+                <div
+                  className={`rounded border overflow-hidden transition-colors duration-200 ${
+                    isDarkMode ? 'border-[#252830] bg-[#18191e]' : 'border-slate-200 bg-slate-50 shadow-sm'
+                  }`}
+                >
+                  {isAnalyzing ? (
+                    <div className={`flex items-center space-x-2 p-3 ${isDarkMode ? 'text-gray-300' : 'text-slate-600'}`}>
+                      <RefreshCw className="w-4 h-4 text-[#ff9100] animate-spin" />
+                      <span className="text-xs font-heading">Analyzing code...</span>
                     </div>
+                  ) : analysisResult ? (
+                    <div className="p-3 space-y-2 max-h-48 overflow-y-auto">
+                      <div className="flex items-center justify-between">
+                        <span className="flex items-center space-x-1.5 text-[#ff9100] font-heading font-bold text-xs">
+                          {getModeIcon()}
+                          <span>{getModeLabel()}</span>
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                            isDarkMode ? 'text-gray-400 bg-[#111215]' : 'text-slate-600 bg-slate-200'
+                          }`}
+                        >
+                          {analysisResult.complexityEstimate}
+                        </span>
+                      </div>
 
-                    <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
-                      {analysisResult.explanation}
-                    </p>
+                      <p className={`text-xs leading-relaxed ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
+                        {analysisResult.explanation}
+                      </p>
 
-                    {analysisResult.bugs &&
-                      analysisResult.bugs.length > 0 &&
-                      analysisResult.bugs[0] !== 'No critical static syntax defects detected in current scope.' && (
+                      {analysisResult.bugs &&
+                        analysisResult.bugs.length > 0 &&
+                        analysisResult.bugs[0] !== 'No critical static syntax defects detected in current scope.' && (
+                          <div>
+                            <span className="text-xs text-rose-500 font-heading font-bold block mb-1">Issues Found:</span>
+                            <ul className={`list-disc list-inside space-y-0.5 text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
+                              {analysisResult.bugs.map((b, i) => (
+                                <li key={i}>{b}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                      {(analysisResult.optimizations?.length ?? 0) > 0 && (
                         <div>
-                          <span className="text-xs text-rose-500 font-heading font-bold block mb-1">Issues Found:</span>
+                          <span className="text-xs text-[#ff9100] font-heading font-bold block mb-1">
+                            {analysisMode === 'optimize'
+                              ? 'Optimizations:'
+                              : analysisMode === 'refactor'
+                                ? 'Improvements:'
+                                : 'Notes:'}
+                          </span>
                           <ul className={`list-disc list-inside space-y-0.5 text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                            {analysisResult.bugs.map((b, i) => (
-                              <li key={i}>{b}</li>
+                            {analysisResult.optimizations.map((opt, i) => (
+                              <li key={i}>{opt}</li>
                             ))}
                           </ul>
                         </div>
                       )}
 
-                    {(analysisResult.optimizations?.length ?? 0) > 0 && (
-                      <div>
-                        <span className="text-xs text-[#ff9100] font-heading font-bold block mb-1">
-                          {analysisMode === 'optimize'
-                            ? 'Optimizations:'
-                            : analysisMode === 'refactor'
-                              ? 'Improvements:'
-                              : 'Notes:'}
-                        </span>
-                        <ul className={`list-disc list-inside space-y-0.5 text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                          {analysisResult.optimizations.map((opt, i) => (
-                            <li key={i}>{opt}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {analysisResult.suggestedCode && analysisResult.suggestedCode.trim() && (
-                      <div
-                        className={`rounded border overflow-hidden ${
-                          isDarkMode ? 'border-[#303340] bg-[#111215]' : 'border-slate-200 bg-slate-900'
-                        }`}
-                      >
+                      {analysisResult.suggestedCode && analysisResult.suggestedCode.trim() && (
                         <div
-                          className={`flex items-center justify-between px-2.5 py-1 border-b ${
-                            isDarkMode ? 'bg-[#1c1e26] border-[#303340]' : 'bg-slate-800 border-slate-700'
+                          className={`rounded border overflow-hidden ${
+                            isDarkMode ? 'border-[#303340] bg-[#111215]' : 'border-slate-200 bg-slate-900'
                           }`}
                         >
-                          <span className="text-[10px] text-gray-400 font-heading font-semibold uppercase tracking-wider">
-                            {analysisMode === 'refactor' ? 'Refactored Code' : 'Suggested Code'}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCode(analysisResult.suggestedCode!, 'analysis')}
-                              className="flex items-center space-x-1 text-[10px] text-gray-400 hover:text-[#ff9100] transition"
-                            >
-                              {copiedKey === 'analysis' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                              <span>{copiedKey === 'analysis' ? 'Copied' : 'Copy'}</span>
-                            </button>
-                            {canEditActiveFile && onApplyCode && (
+                          <div
+                            className={`flex items-center justify-between px-2.5 py-1 border-b ${
+                              isDarkMode ? 'bg-[#1c1e26] border-[#303340]' : 'bg-slate-800 border-slate-700'
+                            }`}
+                          >
+                            <span className="text-[10px] text-gray-400 font-heading font-semibold uppercase tracking-wider">
+                              {analysisMode === 'refactor' ? 'Refactored Code' : 'Suggested Code'}
+                            </span>
+                            <div className="flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => onApplyCode(analysisResult.suggestedCode!)}
-                                className="flex items-center space-x-1 text-[10px] text-[#ff9100] hover:underline font-semibold"
+                                onClick={() => handleCopyCode(analysisResult.suggestedCode!, 'analysis')}
+                                className="flex items-center space-x-1 text-[10px] text-gray-400 hover:text-[#ff9100] transition"
                               >
-                                <FileCheck2 className="w-3 h-3" />
-                                <span>Apply</span>
+                                {copiedKey === 'analysis' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                <span>{copiedKey === 'analysis' ? 'Copied' : 'Copy'}</span>
                               </button>
-                            )}
+                              {canEditActiveFile && onApplyCode && (
+                                <button
+                                  type="button"
+                                  onClick={() => onApplyCode(analysisResult.suggestedCode!)}
+                                  className="flex items-center space-x-1 text-[10px] text-[#ff9100] hover:underline font-semibold"
+                                >
+                                  <FileCheck2 className="w-3 h-3" />
+                                  <span>Apply</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
+                          <pre className="p-2.5 text-[10px] text-green-300 font-mono overflow-x-auto whitespace-pre-wrap max-h-28">
+                            {analysisResult.suggestedCode}
+                          </pre>
                         </div>
-                        <pre className="p-2.5 text-[10px] text-green-300 font-mono overflow-x-auto whitespace-pre-wrap max-h-28">
-                          {analysisResult.suggestedCode}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            )}
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              )}
 
-            {/* Chat Messages */}
-            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-2.5">
               {chatMessages.map((msg) => renderMessage(msg))}
               {chatState.isGenerating && (
                 <div
@@ -673,13 +673,13 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
             {/* Prompt Input & Controls */}
             <div
-              className={`border-t transition-colors duration-200 ${
+              className={`shrink-0 border-t transition-colors duration-200 ${
                 isDarkMode ? 'border-[#262832]' : 'border-slate-200 bg-slate-50'
               }`}
             >
               <div className="px-3 pt-2 flex items-center justify-between text-[11px]">
                 <label
-                  className={`inline-flex items-center gap-1.5 cursor-pointer select-none ${
+                  className={`inline-flex items-center gap-1.5 min-w-0 max-w-full cursor-pointer select-none ${
                     isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
                   }`}
                 >
@@ -687,10 +687,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                     type="checkbox"
                     checked={includeFileContext}
                     onChange={(e) => setIncludeFileContext(e.target.checked)}
-                    className="rounded accent-[#ff9100] w-3.5 h-3.5 cursor-pointer"
+                    className="rounded accent-[#ff9100] w-3.5 h-3.5 cursor-pointer shrink-0"
                   />
-                  <FileCode2 className="w-3 h-3 text-[#ff9100]" />
-                  <span>
+                  <FileCode2 className="w-3 h-3 text-[#ff9100] shrink-0" />
+                  <span className="truncate">
                     Include {activeFileName || 'active file'} ({language})
                   </span>
                 </label>
@@ -702,7 +702,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder={`Ask Qwen2.5-Coder about ${activeFileName || 'your code'}...`}
                   disabled={chatState.isGenerating}
-                  className={`flex-1 px-3 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#ff9100] text-xs disabled:opacity-60 ${
+                  className={`flex-1 min-w-0 px-3 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#ff9100] text-xs disabled:opacity-60 ${
                     isDarkMode
                       ? 'bg-[#141518] text-gray-200 border-[#252830] placeholder:text-gray-500'
                       : 'bg-white text-slate-900 border-slate-300 placeholder:text-slate-400 shadow-inner'
@@ -724,7 +724,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                     type="submit"
                     disabled={!chatInput.trim()}
                     data-testid="assistant-send-btn"
-                    className="p-2 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded transition shadow-sm disabled:opacity-50"
+                    className="shrink-0 p-2 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded transition shadow-sm disabled:opacity-50"
                     title="Send prompt"
                   >
                     <Send className="w-3.5 h-3.5" />
@@ -737,7 +737,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
         {/* SUBTAB 2: Code Conversion */}
         {activeSubTab === 'convert' && (
-          <div className="p-3.5 space-y-4 overflow-y-auto">
+          <div className="flex-1 min-h-0 p-3.5 space-y-4 overflow-y-auto">
             <div>
               <h4 className={`font-heading font-bold text-sm mb-1 ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
                 Convert Language
@@ -802,7 +802,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
         {/* SUBTAB 3: Settings */}
         {activeSubTab === 'settings' && (
-          <div className="p-3.5 space-y-4 overflow-y-auto">
+          <div className="flex-1 min-h-0 p-3.5 space-y-4 overflow-y-auto">
             <h4 className={`font-heading font-bold text-sm ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
               Assistant Settings
             </h4>

@@ -10,6 +10,8 @@ import {
   SQL_CHALLENGES,
   difficultyToLevel,
 } from '../src/lib/challenges/challenges-data';
+import { DSA_CHALLENGES_EXTRA } from '../src/lib/challenges/dsa-challenges-extra';
+import { PROGRAMMING_CHALLENGES_EXTRA } from '../src/lib/challenges/programming-challenges-extra';
 import { executeInLocalSandbox } from '../src/lib/execution/local-sandbox';
 import { runTestCases } from '../src/lib/execution/engine';
 import { executeArenaTestCase } from '../src/lib/arena/execute-test';
@@ -29,10 +31,16 @@ async function runPracticeHubTests() {
   // =========================================================================
   console.log('\n--- 1. Verifying Expanded Multi-Track Problem Catalog ---');
 
-  assert.ok(CHALLENGES.length >= 20, `Catalog should contain >= 20 problems, got ${CHALLENGES.length}`);
-  assert.ok(DSA_CHALLENGES.length >= 10, `DSA track should have >= 10 problems, got ${DSA_CHALLENGES.length}`);
-  assert.ok(PROGRAMMING_CHALLENGES.length >= 5, `Programming track should have >= 5 problems, got ${PROGRAMMING_CHALLENGES.length}`);
-  assert.ok(SQL_CHALLENGES.length >= 5, `SQL track should have >= 5 problems, got ${SQL_CHALLENGES.length}`);
+  assert.ok(
+    CHALLENGES.length >= 250 && CHALLENGES.length <= 350,
+    `Catalog should contain 250-350 problems, got ${CHALLENGES.length}`
+  );
+  assert.ok(DSA_CHALLENGES.length >= 140, `DSA track should have >= 140 problems, got ${DSA_CHALLENGES.length}`);
+  assert.ok(
+    PROGRAMMING_CHALLENGES.length >= 75,
+    `Programming track should have >= 75 problems, got ${PROGRAMMING_CHALLENGES.length}`
+  );
+  assert.ok(SQL_CHALLENGES.length >= 45, `SQL track should have >= 45 problems, got ${SQL_CHALLENGES.length}`);
   assert.strictEqual(
     CHALLENGES.length,
     DSA_CHALLENGES.length + PROGRAMMING_CHALLENGES.length + SQL_CHALLENGES.length,
@@ -41,31 +49,103 @@ async function runPracticeHubTests() {
 
   const seenIds = new Set<string>();
   const seenSlugs = new Set<string>();
+  const seenTitles = new Set<string>();
   const allTopics = new Set<string>();
   const allCompanies = new Set<string>();
+  const expectedTopicCategory: Record<string, string> = {
+    DSA: 'Algorithms',
+    Programming: 'Programming',
+    SQL: 'Database',
+  };
 
   for (const c of CHALLENGES) {
+    assert.ok(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(c.id), `Challenge id must be non-empty kebab-case ASCII: ${c.id}`);
     assert.ok(!seenIds.has(c.id), `Duplicate challenge id: ${c.id}`);
     assert.ok(!seenSlugs.has(c.slug), `Duplicate challenge slug: ${c.slug}`);
+    assert.ok(!seenTitles.has(c.title), `Duplicate challenge title: ${c.title}`);
+    assert.strictEqual(c.id, c.slug, `Challenge id and slug must match on ${c.id}`);
     seenIds.add(c.id);
     seenSlugs.add(c.slug);
+    seenTitles.add(c.title);
 
     assert.ok(['Easy', 'Medium', 'Hard'].includes(c.difficulty), `Invalid difficulty on ${c.id}`);
     assert.strictEqual(c.level, difficultyToLevel(c.difficulty), `Level mismatch on ${c.id}`);
     assert.ok(['Programming', 'DSA', 'SQL'].includes(c.track), `Invalid track on ${c.id}`);
     assert.ok(['Algorithms', 'Database', 'Programming'].includes(c.topicCategory), `Invalid topicCategory on ${c.id}`);
+    assert.strictEqual(
+      c.topicCategory,
+      expectedTopicCategory[c.track],
+      `Track/topicCategory mismatch on ${c.id}: ${c.track} -> ${c.topicCategory}`
+    );
+    assert.ok(c.category.trim().length > 0, `Challenge ${c.id} must have a non-empty category`);
     assert.ok(c.tags.length > 0, `Challenge ${c.id} must have at least 1 topic tag`);
     assert.ok(c.companyTags.length > 0, `Challenge ${c.id} must have at least 1 company tag`);
     assert.ok(c.description.trim().length > 20, `Challenge ${c.id} must have a meaningful problem statement`);
+    assert.ok(c.constraints.length > 0, `Challenge ${c.id} must have at least 1 constraint`);
+    assert.ok(c.examples.length > 0, `Challenge ${c.id} must have at least 1 example`);
+    assert.ok(c.hints.length > 0, `Challenge ${c.id} must have at least 1 hint`);
+    assert.ok(
+      /^\d{1,2}(\.\d)?%$/.test(c.acceptanceRate),
+      `Challenge ${c.id} must have valid acceptanceRate percentage, got ${c.acceptanceRate}`
+    );
     assert.ok(Object.keys(c.starterTemplates).length > 0, `Challenge ${c.id} must define starterTemplates`);
     assert.ok(c.testCases.length > 0, `Challenge ${c.id} must define testCases`);
 
+    const seenTcIds = new Set<string>();
+    for (const tc of c.testCases) {
+      assert.ok(tc.id.trim().length > 0, `Challenge ${c.id} has empty testCase id`);
+      assert.ok(!seenTcIds.has(tc.id), `Duplicate testCase id ${tc.id} in challenge ${c.id}`);
+      seenTcIds.add(tc.id);
+      assert.ok(!tc.expectedStdout.includes('\r\n'), `Challenge ${c.id} tc=${tc.id} expectedStdout must use LF only`);
+    }
+
     if (c.track === 'SQL') {
-      assert.ok(typeof c.starterTemplates.sql === 'string' && c.starterTemplates.sql.trim().length > 0, `SQL challenge ${c.id} must provide sql starter template`);
+      assert.deepStrictEqual(
+        Object.keys(c.starterTemplates),
+        ['sql'],
+        `SQL challenge ${c.id} must define strictly ['sql'] in starterTemplates`
+      );
+      assert.ok(
+        typeof c.starterTemplates.sql === 'string' && c.starterTemplates.sql.trim().length > 0,
+        `SQL challenge ${c.id} must provide sql starter template`
+      );
+      assert.ok(
+        c.starterTemplates.sql.includes('-- TODO:'),
+        `SQL challenge ${c.id} starter template must contain '-- TODO:'`
+      );
+      assert.strictEqual(c.testCases.length, 1, `SQL challenge ${c.id} must have exactly 1 testCase`);
+      assert.strictEqual(c.testCases[0].isHidden, false, `SQL challenge ${c.id} testCase must have isHidden: false`);
+      assert.strictEqual(c.testCases[0].stdin, '', `SQL challenge ${c.id} testCase must have empty stdin`);
+    } else {
+      assert.ok(!c.starterTemplates.sql, `Non-SQL challenge ${c.id} must not define starterTemplates.sql`);
+      for (const lang of ['python', 'cpp', 'javascript'] as const) {
+        assert.ok(
+          typeof c.starterTemplates[lang] === 'string' && c.starterTemplates[lang].trim().length > 0,
+          `Challenge ${c.id} must provide non-empty ${lang} starter template`
+        );
+      }
+      assert.ok(c.testCases.length >= 2, `Non-SQL challenge ${c.id} must define >= 2 testCases`);
+      assert.ok(
+        c.testCases.some((tc) => !tc.isHidden),
+        `Non-SQL challenge ${c.id} must define at least 1 visible testCase`
+      );
     }
 
     for (const tag of c.tags) allTopics.add(tag);
     for (const comp of c.companyTags) allCompanies.add(comp);
+  }
+
+  for (const [trackName, list] of [
+    ['DSA', DSA_CHALLENGES],
+    ['Programming', PROGRAMMING_CHALLENGES],
+    ['SQL', SQL_CHALLENGES],
+  ] as const) {
+    for (const diff of ['Easy', 'Medium', 'Hard'] as const) {
+      assert.ok(
+        list.some((c) => c.difficulty === diff),
+        `${trackName} track must cover difficulty ${diff}`
+      );
+    }
   }
 
   const requiredTopics = [
@@ -92,8 +172,11 @@ async function runPracticeHubTests() {
   const filesToAudit = [
     'src/lib/challenges/challenges-data.ts',
     'src/lib/challenges/dsa-challenges.ts',
+    'src/lib/challenges/dsa-challenges-extra.ts',
     'src/lib/challenges/programming-challenges.ts',
+    'src/lib/challenges/programming-challenges-extra.ts',
     'src/lib/challenges/sql-challenges.ts',
+    'src/lib/challenges/sql-challenges-extra.ts',
     'src/components/practice/PracticeHub.tsx',
     'src/components/practice/PracticeFilters.tsx',
     'src/components/practice/PracticeProblemTable.tsx',
@@ -131,6 +214,8 @@ async function runPracticeHubTests() {
       );
     }
   }
+  const selfTestContent = fs.readFileSync(path.join(projectRoot, 'tests/practice-hub.test.ts'), 'utf8');
+  assert.strictEqual(detectEmojisInText(selfTestContent, 'tests/practice-hub.test.ts').length, 0, 'Zero emojis allowed in tests/practice-hub.test.ts');
   console.log('[PASS] Original Cortex branding and zero-emoji policy verified across all practice files');
 
   // =========================================================================
@@ -176,6 +261,53 @@ async function runPracticeHubTests() {
     'sql-above-average-earners': `SELECT emp_name, salary FROM company_salaries WHERE salary > (SELECT AVG(salary) FROM company_salaries) ORDER BY salary DESC;`,
     'sql-running-revenue-total': `SELECT month_num, revenue, SUM(revenue) OVER (ORDER BY month_num) AS running_total FROM monthly_sales ORDER BY month_num ASC;`,
     'sql-top-salary-per-department': `WITH ranked_members AS (SELECT t.team_name, m.member_name, m.salary, ROW_NUMBER() OVER (PARTITION BY m.team_id ORDER BY m.salary DESC) AS rn FROM eng_members m INNER JOIN eng_teams t ON m.team_id = t.id) SELECT team_name, member_name, salary FROM ranked_members WHERE rn = 1 ORDER BY team_name ASC;`,
+    'sql-low-stock-warehouses': `SELECT sku, item_name, stock_qty, reorder_level FROM warehouse_inventory WHERE discontinued = 0 AND stock_qty < reorder_level ORDER BY stock_qty ASC, sku ASC;`,
+    'sql-vip-customer-emails': `SELECT account_name, email, annual_spend FROM crm_accounts WHERE tier = 'Enterprise' AND email LIKE '%.io' ORDER BY annual_spend DESC, account_name ASC;`,
+    'sql-overdue-library-loans': `SELECT loan_id, member_name, book_title, due_date FROM book_checkouts WHERE returned_date IS NULL AND due_date < '2025-03-01' ORDER BY due_date ASC, loan_id ASC;`,
+    'sql-top-rated-podcasts': `SELECT episode_id, title, rating, plays FROM podcast_episodes WHERE category = 'Technology' AND duration_min BETWEEN 25 AND 60 ORDER BY rating DESC, plays DESC, episode_id ASC LIMIT 3;`,
+    'sql-unique-shipping-cities': `SELECT DISTINCT city, state_code FROM parcel_shipments WHERE priority_flag = 1 AND weight_kg <= 10.0 ORDER BY state_code ASC, city ASC;`,
+    'sql-flight-route-codes': `SELECT flight_code, origin, destination, departure_hour FROM flight_schedules WHERE flight_code LIKE 'CX-___' AND stops = 0 AND status != 'Cancelled' ORDER BY departure_hour ASC, flight_code ASC;`,
+    'sql-bug-triage-priority': `SELECT ticket_id, severity, affected_users, title FROM issue_tracker WHERE status IN ('Open', 'In Progress') AND (severity = 'P0' OR (severity = 'P1' AND affected_users >= 500)) ORDER BY CASE severity WHEN 'P0' THEN 1 ELSE 2 END ASC, affected_users DESC, ticket_id ASC;`,
+    'sql-promo-code-validation': `SELECT code, discount_pct, expires_on FROM discount_vouchers WHERE code LIKE 'SAVE%' AND uses_remaining > 0 AND min_order <= 100 AND expires_on >= '2025-06-01' ORDER BY discount_pct DESC, code ASC;`,
+    'sql-sensor-anomaly-window': `SELECT sensor_id, recorded_at, temp_c, humidity_pct FROM iot_telemetry WHERE device_status = 'ACTIVE' AND (temp_c < -10.0 OR temp_c > 45.0 OR humidity_pct IS NULL) ORDER BY recorded_at DESC, sensor_id ASC;`,
+    'sql-catalog-keyword-search': `SELECT product_id, product_name, price FROM retail_products WHERE LOWER(product_name) LIKE '%pro%' AND LOWER(description) NOT LIKE '%refurbished%' AND price BETWEEN 100 AND 800 ORDER BY price ASC, product_id ASC;`,
+    'sql-audit-log-exclusions': `SELECT log_id, actor_email, action, ip_address, event_ts FROM security_audit_logs WHERE action IN ('ROLE_GRANT', 'KEY_EXPORT', 'POLICY_EDIT') AND LOWER(actor_email) NOT LIKE '%@internal.corp' AND ip_address NOT LIKE '10.%' AND ip_address NOT LIKE '192.168.%' ORDER BY event_ts DESC, log_id ASC;`,
+    'sql-order-customer-summary': `SELECT o.order_id, c.customer_name, o.order_total FROM shop_orders o INNER JOIN shop_customers c ON o.customer_id = c.id WHERE o.status = 'Shipped' ORDER BY o.order_total DESC, o.order_id ASC;`,
+    'sql-products-without-orders': `SELECT ci.sku, ci.item_name, ci.unit_price FROM catalog_items ci LEFT JOIN order_line_items oli ON ci.sku = oli.sku WHERE oli.line_id IS NULL ORDER BY ci.unit_price DESC, ci.sku ASC;`,
+    'sql-author-published-books': `SELECT a.author_name, b.book_title, b.pub_year FROM published_books b INNER JOIN book_authors a ON b.author_id = a.id WHERE b.pub_year >= 2020 ORDER BY b.pub_year DESC, b.book_title ASC;`,
+    'sql-clinic-appointment-lookup': `SELECT a.appt_id, p.patient_name, d.doctor_name, d.specialty FROM clinic_appointments a INNER JOIN clinic_patients p ON a.patient_id = p.id INNER JOIN clinic_doctors d ON a.doctor_id = d.id WHERE a.appt_status = 'Confirmed' ORDER BY a.appt_id ASC;`,
+    'sql-employee-manager-names': `SELECT e.employee_name, e.role_title, COALESCE(m.employee_name, 'Executive') AS manager_name FROM staff_roster e LEFT JOIN staff_roster m ON e.manager_id = m.id ORDER BY e.employee_name ASC;`,
+    'sql-unassigned-support-tickets': `SELECT a.agent_name, a.region FROM support_agents a LEFT JOIN support_tickets t ON a.id = t.agent_id AND t.status = 'Open' WHERE t.ticket_id IS NULL ORDER BY a.agent_name ASC;`,
+    'sql-price-tier-upgrade-pairs': `SELECT b.plan_name AS base_plan, u.plan_name AS upgrade_plan, u.monthly_price - b.monthly_price AS price_diff FROM saas_plans b INNER JOIN saas_plans u ON b.suite_name = u.suite_name AND u.monthly_price > b.monthly_price ORDER BY b.suite_name ASC, b.monthly_price ASC, u.monthly_price ASC;`,
+    'sql-invoice-payment-reconciliation': `SELECT i.invoice_no, i.billed_amount, COALESCE(SUM(p.paid_amount), 0) AS total_paid, i.billed_amount - COALESCE(SUM(p.paid_amount), 0) AS balance_due FROM client_invoices i LEFT JOIN invoice_payments p ON i.invoice_no = p.invoice_no GROUP BY i.invoice_no, i.billed_amount HAVING balance_due > 0 ORDER BY balance_due DESC, i.invoice_no ASC;`,
+    'sql-warehouse-route-hops': `SELECT a.origin_hub AS start_hub, a.dest_hub AS via_hub, b.dest_hub AS end_hub, a.cost + b.cost AS total_cost FROM freight_legs a INNER JOIN freight_legs b ON a.dest_hub = b.origin_hub AND a.origin_hub != b.dest_hub ORDER BY total_cost ASC, start_hub ASC, via_hub ASC, end_hub ASC;`,
+    'sql-mentor-mentee-cross-dept': `SELECT ee.member_name AS mentee_name, eu.unit_name AS mentee_dept, mr.member_name AS mentor_name, ru.unit_name AS mentor_dept FROM mentorship_pairs mp INNER JOIN mentorship_members ee ON mp.mentee_id = ee.member_id INNER JOIN org_units eu ON ee.unit_id = eu.unit_id INNER JOIN mentorship_members mr ON mp.mentor_id = mr.member_id INNER JOIN org_units ru ON mr.unit_id = ru.unit_id WHERE ee.unit_id != mr.unit_id ORDER BY mentee_name ASC, mentor_name ASC;`,
+    'sql-subscription-addon-missing': `WITH zero_trust_tenants AS (SELECT ta.tenant_id FROM tenant_addons ta INNER JOIN addon_catalog ac ON ta.addon_id = ac.addon_id WHERE ac.addon_code = 'ZeroTrust') SELECT ct.tenant_name, ct.region FROM cloud_tenants ct LEFT JOIN zero_trust_tenants zt ON ct.tenant_id = zt.tenant_id WHERE ct.plan_tier = 'Enterprise' AND zt.tenant_id IS NULL ORDER BY ct.tenant_name ASC;`,
+    'sql-overlapping-room-bookings': `SELECT a.room_code, a.booking_id AS first_booking_id, b.booking_id AS second_booking_id FROM room_reservations a INNER JOIN room_reservations b ON a.room_code = b.room_code AND a.booking_id < b.booking_id AND a.start_min < b.end_min AND b.start_min < a.end_min ORDER BY a.room_code ASC, first_booking_id ASC, second_booking_id ASC;`,
+    'sql-category-avg-price': `SELECT category, COUNT(*) AS sku_count, ROUND(AVG(price), 2) AS avg_price FROM store_skus GROUP BY category ORDER BY avg_price DESC, category ASC;`,
+    'sql-daily-step-totals': `SELECT user_handle, SUM(steps) AS total_steps, MAX(steps) AS best_day FROM fitness_logs GROUP BY user_handle ORDER BY total_steps DESC, user_handle ASC;`,
+    'sql-region-order-metrics': `SELECT region, COUNT(*) AS order_count, MIN(amount) AS min_order, MAX(amount) AS max_order FROM fulfillment_orders WHERE status = 'Delivered' GROUP BY region ORDER BY region ASC;`,
+    'sql-high-volume-merchants': `SELECT merchant_id, COUNT(*) AS tx_count, SUM(amount_cents) AS total_cents FROM card_transactions GROUP BY merchant_id HAVING COUNT(*) >= 3 AND SUM(amount_cents) >= 50000 ORDER BY total_cents DESC, merchant_id ASC;`,
+    'sql-repeat-card-holders': `SELECT card_last4, COUNT(DISTINCT city) AS city_count, COUNT(*) AS swipe_count FROM pos_swipes GROUP BY card_last4 HAVING COUNT(DISTINCT city) >= 2 ORDER BY city_count DESC, swipe_count DESC, card_last4 ASC;`,
+    'sql-genre-rating-threshold': `SELECT genre, COUNT(*) AS film_count, ROUND(AVG(critic_score), 2) AS avg_score FROM cinema_releases GROUP BY genre HAVING COUNT(*) >= 2 AND AVG(critic_score) >= 8.0 ORDER BY avg_score DESC, genre ASC;`,
+    'sql-supplier-defect-rate': `SELECT s.supplier_name, COUNT(*) AS total_inspections, ROUND(100.0 * SUM(CASE WHEN q.passed = 0 THEN 1 ELSE 0 END) / COUNT(*), 1) AS defect_pct FROM part_suppliers s INNER JOIN qc_inspections q ON s.supplier_id = q.supplier_id GROUP BY s.supplier_id, s.supplier_name HAVING COUNT(*) >= 3 ORDER BY defect_pct DESC, s.supplier_name ASC;`,
+    'sql-active-user-month-retention': `SELECT username, COUNT(*) AS total_sessions FROM app_sessions WHERE session_month IN ('2025-01', '2025-02') GROUP BY username HAVING COUNT(DISTINCT session_month) = 2 ORDER BY total_sessions DESC, username ASC;`,
+    'sql-department-budget-utilization': `SELECT c.center_name, c.annual_budget, SUM(e.claim_amount) AS approved_spend FROM cost_centers c INNER JOIN expense_claims e ON c.center_id = e.center_id WHERE e.status = 'Approved' GROUP BY c.center_id, c.center_name, c.annual_budget HAVING SUM(e.claim_amount) > c.annual_budget ORDER BY (approved_spend - c.annual_budget) DESC, c.center_name ASC;`,
+    'sql-customer-basket-diversity': `SELECT b.buyer_name, COUNT(DISTINCT bi.item_category) AS distinct_categories, SUM(bi.qty * bi.unit_price) AS total_spend FROM basket_buyers b INNER JOIN basket_orders o ON b.buyer_id = o.buyer_id INNER JOIN basket_items bi ON o.order_id = bi.order_id GROUP BY b.buyer_id, b.buyer_name HAVING COUNT(DISTINCT bi.item_category) >= 3 AND SUM(bi.qty * bi.unit_price) >= 300 ORDER BY total_spend DESC, b.buyer_name ASC;`,
+    'sql-server-uptime-sla-breach': `SELECT n.node_name, ROUND(100.0 * SUM(p.is_up) / COUNT(*), 2) AS uptime_pct, COUNT(*) AS ping_count FROM cluster_nodes n INNER JOIN health_pings p ON n.node_id = p.node_id GROUP BY n.node_id, n.node_name HAVING COUNT(*) >= 4 AND (100.0 * SUM(p.is_up) / COUNT(*)) < 90.0 ORDER BY uptime_pct ASC, n.node_name ASC;`,
+    'sql-cohort-second-purchase-rate': `WITH user_orders AS (SELECT s.user_id, s.channel, COUNT(p.purchase_id) AS purchase_cnt FROM acq_signups s LEFT JOIN acq_purchases p ON s.user_id = p.user_id GROUP BY s.user_id, s.channel) SELECT channel, COUNT(*) AS total_users, SUM(CASE WHEN purchase_cnt >= 2 THEN 1 ELSE 0 END) AS repeat_buyers, ROUND(100.0 * SUM(CASE WHEN purchase_cnt >= 2 THEN 1 ELSE 0 END) / COUNT(*), 1) AS repeat_pct FROM user_orders GROUP BY channel ORDER BY repeat_pct DESC, channel ASC;`,
+    'sql-order-size-classification': `SELECT order_code, amount, CASE WHEN amount >= 500 THEN 'Large' WHEN amount >= 150 THEN 'Medium' ELSE 'Small' END AS size_tier FROM billing_orders ORDER BY amount DESC, order_code ASC;`,
+    'sql-never-cancelled-customers': `SELECT u.user_id, u.full_name FROM travel_users u WHERE EXISTS (SELECT 1 FROM trip_bookings b WHERE b.user_id = u.user_id) AND NOT EXISTS (SELECT 1 FROM trip_bookings b2 WHERE b2.user_id = u.user_id AND b2.status = 'Cancelled') ORDER BY u.user_id ASC;`,
+    'sql-department-pivot-summary': `SELECT queue_name, SUM(CASE WHEN priority = 'High' THEN 1 ELSE 0 END) AS high_cnt, SUM(CASE WHEN priority = 'Medium' THEN 1 ELSE 0 END) AS med_cnt, SUM(CASE WHEN priority = 'Low' THEN 1 ELSE 0 END) AS low_cnt FROM helpdesk_tickets GROUP BY queue_name ORDER BY queue_name ASC;`,
+    'sql-salary-rank-ties': `SELECT emp_name, division, base_salary, DENSE_RANK() OVER (ORDER BY base_salary DESC) AS salary_rank FROM comp_bands ORDER BY salary_rank ASC, emp_name ASC;`,
+    'sql-daily-revenue-delta': `WITH lagged AS (SELECT biz_date, gross_rev, LAG(gross_rev) OVER (ORDER BY biz_date ASC) AS prev_rev FROM daily_ledger) SELECT biz_date, gross_rev, gross_rev - prev_rev AS rev_delta FROM lagged WHERE prev_rev IS NOT NULL ORDER BY biz_date ASC;`,
+    'sql-above-category-avg-items': `SELECT m.item_name, m.category, m.price FROM menu_items m WHERE m.price > (SELECT AVG(m2.price) FROM menu_items m2 WHERE m2.category = m.category) ORDER BY m.category ASC, m.price DESC, m.item_name ASC;`,
+    'sql-next-flight-connection': `WITH flight_seq AS (SELECT origin_code, flight_no, dep_minute, LEAD(flight_no) OVER (PARTITION BY origin_code ORDER BY dep_minute ASC) AS next_flight_no FROM gate_departures) SELECT origin_code, flight_no, dep_minute, next_flight_no FROM flight_seq WHERE next_flight_no IS NOT NULL ORDER BY origin_code ASC, dep_minute ASC;`,
+    'sql-moving-3day-spend': `SELECT spend_date, spend, SUM(spend) OVER (ORDER BY spend_date ASC ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS rolling_3d_spend FROM ad_campaign_daily ORDER BY spend_date ASC;`,
+    'sql-second-highest-per-region': `WITH ranked_reps AS (SELECT region, rep_name, ytd_sales, DENSE_RANK() OVER (PARTITION BY region ORDER BY ytd_sales DESC) AS rnk FROM sales_reps) SELECT region, rep_name, ytd_sales FROM ranked_reps WHERE rnk = 2 ORDER BY region ASC, rep_name ASC;`,
+    'sql-cumulative-spend-pareto': `WITH customer_totals AS (SELECT customer_name, SUM(amount) AS total_spend FROM vip_orders GROUP BY customer_name), pareto AS (SELECT customer_name, total_spend, SUM(total_spend) OVER (ORDER BY total_spend DESC, customer_name ASC) AS running_spend, SUM(total_spend) OVER () AS grand_total FROM customer_totals) SELECT customer_name, total_spend, running_spend FROM pareto WHERE (running_spend - total_spend) < 0.8 * grand_total ORDER BY total_spend DESC, customer_name ASC;`,
+    'sql-consecutive-login-streaks': `WITH daily_logins AS (SELECT DISTINCT user_id, login_date FROM login_activity), streaks AS (SELECT user_id, login_date, LAG(login_date, 2) OVER (PARTITION BY user_id ORDER BY login_date ASC) AS prev2_date FROM daily_logins) SELECT DISTINCT user_id FROM streaks WHERE prev2_date IS NOT NULL AND CAST(julianday(login_date) - julianday(prev2_date) AS INTEGER) = 2 ORDER BY user_id ASC;`,
+    'sql-session-funnel-conversion': `WITH stage_counts AS (SELECT device_type, COUNT(DISTINCT CASE WHEN stage = 'cart' THEN session_id END) AS cart_sessions, COUNT(DISTINCT CASE WHEN stage = 'purchase' THEN session_id END) AS purchase_sessions FROM funnel_events GROUP BY device_type) SELECT device_type, cart_sessions, purchase_sessions, ROUND(100.0 * purchase_sessions / cart_sessions, 1) AS conversion_pct FROM stage_counts WHERE cart_sessions > 0 ORDER BY conversion_pct DESC, device_type ASC;`,
   };
 
   for (const sqlProblem of SQL_CHALLENGES) {
@@ -671,6 +803,11 @@ async function runPracticeHubTests() {
   }
 
   // 4d. Execute Python and JavaScript starter templates across all non-SQL challenges
+  const extraNonSqlIds = new Set<string>([
+    ...DSA_CHALLENGES_EXTRA.map((c) => c.id),
+    ...PROGRAMMING_CHALLENGES_EXTRA.map((c) => c.id),
+  ]);
+
   for (const ch of [...DSA_CHALLENGES, ...PROGRAMMING_CHALLENGES]) {
     if (ch.starterTemplates.python) {
       const pyRes = await executeInLocalSandbox({
@@ -680,6 +817,32 @@ async function runPracticeHubTests() {
         stdin: ch.testCases[0].stdin,
       });
       assert.strictEqual(pyRes.status, 'success', `Python template for ${ch.id} failed: ${pyRes.stderr}`);
+
+      if (extraNonSqlIds.has(ch.id) && pyRes.stdout.trim() === ch.testCases[0].expectedStdout.trim()) {
+        let anyFailed = false;
+        let anyVisibleFailed = false;
+        for (const tc of ch.testCases.slice(1)) {
+          const extraPyRes = await executeInLocalSandbox({
+            language: 'python',
+            files: [{ id: `py-${ch.id}-${tc.id}`, name: `${ch.slug}.py`, path: `/${ch.slug}.py`, content: ch.starterTemplates.python }],
+            entrypoint: `${ch.slug}.py`,
+            stdin: tc.stdin,
+          });
+          assert.strictEqual(extraPyRes.status, 'success', `Python template for ${ch.id} tc=${tc.id} failed: ${extraPyRes.stderr}`);
+          if (extraPyRes.stdout.trim() !== tc.expectedStdout.trim()) {
+            anyFailed = true;
+            if (!tc.isHidden) anyVisibleFailed = true;
+          }
+        }
+        assert.ok(
+          anyVisibleFailed,
+          `Python starter stub for extra challenge ${ch.id} must fail at least 1 visible test case`
+        );
+        assert.ok(
+          anyFailed,
+          `Python starter stub for extra challenge ${ch.id} must not pass all test cases`
+        );
+      }
     }
     if (ch.starterTemplates.javascript) {
       const jsRes = await executeInLocalSandbox({
@@ -689,6 +852,32 @@ async function runPracticeHubTests() {
         stdin: ch.testCases[0].stdin,
       });
       assert.strictEqual(jsRes.status, 'success', `JS template for ${ch.id} failed: ${jsRes.stderr}`);
+
+      if (extraNonSqlIds.has(ch.id) && jsRes.stdout.trim() === ch.testCases[0].expectedStdout.trim()) {
+        let anyFailed = false;
+        let anyVisibleFailed = false;
+        for (const tc of ch.testCases.slice(1)) {
+          const extraJsRes = await executeInLocalSandbox({
+            language: 'javascript',
+            files: [{ id: `js-${ch.id}-${tc.id}`, name: `${ch.slug}.js`, path: `/${ch.slug}.js`, content: ch.starterTemplates.javascript }],
+            entrypoint: `${ch.slug}.js`,
+            stdin: tc.stdin,
+          });
+          assert.strictEqual(extraJsRes.status, 'success', `JS template for ${ch.id} tc=${tc.id} failed: ${extraJsRes.stderr}`);
+          if (extraJsRes.stdout.trim() !== tc.expectedStdout.trim()) {
+            anyFailed = true;
+            if (!tc.isHidden) anyVisibleFailed = true;
+          }
+        }
+        assert.ok(
+          anyVisibleFailed,
+          `JS starter stub for extra challenge ${ch.id} must fail at least 1 visible test case`
+        );
+        assert.ok(
+          anyFailed,
+          `JS starter stub for extra challenge ${ch.id} must not pass all test cases`
+        );
+      }
     }
   }
 
@@ -706,7 +895,7 @@ async function runPracticeHubTests() {
     twoSumProblem!.testCases[0].expectedStdout.trim(),
     'Two Sum Python output must match expected test case stdout'
   );
-  console.log('[PASS] Live local sandbox & SQL engine execution verified across all 25 challenges');
+  console.log(`[PASS] Live local sandbox & SQL engine execution verified across all ${CHALLENGES.length} challenges`);
 
   // =========================================================================
   // 5. IDE Integration & Dark/Light Mode Contract Audit

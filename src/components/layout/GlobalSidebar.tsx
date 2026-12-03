@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   FolderOpen,
-  Search,
   Swords,
   BarChart3,
   BookOpen,
@@ -341,7 +340,6 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   const navItems: NavItem[] = [
     { id: 'files', name: 'Explorer', href: '/ide', icon: FolderOpen },
-    { id: 'search', name: 'Search', href: '/ide?tab=search', icon: Search },
     { id: 'practice', name: 'Practice Hub', href: '/challenges', icon: Swords },
     { id: 'benchmark', name: 'Telemetry', href: '/compare', icon: BarChart3 },
     { id: 'learn', name: 'CortexLearn', href: '/learn', icon: BookOpen },

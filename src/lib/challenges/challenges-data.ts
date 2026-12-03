@@ -1,7 +1,10 @@
 import { TestCase } from '../execution/types';
-import { DSA_CHALLENGES } from './dsa-challenges';
-import { PROGRAMMING_CHALLENGES } from './programming-challenges';
-import { SQL_CHALLENGES } from './sql-challenges';
+import { DSA_CHALLENGES as BASE_DSA_CHALLENGES } from './dsa-challenges';
+import { DSA_CHALLENGES_EXTRA } from './dsa-challenges-extra';
+import { PROGRAMMING_CHALLENGES as BASE_PROGRAMMING_CHALLENGES } from './programming-challenges';
+import { PROGRAMMING_CHALLENGES_EXTRA } from './programming-challenges-extra';
+import { SQL_CHALLENGES as BASE_SQL_CHALLENGES } from './sql-challenges';
+import { SQL_CHALLENGES_EXTRA } from './sql-challenges-extra';
 
 export type ChallengeTrack = 'Programming' | 'DSA' | 'SQL';
 export type ChallengeTopicCategory = 'Algorithms' | 'Database' | 'Programming';
@@ -42,7 +45,20 @@ export function difficultyToLevel(difficulty: Challenge['difficulty']): Challeng
   }
 }
 
-export { DSA_CHALLENGES, PROGRAMMING_CHALLENGES, SQL_CHALLENGES };
+export const DSA_CHALLENGES: Challenge[] = [
+  ...BASE_DSA_CHALLENGES,
+  ...DSA_CHALLENGES_EXTRA,
+];
+
+export const PROGRAMMING_CHALLENGES: Challenge[] = [
+  ...BASE_PROGRAMMING_CHALLENGES,
+  ...PROGRAMMING_CHALLENGES_EXTRA,
+];
+
+export const SQL_CHALLENGES: Challenge[] = [
+  ...BASE_SQL_CHALLENGES,
+  ...SQL_CHALLENGES_EXTRA,
+];
 
 export const CHALLENGES: Challenge[] = [
   ...DSA_CHALLENGES,

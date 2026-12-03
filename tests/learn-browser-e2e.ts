@@ -3118,9 +3118,45 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T4-05' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
       await waitForIdeReady(page);
+
+      ctx.harness.assertEquals(
+        await page.getByTestId('rail-nav-search').count(),
+        0,
+        'Search rail icon must be removed from GlobalSidebar'
+      );
+      ctx.harness.assertEquals(
+        await page.getByTestId('workbench-tab-tests').count(),
+        0,
+        'Tests tab must be removed from lower workbench'
+      );
+      ctx.harness.assertEquals(
+        await page.getByTestId('workbench-tab-preview').count(),
+        0,
+        'Preview tab must be hidden on non-web active files'
+      );
+
+      const toggleWorkbenchBtn = page.getByTestId('ide-toggle-workbench-btn');
+      ctx.harness.assert(
+        await toggleWorkbenchBtn.isVisible(),
+        'Workbench toggle button must be visible in editor breadcrumb strip'
+      );
+      await toggleWorkbenchBtn.click();
+      await page.waitForTimeout(100);
+      ctx.harness.assertEquals(
+        await page.getByTestId('ide-bottom-workbench').count(),
+        0,
+        'Clicking Workbench toggle should close lower workbench'
+      );
+      await toggleWorkbenchBtn.click();
+      await page.waitForTimeout(100);
+      ctx.harness.assert(
+        await page.getByTestId('ide-bottom-workbench').isVisible(),
+        'Clicking Workbench toggle again should reopen lower workbench'
+      );
+
       await page.clock.install();
 
-      for (const id of ['rail-nav-files', 'rail-nav-search', 'rail-nav-learn', 'rail-settings-btn']) {
+      for (const id of ['rail-nav-files', 'rail-nav-benchmark', 'rail-nav-learn', 'rail-settings-btn']) {
         const el = page.getByTestId(id);
         await el.hover();
         await page.clock.runFor(100);

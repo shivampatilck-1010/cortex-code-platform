@@ -139,6 +139,8 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
 
   const editorRef = useRef<any>(null);
   const monacoRef = useRef<Monaco | null>(null);
+  const editorContainerRef = useRef<HTMLDivElement>(null);
+  const prevContainerHeightRef = useRef<number | null>(null);
   const decorationsRef = useRef<string[]>([]);
   const inlineProviderDisposableRef = useRef<any>(null);
 
@@ -628,6 +630,39 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     return () => clearTimeout(timer);
   }, [isFullscreen]);
 
+  // Auto-adjust Monaco layout when the editor container resizes (e.g., workbench drag)
+  useEffect(() => {
+    const container = editorContainerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const nextHeight = entry?.contentRect?.height ?? container.clientHeight ?? 0;
+
+      editorRef.current?.layout();
+
+      if (
+        prevContainerHeightRef.current !== null &&
+        nextHeight > 0 &&
+        nextHeight < prevContainerHeightRef.current
+      ) {
+        const pos = editorRef.current?.getPosition?.();
+        if (pos) {
+          editorRef.current?.revealPositionInCenterIfOutsideViewport?.(pos);
+        }
+      }
+
+      prevContainerHeightRef.current = nextHeight;
+    });
+
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
   // Reveal error line when quick fix opens
   useEffect(() => {
     if (isQuickFixOpen && quickFixResult?.targetLine && editorRef.current) {
@@ -690,7 +725,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   const suppressTopChrome = Boolean(practiceMode || hideChrome);
 
   return (
-    <div className={`flex flex-col h-full ${
+    <div className={`flex flex-col h-full min-h-0 ${
       suppressTopChrome
         ? (isDarkMode ? (practiceMode ? 'bg-[#1C1C1E]' : 'bg-[#0C0C0E]') : 'bg-white')
         : `${isDarkMode ? 'bg-[#0C0C0E] border-white/[0.07]' : 'bg-white border-black/[0.08]'} border-r`
@@ -977,11 +1012,14 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
       )}
 
       {/* Editor Body */}
-      <div className={`flex-1 relative select-text transition-colors ${
-        practiceMode
-          ? (isDarkMode ? 'bg-[#1C1C1E]' : 'bg-white')
-          : (isDarkMode ? 'bg-[#0C0C0E]' : 'bg-[#FFFFFF]')
-      }`}>
+      <div
+        ref={editorContainerRef}
+        className={`flex-1 min-h-0 relative overflow-hidden select-text transition-colors ${
+          practiceMode
+            ? (isDarkMode ? 'bg-[#1C1C1E]' : 'bg-white')
+            : (isDarkMode ? 'bg-[#0C0C0E]' : 'bg-[#FFFFFF]')
+        }`}
+      >
         {/* Copilot-Style Inline Quick-Fix Widget */}
         {isQuickFixOpen && (
           <InlineQuickFixWidget
