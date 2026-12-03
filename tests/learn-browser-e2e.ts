@@ -2618,14 +2618,14 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.getByTestId('rail-nav-files').click();
       await page.clock.install();
 
-      const searchBtn = page.getByTestId('rail-nav-search');
-      await searchBtn.hover();
+      const benchmarkBtn = page.getByTestId('rail-nav-benchmark');
+      await benchmarkBtn.hover();
       await page.clock.runFor(100);
-      await searchBtn.dispatchEvent('mousedown');
-      await searchBtn.click();
+      await benchmarkBtn.dispatchEvent('mousedown');
+      await benchmarkBtn.click();
       await page.clock.runFor(350);
 
-      const tipCount = await page.locator('[data-testid="global-activity-rail"] >> text=Search').count();
+      const tipCount = await page.locator('[data-testid="global-activity-rail"] >> text=Telemetry').count();
       ctx.harness.assertEquals(tipCount, 0, 'Rapid hover-then-click before 280ms must never flash tooltip');
     });
   },
@@ -2637,25 +2637,25 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.getByTestId('rail-nav-files').click();
       await page.clock.install();
 
-      const searchBtn = page.getByTestId('rail-nav-search');
-      await searchBtn.hover();
+      const benchmarkBtn = page.getByTestId('rail-nav-benchmark');
+      await benchmarkBtn.hover();
       await page.clock.runFor(320);
-      await searchBtn.click();
+      await benchmarkBtn.click();
       await page.clock.runFor(400);
 
       ctx.harness.assertEquals(
-        await page.locator('[data-testid="global-activity-rail"] >> text=Search').count(),
+        await page.locator('[data-testid="global-activity-rail"] >> text=Telemetry').count(),
         0,
         'Tooltip must stay dismissed while mouse remains stationary after click'
       );
 
       await page.mouse.move(300, 300);
-      await searchBtn.hover();
+      await benchmarkBtn.hover();
       await page.clock.runFor(350);
       ctx.harness.assertEquals(
-        await page.locator('[data-testid="global-activity-rail"] >> text=Search').count(),
+        await page.locator('[data-testid="global-activity-rail"] >> text=Telemetry').count(),
         0,
-        'Tooltip must stay suppressed while Search sidebar tab is active/open'
+        'Tooltip must stay suppressed while Telemetry sidebar tab is active/open'
       );
     });
   },
@@ -2664,19 +2664,19 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T2-F7-05' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
       await waitForIdeReady(page);
-      const searchBtn = page.getByTestId('rail-nav-search');
-      await searchBtn.click(); // open
+      const benchmarkBtn = page.getByTestId('rail-nav-benchmark');
+      await benchmarkBtn.click(); // open
       await page.waitForTimeout(100);
-      await searchBtn.click(); // close
+      await benchmarkBtn.click(); // close
       await page.waitForTimeout(100);
 
       await page.clock.install();
       await page.mouse.move(300, 300);
-      await searchBtn.hover();
+      await benchmarkBtn.hover();
       await page.clock.runFor(350);
 
-      const tip = page.locator('[data-testid="global-activity-rail"] >> text=Search');
-      ctx.harness.assert(await tip.isVisible(), 'Re-hovering after closing Search sidebar should show tooltip');
+      const tip = page.locator('[data-testid="global-activity-rail"] >> text=Telemetry');
+      ctx.harness.assert(await tip.isVisible(), 'Re-hovering after closing Telemetry sidebar should show tooltip');
       const tipBox = await tip.boundingBox();
       ctx.harness.assertGreaterThanOrEqual(tipBox?.x ?? 0, 58, 'Tooltip x coordinate must be >= 58px');
     });
@@ -3107,9 +3107,45 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
     await withIsolatedPage(ctx, { label: 'T4-05' }, async (page) => {
       await page.goto(`${ctx.baseUrl}/ide`, { waitUntil: 'domcontentloaded' });
       await waitForIdeReady(page);
+
+      ctx.harness.assertEquals(
+        await page.getByTestId('rail-nav-search').count(),
+        0,
+        'Search rail icon must be removed from GlobalSidebar'
+      );
+      ctx.harness.assertEquals(
+        await page.getByTestId('workbench-tab-tests').count(),
+        0,
+        'Tests tab must be removed from lower workbench'
+      );
+      ctx.harness.assertEquals(
+        await page.getByTestId('workbench-tab-preview').count(),
+        0,
+        'Preview tab must be hidden on non-web active files'
+      );
+
+      const toggleWorkbenchBtn = page.getByTestId('ide-toggle-workbench-btn');
+      ctx.harness.assert(
+        await toggleWorkbenchBtn.isVisible(),
+        'Workbench toggle button must be visible in editor breadcrumb strip'
+      );
+      await toggleWorkbenchBtn.click();
+      await page.waitForTimeout(100);
+      ctx.harness.assertEquals(
+        await page.getByTestId('ide-bottom-workbench').count(),
+        0,
+        'Clicking Workbench toggle should close lower workbench'
+      );
+      await toggleWorkbenchBtn.click();
+      await page.waitForTimeout(100);
+      ctx.harness.assert(
+        await page.getByTestId('ide-bottom-workbench').isVisible(),
+        'Clicking Workbench toggle again should reopen lower workbench'
+      );
+
       await page.clock.install();
 
-      for (const id of ['rail-nav-files', 'rail-nav-search', 'rail-settings-btn']) {
+      for (const id of ['rail-nav-files', 'rail-nav-benchmark', 'rail-settings-btn']) {
         const el = page.getByTestId(id);
         await el.hover();
         await page.clock.runFor(100);

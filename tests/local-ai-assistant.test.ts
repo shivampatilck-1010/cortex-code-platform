@@ -50,6 +50,7 @@ import {
   updateChatStore,
   type ChatMessage,
 } from '../src/lib/ai/chat-store';
+import { isPreviewableWebFile } from '../src/components/layout/CortexIdeShell';
 import {
   detectEmojisInText,
   TestHarness,
@@ -1254,6 +1255,16 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(monacoSrc, 'editor.action.inlineSuggest.trigger', 'Auto-triggers inlineSuggest when 0.5B becomes ready');
     harness.assertIncludes(monacoSrc, 'effectiveInlineStatusRef.current === \'ready\'', 'MonacoCodeEditor handles mount-time ready auto-trigger');
     harness.assertIncludes(monacoSrc, 'onEditorActionsReadyRef.current?.(null)', 'Clears editor actions on dispose/unmount');
+    // R1: Editor auto-adjusts when Output/Workbench resizes
+    harness.assertIncludes(monacoSrc, 'editorContainerRef', 'MonacoCodeEditor attaches editorContainerRef');
+    harness.assertIncludes(monacoSrc, 'min-h-0 relative overflow-hidden', 'MonacoCodeEditor body wrapper sets min-h-0 and overflow-hidden');
+    harness.assertIncludes(monacoSrc, 'ResizeObserver', 'MonacoCodeEditor observes container size with ResizeObserver');
+    harness.assertIncludes(monacoSrc, 'editorRef.current?.layout()', 'MonacoCodeEditor calls layout() on container resize');
+    harness.assertIncludes(monacoSrc, 'revealPositionInCenterIfOutsideViewport', 'MonacoCodeEditor reveals cursor if viewport shrinks');
+    harness.assert(
+      !monacoSrc.includes('revealPositionIfOutsideViewport'),
+      'MonacoCodeEditor must not call non-existent revealPositionIfOutsideViewport method'
+    );
 
     const chatWorkerSrc = fs.readFileSync(path.join(projectRoot, 'src/lib/ai/workers/chat.worker.ts'), 'utf8');
     harness.assertIncludes(chatWorkerSrc, 'configureOnnxWasmCdn', 'chat.worker.ts imports/uses configureOnnxWasmCdn');
@@ -1269,8 +1280,135 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(shellSrc, 'AI Complete (${roundedProgress}%)', 'Shell renders loading percentage');
     harness.assertIncludes(shellSrc, 'bg-amber-400 animate-pulse', 'Shell renders pulsing amber dot when loading');
     harness.assertIncludes(shellSrc, 'bg-emerald-500', 'Shell renders green dot when ready');
-    for (const tabId of ["'output'", "'terminal'", "'tests'", "'ai'", "'debug'", "'preview'"]) {
+    for (const tabId of ["'output'", "'terminal'", "'ai'", "'debug'", "'preview'"]) {
       harness.assertIncludes(shellSrc, tabId, `Shell preserves workbench tab ${tabId}`);
+    }
+    harness.assert(
+      !shellSrc.includes("{ id: 'tests'"),
+      'CortexIdeShell must not define Tests tab in workbenchTabs (R4)'
+    );
+    harness.assert(
+      !shellSrc.includes("'Run Tests'"),
+      'CortexIdeShell must not render Run Tests in Run split-button menu (R4)'
+    );
+
+    // R1, R2, R3, R4 contracts in CortexIdeShell.tsx
+    harness.assertIncludes(
+      shellSrc,
+      '{!(bottomMaximized && isBottomOpen) && (',
+      'Editor column guards against bottomMaximized when bottom workbench is closed (R3)'
+    );
+    harness.assertMatch(
+      shellSrc,
+      /if\s*\(!isBottomOpen\s*&&\s*bottomMaximized\)\s*\{\s*setBottomMaximized\(false\);/,
+      'Shell resets bottomMaximized when bottom workbench closes externally (R3)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      '<section className="flex-1 min-h-0 flex flex-col overflow-hidden">',
+      'Editor column section sets min-h-0 and overflow-hidden (R1)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      'Math.round(window.innerHeight - e.clientY)',
+      'Bottom workbench drag resize rounds height to integer pixels (R2)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      "activeBottomTab === 'ai' ? 210 : 180",
+      'Bottom workbench enforces 210px min height for Assistant and 180px otherwise (R2)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      'clampBottomHeight',
+      'Bottom workbench clamps stored bottomHeight on tab switch and window resize (R2)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      "window.addEventListener('resize', clampBottomHeight)",
+      'Bottom workbench listens to window resize for height clamping (R2)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      'data-testid="ide-toggle-workbench-btn"',
+      'Breadcrumb strip renders Workbench toggle button (R3)'
+    );
+    harness.assertIncludes(shellSrc, 'PanelBottom', 'Workbench toggle uses PanelBottom icon (R3)');
+    harness.assertIncludes(shellSrc, 'PanelBottomOpen', 'Workbench toggle uses PanelBottomOpen icon (R3)');
+    harness.assertMatch(
+      shellSrc,
+      /data-testid="ide-toggle-workbench-btn"[\s\S]*?setBottomMaximized\(false\);\s*onToggleBottomOpen\(\);/,
+      'Workbench toggle resets bottomMaximized and toggles bottom workbench (R3)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      'export function isPreviewableWebFile',
+      'CortexIdeShell exports isPreviewableWebFile helper (R4)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      'canPreviewWeb ? [{ id:',
+      'Preview tab is conditionally included based on canPreviewWeb (R4)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      "activeBottomTab === 'preview' && !canPreviewWeb",
+      'Auto-switches away from preview tab when active file is non-previewable (R4)'
+    );
+    harness.assertIncludes(
+      shellSrc,
+      "onChangeBottomTab('output')",
+      'Auto-switches from preview/tests to output tab (R4)'
+    );
+
+    // R4 unit tests for isPreviewableWebFile
+    const previewableCases = [
+      'index.html',
+      'page.htm',
+      'styles.css',
+      'theme.scss',
+      'legacy.sass',
+      'vars.less',
+      'main.js',
+      'App.jsx',
+      'utils.ts',
+      'src/App.tsx',
+      'config.mjs',
+      'postcss.cjs',
+      'logo.svg',
+      'Widget.vue',
+      'Counter.svelte',
+      'Layout.astro',
+      'INDEX.HTML',
+      '  src/styles/app.CSS  ',
+    ];
+    for (const fileName of previewableCases) {
+      harness.assertEquals(
+        isPreviewableWebFile(fileName),
+        true,
+        `isPreviewableWebFile('${fileName}') must return true`
+      );
+    }
+    const nonPreviewableCases: Array<string | undefined> = [
+      'main.py',
+      'solution.cpp',
+      'query.sql',
+      'Main.java',
+      'README.md',
+      'Makefile',
+      'README',
+      'file.',
+      '.',
+      '',
+      '   ',
+      undefined,
+    ];
+    for (const fileName of nonPreviewableCases) {
+      harness.assertEquals(
+        isPreviewableWebFile(fileName),
+        false,
+        `isPreviewableWebFile(${String(fileName)}) must return false`
+      );
     }
 
     const panelSrc = fs.readFileSync(path.join(projectRoot, 'src/components/panels/AIAssistantPanel.tsx'), 'utf8');
@@ -1285,6 +1423,54 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(panelSrc, "id: 'settings'", 'Settings sub-tab preserved');
     harness.assertIncludes(panelSrc, 'Qwen2.5-Coder-0.5B (Fallback)', 'Assistant panel reflects 0.5B fallback model badge');
     harness.assert(!/\bdark:/.test(panelSrc), 'AIAssistantPanel uses explicit isDarkMode conditionals without dark: utility classes');
+    // R2 contracts in AIAssistantPanel.tsx
+    harness.assertIncludes(panelSrc, 'h-full min-h-0 flex flex-col', 'AIAssistantPanel root wrapper sets min-h-0 (R2)');
+    harness.assertIncludes(panelSrc, 'shrink-0 px-3 border-b', 'AIAssistantPanel sub-tab bar sets shrink-0 (R2)');
+    harness.assertIncludes(panelSrc, 'flex-1 min-h-0 overflow-hidden flex flex-col', 'AIAssistantPanel main content wrapper sets min-h-0 (R2)');
+    harness.assertIncludes(panelSrc, 'flex flex-col h-full min-h-0 overflow-hidden', 'AIAssistantPanel assistant sub-tab wrapper sets min-h-0 (R2)');
+    harness.assertIncludes(panelSrc, 'shrink-0 grid grid-cols-3 gap-2', 'AIAssistantPanel quick-action bar sets shrink-0 (R2)');
+    harness.assertIncludes(panelSrc, 'Explain', 'AIAssistantPanel preserves Explain quick action');
+    harness.assertIncludes(panelSrc, 'Optimize', 'AIAssistantPanel preserves Optimize quick action');
+    harness.assertIncludes(panelSrc, 'Refactor', 'AIAssistantPanel preserves Refactor quick action');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-model-progress"', 'AIAssistantPanel preserves assistant-model-progress');
+    harness.assertIncludes(panelSrc, 'flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5', 'AIAssistantPanel middle scroll region uses flex-1 min-h-0 overflow-y-auto (R2)');
+    harness.assertIncludes(panelSrc, 'shrink-0 border-t transition-colors duration-200', 'AIAssistantPanel prompt input footer sets shrink-0 (R2)');
+    harness.assertIncludes(panelSrc, 'min-w-0 max-w-full cursor-pointer', 'AIAssistantPanel file context label prevents multi-line wrap overflow (R2)');
+    harness.assertIncludes(panelSrc, '<span className="truncate">', 'AIAssistantPanel file context label truncates long filenames (R2)');
+    harness.assertIncludes(panelSrc, 'flex-1 min-w-0 px-3 py-2 rounded border', 'AIAssistantPanel prompt input sets min-w-0 to prevent horizontal overflow (R2)');
+    harness.assertMatch(
+      panelSrc,
+      /data-testid="assistant-send-btn"[\s\S]{0,120}shrink-0/,
+      'AIAssistantPanel send button sets shrink-0 so it never clips or shrinks (R2)'
+    );
+    const scrollIdx = panelSrc.indexOf('flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5');
+    const progressIdx = panelSrc.indexOf('data-testid="assistant-model-progress"');
+    const analysisIdx = panelSrc.indexOf('{/* Analysis Result */}');
+    const footerIdx = panelSrc.indexOf('{/* Prompt Input & Controls */}');
+    harness.assert(
+      scrollIdx > 0 && progressIdx > scrollIdx && analysisIdx > scrollIdx && footerIdx > analysisIdx,
+      'AIAssistantPanel renders progress/notices/analysis inside the scrollable container before the shrink-0 prompt footer (R2)'
+    );
+
+    // R5 contracts in GlobalSidebar.tsx & FileExplorer.tsx
+    const globalSidebarSrc = fs.readFileSync(path.join(projectRoot, 'src/components/layout/GlobalSidebar.tsx'), 'utf8');
+    const navItemsMatch = globalSidebarSrc.match(/const\s+navItems\s*:[^=]+=\s*\[([\s\S]*?)\];/);
+    harness.assert(Boolean(navItemsMatch), 'GlobalSidebar defines navItems array');
+    const navItemsBlock = navItemsMatch ? navItemsMatch[1] : '';
+    harness.assert(
+      !navItemsBlock.includes("id: 'search'") && !globalSidebarSrc.includes('/ide?tab=search'),
+      'GlobalSidebar navItems must not contain Search rail item (R5)'
+    );
+    harness.assert(
+      !globalSidebarSrc.includes('rail-nav-search'),
+      'GlobalSidebar must not render rail-nav-search (R5)'
+    );
+    const fileExplorerSrc = fs.readFileSync(path.join(projectRoot, 'src/components/sidebar/FileExplorer.tsx'), 'utf8');
+    harness.assertIncludes(
+      fileExplorerSrc,
+      'placeholder="Filter files..."',
+      'FileExplorer retains Filter files... search input (R5)'
+    );
 
     const idePageSrc = fs.readFileSync(path.join(projectRoot, 'src/app/ide/page.tsx'), 'utf8');
     const aiCompleteStatusMatches = idePageSrc.match(/aiCompleteStatus=\{inlineAiState\.status\}/g) || [];

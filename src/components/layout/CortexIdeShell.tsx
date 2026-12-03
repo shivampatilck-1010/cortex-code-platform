@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignLeft,
   Bug,
-  CheckSquare,
   ChevronDown,
   Columns2,
   FileCode2,
@@ -12,6 +11,8 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  PanelBottom,
+  PanelBottomOpen,
   Play,
   Plus,
   Search,
@@ -59,7 +60,7 @@ export interface CortexIdeShellProps {
   isRunning: boolean;
   onRun: () => void;
   onRunWithStdin: () => void;
-  onRunTests: () => void;
+  onRunTests?: () => void;
   onDebug: () => void;
   onFormatCode?: () => void;
   editorLayoutMode: EditorLayoutMode;
@@ -89,10 +90,37 @@ export interface CortexIdeShellProps {
   renderEditor: () => React.ReactNode;
   renderOutput: () => React.ReactNode;
   renderTerminal: () => React.ReactNode;
-  renderTests: () => React.ReactNode;
+  renderTests?: () => React.ReactNode;
   renderAssistant: () => React.ReactNode;
   renderDebugger: () => React.ReactNode;
   renderPreview: () => React.ReactNode;
+}
+
+const PREVIEWABLE_WEB_EXTENSIONS = new Set([
+  '.html',
+  '.htm',
+  '.css',
+  '.scss',
+  '.sass',
+  '.less',
+  '.js',
+  '.jsx',
+  '.ts',
+  '.tsx',
+  '.mjs',
+  '.cjs',
+  '.svg',
+  '.vue',
+  '.svelte',
+  '.astro',
+]);
+
+export function isPreviewableWebFile(fileName?: string): boolean {
+  if (!fileName) return false;
+  const lower = fileName.trim().toLowerCase();
+  const dotIdx = lower.lastIndexOf('.');
+  if (dotIdx === -1) return false;
+  return PREVIEWABLE_WEB_EXTENSIONS.has(lower.slice(dotIdx));
 }
 
 /**
@@ -149,7 +177,6 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   isRunning,
   onRun,
   onRunWithStdin,
-  onRunTests,
   onDebug,
   onFormatCode,
   editorLayoutMode,
@@ -175,7 +202,6 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   renderEditor,
   renderOutput,
   renderTerminal,
-  renderTests,
   renderAssistant,
   renderDebugger,
   renderPreview,
@@ -189,6 +215,9 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
 
   const cmdInputRef = useRef<HTMLInputElement>(null);
   const runMenuRef = useRef<HTMLDivElement>(null);
+
+  const minBottomHeight = activeBottomTab === 'ai' ? 210 : 180;
+  const canPreviewWeb = isPreviewableWebFile(activeTab?.name);
 
   const exclusivePanel: Exclude<SidebarTab, 'practice'> | null =
     isSidebarOpen && activeSidebarTab !== 'practice' ? activeSidebarTab : null;
@@ -244,8 +273,10 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
       if (dragging === 'sidebar') {
         onResizeSidebar(Math.min(440, Math.max(200, e.clientX - 44)));
       } else if (dragging === 'workbench') {
-        const nextH = window.innerHeight - e.clientY;
-        onResizeBottom(Math.min(Math.floor(window.innerHeight * 0.72), Math.max(120, nextH)));
+        const minH = activeBottomTab === 'ai' ? 210 : 180;
+        const maxH = Math.max(minH, Math.floor(window.innerHeight * 0.72));
+        const nextH = Math.round(window.innerHeight - e.clientY);
+        onResizeBottom(Math.min(maxH, Math.max(minH, nextH)));
       }
     };
     const onUp = () => {
@@ -260,7 +291,40 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [dragging, onResizeSidebar, onResizeBottom]);
+  }, [dragging, activeBottomTab, onResizeSidebar, onResizeBottom]);
+
+  // Clamp bottom workbench height when active tab minimum changes or viewport resizes
+  useEffect(() => {
+    const clampBottomHeight = () => {
+      const maxH =
+        typeof window !== 'undefined'
+          ? Math.max(minBottomHeight, Math.floor(window.innerHeight * 0.72))
+          : 800;
+      const clamped = Math.min(maxH, Math.max(minBottomHeight, bottomHeight));
+      if (clamped !== bottomHeight) {
+        onResizeBottom(clamped);
+      }
+    };
+    clampBottomHeight();
+    window.addEventListener('resize', clampBottomHeight);
+    return () => window.removeEventListener('resize', clampBottomHeight);
+  }, [minBottomHeight, bottomHeight, onResizeBottom]);
+
+  // Automatically leave removed Tests tab or non-previewable Preview tab
+  useEffect(() => {
+    if (activeBottomTab === 'tests') {
+      onChangeBottomTab('output');
+    } else if (activeBottomTab === 'preview' && !canPreviewWeb) {
+      onChangeBottomTab('output');
+    }
+  }, [activeBottomTab, canPreviewWeb, onChangeBottomTab]);
+
+  // Reset maximized state if the bottom workbench is closed externally (e.g. Command Palette)
+  useEffect(() => {
+    if (!isBottomOpen && bottomMaximized) {
+      setBottomMaximized(false);
+    }
+  }, [isBottomOpen, bottomMaximized]);
 
   const filteredCommands = useMemo(() => {
     const q = cmdQuery.trim().toLowerCase();
@@ -301,10 +365,9 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   const workbenchTabs: { id: BottomPanelTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'output', label: 'Output', icon: FileCode2 },
     { id: 'terminal', label: 'Terminal', icon: Terminal },
-    { id: 'tests', label: 'Tests', icon: CheckSquare },
     { id: 'ai', label: 'Assistant', icon: Sparkles },
     { id: 'debug', label: 'Debugger', icon: Bug },
-    { id: 'preview', label: 'Preview', icon: Globe },
+    ...(canPreviewWeb ? [{ id: 'preview' as const, label: 'Preview', icon: Globe }] : []),
   ];
 
   return (
@@ -363,8 +426,8 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
         {/* Center Editor + Bottom Workbench Column */}
         <main className="flex-1 min-w-0 h-full flex flex-col overflow-hidden bg-white dark:bg-[#0C0C0E]">
           {/* Editor Column */}
-          {!bottomMaximized && (
-            <section className="flex-1 min-h-0 flex flex-col">
+          {!(bottomMaximized && isBottomOpen) && (
+            <section className="flex-1 min-h-0 flex flex-col overflow-hidden">
               {/* Flat 34px File Tab Strip */}
               <div
                 data-testid="ide-file-tabs"
@@ -533,15 +596,6 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                             },
                           },
                           {
-                            label: 'Run Tests',
-                            shortcut: '',
-                            action: () => {
-                              onToggleBottomOpen(true);
-                              onChangeBottomTab('tests');
-                              onRunTests();
-                            },
-                          },
-                          {
                             label: 'Debug File',
                             shortcut: '',
                             action: () => {
@@ -640,6 +694,30 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                     <Columns2 className="w-3 h-3" />
                     <span className="hidden lg:inline">Visualize</span>
                   </button>
+
+                  <button
+                    type="button"
+                    data-testid="ide-toggle-workbench-btn"
+                    onClick={() => {
+                      setBottomMaximized(false);
+                      onToggleBottomOpen();
+                    }}
+                    title={isBottomOpen ? 'Hide Workbench (Ctrl + J)' : 'Open Workbench (Ctrl + J)'}
+                    aria-label={isBottomOpen ? 'Hide Workbench' : 'Open Workbench'}
+                    aria-pressed={isBottomOpen}
+                    className={`h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] transition-colors ${
+                      isBottomOpen
+                        ? 'text-zinc-700 dark:text-zinc-200 bg-black/[0.04] dark:bg-white/[0.06]'
+                        : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/15'
+                    }`}
+                  >
+                    {isBottomOpen ? (
+                      <PanelBottom className="w-3 h-3" />
+                    ) : (
+                      <PanelBottomOpen className="w-3 h-3" />
+                    )}
+                    <span className="hidden lg:inline">Workbench</span>
+                  </button>
                 </div>
               </div>
 
@@ -670,7 +748,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
           {isBottomOpen && (
             <section
               data-testid="ide-bottom-workbench"
-              style={{ height: bottomMaximized ? '100%' : bottomHeight }}
+              style={{ height: bottomMaximized ? '100%' : Math.max(minBottomHeight, bottomHeight) }}
               className="shrink-0 flex flex-col bg-[#F8F8FA] dark:bg-[#0F0F12] border-t border-black/[0.08] dark:border-white/[0.07] overflow-hidden"
             >
               {/* Single 34px Underlined Tab Strip */}
@@ -759,9 +837,8 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
 
               {/* Workbench Body */}
               <div className="flex-1 min-h-0 overflow-hidden">
-                {activeBottomTab === 'output' && renderOutput()}
+                {(activeBottomTab === 'output' || activeBottomTab === 'tests') && renderOutput()}
                 {activeBottomTab === 'terminal' && renderTerminal()}
-                {activeBottomTab === 'tests' && renderTests()}
                 {activeBottomTab === 'ai' && renderAssistant()}
                 {activeBottomTab === 'debug' && renderDebugger()}
                 {activeBottomTab === 'preview' && renderPreview()}
