@@ -89,7 +89,11 @@ export type StructureCategory =
   | 'recursion'
   | 'sort'
   | 'search'
-  | 'object';
+  | 'object'
+  | 'pointer_memory'
+  | 'vtable'
+  | 'er_diagram'
+  | 'sql_join';
 
 export interface StructureHint {
   category: StructureCategory;

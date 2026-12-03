@@ -22,6 +22,9 @@ import { Navbar } from '@/components/layout/Navbar';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { CodeVisualizationWorkspace } from '@/components/visualization/CodeVisualizationWorkspace';
 import { TraceSession } from '@/lib/visualization/types';
+import { traceCppProgram } from '@/lib/visualization/cpp-tracer';
+import { traceSqlProgramSync } from '@/lib/visualization/sql-visualizer';
+import { getAdapter } from '@/lib/visualization/registry';
 import { FileExplorer } from '@/components/sidebar/FileExplorer';
 import { SearchSidebar } from '@/components/sidebar/SearchSidebar';
 import { BenchmarkSidebar } from '@/components/sidebar/BenchmarkSidebar';
@@ -2260,7 +2263,35 @@ function CloudIDEPageInner() {
       setEditorLayoutMode('split');
     }
     try {
-      const activeContent = activeFile?.content || '';
+      const currentActive = files.find((f) => f.id === activeFileId && !f.isFolder) || activeFile;
+      const activeContent = currentActive?.content || '';
+      const resolvedLangId = currentActive
+        ? detectLanguage(
+            currentActive.name,
+            activeContent,
+            fileLanguageOverrides[currentActive.id],
+            currentLang.id
+          )
+        : currentLang.id;
+      const executionLang = getLanguageConfig(resolvedLangId) || currentLang;
+      if (executionLang.id !== currentLang.id) {
+        setCurrentLang(executionLang);
+      }
+
+      const normalizedLang = executionLang.id.toLowerCase();
+
+      // Deterministic browser-safe tracers for C, C++, and SQL
+      if (normalizedLang === 'c' || normalizedLang === 'cpp') {
+        const session = traceCppProgram(activeContent, normalizedLang, customStdin);
+        setTraceSession(session);
+        return;
+      }
+      if (normalizedLang === 'sql') {
+        const session = traceSqlProgramSync(activeContent, { file: currentActive?.name || 'query.sql' });
+        setTraceSession(session);
+        return;
+      }
+
       const currentFiles = files.map((f) =>
         f.id === activeFileId ? { ...f, content: activeContent } : f
       );
@@ -2268,18 +2299,86 @@ function CloudIDEPageInner() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          language: currentLang.id,
+          language: normalizedLang,
           files: currentFiles,
-          entrypoint: activeFile?.name,
+          entrypoint: currentActive?.name,
           stdin: customStdin,
         }),
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.session) {
+        if (data.session && Array.isArray(data.session.events) && data.session.events.length > 0) {
           setTraceSession(data.session);
+          return;
         }
       }
+
+      // Client-side fallback when cloud tracing is unavailable or returns empty
+      const adapter = getAdapter(normalizedLang);
+      const lines = activeContent.split('\n');
+      const now = Date.now();
+      const sessionId = `client_fallback_${now}`;
+      const fileName = currentActive?.name || executionLang.defaultFileName || 'main';
+      const fallbackEvents = lines
+        .map((lineText, idx) => ({ lineText: lineText.trim(), line: idx + 1 }))
+        .filter((item) => item.lineText.length > 0 && !item.lineText.startsWith('#') && !item.lineText.startsWith('//'))
+        .slice(0, 80)
+        .map((item, seqIdx) => ({
+          id: `fb_${seqIdx}`,
+          seq: seqIdx,
+          sessionId,
+          timestamp: now + seqIdx,
+          type: (seqIdx === 0 ? 'program_start' : 'line_executed') as any,
+          file: fileName,
+          line: item.line,
+          rawDetails: item.lineText,
+        }));
+
+      if (fallbackEvents.length > 0) {
+        fallbackEvents.push({
+          id: `fb_end`,
+          seq: fallbackEvents.length,
+          sessionId,
+          timestamp: now + fallbackEvents.length,
+          type: 'program_end' as any,
+          file: fileName,
+          line: fallbackEvents[fallbackEvents.length - 1].line,
+          rawDetails: 'Fallback trace complete',
+        });
+      }
+
+      setTraceSession({
+        sessionId,
+        status: 'success',
+        events: fallbackEvents,
+        metadata: {
+          language: normalizedLang,
+          runtimeVersion: executionLang.version || 'client',
+          adapterName: adapter?.name ? `${adapter.name} (Client Fallback)` : `${executionLang.name} (Client Fallback)`,
+          totalEvents: fallbackEvents.length,
+          truncated: false,
+          maxEventsLimit: 80,
+          executionTimeMs: 0,
+          capabilities: adapter?.capabilities || {
+            sourceLineTracing: true,
+            variableInspection: false,
+            callStackTracing: false,
+            objectCollectionInspection: false,
+            exceptionTracing: false,
+            stepNavigation: true,
+            reverseNavigation: true,
+            asyncTaskTracing: false,
+            concurrencyTracing: false,
+            knownLimitations: ['Cloud sandbox unavailable; showing client-side line trace fallback.'],
+            verificationStatus: 'preview',
+          },
+          completeness: 'partial',
+          warnings: ['Cloud tracing unavailable; using client-side line-by-line fallback.'],
+        },
+        exitCode: 0,
+        stdout: '',
+        stderr: '',
+      });
     } catch (err) {
       console.error('Visualization error:', err);
     } finally {

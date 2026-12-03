@@ -13,7 +13,13 @@ import {
   CheckCircle2, 
   ChevronRight, 
   ChevronDown,
-  Info
+  Info,
+  Cpu,
+  Key,
+  Link2,
+  Table,
+  AlertTriangle,
+  GitMerge
 } from 'lucide-react';
 
 export interface SelectedElementInfo {
@@ -77,6 +83,10 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   {struct.category === 'tree' && <GitBranch className="w-3.5 h-3.5 text-[#06B6D4]" />}
                   {struct.category === 'graph' && <Share2 className="w-3.5 h-3.5 text-[#A855F7]" />}
                   {struct.category === 'object' && <Box className="w-3.5 h-3.5 text-[#3B82F6]" />}
+                  {struct.category === 'pointer_memory' && <Cpu className="w-3.5 h-3.5 text-[#F59E0B]" />}
+                  {struct.category === 'vtable' && <GitMerge className="w-3.5 h-3.5 text-[#EC4899]" />}
+                  {struct.category === 'er_diagram' && <Table className="w-3.5 h-3.5 text-[#10B981]" />}
+                  {struct.category === 'sql_join' && <Link2 className="w-3.5 h-3.5 text-[#06B6D4]" />}
                 </span>
                 <span className="text-xs font-semibold text-white tracking-wide font-mono">
                   {struct.label}
@@ -93,104 +103,161 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
             </div>
 
             {/* 1. BINARY TREE VISUALIZER */}
-            {struct.category === 'tree' && struct.data?.nodes && (
-              <div className="flex flex-col space-y-2">
-                <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-4 min-h-[220px]">
-                  <svg className="w-full h-[220px]" viewBox="0 0 100 240" preserveAspectRatio="xMidYMid meet">
-                    {/* Render Edge Links */}
-                    {struct.data.links?.map((link: any, lIdx: number) => {
-                      const fromNode = struct.data.nodes.find((n: any) => n.id === link.from);
-                      const toNode = struct.data.nodes.find((n: any) => n.id === link.to);
-                      if (!fromNode || !toNode) return null;
+            {struct.category === 'tree' && struct.data?.nodes && (() => {
+              const rawNodes: any[] = struct.data.nodes || [];
+              let renderNodes: any[] = rawNodes;
+              let renderLinks: any[] = struct.data.links || [];
 
-                      const midX = (fromNode.x + toNode.x) / 2;
-                      const midY = (fromNode.y + toNode.y) / 2;
+              if (rawNodes.length > 0 && rawNodes[0].x === undefined && rawNodes[0].address !== undefined) {
+                const byAddr = new Map<string, any>();
+                for (const n of rawNodes) {
+                  byAddr.set(n.address, n);
+                }
+                const computedNodes: any[] = [];
+                const computedLinks: any[] = [];
+                const visited = new Set<string>();
+                const rootAddr = struct.data.rootAddress || rawNodes[0].address;
 
-                      return (
-                        <g key={`link_${lIdx}`}>
-                          <line
-                            x1={fromNode.x}
-                            y1={fromNode.y}
-                            x2={toNode.x}
-                            y2={toNode.y}
-                            stroke="#3B4252"
-                            strokeWidth="1.2"
-                            strokeDasharray="2 1"
-                          />
-                          <text
-                            x={midX + (link.label === 'L' ? -3 : 3)}
-                            y={midY}
-                            fill="#71717A"
-                            fontSize="5"
-                            fontFamily="monospace"
-                            textAnchor="middle"
-                            dominantBaseline="central"
+                const layout = (
+                  addr: string | null | undefined,
+                  depth: number,
+                  xMin: number,
+                  xMax: number,
+                  pathStr: string,
+                  parentId?: string,
+                  label?: 'L' | 'R'
+                ): string | undefined => {
+                  if (!addr || depth > 6 || visited.has(addr)) return undefined;
+                  const node = byAddr.get(addr);
+                  if (!node) return undefined;
+                  visited.add(addr);
+                  const nodeId = addr;
+                  const x = (xMin + xMax) / 2;
+                  const y = 30 + depth * 45;
+                  const leftId = layout(node.leftAddress, depth + 1, xMin, x, pathStr ? `${pathStr}.L` : 'L', nodeId, 'L');
+                  const rightId = layout(node.rightAddress, depth + 1, x, xMax, pathStr ? `${pathStr}.R` : 'R', nodeId, 'R');
+                  computedNodes.push({
+                    id: nodeId,
+                    value: node.value ?? '?',
+                    leftId,
+                    rightId,
+                    depth,
+                    x,
+                    y,
+                    path: pathStr || 'root',
+                    address: addr,
+                  });
+                  if (parentId && label) {
+                    computedLinks.push({ from: parentId, to: nodeId, label });
+                  }
+                  return nodeId;
+                };
+
+                layout(rootAddr, 0, 10, 90, '');
+                renderNodes = computedNodes;
+                renderLinks = computedLinks;
+              }
+
+              return (
+                <div className="flex flex-col space-y-2">
+                  <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-4 min-h-[220px]">
+                    <svg className="w-full h-[220px]" viewBox="0 0 100 240" preserveAspectRatio="xMidYMid meet">
+                      {/* Render Edge Links */}
+                      {renderLinks.map((link: any, lIdx: number) => {
+                        const fromNode = renderNodes.find((n: any) => n.id === link.from);
+                        const toNode = renderNodes.find((n: any) => n.id === link.to);
+                        if (!fromNode || !toNode) return null;
+
+                        const midX = (fromNode.x + toNode.x) / 2;
+                        const midY = (fromNode.y + toNode.y) / 2;
+
+                        return (
+                          <g key={`link_${lIdx}`}>
+                            <line
+                              x1={fromNode.x}
+                              y1={fromNode.y}
+                              x2={toNode.x}
+                              y2={toNode.y}
+                              stroke="#3B4252"
+                              strokeWidth="1.2"
+                              strokeDasharray="2 1"
+                            />
+                            <text
+                              x={midX + (link.label === 'L' ? -3 : 3)}
+                              y={midY}
+                              fill="#71717A"
+                              fontSize="5"
+                              fontFamily="monospace"
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                            >
+                              {link.label}
+                            </text>
+                          </g>
+                        );
+                      })}
+
+                      {/* Render Tree Nodes */}
+                      {renderNodes.map((node: any) => {
+                        const isSelected = selectedElementId === node.id;
+                        return (
+                          <g
+                            key={node.id}
+                            className="cursor-pointer transition-transform hover:scale-110"
+                            onClick={() => {
+                              if (onSelectElement) {
+                                onSelectElement(
+                                  isSelected
+                                    ? null
+                                    : {
+                                        category: 'Binary Tree Node',
+                                        label: `Node (${node.value})`,
+                                        value: node.value,
+                                        path: node.path,
+                                        details: {
+                                          Depth: node.depth,
+                                          Path: node.path,
+                                          ...(node.address ? { Address: node.address } : {}),
+                                          'Left Child': node.leftId ? 'Present' : 'None',
+                                          'Right Child': node.rightId ? 'Present' : 'None',
+                                        },
+                                      }
+                                );
+                              }
+                            }}
                           >
-                            {link.label}
-                          </text>
-                        </g>
-                      );
-                    })}
-
-                    {/* Render Tree Nodes */}
-                    {struct.data.nodes.map((node: any) => {
-                      const isSelected = selectedElementId === node.id;
-                      return (
-                        <g
-                          key={node.id}
-                          className="cursor-pointer transition-transform hover:scale-110"
-                          onClick={() => {
-                            if (onSelectElement) {
-                              onSelectElement(
-                                isSelected
-                                  ? null
-                                  : {
-                                      category: 'Binary Tree Node',
-                                      label: `Node (${node.value})`,
-                                      value: node.value,
-                                      path: node.path,
-                                      details: {
-                                        Depth: node.depth,
-                                        Path: node.path,
-                                        'Left Child': node.leftId ? 'Present' : 'None',
-                                        'Right Child': node.rightId ? 'Present' : 'None',
-                                      },
-                                    }
-                              );
-                            }
-                          }}
-                        >
-                          <circle
-                            cx={node.x}
-                            cy={node.y}
-                            r="9"
-                            fill={isSelected ? '#06B6D4' : '#181920'}
-                            stroke={isSelected ? '#FFFFFF' : '#06B6D4'}
-                            strokeWidth={isSelected ? '2' : '1.2'}
-                            className="transition-colors"
-                          />
-                          <text
-                            x={node.x}
-                            y={node.y}
-                            fill={isSelected ? '#000000' : '#FFFFFF'}
-                            fontSize="6"
-                            fontWeight="bold"
-                            fontFamily="monospace"
-                            textAnchor="middle"
-                            dominantBaseline="central"
-                          >
-                            {String(node.value).slice(0, 4)}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
+                            <circle
+                              cx={node.x}
+                              cy={node.y}
+                              r="9"
+                              fill={isSelected ? '#06B6D4' : '#181920'}
+                              stroke={isSelected ? '#FFFFFF' : '#06B6D4'}
+                              strokeWidth={isSelected ? '2' : '1.2'}
+                              className="transition-colors"
+                            />
+                            <text
+                              x={node.x}
+                              y={node.y}
+                              fill={isSelected ? '#000000' : '#FFFFFF'}
+                              fontSize="6"
+                              fontWeight="bold"
+                              fontFamily="monospace"
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                            >
+                              {String(node.value).slice(0, 4)}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+                  <span className="text-[10px] text-[#71717A] font-mono text-center block">
+                    Click any node to inspect tree relations and child subtrees.
+                  </span>
                 </div>
-                <span className="text-[10px] text-[#71717A] font-mono text-center block">
-                  Click any node to inspect tree relations and child subtrees.
-                </span>
-              </div>
-            )}
+              );
+            })()}
 
             {/* 2. ARRAY / LIST VISUALIZER */}
             {struct.category === 'array' && struct.data?.elements && (
@@ -305,23 +372,26 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
             )}
 
             {/* 5. GRAPH VISUALIZER */}
-            {struct.category === 'graph' && struct.data?.vertices && (
+            {struct.category === 'graph' && (struct.data?.vertices || struct.data?.nodes) && (
               <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-4 min-h-[200px]">
                 <svg className="w-full h-[200px]" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
                   {/* Position vertices in a circle */}
                   {(() => {
-                    const verts = struct.data.vertices;
-                    const count = verts.length;
+                    const verts: Array<{ id: string; label: string }> = struct.data.vertices
+                      ? struct.data.vertices.map((v: string) => ({ id: String(v), label: String(v) }))
+                      : (struct.data.nodes || []).map((n: any) => ({ id: String(n.id), label: String(n.label ?? n.id) }));
+                    const count = Math.max(1, verts.length);
                     const cx = 50;
                     const cy = 50;
                     const r = 36;
 
-                    const vertCoords = verts.map((v: string, i: number) => {
+                    const vertCoords = verts.map((v, i: number) => {
                       const angle = (2 * Math.PI * i) / count - Math.PI / 2;
                       return {
-                        id: v,
-                        x: cx + r * Math.cos(angle),
-                        y: cy + r * Math.sin(angle),
+                        id: v.id,
+                        label: v.label,
+                        x: count === 1 ? cx : cx + r * Math.cos(angle),
+                        y: count === 1 ? cy : cy + r * Math.sin(angle),
                       };
                     });
 
@@ -329,24 +399,37 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                       <>
                         {/* Render Edges */}
                         {struct.data.edges?.map((edge: any, eIdx: number) => {
-                          const u = vertCoords.find((vc: any) => vc.id === edge.from);
-                          const v = vertCoords.find((vc: any) => vc.id === edge.to);
+                          const u = vertCoords.find((vc) => vc.id === String(edge.from));
+                          const v = vertCoords.find((vc) => vc.id === String(edge.to));
                           if (!u || !v) return null;
                           return (
-                            <line
-                              key={`edge_${eIdx}`}
-                              x1={u.x}
-                              y1={u.y}
-                              x2={v.x}
-                              y2={v.y}
-                              stroke="#3F3F46"
-                              strokeWidth="1.2"
-                            />
+                            <g key={`edge_${eIdx}`}>
+                              <line
+                                x1={u.x}
+                                y1={u.y}
+                                x2={v.x}
+                                y2={v.y}
+                                stroke="#3F3F46"
+                                strokeWidth="1.2"
+                              />
+                              {edge.weight !== undefined && (
+                                <text
+                                  x={(u.x + v.x) / 2}
+                                  y={(u.y + v.y) / 2 - 2}
+                                  fill="#A1A1AA"
+                                  fontSize="4"
+                                  fontFamily="monospace"
+                                  textAnchor="middle"
+                                >
+                                  {String(edge.weight)}
+                                </text>
+                              )}
+                            </g>
                           );
                         })}
 
                         {/* Render Vertices */}
-                        {vertCoords.map((v: any) => {
+                        {vertCoords.map((v) => {
                           const isVisited = struct.data.visited?.includes(v.id);
                           return (
                             <g
@@ -356,12 +439,12 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 if (onSelectElement) {
                                   onSelectElement({
                                     category: 'Graph Vertex',
-                                    label: `Vertex ${v.id}`,
+                                    label: `Vertex ${v.label}`,
                                     value: v.id,
                                     details: {
                                       'Vertex ID': v.id,
                                       'Visited Status': isVisited ? 'Visited' : 'Unvisited',
-                                      'Connected Edges': struct.data.edges?.filter((e: any) => e.from === v.id || e.to === v.id).length || 0,
+                                      'Connected Edges': struct.data.edges?.filter((e: any) => String(e.from) === v.id || String(e.to) === v.id).length || 0,
                                     },
                                   });
                                 }
@@ -385,7 +468,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 textAnchor="middle"
                                 dominantBaseline="central"
                               >
-                                {v.id.slice(0, 3)}
+                                {v.label.slice(0, 3)}
                               </text>
                             </g>
                           );
@@ -443,47 +526,732 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
             {/* 7. LINKED LIST VISUALIZER */}
             {struct.category === 'linked_list' && struct.data?.nodes && (
-              <div className="overflow-x-auto pb-1.5">
-                <div className="inline-flex items-center space-x-2 pt-1">
-                  {struct.data.nodes.map((node: any, nIdx: number) => (
-                    <React.Fragment key={nIdx}>
-                      <div className="flex items-center rounded-lg border border-[#2B2D38] bg-[#181920] font-mono text-xs overflow-hidden shadow-sm">
-                        <div className="px-3 py-1.5 bg-[#1F212B] font-bold text-[#06B6D4] border-r border-[#2B2D38]">
-                          val: {String(node.value)}
+              <div className="space-y-2">
+                {struct.data.hasCycle && (
+                  <div className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/30 font-mono text-[10px]">
+                    <AlertTriangle className="w-3 h-3" />
+                    <span>Cycle Detected in Linked List</span>
+                  </div>
+                )}
+                <div className="overflow-x-auto pb-1.5">
+                  <div className="inline-flex items-center space-x-2 pt-1">
+                    {struct.data.nodes.map((node: any, nIdx: number) => (
+                      <React.Fragment key={nIdx}>
+                        <div className="flex flex-col rounded-lg border border-[#2B2D38] bg-[#181920] font-mono text-xs overflow-hidden shadow-sm">
+                          {node.address && (
+                            <div className="px-2 py-0.5 bg-[#111218] text-[9px] text-[#71717A] border-b border-[#2B2D38]">
+                              {node.address}
+                            </div>
+                          )}
+                          <div className="flex items-center">
+                            <div className="px-3 py-1.5 bg-[#1F212B] font-bold text-[#06B6D4] border-r border-[#2B2D38]">
+                              val: {String(node.value)}
+                            </div>
+                            <div className="px-2 py-1.5 text-[10px] text-[#71717A]">
+                              {node.nextAddress ? node.nextAddress : 'next'}
+                            </div>
+                          </div>
                         </div>
-                        <div className="px-2 py-1.5 text-[10px] text-[#71717A]">
-                          next
-                        </div>
-                      </div>
-                      {nIdx < (struct.data.nodes?.length ?? 0) - 1 ? (
-                        <ArrowRight className="w-4 h-4 text-[#FF9100] flex-shrink-0" />
-                      ) : (
-                        <div className="flex items-center space-x-1 text-[10px] font-mono text-[#EF4444] font-bold px-2 py-1 bg-[#EF4444]/10 rounded border border-[#EF4444]/30">
-                          <ArrowRight className="w-3.5 h-3.5" />
-                          <span>NULL</span>
-                        </div>
-                      )}
-                    </React.Fragment>
-                  ))}
+                        {nIdx < (struct.data.nodes?.length ?? 0) - 1 ? (
+                          <ArrowRight className="w-4 h-4 text-[#FF9100] flex-shrink-0" />
+                        ) : (
+                          <div className="flex items-center space-x-1 text-[10px] font-mono text-[#EF4444] font-bold px-2 py-1 bg-[#EF4444]/10 rounded border border-[#EF4444]/30">
+                            <ArrowRight className="w-3.5 h-3.5" />
+                            <span>NULL</span>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* 8. RECURSION CALL STACK VISUALIZER */}
-            {struct.category === 'recursion' && struct.data?.frames && (
-              <div className="space-y-1.5">
-                {struct.data.frames.map((frame: any, fIdx: number) => (
-                  <div
-                    key={fIdx}
-                    className="flex items-center space-x-2 px-3 py-1.5 rounded border border-[#2B2D38] bg-[#181920] text-xs font-mono"
-                    style={{ marginLeft: `${fIdx * 12}px` }}
-                  >
-                    <CornerDownRight className="w-3.5 h-3.5 text-[#06B6D4]" />
-                    <span className="font-semibold text-white">{frame.name}()</span>
-                    <span className="text-[10px] text-[#71717A]">depth {fIdx + 1}</span>
-                    <span className="text-[10px] text-[#52525B]">line {frame.line}</span>
+            {/* 8. RECURSION CALL TREE / STACK VISUALIZER */}
+            {struct.category === 'recursion' && (struct.data?.nodes || struct.data?.frames) && (
+              <div className="space-y-2.5">
+                {Array.isArray(struct.data.nodes) && struct.data.nodes.length > 0 ? (
+                  <div className="space-y-2">
+                    <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-3">
+                      <div className="space-y-1.5 min-w-[260px]">
+                        {struct.data.nodes.map((node: any, nIdx: number) => {
+                          const nodeId = node.id || `rec_${nIdx}`;
+                          const isSelected = selectedElementId === nodeId;
+                          const isActive = node.status === 'active' || node.active;
+                          const isReturned = node.status === 'returned';
+                          const depth = Number(node.depth ?? 0);
+                          const argsText = node.args
+                            ? Object.entries(node.args)
+                                .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+                                .join(', ')
+                            : node.argsText || '';
+
+                          return (
+                            <div
+                              key={nodeId}
+                              onClick={() => {
+                                if (onSelectElement) {
+                                  onSelectElement(
+                                    isSelected
+                                      ? null
+                                      : {
+                                          category: 'Recursion Call Node',
+                                          label: nodeId,
+                                          value: `${node.functionName || node.name}(${argsText})`,
+                                          details: {
+                                            Function: `${node.functionName || node.name}(${argsText})`,
+                                            Depth: depth,
+                                            Line: node.line ?? '-',
+                                            Status: isActive ? 'Active' : isReturned ? 'Returned' : 'Called',
+                                            ...(node.returnValue !== undefined
+                                              ? { 'Return Value': JSON.stringify(node.returnValue) }
+                                              : {}),
+                                          },
+                                        }
+                                  );
+                                }
+                              }}
+                              style={{ marginLeft: `${Math.min(depth, 8) * 18}px` }}
+                              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md border font-mono text-xs cursor-pointer transition-all ${
+                                isSelected
+                                  ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-white'
+                                  : isActive
+                                  ? 'bg-[#FF9100]/15 border-[#FF9100]/60 text-white'
+                                  : isReturned
+                                  ? 'bg-[#10B981]/10 border-[#10B981]/30 text-[#D4D4D8]'
+                                  : 'bg-[#15161C] border-[#262832] text-[#A1A1AA] hover:border-[#06B6D4]/50'
+                              }`}
+                            >
+                              <div className="flex items-center space-x-2 min-w-0">
+                                <CornerDownRight className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-[#FF9100]' : 'text-[#06B6D4]'}`} />
+                                <span className="font-semibold text-white truncate">
+                                  {node.functionName || node.name}({argsText})
+                                </span>
+                                <span className="text-[10px] text-[#71717A] flex-shrink-0">
+                                  d={depth}
+                                </span>
+                              </div>
+                              <div className="flex items-center space-x-2 flex-shrink-0 pl-2">
+                                {node.returnValue !== undefined && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30 text-[10px]">
+                                    ret: {typeof node.returnValue === 'object' ? JSON.stringify(node.returnValue) : String(node.returnValue)}
+                                  </span>
+                                )}
+                                {isActive && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#FF9100]/20 text-[#FF9100] text-[9px] font-bold uppercase">
+                                    Active
+                                  </span>
+                                )}
+                                {node.line !== undefined && (
+                                  <span className="text-[10px] text-[#52525B]">L{node.line}</span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-[#71717A] font-mono block text-center">
+                      Click any recursive call node to inspect arguments, depth, and return value.
+                    </span>
                   </div>
-                ))}
+                ) : (
+                  <div className="space-y-1.5">
+                    {struct.data.frames.map((frame: any, fIdx: number) => (
+                      <div
+                        key={fIdx}
+                        className="flex items-center space-x-2 px-3 py-1.5 rounded border border-[#2B2D38] bg-[#181920] text-xs font-mono"
+                        style={{ marginLeft: `${fIdx * 12}px` }}
+                      >
+                        <CornerDownRight className="w-3.5 h-3.5 text-[#06B6D4]" />
+                        <span className="font-semibold text-white">{frame.name}()</span>
+                        <span className="text-[10px] text-[#71717A]">depth {fIdx + 1}</span>
+                        <span className="text-[10px] text-[#52525B]">line {frame.line}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 9. SQL ER DIAGRAM VISUALIZER */}
+            {struct.category === 'er_diagram' && Array.isArray(struct.data?.tables) && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-3">
+                  {struct.data.tables.map((table: any) => {
+                    const isActiveTable = struct.data.activeTable === table.name;
+                    const tableKey = `er_${table.name}`;
+                    const isSelected = selectedElementId === tableKey;
+                    return (
+                      <div
+                        key={table.name}
+                        onClick={() => {
+                          if (onSelectElement) {
+                            onSelectElement(
+                              isSelected
+                                ? null
+                                : {
+                                    category: 'SQL Table',
+                                    label: tableKey,
+                                    value: `${table.name} (${table.rowCount ?? 0} rows)`,
+                                    details: {
+                                      Table: table.name,
+                                      Rows: table.rowCount ?? table.rows?.length ?? 0,
+                                      Columns: table.columns?.length ?? 0,
+                                      'Primary Keys': (table.columns || [])
+                                        .filter((c: any) => c.isPrimaryKey)
+                                        .map((c: any) => c.name)
+                                        .join(', ') || 'None',
+                                    },
+                                  }
+                            );
+                          }
+                        }}
+                        className={`rounded-lg border overflow-hidden cursor-pointer transition-all ${
+                          isSelected
+                            ? 'border-[#06B6D4] bg-[#141720]'
+                            : isActiveTable
+                            ? 'border-[#10B981] bg-[#121619]'
+                            : 'border-[#262832] bg-[#14151B] hover:border-[#06B6D4]/50'
+                        }`}
+                      >
+                        <div className="px-3 py-2 bg-[#1A1C24] border-b border-[#262832] flex items-center justify-between font-mono text-xs">
+                          <div className="flex items-center space-x-2">
+                            <Table className="w-3.5 h-3.5 text-[#10B981]" />
+                            <span className="font-bold text-white">{table.name}</span>
+                          </div>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#0A0B0E] text-[#A1A1AA] border border-[#282A36]">
+                            {table.rowCount ?? table.rows?.length ?? 0} rows
+                          </span>
+                        </div>
+                        <div className="divide-y divide-[#1E2028] font-mono text-[11px]">
+                          {(table.columns || []).map((col: any) => (
+                            <div
+                              key={col.name}
+                              className="px-3 py-1.5 flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center space-x-1.5 min-w-0">
+                                {col.isPrimaryKey && (
+                                  <span className="inline-flex items-center px-1 py-0.5 rounded bg-[#F59E0B]/20 text-[#F59E0B] border border-[#F59E0B]/40 text-[9px] font-bold">
+                                    <Key className="w-2.5 h-2.5 mr-0.5" />
+                                    PK
+                                  </span>
+                                )}
+                                {col.isForeignKey && (
+                                  <span className="inline-flex items-center px-1 py-0.5 rounded bg-[#06B6D4]/20 text-[#06B6D4] border border-[#06B6D4]/40 text-[9px] font-bold">
+                                    <Link2 className="w-2.5 h-2.5 mr-0.5" />
+                                    FK
+                                  </span>
+                                )}
+                                <span className="text-[#E4E4E7] font-semibold truncate">{col.name}</span>
+                              </div>
+                              <div className="flex items-center space-x-1.5 flex-shrink-0">
+                                <span className="text-[#71717A] text-[10px]">{col.type || 'TEXT'}</span>
+                                {col.references && (
+                                  <span className="text-[9px] px-1 py-0.5 rounded bg-[#181920] text-[#06B6D4] border border-[#282A36]">
+                                    -&gt; {col.references.table}.{col.references.column}
+                                    {col.references.inferred ? ' (inferred)' : ''}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Relationship Lines / Edges */}
+                {Array.isArray(struct.data.relationships) && struct.data.relationships.length > 0 && (
+                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-2.5 space-y-1.5 font-mono text-[11px]">
+                    <div className="text-[10px] uppercase tracking-wider text-[#71717A] font-bold">
+                      Foreign Key Relationships ({struct.data.relationships.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {struct.data.relationships.map((rel: any, rIdx: number) => (
+                        <div
+                          key={rIdx}
+                          className="inline-flex items-center space-x-1.5 px-2 py-1 rounded bg-[#15161C] border border-[#262832] text-[#E4E4E7]"
+                        >
+                          <span className="text-[#06B6D4] font-semibold">
+                            {rel.fromTable}.{rel.fromColumn}
+                          </span>
+                          <ArrowRight className="w-3 h-3 text-[#71717A]" />
+                          <span className="text-[#10B981] font-semibold">
+                            {rel.toTable}.{rel.toColumn}
+                          </span>
+                          <span className="text-[9px] text-[#71717A]">
+                            ({rel.cardinality}{rel.inferred ? ', inferred' : ''})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 10. SQL JOIN VISUALIZER */}
+            {struct.category === 'sql_join' && struct.data && (
+              <div className="space-y-3 font-mono text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0A0B0E] border border-[#1E2028] text-[11px]">
+                  <div className="flex items-center space-x-2">
+                    <span className="px-2 py-0.5 rounded bg-[#06B6D4]/20 text-[#06B6D4] border border-[#06B6D4]/40 font-bold">
+                      {struct.data.joinType} JOIN
+                    </span>
+                    <span className="text-white font-semibold">
+                      {struct.data.leftTable?.name}
+                    </span>
+                    {struct.data.rightTable && (
+                      <>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#71717A]" />
+                        <span className="text-white font-semibold">
+                          {struct.data.rightTable.name}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center space-x-2 text-[10px]">
+                    <span className="px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30">
+                      Matched: {struct.data.matchedCount ?? 0}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/30">
+                      NULL-padded: {struct.data.nullPaddedCount ?? 0}
+                    </span>
+                    {(struct.data.filteredOutCount ?? 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-[#F87171] border border-[#EF4444]/30">
+                        Filtered: {struct.data.filteredOutCount}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {(struct.data.onCondition || struct.data.whereClause) && (
+                  <div className="flex flex-wrap gap-2 text-[11px] text-[#A1A1AA]">
+                    {struct.data.onCondition && (
+                      <span className="px-2 py-1 rounded bg-[#15161C] border border-[#262832]">
+                        ON <span className="text-[#06B6D4]">{struct.data.onCondition}</span>
+                      </span>
+                    )}
+                    {struct.data.whereClause && (
+                      <span className="px-2 py-1 rounded bg-[#15161C] border border-[#262832]">
+                        WHERE <span className="text-[#FF9100]">{struct.data.whereClause}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Row-level Match vs NULL-padded Inspection */}
+                {Array.isArray(struct.data.matches) && struct.data.matches.length > 0 && (
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                    {struct.data.matches.map((m: any, mIdx: number) => {
+                      const isNullPadded = Boolean(m.nullPaddedSide);
+                      const isMatched = m.matched && !isNullPadded;
+                      return (
+                        <div
+                          key={mIdx}
+                          className={`rounded border p-2 text-[11px] flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                            isNullPadded
+                              ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40'
+                              : isMatched && m.passedFilter
+                              ? 'bg-[#10B981]/10 border-[#10B981]/30'
+                              : 'bg-[#15161C] border-[#262832] opacity-70'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2 min-w-0">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase flex-shrink-0 ${
+                                isNullPadded
+                                  ? 'bg-[#F59E0B]/20 text-[#FBBF24]'
+                                  : isMatched
+                                  ? 'bg-[#10B981]/20 text-[#34D399]'
+                                  : 'bg-[#262832] text-[#A1A1AA]'
+                              }`}
+                            >
+                              {isNullPadded
+                                ? `NULL-PAD (${m.nullPaddedSide})`
+                                : isMatched
+                                ? 'MATCH'
+                                : 'UNMATCHED'}
+                            </span>
+                            <span className="text-[#E4E4E7] truncate">
+                              {m.leftRow ? JSON.stringify(m.leftRow) : 'NULL'}
+                            </span>
+                            <ArrowRight className="w-3 h-3 text-[#71717A] flex-shrink-0" />
+                            <span className="text-[#E4E4E7] truncate">
+                              {m.rightRow ? JSON.stringify(m.rightRow) : 'NULL'}
+                            </span>
+                          </div>
+                          {!m.passedFilter && (
+                            <span className="text-[9px] text-[#F87171] flex-shrink-0">
+                              Excluded by WHERE
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Result Table */}
+                {Array.isArray(struct.data.resultColumns) && struct.data.resultColumns.length > 0 && (
+                  <div className="overflow-x-auto rounded-lg border border-[#1E2028] bg-[#0A0B0E]">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-[#181920] border-b border-[#262832] text-[#06B6D4]">
+                          {struct.data.resultColumns.map((col: string) => (
+                            <th key={col} className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
+                              {col}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1E2028]">
+                        {(struct.data.resultRows || []).map((row: Record<string, any>, rIdx: number) => (
+                          <tr key={rIdx} className="hover:bg-[#15161C]">
+                            {struct.data.resultColumns.map((col: string) => {
+                              const cell = row[col];
+                              const isNull = cell === null || cell === undefined;
+                              return (
+                                <td
+                                  key={col}
+                                  className={`px-2.5 py-1.5 whitespace-nowrap ${
+                                    isNull ? 'text-[#F59E0B] italic' : 'text-[#E4E4E7]'
+                                  }`}
+                                >
+                                  {isNull ? 'NULL' : String(cell)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 11. C/C++ POINTER & MEMORY VISUALIZER */}
+            {struct.category === 'pointer_memory' && struct.data && (
+              <div className="space-y-3 font-mono text-xs">
+                {/* Memory Safety Warnings */}
+                {Array.isArray(struct.data.warnings) && struct.data.warnings.length > 0 && (
+                  <div className="space-y-1.5">
+                    {struct.data.warnings.map((w: any, wIdx: number) => (
+                      <div
+                        key={wIdx}
+                        className="flex items-start space-x-2 px-3 py-2 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/40 text-[#FCA5A5] text-[11px]"
+                      >
+                        <AlertTriangle className="w-4 h-4 text-[#EF4444] flex-shrink-0 mt-0.5" />
+                        <div>
+                          <span className="font-bold text-[#EF4444] uppercase mr-1.5">
+                            [{w.kind}]
+                          </span>
+                          <span className="text-white font-semibold mr-1.5">{w.variable}</span>
+                          <span>(Line {w.line}): {w.message}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Stack Frames */}
+                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3 space-y-2.5">
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#06B6D4]">
+                      Stack Memory ({struct.data.stackFrames?.length ?? 0} frames)
+                    </div>
+                    {(struct.data.stackFrames || []).map((frame: any) => (
+                      <div
+                        key={frame.scopeId || frame.frameName}
+                        className="rounded border border-[#262832] bg-[#121318] p-2 space-y-1.5"
+                      >
+                        <div className="text-[11px] font-bold text-white border-b border-[#1E2028] pb-1">
+                          {frame.frameName}()
+                        </div>
+                        {(frame.slots || []).map((slot: any) => {
+                          const slotKey = `stack_${slot.address}_${slot.name}`;
+                          const isSelected = selectedElementId === slotKey;
+                          const stateBadgeColor =
+                            slot.pointerState === 'dangling' || slot.pointerState === 'uninitialized'
+                              ? 'bg-[#EF4444]/20 text-[#F87171] border-[#EF4444]/40'
+                              : slot.pointerState === 'null'
+                              ? 'bg-[#F59E0B]/20 text-[#FBBF24] border-[#F59E0B]/40'
+                              : 'bg-[#10B981]/20 text-[#34D399] border-[#10B981]/40';
+
+                          return (
+                            <div
+                              key={slotKey}
+                              onClick={() => {
+                                if (onSelectElement) {
+                                  onSelectElement(
+                                    isSelected
+                                      ? null
+                                      : {
+                                          category: 'Stack Slot',
+                                          label: slotKey,
+                                          value: slot.value,
+                                          details: {
+                                            Name: slot.name,
+                                            Type: slot.type,
+                                            Address: slot.address,
+                                            Value: typeof slot.value === 'object' ? JSON.stringify(slot.value) : String(slot.value),
+                                            ...(slot.pointsTo !== undefined ? { 'Points To': slot.pointsTo ?? 'NULL' } : {}),
+                                            ...(slot.pointerState ? { State: slot.pointerState } : {}),
+                                          },
+                                        }
+                                  );
+                                }
+                              }}
+                              className={`px-2 py-1.5 rounded border text-[11px] cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-[#06B6D4]/15 border-[#06B6D4]'
+                                  : 'bg-[#181920] border-[#2B2D38] hover:border-[#06B6D4]/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center space-x-1.5 min-w-0">
+                                  <span className="text-[10px] text-[#71717A]">{slot.address}</span>
+                                  <span className="font-bold text-white truncate">{slot.name}</span>
+                                  <span className="text-[10px] text-[#A1A1AA]">{slot.type}</span>
+                                </div>
+                                <span className="text-[#06B6D4] font-semibold truncate">
+                                  {typeof slot.value === 'object' ? JSON.stringify(slot.value) : String(slot.value)}
+                                </span>
+                              </div>
+                              {(slot.isPointer || slot.isReference) && (
+                                <div className="flex items-center justify-between mt-1 pt-1 border-t border-[#22242D] text-[10px]">
+                                  <span className="text-[#A1A1AA]">
+                                    {slot.isReference ? 'REF' : 'PTR'} -&gt; {slot.pointsTo ?? 'nullptr'}
+                                  </span>
+                                  {slot.pointerState && (
+                                    <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${stateBadgeColor}`}>
+                                      {slot.pointerState}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Heap Blocks */}
+                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3 space-y-2.5">
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#F59E0B]">
+                      Heap Memory ({struct.data.heapBlocks?.length ?? 0} blocks)
+                    </div>
+                    {(!struct.data.heapBlocks || struct.data.heapBlocks.length === 0) ? (
+                      <div className="text-[11px] text-[#52525B] py-4 text-center">
+                        No dynamic heap allocations (new / malloc) active.
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {struct.data.heapBlocks.map((block: any) => {
+                          const blockKey = `heap_${block.address}`;
+                          const isSelected = selectedElementId === blockKey;
+                          return (
+                            <div
+                              key={blockKey}
+                              onClick={() => {
+                                if (onSelectElement) {
+                                  onSelectElement(
+                                    isSelected
+                                      ? null
+                                      : {
+                                          category: 'Heap Block',
+                                          label: blockKey,
+                                          value: block.value,
+                                          details: {
+                                            Address: block.address,
+                                            Type: block.type,
+                                            Size: `${block.size} bytes`,
+                                            Status: block.freed ? `Freed (L${block.freedAtLine ?? '?'})` : 'Live',
+                                            Allocated: `Line ${block.allocatedAtLine}`,
+                                          },
+                                        }
+                                  );
+                                }
+                              }}
+                              className={`p-2 rounded border text-[11px] cursor-pointer transition-colors ${
+                                block.freed
+                                  ? 'bg-[#EF4444]/10 border-[#EF4444]/40 opacity-80'
+                                  : isSelected
+                                  ? 'bg-[#06B6D4]/15 border-[#06B6D4]'
+                                  : 'bg-[#181920] border-[#2B2D38] hover:border-[#F59E0B]/50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center space-x-2">
+                                  <span className="text-[#F59E0B] font-bold">{block.address}</span>
+                                  <span className="text-[#A1A1AA]">{block.type} ({block.size}B)</span>
+                                </div>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                    block.freed
+                                      ? 'bg-[#EF4444]/20 text-[#F87171]'
+                                      : 'bg-[#10B981]/20 text-[#34D399]'
+                                  }`}
+                                >
+                                  {block.freed ? 'FREED' : 'LIVE'}
+                                </span>
+                              </div>
+                              <div className="mt-1 text-white truncate">
+                                value: {typeof block.value === 'object' ? JSON.stringify(block.value) : String(block.value)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Pointer / Reference Arrows */}
+                {Array.isArray(struct.data.edges) && struct.data.edges.length > 0 && (
+                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-2.5 space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#71717A]">
+                      Pointer & Reference Edges ({struct.data.edges.length})
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {struct.data.edges.map((edge: any, eIdx: number) => (
+                        <div
+                          key={eIdx}
+                          className={`inline-flex items-center space-x-1.5 px-2 py-1 rounded border text-[11px] ${
+                            edge.state === 'dangling' || edge.state === 'uninitialized'
+                              ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
+                              : edge.state === 'null'
+                              ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FBBF24]'
+                              : 'bg-[#15161C] border-[#262832] text-[#E4E4E7]'
+                          }`}
+                        >
+                          <span className="font-bold text-white">{edge.fromName}</span>
+                          <span className="text-[#71717A]">({edge.fromAddress})</span>
+                          <ArrowRight className="w-3 h-3 text-[#06B6D4]" />
+                          <span className="text-[#06B6D4] font-semibold">{edge.toAddress ?? 'nullptr'}</span>
+                          <span className="text-[9px] text-[#71717A]">[{edge.kind}]</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 12. C++ VTABLE & POLYMORPHISM VISUALIZER */}
+            {struct.category === 'vtable' && struct.data && (
+              <div className="space-y-3 font-mono text-xs">
+                {/* Last Dispatch Banner */}
+                {struct.data.lastDispatch && (
+                  <div className="rounded-lg border border-[#EC4899]/40 bg-[#EC4899]/10 p-2.5 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center space-x-2">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                          struct.data.lastDispatch.dispatchKind === 'virtual'
+                            ? 'bg-[#EC4899]/25 text-[#F472B6]'
+                            : 'bg-[#3B82F6]/25 text-[#60A5FA]'
+                        }`}
+                      >
+                        {struct.data.lastDispatch.dispatchKind} dispatch
+                      </span>
+                      <span className="text-white font-semibold">
+                        {struct.data.lastDispatch.receiver}.{struct.data.lastDispatch.methodName}()
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#71717A]" />
+                      <span className="text-[#34D399] font-bold">
+                        {struct.data.lastDispatch.resolvedTarget}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-[#A1A1AA]">
+                      static: {struct.data.lastDispatch.staticType} | dynamic: {struct.data.lastDispatch.dynamicType} (L{struct.data.lastDispatch.line})
+                    </span>
+                  </div>
+                )}
+
+                {/* Live Instances with vptr */}
+                {Array.isArray(struct.data.instances) && struct.data.instances.length > 0 && (
+                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3 space-y-2">
+                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#06B6D4]">
+                      Polymorphic Instances (vptr -&gt; vtable)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {struct.data.instances.map((inst: any, iIdx: number) => (
+                        <div
+                          key={iIdx}
+                          className="rounded border border-[#262832] bg-[#15161C] p-2 text-[11px] space-y-1"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-white">{inst.label}</span>
+                            <span className="text-[10px] text-[#71717A]">{inst.address}</span>
+                          </div>
+                          <div className="text-[10px] text-[#A1A1AA]">
+                            static: <span className="text-[#E4E4E7]">{inst.staticType}</span> | dynamic:{' '}
+                            <span className="text-[#EC4899] font-semibold">{inst.dynamicType}</span>
+                          </div>
+                          <div className="flex items-center space-x-1 text-[10px] text-[#06B6D4]">
+                            <span>vptr</span>
+                            <ArrowRight className="w-3 h-3" />
+                            <span className="font-semibold">{inst.vptr}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Per-Class VTable Definitions */}
+                {Array.isArray(struct.data.classes) && struct.data.classes.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {struct.data.classes.map((cls: any) => (
+                      <div
+                        key={cls.name}
+                        className="rounded-lg border border-[#262832] bg-[#0A0B0E] overflow-hidden"
+                      >
+                        <div className="px-3 py-1.5 bg-[#181920] border-b border-[#262832] flex items-center justify-between">
+                          <div className="flex items-center space-x-1.5">
+                            <span className="font-bold text-white">{cls.name}</span>
+                            {cls.baseClass && (
+                              <span className="text-[10px] text-[#71717A]">: {cls.baseClass}</span>
+                            )}
+                            {cls.isAbstract && (
+                              <span className="px-1 py-0.5 rounded bg-[#F59E0B]/20 text-[#FBBF24] text-[9px] font-bold">
+                                abstract
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-[#EC4899]">{cls.vtableAddress}</span>
+                        </div>
+                        <div className="divide-y divide-[#1E2028] text-[11px]">
+                          {(cls.slots || []).map((slot: any, sIdx: number) => (
+                            <div
+                              key={sIdx}
+                              className="px-3 py-1.5 flex items-center justify-between gap-2"
+                            >
+                              <span className="text-[#E4E4E7]">{slot.methodName}()</span>
+                              <div className="flex items-center space-x-1.5">
+                                <span className="text-[#06B6D4]">{slot.definedIn}::{slot.methodName}</span>
+                                {slot.isOverride && (
+                                  <span className="px-1 py-0.5 rounded bg-[#10B981]/20 text-[#34D399] text-[9px]">
+                                    override
+                                  </span>
+                                )}
+                                {slot.isPureVirtual && (
+                                  <span className="px-1 py-0.5 rounded bg-[#EF4444]/20 text-[#F87171] text-[9px]">
+                                    = 0
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

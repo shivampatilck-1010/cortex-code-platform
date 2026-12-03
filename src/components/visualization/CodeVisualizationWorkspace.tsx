@@ -19,9 +19,10 @@ import {
   X,
   ArrowRight
 } from 'lucide-react';
-import { TraceSession, ExecutionStateSnapshot } from '@/lib/visualization/types';
+import { TraceSession, ExecutionStateSnapshot, StructureHint, TraceEvent, VariableRecord } from '@/lib/visualization/types';
 import { reconstructState } from '@/lib/visualization/state-engine';
 import { hasTracingSupport, LANGUAGE_SUPPORT_MATRIX } from '@/lib/visualization/registry';
+import '@/lib/visualization/adapters';
 import { VariableInspector } from './VariableInspector';
 import { CallStackInspector } from './CallStackInspector';
 import { StructureRenderer, SelectedElementInfo } from './StructureRenderer';
@@ -69,9 +70,291 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     }
   }, [traceSession?.sessionId]);
 
-  // Reconstruct deterministic execution state at currentStepIndex
+  // Reconstruct deterministic execution state at currentStepIndex + merge event structureHints & enhanced Python/JS/TS extractors
   const snapshot: ExecutionStateSnapshot = useMemo(() => {
-    return reconstructState(events, currentStepIndex);
+    const base = reconstructState(events, currentStepIndex);
+    if (!events || events.length === 0) return base;
+
+    const slicedEvents = events.slice(0, currentStepIndex + 1);
+
+    // 1. Collect latest structureHint emitted directly on TraceEvents (e.g. cpp-tracer, sql-visualizer)
+    const eventHintsByKey = new Map<string, StructureHint>();
+    for (const ev of slicedEvents) {
+      if (ev.structureHint) {
+        const nameKey =
+          ev.structureHint.data?.name ||
+          ev.structureHint.data?.functionName ||
+          ev.structureHint.category;
+        const key = `${ev.structureHint.category}:${nameKey}`;
+        eventHintsByKey.set(key, ev.structureHint);
+      }
+    }
+
+    // 2. Build interactive recursion call-tree from function_call / function_return events (Python/JS/TS/C++)
+    const hasEventRecursionNodes = Array.from(eventHintsByKey.values()).some(
+      (h) => h.category === 'recursion' && Array.isArray(h.data?.nodes) && h.data.nodes.length > 0
+    );
+
+    let extractedRecursionHint: StructureHint | null = null;
+    if (!hasEventRecursionNodes) {
+      const recNodes: Array<{
+        id: string;
+        label: string;
+        functionName: string;
+        args: Record<string, any>;
+        returnValue?: any;
+        depth: number;
+        parentId?: string;
+        status: 'active' | 'returned';
+        line: number;
+      }> = [];
+      const activeStack: Array<{ id: string; functionName: string }> = [];
+      const nestedCounts: Record<string, number> = {};
+      const totalCounts: Record<string, number> = {};
+
+      for (let i = 0; i < slicedEvents.length; i++) {
+        const ev = slicedEvents[i];
+        if (ev.type === 'function_call' && ev.call) {
+          const fn = ev.call.functionName;
+          totalCounts[fn] = (totalCounts[fn] || 0) + 1;
+          if (activeStack.some((s) => s.functionName === fn)) {
+            nestedCounts[fn] = (nestedCounts[fn] || 0) + 1;
+          }
+          const id = `call_${i}_${fn}`;
+          const parentId = activeStack.length > 0 ? activeStack[activeStack.length - 1].id : undefined;
+          const args = ev.call.arguments || {};
+          const argsStr = Object.entries(args)
+            .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+            .join(', ');
+          recNodes.push({
+            id,
+            label: `${fn}(${argsStr})`,
+            functionName: fn,
+            args,
+            depth: activeStack.length,
+            parentId,
+            status: 'active',
+            line: ev.call.line || ev.line || 1,
+          });
+          activeStack.push({ id, functionName: fn });
+        } else if (ev.type === 'function_return' && ev.return) {
+          const fn = ev.return.functionName;
+          for (let s = activeStack.length - 1; s >= 0; s--) {
+            if (activeStack[s].functionName === fn) {
+              const popped = activeStack.splice(s, 1)[0];
+              const node = recNodes.find((n) => n.id === popped.id);
+              if (node) {
+                node.status = 'returned';
+                node.returnValue = ev.return.returnValue;
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      const recursiveEntry =
+        Object.entries(nestedCounts).find(([, c]) => c >= 1) ||
+        Object.entries(totalCounts).find(([, c]) => c >= 2);
+      if (recursiveEntry) {
+        const targetFn = recursiveEntry[0];
+        const fnNodes = recNodes.filter((n) => n.functionName === targetFn);
+        if (fnNodes.length >= 2) {
+          const activeNode = [...fnNodes].reverse().find((n) => n.status === 'active');
+          extractedRecursionHint = {
+            category: 'recursion',
+            label: `Recursion Call Tree: ${targetFn} (${fnNodes.length} calls)`,
+            data: {
+              functionName: targetFn,
+              nodes: fnNodes,
+              activeNodeId: activeNode?.id,
+            },
+          };
+        }
+      }
+    }
+
+    // 3. Merge base structures + event hints + enhanced Python/JS/TS tree & graph extraction
+    const merged: StructureHint[] = [];
+    const seenKeys = new Set<string>();
+
+    // Prefer event-emitted hints first (cpp-tracer, sql-visualizer)
+    for (const [k, h] of eventHintsByKey.entries()) {
+      merged.push(h);
+      seenKeys.add(k);
+    }
+
+    // Add interactive recursion tree if built
+    if (extractedRecursionHint) {
+      merged.push(extractedRecursionHint);
+      seenKeys.add(`recursion:${extractedRecursionHint.data.functionName}`);
+    }
+
+    // Add base structures from state-engine.ts (skipping basic frames-only recursion if we built a richer tree)
+    for (const h of base.structureVisualizations || []) {
+      if (h.category === 'recursion' && (extractedRecursionHint || hasEventRecursionNodes)) {
+        continue;
+      }
+      const nameKey = h.data?.name || h.data?.functionName || h.category;
+      const key = `${h.category}:${nameKey}`;
+      if (!seenKeys.has(key)) {
+        merged.push(h);
+        seenKeys.add(key);
+      }
+    }
+
+    // 4. Enhanced Tree & Graph extraction from variables (for Python/JS/TS objects missed by name heuristics)
+    for (const [varName, varRec] of Object.entries(base.variables || {})) {
+      const val = varRec?.value;
+      if (!val || typeof val !== 'object') continue;
+
+      // Enhanced N-ary or key/item binary tree detection
+      if (!Array.isArray(val) && !seenKeys.has(`tree:${varName}`)) {
+        const hasTreeVal = 'val' in val || 'value' in val || 'data' in val || 'key' in val || 'item' in val;
+        const hasLeftRight = 'left' in val || 'right' in val;
+        const hasChildren = Array.isArray((val as any).children);
+
+        if (hasTreeVal && (hasLeftRight || hasChildren)) {
+          const treeNodes: any[] = [];
+          const treeLinks: any[] = [];
+          const visited = new Set<any>();
+
+          const layoutTree = (
+            node: any,
+            depth: number,
+            xMin: number,
+            xMax: number,
+            pathStr: string,
+            parentId?: string,
+            linkLabel?: string
+          ): string | undefined => {
+            if (!node || typeof node !== 'object' || depth > 6 || visited.has(node)) return undefined;
+            visited.add(node);
+            const nodeId = `ext_tree_${pathStr || 'root'}`;
+            const x = (xMin + xMax) / 2;
+            const y = 30 + depth * 45;
+            const nodeVal = node.val ?? node.value ?? node.data ?? node.key ?? node.item ?? '?';
+            let leftId: string | undefined;
+            let rightId: string | undefined;
+
+            if (Array.isArray(node.children) && node.children.length > 0) {
+              const span = (xMax - xMin) / node.children.length;
+              node.children.forEach((child: any, cIdx: number) => {
+                layoutTree(
+                  child,
+                  depth + 1,
+                  xMin + cIdx * span,
+                  xMin + (cIdx + 1) * span,
+                  pathStr ? `${pathStr}.${cIdx}` : `${cIdx}`,
+                  nodeId,
+                  String(cIdx)
+                );
+              });
+            } else {
+              if (node.left) {
+                leftId = layoutTree(node.left, depth + 1, xMin, x, pathStr ? `${pathStr}.L` : 'L', nodeId, 'L');
+              }
+              if (node.right) {
+                rightId = layoutTree(node.right, depth + 1, x, xMax, pathStr ? `${pathStr}.R` : 'R', nodeId, 'R');
+              }
+            }
+
+            treeNodes.push({
+              id: nodeId,
+              value: nodeVal,
+              leftId,
+              rightId,
+              depth,
+              x,
+              y,
+              path: pathStr || 'root',
+            });
+            if (parentId && linkLabel) {
+              treeLinks.push({ from: parentId, to: nodeId, label: linkLabel });
+            }
+            return nodeId;
+          };
+
+          layoutTree(val, 0, 10, 90, '');
+          if (treeNodes.length > 0) {
+            merged.push({
+              category: 'tree',
+              label: `Tree: ${varName}`,
+              data: {
+                name: varName,
+                nodes: treeNodes,
+                links: treeLinks,
+                totalNodes: treeNodes.length,
+              },
+            });
+            seenKeys.add(`tree:${varName}`);
+          }
+        }
+      }
+
+      // Enhanced Graph detection (adjacency dict regardless of varName, or edge list [[u, v], ...])
+      if (!seenKeys.has(`graph:${varName}`)) {
+        if (!Array.isArray(val)) {
+          const entries = Object.entries(val).filter(([k]) => !k.startsWith('_'));
+          if (
+            entries.length >= 2 &&
+            entries.every(([, neighbors]) => Array.isArray(neighbors) && neighbors.every((n) => typeof n === 'string' || typeof n === 'number')) &&
+            entries.some(([, neighbors]) => (neighbors as any[]).length > 0)
+          ) {
+            const vertSet = new Set<string>(entries.map(([k]) => String(k)));
+            const edges: Array<{ from: string; to: string }> = [];
+            for (const [u, neighbors] of entries) {
+              for (const v of neighbors as any[]) {
+                const sv = String(v);
+                vertSet.add(sv);
+                edges.push({ from: String(u), to: sv });
+              }
+            }
+            merged.push({
+              category: 'graph',
+              label: `Graph: ${varName} (${vertSet.size} vertices)`,
+              data: {
+                name: varName,
+                vertices: Array.from(vertSet),
+                edges,
+                visited: [],
+              },
+            });
+            seenKeys.add(`graph:${varName}`);
+          }
+        } else if (
+          val.length >= 2 &&
+          val.every((item) => Array.isArray(item) && (item.length === 2 || item.length === 3)) &&
+          (varName.toLowerCase().includes('edge') || varName.toLowerCase().includes('graph'))
+        ) {
+          const vertSet = new Set<string>();
+          const edges: Array<{ from: string; to: string; weight?: number }> = [];
+          for (const item of val) {
+            const u = String(item[0]);
+            const v = String(item[1]);
+            vertSet.add(u);
+            vertSet.add(v);
+            edges.push(item.length === 3 ? { from: u, to: v, weight: Number(item[2]) } : { from: u, to: v });
+          }
+          merged.push({
+            category: 'graph',
+            label: `Graph: ${varName} (${vertSet.size} vertices)`,
+            data: {
+              name: varName,
+              vertices: Array.from(vertSet),
+              edges,
+              visited: [],
+            },
+          });
+          seenKeys.add(`graph:${varName}`);
+        }
+      }
+    }
+
+    return {
+      ...base,
+      structureVisualizations: merged,
+    };
   }, [events, currentStepIndex]);
 
   // Next step state for prediction challenge
