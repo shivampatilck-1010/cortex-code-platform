@@ -41,6 +41,21 @@ export {
   type ChatMessage,
 };
 
+export const ASSISTANT_QUICK_FIX_EVENT = 'cortex:assistant-quick-fix';
+
+export interface AssistantQuickFixDetail {
+  code: string;
+  language: string;
+  fileName?: string;
+  stderr?: string;
+  diagnostics?: Array<{ line?: number; message: string }>;
+}
+
+export function buildAssistantSystemPrompt(fileLabel: string, language: string): string {
+  const safeLang = (language || 'plaintext').trim() || 'plaintext';
+  return `You are Cortex AI, an expert coding assistant. The user is currently working in file "${fileLabel}" (language: ${safeLang}). Unless the user explicitly asks for another language, always write all generated code in ${safeLang} inside fenced \`\`\`${safeLang} markdown code blocks. Answer concisely.`;
+}
+
 const TOKEN_COLOR_CLASSES: Record<SyntaxTokenType, string> = {
   comment: 'text-zinc-500 italic',
   string: 'text-emerald-300',
@@ -120,10 +135,13 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, chatState.isGenerating]);
 
-  const handleSendChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = chatInput.trim();
-    if (!trimmed || chatState.isGenerating) return;
+  const sendPromptToLocalAssistant = async (
+    displayText: string,
+    userPrompt: string,
+    targetLanguage: string,
+    targetFileLabel: string
+  ) => {
+    if (!displayText.trim() || localChatClient.getSnapshot().isGenerating) return;
 
     hasTriggeredLazyInitRef.current = true;
 
@@ -132,22 +150,14 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
     updateChatStore((prev) => [
       ...prev,
-      { id: userMsgId, sender: 'user', text: trimmed },
+      { id: userMsgId, sender: 'user', text: displayText },
       { id: aiMsgId, sender: 'ai', text: '', isStreaming: true },
     ]);
-    setChatInput('');
-
-    const fileLabel = activeFileName || `code.${language}`;
-    const userPrompt =
-      includeFileContext && currentCode.trim()
-        ? `Active file: ${fileLabel} (${language})\n\`\`\`${language}\n${currentCode}\n\`\`\`\n\nRequest: ${trimmed}`
-        : trimmed;
 
     const messages: ChatWorkerMessageInput[] = [
       {
         role: 'system',
-        content:
-          'You are Cortex AI, an expert coding assistant. Answer concisely and put generated code inside fenced markdown code blocks with the language tag.',
+        content: buildAssistantSystemPrompt(targetFileLabel, targetLanguage),
       },
       {
         role: 'user',
@@ -184,6 +194,56 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         )
       );
     }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleQuickFixEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<AssistantQuickFixDetail>).detail;
+      if (!detail) return;
+      setActiveSubTab('assistant');
+      const targetLang = detail.language || language;
+      const targetFile = detail.fileName || activeFileName || `code.${targetLang}`;
+      const diagLines = (detail.diagnostics || [])
+        .map((d) => (d.line ? `Line ${d.line}: ${d.message}` : d.message))
+        .filter(Boolean);
+      const errorSummary = [
+        diagLines.length > 0 ? `Diagnostics:\n${diagLines.join('\n')}` : '',
+        detail.stderr?.trim() ? `Error output:\n${detail.stderr.trim()}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const displayText = `Quick Fix for ${targetFile}${diagLines[0] ? `: ${diagLines[0]}` : ''}`;
+      const prompt = [
+        `Fix the error in ${targetFile} (${targetLang}). Provide the corrected ${targetLang} code inside a \`\`\`${targetLang} block and briefly explain the fix.`,
+        errorSummary,
+        `Current code:\n\`\`\`${targetLang}\n${detail.code}\n\`\`\``,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      void sendPromptToLocalAssistant(displayText, prompt, targetLang, targetFile);
+    };
+
+    window.addEventListener(ASSISTANT_QUICK_FIX_EVENT, handleQuickFixEvent);
+    return () => window.removeEventListener(ASSISTANT_QUICK_FIX_EVENT, handleQuickFixEvent);
+  }, [language, activeFileName]);
+
+  const handleSendChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = chatInput.trim();
+    if (!trimmed || chatState.isGenerating) return;
+
+    setChatInput('');
+
+    const fileLabel = activeFileName || `code.${language}`;
+    const userPrompt =
+      includeFileContext && currentCode.trim()
+        ? `Active file: ${fileLabel} (${language})\n\`\`\`${language}\n${currentCode}\n\`\`\`\n\nRequest: ${trimmed}`
+        : `Active file: ${fileLabel} (${language})\n\nRequest: ${trimmed}`;
+
+    await sendPromptToLocalAssistant(trimmed, userPrompt, language, fileLabel);
   };
 
   const handleCopyCode = (text: string, key: string) => {

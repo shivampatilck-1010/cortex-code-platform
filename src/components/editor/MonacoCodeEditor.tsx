@@ -8,6 +8,7 @@ import { AIFixResult } from '@/lib/ai/assistant';
 import { localInlineClient } from '@/lib/ai/local-inline-client';
 import { sliceFimContext } from '@/lib/ai/fim-helpers';
 import { registerMonacoSnippets } from '@/lib/editor/snippets';
+import { formatCodeForLanguage } from '@/lib/editor/code-formatter';
 import { InlineQuickFixWidget } from './InlineQuickFixWidget';
 
 export interface MonacoCodeEditorProps {
@@ -243,6 +244,26 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
 
     if (onFormatReady) {
       onFormatReady(() => {
+        const model = editor.getModel();
+        if (!model) {
+          editor.getAction('editor.action.formatDocument')?.run();
+          return;
+        }
+        const currentText = model.getValue();
+        const activeLang = model.getLanguageId?.() || language;
+        const formatted = formatCodeForLanguage(currentText, activeLang, tabSize);
+        if (formatted !== currentText) {
+          editor.pushUndoStop();
+          editor.executeEdits('cortex-format', [
+            {
+              range: model.getFullModelRange(),
+              text: formatted,
+              forceMoveMarkers: true,
+            },
+          ]);
+          editor.pushUndoStop();
+          return;
+        }
         editor.getAction('editor.action.formatDocument')?.run();
       });
     }

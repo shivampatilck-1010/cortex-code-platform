@@ -48,7 +48,11 @@ import { getChallengeLanguages, getChallengeStarterTemplate } from '@/lib/challe
 import { OutputPanel } from '@/components/panels/OutputPanel';
 import { TerminalPanel } from '@/components/panels/TerminalPanel';
 import { TestCasesPanel } from '@/components/panels/TestCasesPanel';
-import { AIAssistantPanel } from '@/components/panels/AIAssistantPanel';
+import {
+  AIAssistantPanel,
+  ASSISTANT_QUICK_FIX_EVENT,
+  type AssistantQuickFixDetail,
+} from '@/components/panels/AIAssistantPanel';
 import { DebuggerPanel } from '@/components/panels/DebuggerPanel';
 import { WebPreviewPanel } from '@/components/panels/WebPreviewPanel';
 import { DiffModal } from '@/components/modals/DiffModal';
@@ -556,6 +560,16 @@ function CloudIDEPageInner() {
       return () => clearTimeout(timer);
     }
   }, [editorLayoutMode, sidebarWidth, isBottomCollapsed, isSidebarOpen, activeSidebarTab, isProblemPanelOpen]);
+
+  // Keep Visualize and Bottom Workbench mutually exclusive
+  const prevBottomCollapsedRef = useRef(isBottomCollapsed);
+  useEffect(() => {
+    const wasCollapsed = prevBottomCollapsedRef.current;
+    prevBottomCollapsedRef.current = isBottomCollapsed;
+    if (wasCollapsed && !isBottomCollapsed) {
+      setEditorLayoutMode((prev) => (prev !== 'code' ? 'code' : prev));
+    }
+  }, [isBottomCollapsed]);
 
   // Fullscreen Keyboard Listeners (F11 / Esc)
   useEffect(() => {
@@ -2878,7 +2892,12 @@ function CloudIDEPageInner() {
               onDebug={handleStartDebug}
               onFormatCode={() => ideFormatFnRef.current?.()}
               editorLayoutMode={editorLayoutMode}
-              onChangeEditorLayoutMode={setEditorLayoutMode}
+              onChangeEditorLayoutMode={(mode) => {
+                setEditorLayoutMode(mode);
+                if (mode !== 'code') {
+                  setIsBottomCollapsed(true);
+                }
+              }}
               onClearOutput={() => setExecutionResult(null)}
               executionResult={executionResult}
               saveStatus={saveStatus}
@@ -2895,11 +2914,13 @@ function CloudIDEPageInner() {
               onChangeBottomTab={setActiveBottomTab}
               isBottomOpen={!isBottomCollapsed}
               onToggleBottomOpen={(open) => {
-                if (typeof open === 'boolean') {
-                  setIsBottomCollapsed(!open);
-                } else {
-                  setIsBottomCollapsed((prev) => !prev);
-                }
+                setIsBottomCollapsed((prev) => {
+                  const nextCollapsed = typeof open === 'boolean' ? !open : !prev;
+                  if (!nextCollapsed) {
+                    setEditorLayoutMode('code');
+                  }
+                  return nextCollapsed;
+                });
               }}
               bottomHeight={dockHeight}
               onResizeBottom={setDockHeight}
@@ -2940,15 +2961,24 @@ function CloudIDEPageInner() {
                             const res = await fetch(`/api/v1/projects/${projectId}/files`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ name, path, content: initialContent, isFolder })
+                              body: JSON.stringify({
+                                name,
+                                path,
+                                content: initialContent,
+                                isFolder,
+                                ...(parentFolderId ? { parentId: parentFolderId } : {}),
+                              })
                             });
                             if (res.ok) {
                               const data = await res.json();
-                              const newF = data.file;
+                              const newF: ProjectFile = {
+                                ...data.file,
+                                ...(parentFolderId && !data.file?.parentId ? { parentId: parentFolderId } : {}),
+                              };
                               setFiles((prev) => [...prev, newF]);
-                              if (newF.updatedAt) lastFetchTimestampRef.current[newF.id] = newF.updatedAt;
+                              if (data.file?.updatedAt) lastFetchTimestampRef.current[newF.id] = data.file.updatedAt;
                               if (!isFolder) {
-                                setOpenFileIds((prev) => [...prev, newF.id]);
+                                setOpenFileIds((prev) => (prev.includes(newF.id) ? prev : [...prev, newF.id]));
                                 setActiveFileId(newF.id);
                                 setCurrentLang(detectedLang);
                               }
@@ -3314,11 +3344,23 @@ function CloudIDEPageInner() {
                   onRun={handleRun}
                   onTriggerAutoFix={() => {
                     if (!activeFile) return;
-                    processAutoFix(
-                      activeFile.content,
-                      executionResult?.stderr || '',
-                      executionResult?.diagnostics || []
-                    );
+                    setEditorLayoutMode('code');
+                    setIsBottomCollapsed(false);
+                    setActiveBottomTab('ai');
+                    const detail: AssistantQuickFixDetail = {
+                      code: activeFile.content,
+                      language: currentLang.id,
+                      fileName: activeFile.name,
+                      stderr: executionResult?.stderr || '',
+                      diagnostics: executionResult?.diagnostics || [],
+                    };
+                    setTimeout(() => {
+                      window.dispatchEvent(
+                        new CustomEvent<AssistantQuickFixDetail>(ASSISTANT_QUICK_FIX_EVENT, {
+                          detail,
+                        })
+                      );
+                    }, 80);
                   }}
                 />
               )}
@@ -3410,11 +3452,23 @@ function CloudIDEPageInner() {
                   }}
                   onTriggerAutoFix={() => {
                     if (!activeFile) return;
-                    processAutoFix(
-                      activeFile.content,
-                      executionResult?.stderr || '',
-                      executionResult?.diagnostics || []
-                    );
+                    setEditorLayoutMode('code');
+                    setIsBottomCollapsed(false);
+                    setActiveBottomTab('ai');
+                    const detail: AssistantQuickFixDetail = {
+                      code: activeFile.content,
+                      language: currentLang.id,
+                      fileName: activeFile.name,
+                      stderr: executionResult?.stderr || '',
+                      diagnostics: executionResult?.diagnostics || [],
+                    };
+                    setTimeout(() => {
+                      window.dispatchEvent(
+                        new CustomEvent<AssistantQuickFixDetail>(ASSISTANT_QUICK_FIX_EVENT, {
+                          detail,
+                        })
+                      );
+                    }, 80);
                   }}
                   analysisResult={aiAnalysis}
                   isAnalyzing={isAnalyzingAI}

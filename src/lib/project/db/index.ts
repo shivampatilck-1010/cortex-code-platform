@@ -21,6 +21,7 @@ export interface ProjectFile {
   path: string;
   content: string;
   isFolder: boolean;
+  parentId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -257,16 +258,35 @@ class ProjectDatabase {
   async listFilesForProject(projectId: string): Promise<ProjectFile[]> {
     if (!(await this.getDb())) return [];
     const rows = await (await this.getDb()).prepare('SELECT * FROM project_files WHERE project_id = ? ORDER BY path ASC').all(projectId) as ProjectFileRow[];
-    return rows.map(row => ({
-      id: row.id,
-      projectId: row.project_id,
-      name: row.name,
-      path: row.path,
-      content: row.content,
-      isFolder: Boolean(row.is_folder),
-      createdAt: row.created_at,
-      updatedAt: row.updated_at
-    }));
+    const normalizePath = (p: string) => {
+      const cleaned = (p || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '');
+      if (!cleaned) return '';
+      return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+    };
+    const folderIdByPath = new Map<string, string>();
+    for (const row of rows) {
+      if (row.is_folder) {
+        const norm = normalizePath(row.path);
+        if (norm) folderIdByPath.set(norm, row.id);
+      }
+    }
+    return rows.map((row) => {
+      const norm = normalizePath(row.path);
+      const lastSlash = norm.lastIndexOf('/');
+      const parentPath = lastSlash > 0 ? norm.slice(0, lastSlash) : '';
+      const parentId = parentPath ? folderIdByPath.get(parentPath) : undefined;
+      return {
+        id: row.id,
+        projectId: row.project_id,
+        name: row.name,
+        path: row.path,
+        content: row.content,
+        isFolder: Boolean(row.is_folder),
+        ...(parentId && parentId !== row.id ? { parentId } : {}),
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    });
   }
 
   async updateFile(id: string, updates: Partial<ProjectFile>): Promise<ProjectFile | null> {
