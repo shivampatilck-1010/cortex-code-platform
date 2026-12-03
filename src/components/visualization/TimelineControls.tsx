@@ -20,6 +20,9 @@ interface TimelineControlsProps {
   currentEvent: TraceEvent;
   onStepChange: (step: number) => void;
   disabled?: boolean;
+  isPlaying?: boolean;
+  onPlayingChange?: (playing: boolean) => void;
+  blockForward?: boolean;
 }
 
 export const TimelineControls: React.FC<TimelineControlsProps> = ({
@@ -28,18 +31,49 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   currentEvent,
   onStepChange,
   disabled = false,
+  isPlaying: controlledIsPlaying,
+  onPlayingChange,
+  blockForward = false,
 }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [internalIsPlaying, setInternalIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1); // 0.5x, 1x, 2x, 4x
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
+  const isPlaying = controlledIsPlaying !== undefined ? controlledIsPlaying : internalIsPlaying;
+  const setIsPlaying = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof next === 'function' ? next(isPlaying) : next;
+      if (resolved && blockForward) {
+        if (onPlayingChange) onPlayingChange(false);
+        else setInternalIsPlaying(false);
+        return;
+      }
+      if (onPlayingChange) {
+        onPlayingChange(resolved);
+      } else {
+        setInternalIsPlaying(resolved);
+      }
+    },
+    [isPlaying, blockForward, onPlayingChange]
+  );
+
+  useEffect(() => {
+    if (blockForward && isPlaying) {
+      setIsPlaying(false);
+    }
+  }, [blockForward, isPlaying, setIsPlaying]);
+
   const stepForward = useCallback(() => {
+    if (blockForward) {
+      setIsPlaying(false);
+      return;
+    }
     if (currentStep < totalSteps - 1) {
       onStepChange(currentStep + 1);
     } else {
       setIsPlaying(false);
     }
-  }, [currentStep, totalSteps, onStepChange]);
+  }, [blockForward, currentStep, totalSteps, onStepChange, setIsPlaying]);
 
   const stepBackward = useCallback(() => {
     if (currentStep > 0) {
@@ -86,22 +120,22 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
         stepBackward();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        stepForward();
+        if (!blockForward) stepForward();
       } else if (e.key === ' ') {
         e.preventDefault();
-        setIsPlaying((p) => !p);
+        if (!blockForward) setIsPlaying((p) => !p);
       } else if (e.key === 'Home') {
         e.preventDefault();
         onStepChange(0);
       } else if (e.key === 'End') {
         e.preventDefault();
-        onStepChange(totalSteps - 1);
+        if (!blockForward) onStepChange(totalSteps - 1);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [stepBackward, stepForward, onStepChange, totalSteps]);
+  }, [stepBackward, stepForward, onStepChange, totalSteps, blockForward, setIsPlaying]);
 
   if (totalSteps === 0) return null;
 
@@ -110,18 +144,18 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   const isFinished = currentStep === totalSteps - 1;
 
   return (
-    <div className="bg-[#121318] border-t border-[#1F2024] p-3 text-xs select-none">
+    <div className="bg-[#121318] border-t border-[#1F2024] px-3 py-2.5 text-xs select-none shrink-0">
       {/* Top: Current Event Summary Banner & Step Counter */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center space-x-2 truncate">
-          <span className="px-2 py-0.5 rounded bg-[#06B6D4]/10 text-[#06B6D4] font-mono text-[10px] font-bold border border-[#06B6D4]/30 flex-shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+        <div className="flex items-center space-x-2 min-w-0 flex-1">
+          <span className="px-2 py-0.5 rounded bg-[#06B6D4]/10 text-[#06B6D4] font-mono text-[10px] font-bold border border-[#06B6D4]/30 flex-shrink-0 whitespace-nowrap">
             Line {currentEvent.line}
           </span>
           <span className="font-mono text-white text-xs truncate" title={summary}>
             {summary}
           </span>
         </div>
-        <div className="flex items-center space-x-2 text-[#71717A] font-mono text-[11px] flex-shrink-0">
+        <div className="flex items-center space-x-2 text-[#71717A] font-mono text-[11px] flex-shrink-0 whitespace-nowrap">
           <span>
             Step <strong className="text-white">{currentStep + 1}</strong> of <strong className="text-[#A1A1AA]">{totalSteps}</strong>
           </span>
@@ -158,8 +192,8 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
       </div>
 
       {/* Bottom: Playback & Step Controls */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center flex-wrap gap-1.5">
           {/* Restart */}
           <button
             onClick={() => {
@@ -190,9 +224,9 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
           {/* Play / Pause */}
           <button
             onClick={() => setIsPlaying((p) => !p)}
-            disabled={disabled}
-            className="flex items-center space-x-1.5 px-3.5 py-1 rounded bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold font-mono text-xs shadow-sm transition"
-            title="Play / Pause (Space)"
+            disabled={disabled || (blockForward && !isPlaying)}
+            className="flex items-center space-x-1.5 px-3 py-1 rounded bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold font-mono text-xs shadow-sm disabled:opacity-40 transition whitespace-nowrap"
+            title={blockForward ? 'Answer or reveal prediction challenge to continue' : 'Play / Pause (Space)'}
           >
             {isPlaying ? (
               <>
@@ -213,11 +247,11 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               setIsPlaying(false);
               stepForward();
             }}
-            disabled={disabled || currentStep === totalSteps - 1}
-            className="flex items-center space-x-1 px-2.5 py-1 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-xs font-semibold disabled:opacity-40 transition"
+            disabled={disabled || blockForward || currentStep === totalSteps - 1}
+            className="flex items-center space-x-1 px-2 py-1 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-xs font-semibold disabled:opacity-40 transition whitespace-nowrap"
             title="Step Forward (Right Arrow)"
           >
-            <span className="hidden sm:inline">Next</span>
+            <span>Next</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
 
@@ -227,7 +261,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               setIsPlaying(false);
               onStepChange(totalSteps - 1);
             }}
-            disabled={disabled || currentStep === totalSteps - 1}
+            disabled={disabled || blockForward || currentStep === totalSteps - 1}
             className="p-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#A1A1AA] hover:text-white border border-[#2B2D38] disabled:opacity-40 transition"
             title="End of Execution (End)"
           >
@@ -236,7 +270,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
         </div>
 
         {/* Speed Selector */}
-        <div className="flex items-center space-x-1 text-[11px] font-mono">
+        <div className="flex items-center space-x-1 text-[11px] font-mono shrink-0">
           <Gauge className="w-3.5 h-3.5 text-[#71717A] mr-1 hidden sm:inline" />
           {[0.5, 1, 2, 4].map((speed) => (
             <button

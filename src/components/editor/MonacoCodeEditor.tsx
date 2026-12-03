@@ -751,6 +751,18 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     decorationsRef.current = editor.deltaDecorations(decorationsRef.current, newDecorations);
   }, [breakpoints, activeLine, diagnostics]);
 
+  // Reveal active execution line and sync cursor during Visualize / debugging
+  useEffect(() => {
+    if (activeLine && activeLine > 0 && editorRef.current) {
+      if (typeof editorRef.current.revealLineInCenterIfOutsideViewport === 'function') {
+        editorRef.current.revealLineInCenterIfOutsideViewport(activeLine);
+      } else if (typeof editorRef.current.revealLineInCenter === 'function') {
+        editorRef.current.revealLineInCenter(activeLine);
+      }
+      editorRef.current.setPosition?.({ lineNumber: activeLine, column: 1 });
+    }
+  }, [activeLine]);
+
   const suppressTopChrome = Boolean(practiceMode || hideChrome);
 
   return (

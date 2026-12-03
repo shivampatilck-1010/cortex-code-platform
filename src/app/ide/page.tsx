@@ -3417,7 +3417,7 @@ function CloudIDEPageInner() {
                   </div>
 
                   {(editorLayoutMode === 'visualize' || editorLayoutMode === 'split') && (
-                    <div className={`${editorLayoutMode === 'split' ? 'w-1/2' : 'w-full'} h-full overflow-hidden relative`}>
+                    <div className={`${editorLayoutMode === 'split' ? 'w-1/2' : 'w-full'} min-w-0 min-h-0 h-full overflow-hidden relative`}>
                       <CodeVisualizationWorkspace
                         traceSession={traceSession}
                         isLoading={isTracing}

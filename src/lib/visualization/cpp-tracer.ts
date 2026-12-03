@@ -417,7 +417,7 @@ interface ProgramAST {
 
 const BASE_TYPE_KEYWORDS = new Set([
   'void', 'int', 'long', 'short', 'char', 'float', 'double', 'bool',
-  'size_t', 'auto', 'unsigned', 'signed', 'string',
+  'size_t', 'auto', 'unsigned', 'signed', 'string', 'vector',
 ]);
 
 class Parser {
@@ -483,16 +483,26 @@ class Parser {
       this.advance();
       base = 'long long';
     }
-    // Skip template args like vector<int>
+    // Skip template args like vector<int> or vector<vector<int>>
     if (this.peek().value === '<') {
       let depth = 1;
       this.advance();
       let inner = '';
       while (this.peek().type !== 'eof' && depth > 0) {
         const tok = this.advance();
-        if (tok.value === '<') depth++;
-        else if (tok.value === '>') depth--;
-        else inner += tok.value;
+        if (tok.value === '<') {
+          depth++;
+          inner += '<';
+        } else if (tok.value === '>>') {
+          depth -= 2;
+          if (depth > 0) inner += '>>';
+          else if (depth === 0) inner += '>';
+        } else if (tok.value === '>') {
+          depth--;
+          if (depth > 0) inner += '>';
+        } else {
+          inner += tok.value;
+        }
       }
       base = `${base}<${inner}>`;
     }
@@ -1790,12 +1800,12 @@ class CppInterpreter {
 
     if (vtableHint) return vtableHint;
 
-    const hasPointersOrHeap =
+    const hasStackOrHeap =
       this.heap.size > 0 ||
       this.pointerWarnings.length > 0 ||
-      this.frames.some((f) => f.slots.some((s) => isPointerType(s.typeSpec) || s.isReference));
+      this.frames.some((f) => f.slots.length > 0);
 
-    if (hasPointersOrHeap) {
+    if (hasStackOrHeap) {
       return this.buildPointerMemoryHint();
     }
 
@@ -2409,6 +2419,20 @@ class CppInterpreter {
           val = { kind: 'pointer', address: null, pointeeType: item.type.base, state: 'uninitialized' };
           this.warnings.push(`Line ${stmt.line}: Pointer '${item.name}' declared without initialization.`);
         }
+      } else if (item.initList) {
+        val = {
+          kind: 'array',
+          elementType: item.type.base,
+          elements: item.initList.map((e) => this.evalExpr(e)),
+        };
+      } else if (item.type.base.startsWith('vector<') && item.ctorArgs) {
+        const count = item.ctorArgs[0] ? Math.max(0, Number(this.evalExpr(item.ctorArgs[0]))) : 0;
+        const fillVal = item.ctorArgs[1] ? this.evalExpr(item.ctorArgs[1]) : 0;
+        val = {
+          kind: 'array',
+          elementType: item.type.base,
+          elements: new Array(count).fill(fillVal),
+        };
       } else if (item.init) {
         val = this.evalExpr(item.init);
       }
@@ -2777,6 +2801,23 @@ class CppInterpreter {
         staticType = slot?.typeSpec.base || '';
         objAddr = slot?.refTargetAddress || slot?.address || '';
         const val = this.evalExpr(callee.object);
+        if (typeof val === 'object' && val !== null && val.kind === 'array') {
+          if (callee.property === 'push_back' && evalArgs.length > 0) {
+            val.elements.push(evalArgs[0]);
+            this.emit('variable_changed', line, {
+              variable: {
+                name: receiverName,
+                value: formatRuntimeValue(val),
+                type: val.elementType,
+              },
+              structureHint: this.pickBestStructureHint(),
+            });
+            return 0;
+          }
+          if (callee.property === 'size') {
+            return val.elements.length;
+          }
+        }
         if (typeof val === 'object' && val !== null && val.kind === 'object') {
           obj = val;
         }

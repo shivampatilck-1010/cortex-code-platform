@@ -24,6 +24,31 @@ async function runVisualizerEngineTests() {
   assert.ok(getAdapter('cpp'), 'cppAdapter must be registered');
   assert.ok(getAdapter('sql'), 'sqlAdapter must be registered');
 
+  // 2b. Simple C++ Stack & Heap emission (int x = 5; int* p = new int(42);)
+  const simplePtrCode = [
+    'int main() {',
+    '    int x = 5;',
+    '    int* p = new int(42);',
+    '    return 0;',
+    '}',
+  ].join('\n');
+  const simplePtrSession = traceCppProgram(simplePtrCode, 'cpp');
+  const simplePtrHints = getHintsByCategory(simplePtrSession, 'pointer_memory');
+  assert.ok(simplePtrHints.length > 0, 'Simple C++ pointer program must emit pointer_memory hint');
+  const simpleStackSlots = simplePtrHints.flatMap(
+    (h) => ((h.data?.stackFrames as Array<{ slots: Array<{ name: string; address: string }> }>) || []).flatMap((f) => f.slots)
+  );
+  const simpleHeapBlocks = simplePtrHints.flatMap(
+    (h) => (h.data?.heapBlocks as Array<{ address: string; value: unknown; freed: boolean }>) || []
+  );
+  const simpleEdges = simplePtrHints.flatMap(
+    (h) => (h.data?.edges as Array<{ fromName: string; toAddress: string | null; kind: string }>) || []
+  );
+  assert.ok(simpleStackSlots.some((s) => s.name === 'x' && s.address.startsWith('0x')), 'Simple program should emit Stack slot for x');
+  assert.ok(simpleStackSlots.some((s) => s.name === 'p' && s.address.startsWith('0x')), 'Simple program should emit Stack slot for p');
+  assert.ok(simpleHeapBlocks.some((b) => b.value === 42 && b.freed === false), 'Simple program should emit live Heap block with value 42');
+  assert.ok(simpleEdges.some((e) => e.fromName === 'p' && e.kind === 'pointer' && e.toAddress?.startsWith('0x')), 'Simple program should emit pointer edge from p to heap block');
+
   // 2. C/C++ Pointers, References, new/delete, Dereference, Null & Dangling Detection
   const pointerCode = [
     '#include <iostream>',

@@ -397,6 +397,21 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                     return (
                       <>
+                        {struct.data.directed && (
+                          <defs>
+                            <marker
+                              id={`graph-arrow-${sIdx}`}
+                              viewBox="0 0 10 10"
+                              refX="14"
+                              refY="5"
+                              markerWidth="4"
+                              markerHeight="4"
+                              orient="auto-start-reverse"
+                            >
+                              <path d="M 0 1 L 10 5 L 0 9 z" fill="#A855F7" />
+                            </marker>
+                          </defs>
+                        )}
                         {/* Render Edges */}
                         {struct.data.edges?.map((edge: any, eIdx: number) => {
                           const u = vertCoords.find((vc) => vc.id === String(edge.from));
@@ -409,8 +424,9 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 y1={u.y}
                                 x2={v.x}
                                 y2={v.y}
-                                stroke="#3F3F46"
+                                stroke="#52525B"
                                 strokeWidth="1.2"
+                                markerEnd={struct.data.directed ? `url(#graph-arrow-${sIdx})` : undefined}
                               />
                               {edge.weight !== undefined && (
                                 <text
@@ -959,9 +975,14 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {/* Stack Frames */}
-                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3 space-y-2.5">
-                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#06B6D4]">
-                      Stack Memory ({struct.data.stackFrames?.length ?? 0} frames)
+                  <div className="rounded-lg border border-[#06B6D4]/30 bg-[#0A0B0E] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-[#1E2028] pb-1.5">
+                      <span className="text-[10px] uppercase tracking-wider font-bold text-[#06B6D4]">
+                        STACK
+                      </span>
+                      <span className="text-[10px] text-[#71717A]">
+                        {struct.data.stackFrames?.length ?? 0} frame(s)
+                      </span>
                     </div>
                     {(struct.data.stackFrames || []).map((frame: any) => (
                       <div
@@ -1041,9 +1062,14 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   </div>
 
                   {/* Heap Blocks */}
-                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3 space-y-2.5">
-                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#F59E0B]">
-                      Heap Memory ({struct.data.heapBlocks?.length ?? 0} blocks)
+                  <div className="rounded-lg border border-[#F59E0B]/30 bg-[#0A0B0E] p-3 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-[#1E2028] pb-1.5">
+                      <span className="text-[10px] uppercase tracking-wider font-bold text-[#F59E0B]">
+                        HEAP
+                      </span>
+                      <span className="text-[10px] text-[#71717A]">
+                        {struct.data.heapBlocks?.length ?? 0} block(s)
+                      </span>
                     </div>
                     {(!struct.data.heapBlocks || struct.data.heapBlocks.length === 0) ? (
                       <div className="text-[11px] text-[#52525B] py-4 text-center">
@@ -1111,31 +1137,56 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   </div>
                 </div>
 
-                {/* Pointer / Reference Arrows */}
+                {/* Pointer & Reference Links */}
                 {Array.isArray(struct.data.edges) && struct.data.edges.length > 0 && (
                   <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-2.5 space-y-1.5">
                     <div className="text-[10px] uppercase tracking-wider font-bold text-[#71717A]">
-                      Pointer & Reference Edges ({struct.data.edges.length})
+                      Pointer & Reference Links ({struct.data.edges.length})
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {struct.data.edges.map((edge: any, eIdx: number) => (
-                        <div
-                          key={eIdx}
-                          className={`inline-flex items-center space-x-1.5 px-2 py-1 rounded border text-[11px] ${
-                            edge.state === 'dangling' || edge.state === 'uninitialized'
-                              ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
-                              : edge.state === 'null'
-                              ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FBBF24]'
-                              : 'bg-[#15161C] border-[#262832] text-[#E4E4E7]'
-                          }`}
-                        >
-                          <span className="font-bold text-white">{edge.fromName}</span>
-                          <span className="text-[#71717A]">({edge.fromAddress})</span>
-                          <ArrowRight className="w-3 h-3 text-[#06B6D4]" />
-                          <span className="text-[#06B6D4] font-semibold">{edge.toAddress ?? 'nullptr'}</span>
-                          <span className="text-[9px] text-[#71717A]">[{edge.kind}]</span>
-                        </div>
-                      ))}
+                      {struct.data.edges.map((edge: any, eIdx: number) => {
+                        const targetHeap = (struct.data.heapBlocks || []).find(
+                          (b: any) => b.address === edge.toAddress
+                        );
+                        const targetStack = !targetHeap
+                          ? (struct.data.stackFrames || [])
+                              .flatMap((f: any) => f.slots || [])
+                              .find((s: any) => s.address === edge.toAddress)
+                          : undefined;
+                        const targetDesc = targetHeap
+                          ? `[${edge.toAddress}] Heap: ${
+                              typeof targetHeap.value === 'object'
+                                ? JSON.stringify(targetHeap.value)
+                                : String(targetHeap.value)
+                            }`
+                          : targetStack
+                          ? `${targetStack.name} (${edge.toAddress})`
+                          : edge.toAddress ?? 'nullptr';
+
+                        return (
+                          <div
+                            key={eIdx}
+                            className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded border text-[11px] ${
+                              edge.state === 'dangling' || edge.state === 'uninitialized'
+                                ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
+                                : edge.state === 'null'
+                                ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FBBF24]'
+                                : 'bg-[#15161C] border-[#262832] text-[#E4E4E7]'
+                            }`}
+                          >
+                            <span className="font-bold text-white">{edge.fromName}</span>
+                            <span className="text-[#71717A]">({edge.fromAddress})</span>
+                            <ArrowRight className="w-3 h-3 text-[#06B6D4] flex-shrink-0" />
+                            <span className="text-[#06B6D4] font-semibold">{targetDesc}</span>
+                            <span className="text-[9px] text-[#71717A]">[{edge.kind}]</span>
+                            {edge.state && edge.state !== 'valid' && (
+                              <span className="px-1 py-0.5 rounded bg-black/30 text-[9px] font-bold uppercase">
+                                {edge.state}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
