@@ -49,6 +49,35 @@ async function runVisualizerEngineTests() {
   assert.ok(simpleHeapBlocks.some((b) => b.value === 42 && b.freed === false), 'Simple program should emit live Heap block with value 42');
   assert.ok(simpleEdges.some((e) => e.fromName === 'p' && e.kind === 'pointer' && e.toAddress?.startsWith('0x')), 'Simple program should emit pointer edge from p to heap block');
 
+  // 2c. C/C++ main() signature variants & pre-main declarations
+  const mainVariants: Array<[string, string]> = [
+    ['int main(void)', 'int main(void) { int a = 7; return 0; }'],
+    ['int main(int argc, char* argv[])', 'int main(int argc, char* argv[]) { int a = 7; return 0; }'],
+    ['signed main()', '#define int long long\nsigned main() { int a = 7; return 0; }'],
+    ['Allman-style int main()\\n{', 'int main()\n{\n    int a = 7;\n    return 0;\n}'],
+    ['auto main() -> int', 'auto main() -> int { int a = 7; return 0; }'],
+    [
+      'classes & templates before main()',
+      [
+        'template <typename T>',
+        'class Box {',
+        'public:',
+        '    T val;',
+        '};',
+        'struct Pair { int x; int y; };',
+        'int main() {',
+        '    int a = 7;',
+        '    return 0;',
+        '}',
+      ].join('\n'),
+    ],
+  ];
+  for (const [label, variantCode] of mainVariants) {
+    const s = traceCppProgram(variantCode, 'cpp');
+    assert.strictEqual(s.status, 'success', `main() variant "${label}" should trace without LinkError (got: ${s.stderr})`);
+    assert.ok(s.events.length > 0, `main() variant "${label}" should emit trace events`);
+  }
+
   // 2. C/C++ Pointers, References, new/delete, Dereference, Null & Dangling Detection
   const pointerCode = [
     '#include <iostream>',

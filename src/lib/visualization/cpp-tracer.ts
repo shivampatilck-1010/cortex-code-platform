@@ -78,7 +78,9 @@ function tokenize(source: string): { tokens: Token[]; macros: Record<string, str
       if (spaceIdx !== -1) {
         const name = rest.slice(0, spaceIdx).trim();
         const val = rest.slice(spaceIdx).trim();
-        macros[name] = val;
+        if (!name.includes('(')) {
+          macros[name] = val;
+        }
       }
       cleanedLines.push('');
     } else if (trimmed.startsWith('#')) {
@@ -197,11 +199,13 @@ function tokenize(source: string): { tokens: Token[]; macros: Record<string, str
         ident += code[i++];
       }
       if (macros[ident] !== undefined) {
-        const macroVal = macros[ident];
-        if (/^-?[0-9]+(\.[0-9]+)?$/.test(macroVal)) {
-          tokens.push({ type: 'number', value: macroVal, line: startLine });
-        } else {
-          tokens.push({ type: 'ident', value: macroVal, line: startLine });
+        const macroParts = macros[ident].split(/\s+/).filter(Boolean);
+        for (const part of macroParts) {
+          if (/^-?[0-9]+(\.[0-9]+)?$/.test(part)) {
+            tokens.push({ type: 'number', value: part, line: startLine });
+          } else if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(part)) {
+            tokens.push({ type: 'ident', value: part, line: startLine });
+          }
         }
       } else {
         tokens.push({ type: 'ident', value: ident, line: startLine });
@@ -454,10 +458,56 @@ class Parser {
     throw new Error(`Expected '${value}' near '${this.peek().value}' on line ${this.peek().line}`);
   }
 
+  private skipAttributes(): void {
+    while (this.peek().value === '[' && this.peek(1).value === '[') {
+      this.advance();
+      this.advance();
+      let depth = 2;
+      while (this.peek().type !== 'eof' && depth > 0) {
+        const tok = this.advance();
+        if (tok.value === '[') depth++;
+        else if (tok.value === ']') depth--;
+      }
+    }
+  }
+
+  private skipAngleClause(): void {
+    if (this.peek().value !== '<') return;
+    this.advance();
+    let depth = 1;
+    while (this.peek().type !== 'eof' && depth > 0) {
+      const tok = this.advance();
+      if (tok.value === '<') depth++;
+      else if (tok.value === '>>') depth -= 2;
+      else if (tok.value === '>') depth--;
+    }
+  }
+
+  private skipBalancedBraces(): void {
+    if (this.peek().value !== '{') return;
+    this.advance();
+    let depth = 1;
+    while (this.peek().type !== 'eof' && depth > 0) {
+      const tok = this.advance();
+      if (tok.value === '{') depth++;
+      else if (tok.value === '}') depth--;
+    }
+  }
+
   private isTypeStart(offset = 0): boolean {
     const t = this.peek(offset);
     if (t.type !== 'ident') return false;
-    if (t.value === 'const' || t.value === 'struct' || t.value === 'class' || t.value === 'virtual') return true;
+    if (
+      t.value === 'const' ||
+      t.value === 'struct' ||
+      t.value === 'class' ||
+      t.value === 'virtual' ||
+      t.value === 'inline' ||
+      t.value === 'static' ||
+      t.value === 'constexpr'
+    ) {
+      return true;
+    }
     if (t.value === 'std' && this.peek(offset + 1).value === '::') {
       return this.knownTypes.has(this.peek(offset + 2).value) || this.peek(offset + 2).value === 'vector';
     }
@@ -466,10 +516,23 @@ class Parser {
   }
 
   private parseType(): TypeSpec {
+    this.skipAttributes();
     let isConst = false;
-    while (this.peek().value === 'const' || this.peek().value === 'unsigned' || this.peek().value === 'signed') {
-      if (this.peek().value === 'const') isConst = true;
-      this.advance();
+    while (true) {
+      const v = this.peek().value;
+      if (v === 'const' || v === 'inline' || v === 'static' || v === 'constexpr') {
+        if (v === 'const') isConst = true;
+        this.advance();
+      } else if (v === 'unsigned' || v === 'signed') {
+        const nextVal = this.peek(1).value;
+        if (['int', 'long', 'short', 'char', 'unsigned', 'signed', 'const'].includes(nextVal)) {
+          this.advance();
+        } else {
+          break;
+        }
+      } else {
+        break;
+      }
     }
     if (this.peek().value === 'struct' || this.peek().value === 'class') {
       this.advance();
@@ -522,17 +585,69 @@ class Parser {
     const ast: ProgramAST = { classes: {}, functions: {}, globals: [] };
 
     while (this.peek().type !== 'eof') {
-      if (this.peek().value === 'using') {
-        while (this.peek().type !== 'eof' && this.peek().value !== ';') this.advance();
-        this.match(';');
-        continue;
-      }
-      if (this.peek().value === ';') {
+      this.skipAttributes();
+      const tokVal = this.peek().value;
+
+      if (tokVal === ';' || tokVal === '}') {
         this.advance();
         continue;
       }
 
-      if ((this.peek().value === 'struct' || this.peek().value === 'class') &&
+      if (tokVal === 'using') {
+        if (this.peek(1).type === 'ident' && this.peek(2).value === '=') {
+          this.knownTypes.add(this.peek(1).value);
+        }
+        while (this.peek().type !== 'eof' && this.peek().value !== ';') this.advance();
+        this.match(';');
+        continue;
+      }
+
+      if (tokVal === 'typedef') {
+        this.advance();
+        let lastIdent = '';
+        while (this.peek().type !== 'eof' && this.peek().value !== ';') {
+          if (this.peek().value === '{') {
+            this.skipBalancedBraces();
+          } else {
+            const t = this.advance();
+            if (t.type === 'ident') lastIdent = t.value;
+          }
+        }
+        if (lastIdent) this.knownTypes.add(lastIdent);
+        this.match(';');
+        continue;
+      }
+
+      if (tokVal === 'template') {
+        this.advance();
+        this.skipAngleClause();
+        continue;
+      }
+
+      if (tokVal === 'extern') {
+        this.advance();
+        if (this.peek().type === 'string') this.advance();
+        if (this.peek().value === '{') this.advance();
+        continue;
+      }
+
+      if (tokVal === 'namespace') {
+        this.advance();
+        if (this.peek().type === 'ident') this.advance();
+        if (this.peek().value === '{') this.advance();
+        continue;
+      }
+
+      if (tokVal === 'enum') {
+        this.advance();
+        if (this.peek().value === 'class' || this.peek().value === 'struct') this.advance();
+        if (this.peek().type === 'ident') this.knownTypes.add(this.advance().value);
+        this.skipBalancedBraces();
+        this.match(';');
+        continue;
+      }
+
+      if ((tokVal === 'struct' || tokVal === 'class') &&
           this.peek(1).type === 'ident' &&
           (this.peek(2).value === '{' || this.peek(2).value === ':')) {
         const cls = this.parseClassDef();
@@ -542,35 +657,61 @@ class Parser {
 
       if (this.isTypeStart()) {
         const savedPos = this.pos;
-        const type = this.parseType();
-        if (this.peek().type === 'ident') {
-          const name = this.advance().value;
-          if (this.peek().value === '(') {
-            const params = this.parseParamList();
-            if (this.peek().value === ';') {
-              // Forward declaration
-              this.advance();
+        try {
+          let type = this.parseType();
+          if (this.peek().type === 'ident') {
+            const name = this.advance().value;
+            if (this.peek().value === '(') {
+              const params = this.parseParamList();
+              while (['const', 'noexcept', 'override', 'final'].includes(this.peek().value)) {
+                const qual = this.advance().value;
+                if (qual === 'noexcept' && this.peek().value === '(') {
+                  this.advance();
+                  while (this.peek().type !== 'eof' && this.peek().value !== ')') this.advance();
+                  this.match(')');
+                }
+              }
+              if (this.match('->')) {
+                type = this.parseType();
+              }
+              this.skipAttributes();
+              if (this.peek().value === ';') {
+                // Forward declaration
+                this.advance();
+                continue;
+              }
+              const body = this.parseBlock();
+              ast.functions[name] = {
+                name,
+                returnType: type,
+                params,
+                body,
+                line: body.line,
+              };
               continue;
             }
-            const body = this.parseBlock();
-            ast.functions[name] = {
-              name,
-              returnType: type,
-              params,
-              body,
-              line: body.line,
-            };
-            continue;
           }
+          this.pos = savedPos;
+          const decl = this.parseVarDecl();
+          ast.globals.push(decl);
+          continue;
+        } catch {
+          this.pos = savedPos + 1;
+          while (this.peek().type !== 'eof' && this.peek().value !== ';' && this.peek().value !== '}') {
+            if (this.peek().value === '{') this.skipBalancedBraces();
+            else this.advance();
+          }
+          this.match(';');
+          continue;
         }
-        this.pos = savedPos;
-        const decl = this.parseVarDecl();
-        ast.globals.push(decl);
-        continue;
       }
 
-      // Skip unrecognized top-level token safely
-      this.advance();
+      // Skip unrecognized top-level token or balanced block safely
+      if (this.peek().value === '{') {
+        this.skipBalancedBraces();
+      } else {
+        this.advance();
+      }
     }
 
     return ast;
