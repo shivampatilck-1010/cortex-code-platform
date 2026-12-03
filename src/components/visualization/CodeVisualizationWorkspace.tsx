@@ -501,12 +501,13 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     !predictionAnswered &&
     currentStepIndex < totalSteps - 1;
 
-  // Automatically pause playback whenever Prediction Mode is active with an unanswered challenge
+  // Pause playback *after* advancing onto a step > 0 that has an unanswered prediction challenge
   useEffect(() => {
-    if (isPredictionMode && isPlaying) {
+    if (currentStepIndex > 0 && isPredictionChallengeActive) {
       setIsPlaying(false);
     }
-  }, [isPredictionMode, isPredictionChallengeActive, isPlaying]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStepIndex]);
 
   const predictionChoices = useMemo(() => {
     if (!targetPredictionVar || nextVal === undefined) return [];
@@ -726,23 +727,23 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
       </div>
 
       {/* 2. Execution Explanation Banner */}
-      <div className="px-3 py-2 bg-[#101116] border-b border-[#1E2028] flex flex-wrap items-center justify-between gap-1.5 text-xs font-mono shrink-0">
-        <div className="flex items-center space-x-2 min-w-0 flex-1">
-          <span className="px-2 py-0.5 rounded bg-[#FF9100]/15 text-[#FF9100] border border-[#FF9100]/30 font-bold text-[10px] uppercase flex-shrink-0 whitespace-nowrap">
+      <div className="px-3 py-2 bg-[#101116] border-b border-[#1E2028] flex flex-wrap items-start justify-between gap-1.5 text-xs font-mono shrink-0">
+        <div className="flex items-start space-x-2 min-w-0 flex-1">
+          <span className="px-2 py-0.5 rounded bg-[#FF9100]/15 text-[#FF9100] border border-[#FF9100]/30 font-bold text-[10px] uppercase flex-shrink-0 whitespace-nowrap mt-0.5">
             {snapshot.explanation?.category || 'Execution'}
           </span>
-          <div className="truncate min-w-0">
+          <div className="min-w-0 flex-1 whitespace-normal break-words leading-relaxed">
             <span className="text-white font-semibold mr-2">
               {snapshot.explanation?.headline}
             </span>
-            <span className="text-[#A1A1AA] text-[11px] hidden xl:inline">
+            <span className="text-[#A1A1AA] text-[11px]">
               {snapshot.explanation?.detail}
             </span>
           </div>
         </div>
         <div className="flex items-center space-x-2 flex-shrink-0">
           {snapshot.explanation?.observedOperation && (
-            <span className="px-2 py-0.5 rounded bg-[#181920] border border-[#262832] text-[#06B6D4] text-[10px] font-mono max-w-[200px] truncate">
+            <span className="px-2 py-0.5 rounded bg-[#181920] border border-[#262832] text-[#06B6D4] text-[10px] font-mono max-w-[220px] truncate">
               {snapshot.explanation.observedOperation}
             </span>
           )}
@@ -887,9 +888,11 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                     {Object.entries(selectedElement.details).map(([k, v]) => (
-                      <div key={k} className="p-1.5 rounded bg-[#181A22] border border-[#242632]">
-                        <span className="text-[#71717A] block text-[10px]">{k}</span>
-                        <span className="text-white font-semibold">{String(v)}</span>
+                      <div key={k} className="p-1.5 rounded bg-[#181A22] border border-[#242632] min-w-0 overflow-hidden">
+                        <span className="text-[#71717A] block text-[10px] truncate">{k}</span>
+                        <span className="text-white font-semibold block break-all whitespace-pre-wrap max-h-24 overflow-y-auto">
+                          {String(v)}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -960,11 +963,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         currentEvent={snapshot.currentEvent}
         onStepChange={(step) => setCurrentStepIndex(step)}
         isPlaying={isPlaying}
-        onPlayingChange={(next) => {
-          if (next && isPredictionChallengeActive) return;
-          setIsPlaying(next);
-        }}
-        blockForward={isPredictionChallengeActive}
+        onPlayingChange={(next) => setIsPlaying(next)}
       />
     </div>
   );

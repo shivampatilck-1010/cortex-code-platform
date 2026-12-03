@@ -436,6 +436,8 @@ function CloudIDEPageInner() {
 
   const [traceSession, setTraceSession] = useState<TraceSession | null>(null);
   const [isTracing, setIsTracing] = useState<boolean>(false);
+  const [vizSplitPercent, setVizSplitPercent] = useState<number>(50);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
 
   const activeDebugTargetFile = files.find((f) => f.id === activeFileId && !f.isFolder);
   const {
@@ -3348,19 +3350,24 @@ function CloudIDEPageInner() {
                 </>
               )}
               renderEditor={() => (
-                <div className="flex h-full w-full overflow-hidden relative">
+                <div ref={splitContainerRef} className="flex h-full w-full overflow-hidden relative">
                   <div
                     className={`${editorLayoutMode === 'visualize' ? 'hidden ' : ''}${
                       editorLayoutMode === 'split'
                         ? isDarkMode
-                          ? 'w-1/2 border-r border-white/[0.07]'
-                          : 'w-1/2 border-r border-black/[0.08]'
+                          ? 'min-w-0 border-r border-white/[0.07]'
+                          : 'min-w-0 border-r border-black/[0.08]'
                         : 'w-full'
                     } h-full overflow-hidden relative select-text`}
-                    style={{ userSelect: 'text' }}
+                    style={
+                      editorLayoutMode === 'split'
+                        ? { width: `${100 - vizSplitPercent}%`, userSelect: 'text' }
+                        : { userSelect: 'text' }
+                    }
                   >
                     <MonacoCodeEditor
                       hideChrome
+                      wordWrap="on"
                       showMinimap={showMinimap}
                       jumpToLine={searchJumpTarget}
                       onFormatReady={(fn) => {
@@ -3416,8 +3423,52 @@ function CloudIDEPageInner() {
                     />
                   </div>
 
+                  {editorLayoutMode === 'split' && (
+                    <div
+                      data-testid="ide-viz-resizer"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize code editor and visualization pane"
+                      title="Drag to resize Visualization width (double-click to reset 50%)"
+                      onDoubleClick={() => {
+                        setVizSplitPercent(50);
+                        window.dispatchEvent(new Event('resize'));
+                      }}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        const container = splitContainerRef.current;
+                        if (!container) return;
+                        const handleMove = (moveEv: MouseEvent) => {
+                          const rect = container.getBoundingClientRect();
+                          if (rect.width <= 0) return;
+                          const rawVizPercent = ((rect.right - moveEv.clientX) / rect.width) * 100;
+                          const clamped = Math.max(25, Math.min(75, Math.round(rawVizPercent * 10) / 10));
+                          setVizSplitPercent(clamped);
+                          window.dispatchEvent(new Event('resize'));
+                        };
+                        const handleUp = () => {
+                          window.removeEventListener('mousemove', handleMove);
+                          window.removeEventListener('mouseup', handleUp);
+                          window.dispatchEvent(new Event('resize'));
+                        };
+                        window.addEventListener('mousemove', handleMove);
+                        window.addEventListener('mouseup', handleUp);
+                      }}
+                      className={`w-1.5 flex-shrink-0 cursor-col-resize transition-colors flex items-center justify-center group ${
+                        isDarkMode
+                          ? 'bg-[#181920] hover:bg-[#06B6D4]/40 border-x border-white/[0.06]'
+                          : 'bg-gray-200 hover:bg-cyan-500/40 border-x border-black/[0.08]'
+                      }`}
+                    >
+                      <div className="w-0.5 h-8 rounded-full bg-[#52525B] group-hover:bg-[#06B6D4]" />
+                    </div>
+                  )}
+
                   {(editorLayoutMode === 'visualize' || editorLayoutMode === 'split') && (
-                    <div className={`${editorLayoutMode === 'split' ? 'w-1/2' : 'w-full'} min-w-0 min-h-0 h-full overflow-hidden relative`}>
+                    <div
+                      className={`${editorLayoutMode === 'split' ? '' : 'w-full'} min-w-0 min-h-0 h-full overflow-hidden relative`}
+                      style={editorLayoutMode === 'split' ? { width: `${vizSplitPercent}%` } : undefined}
+                    >
                       <CodeVisualizationWorkspace
                         traceSession={traceSession}
                         isLoading={isTracing}

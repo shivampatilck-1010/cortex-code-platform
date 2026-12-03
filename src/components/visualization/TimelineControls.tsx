@@ -224,9 +224,9 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
           {/* Play / Pause */}
           <button
             onClick={() => setIsPlaying((p) => !p)}
-            disabled={disabled || (blockForward && !isPlaying)}
+            disabled={disabled || (currentStep >= totalSteps - 1 && !isPlaying)}
             className="flex items-center space-x-1.5 px-3 py-1 rounded bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold font-mono text-xs shadow-sm disabled:opacity-40 transition whitespace-nowrap"
-            title={blockForward ? 'Answer or reveal prediction challenge to continue' : 'Play / Pause (Space)'}
+            title="Play / Pause (Space)"
           >
             {isPlaying ? (
               <>
@@ -247,7 +247,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               setIsPlaying(false);
               stepForward();
             }}
-            disabled={disabled || blockForward || currentStep === totalSteps - 1}
+            disabled={disabled || currentStep === totalSteps - 1}
             className="flex items-center space-x-1 px-2 py-1 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-xs font-semibold disabled:opacity-40 transition whitespace-nowrap"
             title="Step Forward (Right Arrow)"
           >
@@ -261,7 +261,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               setIsPlaying(false);
               onStepChange(totalSteps - 1);
             }}
-            disabled={disabled || blockForward || currentStep === totalSteps - 1}
+            disabled={disabled || currentStep === totalSteps - 1}
             className="p-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#A1A1AA] hover:text-white border border-[#2B2D38] disabled:opacity-40 transition"
             title="End of Execution (End)"
           >

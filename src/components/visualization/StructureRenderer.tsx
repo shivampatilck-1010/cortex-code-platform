@@ -506,21 +506,24 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   return (
                     <div
                       key={fKey}
-                      className="rounded border border-[#22242D] bg-[#15161C] p-2 flex flex-col space-y-1"
+                      className="rounded border border-[#22242D] bg-[#15161C] p-2 flex flex-col space-y-1 min-w-0 overflow-hidden"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center space-x-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center space-x-2 min-w-0">
                           {isObject && (
                             <button
                               onClick={() => toggleObjectExpand(`${struct.data.name}_${fKey}`)}
-                              className="p-0.5 text-[#71717A] hover:text-white"
+                              className="p-0.5 text-[#71717A] hover:text-white flex-shrink-0"
                             >
                               {isExp ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                             </button>
                           )}
-                          <span className="text-[#06B6D4] font-semibold">{fKey}:</span>
+                          <span className="text-[#06B6D4] font-semibold truncate">{fKey}:</span>
                         </div>
-                        <span className="text-[#E4E4E7] font-semibold">
+                        <span
+                          className="text-[#E4E4E7] font-semibold min-w-0 max-w-full break-all text-right"
+                          title={!isObject ? String(fVal) : undefined}
+                        >
                           {!isObject ? String(fVal) : isExp ? '' : `Object (${Object.keys(fVal).length} keys)`}
                         </span>
                       </div>
@@ -1026,29 +1029,32 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                   );
                                 }
                               }}
-                              className={`px-2 py-1.5 rounded border text-[11px] cursor-pointer transition-colors ${
+                              className={`px-2 py-1.5 rounded border text-[11px] cursor-pointer transition-colors min-w-0 overflow-hidden ${
                                 isSelected
                                   ? 'bg-[#06B6D4]/15 border-[#06B6D4]'
                                   : 'bg-[#181920] border-[#2B2D38] hover:border-[#06B6D4]/50'
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center space-x-1.5 min-w-0">
-                                  <span className="text-[10px] text-[#71717A]">{slot.address}</span>
-                                  <span className="font-bold text-white truncate">{slot.name}</span>
-                                  <span className="text-[10px] text-[#A1A1AA]">{slot.type}</span>
+                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
+                                <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
+                                  <span className="text-[10px] text-[#71717A] flex-shrink-0">{slot.address}</span>
+                                  <span className="font-bold text-white break-all">{slot.name}</span>
+                                  <span className="text-[10px] text-[#A1A1AA] break-all">{slot.type}</span>
                                 </div>
-                                <span className="text-[#06B6D4] font-semibold truncate">
+                                <span
+                                  className="text-[#06B6D4] font-semibold min-w-0 max-w-full truncate ml-auto"
+                                  title={typeof slot.value === 'object' ? JSON.stringify(slot.value) : String(slot.value)}
+                                >
                                   {typeof slot.value === 'object' ? JSON.stringify(slot.value) : String(slot.value)}
                                 </span>
                               </div>
                               {(slot.isPointer || slot.isReference) && (
-                                <div className="flex items-center justify-between mt-1 pt-1 border-t border-[#22242D] text-[10px]">
-                                  <span className="text-[#A1A1AA]">
+                                <div className="flex flex-wrap items-center justify-between gap-1 mt-1 pt-1 border-t border-[#22242D] text-[10px] min-w-0">
+                                  <span className="text-[#A1A1AA] break-all min-w-0">
                                     {slot.isReference ? 'REF' : 'PTR'} -&gt; {slot.pointsTo ?? 'nullptr'}
                                   </span>
                                   {slot.pointerState && (
-                                    <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${stateBadgeColor}`}>
+                                    <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase flex-shrink-0 ${stateBadgeColor}`}>
                                       {slot.pointerState}
                                     </span>
                                   )}
@@ -1103,7 +1109,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                   );
                                 }
                               }}
-                              className={`p-2 rounded border text-[11px] cursor-pointer transition-colors ${
+                              className={`p-2 rounded border text-[11px] cursor-pointer transition-colors min-w-0 overflow-hidden ${
                                 block.freed
                                   ? 'bg-[#EF4444]/10 border-[#EF4444]/40 opacity-80'
                                   : isSelected
@@ -1111,13 +1117,13 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                   : 'bg-[#181920] border-[#2B2D38] hover:border-[#F59E0B]/50'
                               }`}
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center space-x-2">
-                                  <span className="text-[#F59E0B] font-bold">{block.address}</span>
-                                  <span className="text-[#A1A1AA]">{block.type} ({block.size}B)</span>
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                                <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 min-w-0">
+                                  <span className="text-[#F59E0B] font-bold flex-shrink-0">{block.address}</span>
+                                  <span className="text-[#A1A1AA] break-all">{block.type} ({block.size}B)</span>
                                 </div>
                                 <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase flex-shrink-0 ${
                                     block.freed
                                       ? 'bg-[#EF4444]/20 text-[#F87171]'
                                       : 'bg-[#10B981]/20 text-[#34D399]'
@@ -1126,7 +1132,10 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                   {block.freed ? 'FREED' : 'LIVE'}
                                 </span>
                               </div>
-                              <div className="mt-1 text-white truncate">
+                              <div
+                                className="mt-1 text-white break-all max-h-16 overflow-y-auto"
+                                title={typeof block.value === 'object' ? JSON.stringify(block.value) : String(block.value)}
+                              >
                                 value: {typeof block.value === 'object' ? JSON.stringify(block.value) : String(block.value)}
                               </div>
                             </div>
