@@ -54,6 +54,8 @@ export const MeetingBottomBar: React.FC = () => {
     toggleCamera,
     toggleScreenShare,
     toggleHandRaise,
+    isMyMicBlocked,
+    isMyCameraBlocked,
     setAudioDevice,
     setVideoDevice,
     setAudioOutputDevice,
@@ -87,8 +89,7 @@ export const MeetingBottomBar: React.FC = () => {
     onNotification: (msg) => showToast?.(msg),
   });
 
-  const canRecord =
-    userRole === 'teacher' || Boolean((session.permissions as any)?.allowStudentRecording);
+  const canRecord = userRole === 'teacher';
 
   // Dismiss popovers on outside click or Escape
   useEffect(() => {
@@ -178,7 +179,13 @@ export const MeetingBottomBar: React.FC = () => {
                   ? 'bg-[#3B181C] hover:bg-[#4D1F25] text-red-200'
                   : 'bg-[#252730] hover:bg-[#313440] text-white'
               }`}
-              title={deviceState.isMuted ? 'Turn on microphone' : 'Turn off microphone'}
+              title={
+                userRole === 'student' && (!session.permissions.allowStudentMicrophone || isMyMicBlocked)
+                  ? 'Microphone blocked by instructor'
+                  : deviceState.isMuted
+                  ? 'Turn on microphone'
+                  : 'Turn off microphone'
+              }
               aria-label={deviceState.isMuted ? 'Turn on microphone' : 'Turn off microphone'}
             >
               {deviceState.isMicrophoneLoading ? (
@@ -188,8 +195,8 @@ export const MeetingBottomBar: React.FC = () => {
               ) : (
                 <Mic className="w-4 h-4 text-emerald-300" />
               )}
-              {userRole === 'student' && !session.permissions.allowStudentMicrophone && (
-                <span className="absolute -top-1 -right-1 p-0.5 rounded-full bg-red-500 text-white">
+              {userRole === 'student' && (!session.permissions.allowStudentMicrophone || isMyMicBlocked) && (
+                <span className="absolute -top-1 -right-1 p-0.5 rounded-full bg-red-500 text-white" title="Locked by instructor">
                   <Lock className="w-2.5 h-2.5" />
                 </span>
               )}
@@ -273,7 +280,13 @@ export const MeetingBottomBar: React.FC = () => {
                   ? 'bg-[#3B181C] hover:bg-[#4D1F25] text-red-200'
                   : 'bg-[#252730] hover:bg-[#313440] text-white'
               }`}
-              title={deviceState.isVideoOff ? 'Turn on camera' : 'Turn off camera'}
+              title={
+                userRole === 'student' && (!session.permissions.allowStudentCamera || isMyCameraBlocked)
+                  ? 'Camera blocked by instructor'
+                  : deviceState.isVideoOff
+                  ? 'Turn on camera'
+                  : 'Turn off camera'
+              }
               aria-label={deviceState.isVideoOff ? 'Turn on camera' : 'Turn off camera'}
             >
               {deviceState.isCameraLoading ? (
@@ -283,8 +296,8 @@ export const MeetingBottomBar: React.FC = () => {
               ) : (
                 <Video className="w-4 h-4 text-emerald-300" />
               )}
-              {userRole === 'student' && !session.permissions.allowStudentCamera && (
-                <span className="absolute -top-1 -right-1 p-0.5 rounded-full bg-red-500 text-white">
+              {userRole === 'student' && (!session.permissions.allowStudentCamera || isMyCameraBlocked) && (
+                <span className="absolute -top-1 -right-1 p-0.5 rounded-full bg-red-500 text-white" title="Locked by instructor">
                   <Lock className="w-2.5 h-2.5" />
                 </span>
               )}
@@ -318,25 +331,27 @@ export const MeetingBottomBar: React.FC = () => {
             )}
           </div>
 
-          {/* Present Screen */}
-          <button
-            type="button"
-            onClick={toggleScreenShare}
-            disabled={deviceState.isScreenSharingLoading}
-            className={`flex items-center justify-center w-11 h-11 rounded-full border transition cursor-pointer disabled:opacity-50 ${
-              deviceState.isScreenSharing
-                ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
-                : 'bg-[#18191F] hover:bg-[#22242D] border-white/[0.08] text-zinc-200'
-            }`}
-            title={deviceState.isScreenSharing ? 'Stop presenting' : 'Present screen'}
-            aria-label={deviceState.isScreenSharing ? 'Stop presenting' : 'Present screen'}
-          >
-            {deviceState.isScreenSharingLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <MonitorUp className="w-4 h-4" />
-            )}
-          </button>
+          {/* Present Screen (Instructors, or students when host unlocks Screen Share) */}
+          {(userRole === 'teacher' || session.permissions.allowStudentScreenShare) && (
+            <button
+              type="button"
+              onClick={toggleScreenShare}
+              disabled={deviceState.isScreenSharingLoading}
+              className={`flex items-center justify-center w-11 h-11 rounded-full border transition cursor-pointer disabled:opacity-50 ${
+                deviceState.isScreenSharing
+                  ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
+                  : 'bg-[#18191F] hover:bg-[#22242D] border-white/[0.08] text-zinc-200'
+              }`}
+              title={deviceState.isScreenSharing ? 'Stop presenting' : 'Present screen'}
+              aria-label={deviceState.isScreenSharing ? 'Stop presenting' : 'Present screen'}
+            >
+              {deviceState.isScreenSharingLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <MonitorUp className="w-4 h-4" />
+              )}
+            </button>
+          )}
 
           {/* Reactions Popover */}
           <div className="relative">
@@ -478,50 +493,51 @@ export const MeetingBottomBar: React.FC = () => {
           </button>
         </div>
 
-        {/* Right: Info Link, People, Chat */}
+        {/* Right: Info Link (Host only), People, Chat */}
         <div className="flex items-center justify-end space-x-1.5 sm:space-x-2 md:w-56">
-          {/* Meeting Joining Details */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setOpenMenu(openMenu === 'info' ? null : 'info')}
-              className={`hidden sm:flex items-center justify-center w-10 h-10 rounded-full transition cursor-pointer ${
-                openMenu === 'info'
-                  ? 'bg-white/[0.12] text-white'
-                  : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
-              }`}
-              title="Meeting details & invite link"
-              aria-label="Meeting details and invite link"
-            >
-              <Info className="w-4 h-4" />
-            </button>
+          {userRole === 'teacher' && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setOpenMenu(openMenu === 'info' ? null : 'info')}
+                className={`hidden sm:flex items-center justify-center w-10 h-10 rounded-full transition cursor-pointer ${
+                  openMenu === 'info'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
+                }`}
+                title="Meeting details & invite link"
+                aria-label="Meeting details and invite link"
+              >
+                <Info className="w-4 h-4" />
+              </button>
 
-            {openMenu === 'info' && (
-              <div className="cortex-modal-surface absolute bottom-14 right-0 w-72 rounded-2xl bg-[#141519] border border-white/[0.12] p-4 shadow-2xl z-50 space-y-3 text-xs">
-                <div>
-                  <p className="font-semibold text-white">Joining info</p>
-                  <p className="text-zinc-400 mt-0.5 truncate">{session.title}</p>
+              {openMenu === 'info' && (
+                <div className="cortex-modal-surface absolute bottom-14 right-0 w-72 rounded-2xl bg-[#141519] border border-white/[0.12] p-4 shadow-2xl z-50 space-y-3 text-xs">
+                  <div>
+                    <p className="font-semibold text-white">Joining info</p>
+                    <p className="text-zinc-400 mt-0.5 truncate">{session.title}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyJoiningLink}
+                    className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-semibold transition cursor-pointer"
+                  >
+                    {copiedLink ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Copied Link</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy joining link</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyJoiningLink}
-                  className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-semibold transition cursor-pointer"
-                >
-                  {copiedLink ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Copied Link</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy joining link</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {/* People Toggle */}
           <button
@@ -589,7 +605,7 @@ export const MeetingBottomBar: React.FC = () => {
                 onClick={async () => {
                   setShowLeaveConfirm(false);
                   await leaveCall(false);
-                  router.push(classroomId ? `/classroom/${encodeURIComponent(classroomId)}` : '/classroom');
+                  router.push(classroomId ? `/classroom?classroomId=${encodeURIComponent(classroomId)}` : '/classroom');
                 }}
                 className="w-full py-2.5 px-4 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-white text-xs font-semibold transition cursor-pointer"
               >
@@ -602,7 +618,7 @@ export const MeetingBottomBar: React.FC = () => {
                   onClick={async () => {
                     setShowLeaveConfirm(false);
                     await leaveCall(true);
-                    router.push(classroomId ? `/classroom/${encodeURIComponent(classroomId)}` : '/classroom');
+                    router.push(classroomId ? `/classroom?classroomId=${encodeURIComponent(classroomId)}` : '/classroom');
                   }}
                   className="w-full py-2.5 px-4 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition cursor-pointer"
                 >

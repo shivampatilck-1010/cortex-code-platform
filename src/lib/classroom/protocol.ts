@@ -297,6 +297,8 @@ export interface SessionHydrationSnapshotPayload {
 
   chatMessages?: LiveChatMessageRecord[];
   activeTeacherModule?: string;
+  blockedMicUserIds?: string[];
+  blockedCameraUserIds?: string[];
 }
 
 export interface RealtimeMessage {

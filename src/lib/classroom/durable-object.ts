@@ -40,6 +40,12 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_STOP_ALL_CAMERAS',
   'TEACHER_MUTE_STUDENT',
   'TEACHER_STOP_CAMERA',
+  'TEACHER_BLOCK_STUDENT_MIC',
+  'TEACHER_UNBLOCK_STUDENT_MIC',
+  'TEACHER_BLOCK_STUDENT_CAMERA',
+  'TEACHER_UNBLOCK_STUDENT_CAMERA',
+  'TEACHER_REMOVE_STUDENT',
+  'TEACHER_UNBLOCK_STUDENT',
   'LOWER_ALL_HANDS',
   'TEACHER_END_SESSION',
   'TEACHER_REQUEST_CAMERA',
@@ -110,10 +116,13 @@ export class ClassroomRoomDO {
   } = {
     allowStudentMicrophone: true,
     allowStudentCamera: true,
-    allowStudentScreenShare: true,
+    allowStudentScreenShare: false,
     allowStudentChat: true,
-    allowIndependentMode: true,
+    allowIndependentMode: false,
   };
+  private blockedUserIds: Set<string> = new Set();
+  private blockedMicUserIds: Set<string> = new Set();
+  private blockedCameraUserIds: Set<string> = new Set();
   private liveChatHistory: Array<{
     id: string;
     senderId: string;
@@ -183,6 +192,18 @@ export class ClassroomRoomDO {
         const storedChat = await this.state.storage.get('liveChatHistory');
         if (Array.isArray(storedChat)) {
           this.liveChatHistory = storedChat.slice(-50);
+        }
+        const storedBlockedUsers = await this.state.storage.get('blockedUserIds');
+        if (Array.isArray(storedBlockedUsers)) {
+          this.blockedUserIds = new Set(storedBlockedUsers);
+        }
+        const storedBlockedMics = await this.state.storage.get('blockedMicUserIds');
+        if (Array.isArray(storedBlockedMics)) {
+          this.blockedMicUserIds = new Set(storedBlockedMics);
+        }
+        const storedBlockedCams = await this.state.storage.get('blockedCameraUserIds');
+        if (Array.isArray(storedBlockedCams)) {
+          this.blockedCameraUserIds = new Set(storedBlockedCams);
         }
       }
     } catch (e) {
@@ -467,6 +488,8 @@ export class ClassroomRoomDO {
       },
       chatMessages: this.liveChatHistory.slice(-50),
       activeTeacherModule: this.activeTeacherModule,
+      blockedMicUserIds: Array.from(this.blockedMicUserIds),
+      blockedCameraUserIds: Array.from(this.blockedCameraUserIds),
     };
   }
 
@@ -903,6 +926,26 @@ export class ClassroomRoomDO {
 
       case 'JOIN_CLASSROOM': {
         const participantId = meta.auth?.userId || meta.participantId;
+        if (meta.role !== 'teacher' && meta.role !== 'admin' && this.blockedUserIds.has(participantId)) {
+          senderWs.send(
+            JSON.stringify({
+              version: '1.0',
+              messageId: 'rej-' + Date.now(),
+              type: 'JOIN_REJECTED',
+              sessionId: targetSessionId,
+              timestamp: Date.now(),
+              payload: {
+                code: 'BLOCKED_BY_HOST',
+                reason: 'You were removed and blocked from this live session by the instructor.',
+              },
+            })
+          );
+          try {
+            senderWs.close(4003, 'Blocked by instructor');
+          } catch {}
+          return;
+        }
+
         const finalName = (payload?.participantName && typeof payload.participantName === 'string' && payload.participantName.trim())
           ? payload.participantName.trim().slice(0, 50)
           : meta.name || 'Participant';
@@ -912,6 +955,17 @@ export class ClassroomRoomDO {
         if (typeof payload?.isMuted === 'boolean') meta.isMuted = payload.isMuted;
         if (typeof payload?.isVideoOff === 'boolean') meta.isVideoOff = payload.isVideoOff;
         if (typeof payload?.isScreenSharing === 'boolean') meta.isScreenSharing = payload.isScreenSharing;
+        if (meta.role !== 'teacher' && meta.role !== 'admin') {
+          if (this.permissions.allowStudentMicrophone === false || this.blockedMicUserIds.has(participantId)) {
+            meta.isMuted = true;
+          }
+          if (this.permissions.allowStudentCamera === false || this.blockedCameraUserIds.has(participantId)) {
+            meta.isVideoOff = true;
+          }
+          if (this.permissions.allowStudentScreenShare === false) {
+            meta.isScreenSharing = false;
+          }
+        }
         if (typeof payload?.isHandRaised === 'boolean') meta.isHandRaised = payload.isHandRaised;
         if (typeof payload?.currentModule === 'string') meta.currentModule = payload.currentModule;
         this.updateSessionMeta(senderWs, meta);
@@ -1168,11 +1222,119 @@ export class ClassroomRoomDO {
 
         // Media & Presence tracking
         if (eventName === 'PARTICIPANT_MEDIA_CHANGED' && data) {
-          if (typeof data.isMuted === 'boolean') meta.isMuted = data.isMuted;
-          if (typeof data.isVideoOff === 'boolean') meta.isVideoOff = data.isVideoOff;
-          if (typeof data.isScreenSharing === 'boolean') meta.isScreenSharing = data.isScreenSharing;
+          const isInstructor = meta.role === 'teacher' || meta.role === 'admin';
+          if (typeof data.isMuted === 'boolean') {
+            meta.isMuted = !isInstructor && (this.permissions.allowStudentMicrophone === false || this.blockedMicUserIds.has(meta.participantId))
+              ? true
+              : data.isMuted;
+            data.isMuted = meta.isMuted;
+          }
+          if (typeof data.isVideoOff === 'boolean') {
+            meta.isVideoOff = !isInstructor && (this.permissions.allowStudentCamera === false || this.blockedCameraUserIds.has(meta.participantId))
+              ? true
+              : data.isVideoOff;
+            data.isVideoOff = meta.isVideoOff;
+          }
+          if (typeof data.isScreenSharing === 'boolean') {
+            meta.isScreenSharing = !isInstructor && this.permissions.allowStudentScreenShare === false
+              ? false
+              : data.isScreenSharing;
+            data.isScreenSharing = meta.isScreenSharing;
+          }
           if (typeof data.isHandRaised === 'boolean') meta.isHandRaised = data.isHandRaised;
           this.updateSessionMeta(senderWs, meta);
+        } else if (eventName === 'TEACHER_MUTE_STUDENT' && data?.targetStudentId) {
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.participantId === data.targetStudentId) {
+              m.isMuted = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+        } else if (eventName === 'TEACHER_STOP_CAMERA' && data?.targetStudentId) {
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.participantId === data.targetStudentId) {
+              m.isVideoOff = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+        } else if (eventName === 'TEACHER_BLOCK_STUDENT_MIC' && data?.targetStudentId) {
+          this.blockedMicUserIds.add(data.targetStudentId);
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.participantId === data.targetStudentId) {
+              m.isMuted = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+          if (this.state?.storage) {
+            this.state.storage.put('blockedMicUserIds', Array.from(this.blockedMicUserIds)).catch(() => {});
+          }
+        } else if (eventName === 'TEACHER_UNBLOCK_STUDENT_MIC' && data?.targetStudentId) {
+          this.blockedMicUserIds.delete(data.targetStudentId);
+          if (this.state?.storage) {
+            this.state.storage.put('blockedMicUserIds', Array.from(this.blockedMicUserIds)).catch(() => {});
+          }
+        } else if (eventName === 'TEACHER_BLOCK_STUDENT_CAMERA' && data?.targetStudentId) {
+          this.blockedCameraUserIds.add(data.targetStudentId);
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.participantId === data.targetStudentId) {
+              m.isVideoOff = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+          if (this.state?.storage) {
+            this.state.storage.put('blockedCameraUserIds', Array.from(this.blockedCameraUserIds)).catch(() => {});
+          }
+        } else if (eventName === 'TEACHER_UNBLOCK_STUDENT_CAMERA' && data?.targetStudentId) {
+          this.blockedCameraUserIds.delete(data.targetStudentId);
+          if (this.state?.storage) {
+            this.state.storage.put('blockedCameraUserIds', Array.from(this.blockedCameraUserIds)).catch(() => {});
+          }
+        } else if (eventName === 'TEACHER_REMOVE_STUDENT' && data?.targetStudentId) {
+          const targetId = data.targetStudentId;
+          this.blockedUserIds.add(targetId);
+          if (this.state?.storage) {
+            this.state.storage.put('blockedUserIds', Array.from(this.blockedUserIds)).catch(() => {});
+          }
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.participantId === targetId && m.role !== 'teacher' && m.role !== 'admin') {
+              try {
+                ws.send(
+                  JSON.stringify({
+                    version: '1.0',
+                    messageId: 'rem-' + Date.now(),
+                    type: 'CLASSROOM_EVENT',
+                    sessionId: targetSessionId,
+                    timestamp: Date.now(),
+                    payload: {
+                      eventName: 'STUDENT_REMOVED_BY_HOST',
+                      data: { targetStudentId: targetId, blocked: true },
+                    },
+                  })
+                );
+                ws.close(4003, 'Removed and blocked by instructor');
+              } catch {}
+            }
+          }
+          this.broadcastRaw(
+            JSON.stringify({
+              version: '1.0',
+              messageId: 'left-' + Date.now(),
+              type: 'PARTICIPANT_LEFT',
+              sessionId: targetSessionId,
+              timestamp: Date.now(),
+              payload: { participantId: targetId, reason: 'removed_by_host' },
+            })
+          );
+        } else if (eventName === 'TEACHER_UNBLOCK_STUDENT' && data?.targetStudentId) {
+          this.blockedUserIds.delete(data.targetStudentId);
+          if (this.state?.storage) {
+            this.state.storage.put('blockedUserIds', Array.from(this.blockedUserIds)).catch(() => {});
+          }
         } else if (eventName === 'HAND_RAISED' && data) {
           if (typeof data.isRaised === 'boolean') meta.isHandRaised = data.isRaised;
           this.updateSessionMeta(senderWs, meta);

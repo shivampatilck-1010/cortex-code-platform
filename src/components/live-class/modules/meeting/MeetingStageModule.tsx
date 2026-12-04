@@ -31,6 +31,9 @@ export const MeetingStageModule: React.FC = () => {
     muteStudent,
     turnOffStudentCamera,
     requestStudentUnmute,
+    blockStudentMic,
+    blockStudentCamera,
+    removeAndBlockStudent,
     currentUserName,
     currentUserEmail,
     remoteStreams,
@@ -306,6 +309,13 @@ export const MeetingStageModule: React.FC = () => {
                   onMuteStudent={() => muteStudent(spotlightParticipant.id)}
                   onRequestUnmute={() => requestStudentUnmute(spotlightParticipant.id)}
                   onStopStudentCamera={() => turnOffStudentCamera(spotlightParticipant.id)}
+                  onBlockStudentMic={() =>
+                    blockStudentMic(spotlightParticipant.id, !spotlightParticipant.micBlockedByHost)
+                  }
+                  onBlockStudentCamera={() =>
+                    blockStudentCamera(spotlightParticipant.id, !spotlightParticipant.cameraBlockedByHost)
+                  }
+                  onRemoveStudent={() => removeAndBlockStudent(spotlightParticipant.id)}
                   className="w-full h-full border-none rounded-none"
                 />
               )}
@@ -339,6 +349,9 @@ export const MeetingStageModule: React.FC = () => {
                       onMuteStudent={() => muteStudent(p.id)}
                       onRequestUnmute={() => requestStudentUnmute(p.id)}
                       onStopStudentCamera={() => turnOffStudentCamera(p.id)}
+                      onBlockStudentMic={() => blockStudentMic(p.id, !p.micBlockedByHost)}
+                      onBlockStudentCamera={() => blockStudentCamera(p.id, !p.cameraBlockedByHost)}
+                      onRemoveStudent={() => removeAndBlockStudent(p.id)}
                       compact={true}
                       className="h-32 w-52 lg:w-full lg:h-40 shrink-0"
                     />
@@ -374,6 +387,9 @@ export const MeetingStageModule: React.FC = () => {
                       onMuteStudent={() => muteStudent(p.id)}
                       onRequestUnmute={() => requestStudentUnmute(p.id)}
                       onStopStudentCamera={() => turnOffStudentCamera(p.id)}
+                      onBlockStudentMic={() => blockStudentMic(p.id, !p.micBlockedByHost)}
+                      onBlockStudentCamera={() => blockStudentCamera(p.id, !p.cameraBlockedByHost)}
+                      onRemoveStudent={() => removeAndBlockStudent(p.id)}
                       className="w-full h-full"
                     />
                   </div>
@@ -388,28 +404,34 @@ export const MeetingStageModule: React.FC = () => {
       {totalTileCount <= 1 && (
         <div className="absolute bottom-5 left-5 z-20 max-w-xs rounded-2xl bg-[#141519]/95 backdrop-blur-md border border-white/[0.1] p-4 shadow-2xl space-y-2.5">
           <div>
-            <p className="text-sm font-medium text-white">Your live class is ready</p>
+            <p className="text-sm font-medium text-white">
+              {userRole === 'teacher' ? 'Your live class is ready' : 'Waiting for class to begin'}
+            </p>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Share this session link so students or co-instructors can join.
+              {userRole === 'teacher'
+                ? 'Share this session link so students or co-instructors can join.'
+                : 'You are connected and following your instructor automatically.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleCopyInvite}
-            className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-semibold transition cursor-pointer"
-          >
-            {copiedLink ? (
-              <>
-                <Check className="w-3.5 h-3.5" />
-                <span>Link Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                <span>Copy joining link</span>
-              </>
-            )}
-          </button>
+          {userRole === 'teacher' && (
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-semibold transition cursor-pointer"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Link Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy joining link</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>

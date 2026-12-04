@@ -94,6 +94,9 @@ interface ClassroomContextValue {
   joinCall: () => void;
   leaveCall: (endForAll?: boolean) => Promise<void>;
   sessionEndedByHost: boolean;
+  blockedByHost: boolean;
+  isMyMicBlocked: boolean;
+  isMyCameraBlocked: boolean;
   callJoinedAt: number | null;
   pinnedParticipantId: string | null;
   setPinnedParticipantId: (id: string | null) => void;
@@ -126,6 +129,9 @@ interface ClassroomContextValue {
   requestStudentUnmute: (studentId: string) => void;
   turnOffStudentCamera: (studentId: string) => void;
   requestStudentCamera: (studentId: string) => void;
+  blockStudentMic: (studentId: string, blocked: boolean) => void;
+  blockStudentCamera: (studentId: string, blocked: boolean) => void;
+  removeAndBlockStudent: (studentId: string) => void;
   turnOffAllStudentCameras: () => void;
   toggleStudentMicrophoneLock: () => void;
   toggleStudentCameraLock: () => void;
@@ -174,9 +180,9 @@ const defaultSession: ClassroomSession = {
   permissions: {
     allowStudentMicrophone: true,
     allowStudentCamera: true,
-    allowStudentScreenShare: true,
+    allowStudentScreenShare: false,
     allowStudentChat: true,
-    allowIndependentMode: true,
+    allowIndependentMode: false,
   },
 };
 
@@ -224,6 +230,13 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     );
   });
   const [sessionEndedByHost, setSessionEndedByHost] = useState(false);
+  const [blockedByHost, setBlockedByHost] = useState(false);
+  const [isMyMicBlocked, setIsMyMicBlocked] = useState(false);
+  const [isMyCameraBlocked, setIsMyCameraBlocked] = useState(false);
+  const isMyMicBlockedRef = useRef(isMyMicBlocked);
+  isMyMicBlockedRef.current = isMyMicBlocked;
+  const isMyCameraBlockedRef = useRef(isMyCameraBlocked);
+  isMyCameraBlockedRef.current = isMyCameraBlocked;
   const [callJoinedAt, setCallJoinedAt] = useState<number | null>(() =>
     typeof window !== 'undefined' &&
     (new URLSearchParams(window.location.search).get('direct') === '1' ||
@@ -1037,8 +1050,10 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   // Camera Controls
   const startCamera = useCallback(async (): Promise<boolean> => {
-    if (userRoleRef.current === 'student' && !session.permissions.allowStudentCamera) {
-      const msg = 'Student cameras are locked by the instructor';
+    if (userRoleRef.current === 'student' && (!session.permissions.allowStudentCamera || isMyCameraBlockedRef.current)) {
+      const msg = isMyCameraBlockedRef.current
+        ? 'Your camera has been blocked by the instructor'
+        : 'Student cameras are locked by the instructor';
       setDeviceState((prev) => ({
         ...prev,
         isVideoOff: true,
@@ -1151,8 +1166,10 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   // Microphone Controls
   const startMicrophone = useCallback(async (): Promise<boolean> => {
-    if (userRoleRef.current === 'student' && !session.permissions.allowStudentMicrophone) {
-      const msg = 'Student microphones are locked by the instructor';
+    if (userRoleRef.current === 'student' && (!session.permissions.allowStudentMicrophone || isMyMicBlockedRef.current)) {
+      const msg = isMyMicBlockedRef.current
+        ? 'Your microphone has been blocked by the instructor'
+        : 'Student microphones are locked by the instructor';
       setDeviceState((prev) => ({
         ...prev,
         isMuted: true,
@@ -1257,8 +1274,12 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   const toggleMicrophone = useCallback(() => {
     if (deviceStateRef.current.isMuted) {
-      if (userRoleRef.current === 'student' && !session.permissions.allowStudentMicrophone) {
-        showToast('Student microphones are locked by the instructor');
+      if (userRoleRef.current === 'student' && (!session.permissions.allowStudentMicrophone || isMyMicBlockedRef.current)) {
+        showToast(
+          isMyMicBlockedRef.current
+            ? 'Your microphone has been blocked by the instructor'
+            : 'Student microphones are locked by the instructor'
+        );
         return;
       }
       const hasLiveTrack = Boolean(
@@ -1775,6 +1796,120 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     [session.permissions.allowStudentCamera, showToast]
   );
 
+  const blockStudentMic = useCallback(
+    (studentId: string, blocked: boolean) => {
+      const target = participantsRef.current.find((p) => p.id === studentId);
+      const evtName = blocked ? 'TEACHER_BLOCK_STUDENT_MIC' : 'TEACHER_UNBLOCK_STUDENT_MIC';
+
+      setParticipants((prev) =>
+        prev.map((p) =>
+          p.id === studentId
+            ? {
+                ...p,
+                micBlockedByHost: blocked,
+                ...(blocked ? { isMuted: true, unmuteRequestStatus: 'idle' as const } : {}),
+              }
+            : p
+        )
+      );
+
+      if (studentId === currentUserIdRef.current) {
+        setIsMyMicBlocked(blocked);
+        if (blocked) stopMicrophone();
+      }
+
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: evtName, payload: { targetStudentId: studentId } });
+        ch.close();
+      } catch {}
+
+      try {
+        signalingClientRef.current?.emitClassroomEvent(evtName, { targetStudentId: studentId }, true);
+      } catch {}
+
+      showToast(
+        target
+          ? blocked
+            ? `Blocked ${target.name}'s microphone`
+            : `Allowed ${target.name}'s microphone`
+          : blocked
+          ? 'Blocked student microphone'
+          : 'Allowed student microphone'
+      );
+    },
+    [stopMicrophone, showToast]
+  );
+
+  const blockStudentCamera = useCallback(
+    (studentId: string, blocked: boolean) => {
+      const target = participantsRef.current.find((p) => p.id === studentId);
+      const evtName = blocked ? 'TEACHER_BLOCK_STUDENT_CAMERA' : 'TEACHER_UNBLOCK_STUDENT_CAMERA';
+
+      setParticipants((prev) =>
+        prev.map((p) =>
+          p.id === studentId
+            ? {
+                ...p,
+                cameraBlockedByHost: blocked,
+                ...(blocked ? { isVideoOff: true, cameraRequestStatus: 'idle' as const } : {}),
+              }
+            : p
+        )
+      );
+
+      if (studentId === currentUserIdRef.current) {
+        setIsMyCameraBlocked(blocked);
+        if (blocked) stopCamera();
+      }
+
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: evtName, payload: { targetStudentId: studentId } });
+        ch.close();
+      } catch {}
+
+      try {
+        signalingClientRef.current?.emitClassroomEvent(evtName, { targetStudentId: studentId }, true);
+      } catch {}
+
+      showToast(
+        target
+          ? blocked
+            ? `Blocked ${target.name}'s camera`
+            : `Allowed ${target.name}'s camera`
+          : blocked
+          ? 'Blocked student camera'
+          : 'Allowed student camera'
+      );
+    },
+    [stopCamera, showToast]
+  );
+
+  const removeAndBlockStudent = useCallback(
+    (studentId: string) => {
+      const target = participantsRef.current.find((p) => p.id === studentId);
+      setParticipants((prev) => prev.filter((p) => p.id !== studentId));
+
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'TEACHER_REMOVE_STUDENT', payload: { targetStudentId: studentId } });
+        ch.close();
+      } catch {}
+
+      try {
+        signalingClientRef.current?.emitClassroomEvent(
+          'TEACHER_REMOVE_STUDENT',
+          { targetStudentId: studentId },
+          true
+        );
+      } catch {}
+
+      showToast(`Removed and blocked ${target?.name || 'participant'} from this live session`);
+    },
+    [showToast]
+  );
+
   const updatePermissionFlag = useCallback(
     (patch: Partial<ClassroomSession['permissions']>, labelOn: string, labelOff: string, key: keyof ClassroomSession['permissions']) => {
       setSession((prev) => {
@@ -2010,19 +2145,79 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         if (pid && pid !== myId) {
           applyReactionForPeer(pid, data.reaction);
         }
-      } else if (eventName === 'TEACHER_MUTE_STUDENT' && data?.targetStudentId === myId) {
-        if (localAudioStreamRef.current) {
-          localAudioStreamRef.current.getAudioTracks().forEach((t) => {
-            t.enabled = false;
-          });
+      } else if (eventName === 'TEACHER_MUTE_STUDENT' && data?.targetStudentId) {
+        setParticipants((prev) =>
+          prev.map((p) => (p.id === data.targetStudentId ? { ...p, isMuted: true } : p))
+        );
+        if (data.targetStudentId === myId) {
+          stopMicrophone();
+          showToast('Your microphone was muted by the instructor');
         }
-        setDeviceState((prev) => ({ ...prev, isMuted: true, audioLevel: 0 }));
-        setParticipants((prev) => prev.map((p) => (p.id === myId ? { ...p, isMuted: true } : p)));
-        showToast('Your microphone was muted by the instructor');
-      } else if (eventName === 'TEACHER_STOP_CAMERA' && data?.targetStudentId === myId) {
-        stopCamera();
-        showToast('Your camera was turned off by the instructor');
+      } else if (eventName === 'TEACHER_STOP_CAMERA' && data?.targetStudentId) {
+        setParticipants((prev) =>
+          prev.map((p) => (p.id === data.targetStudentId ? { ...p, isVideoOff: true } : p))
+        );
+        if (data.targetStudentId === myId) {
+          stopCamera();
+          showToast('Your camera was turned off by the instructor');
+        }
+      } else if (eventName === 'TEACHER_BLOCK_STUDENT_MIC' && data?.targetStudentId) {
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.id === data.targetStudentId ? { ...p, isMuted: true, micBlockedByHost: true } : p
+          )
+        );
+        if (data.targetStudentId === myId) {
+          isMyMicBlockedRef.current = true;
+          setIsMyMicBlocked(true);
+          stopMicrophone();
+          showToast('Your microphone was blocked by the instructor');
+        }
+      } else if (eventName === 'TEACHER_UNBLOCK_STUDENT_MIC' && data?.targetStudentId) {
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.id === data.targetStudentId ? { ...p, micBlockedByHost: false } : p
+          )
+        );
+        if (data.targetStudentId === myId) {
+          isMyMicBlockedRef.current = false;
+          setIsMyMicBlocked(false);
+          showToast('Your microphone was unblocked by the instructor');
+        }
+      } else if (eventName === 'TEACHER_BLOCK_STUDENT_CAMERA' && data?.targetStudentId) {
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.id === data.targetStudentId ? { ...p, isVideoOff: true, cameraBlockedByHost: true } : p
+          )
+        );
+        if (data.targetStudentId === myId) {
+          isMyCameraBlockedRef.current = true;
+          setIsMyCameraBlocked(true);
+          stopCamera();
+          showToast('Your camera was blocked by the instructor');
+        }
+      } else if (eventName === 'TEACHER_UNBLOCK_STUDENT_CAMERA' && data?.targetStudentId) {
+        setParticipants((prev) =>
+          prev.map((p) =>
+            p.id === data.targetStudentId ? { ...p, cameraBlockedByHost: false } : p
+          )
+        );
+        if (data.targetStudentId === myId) {
+          isMyCameraBlockedRef.current = false;
+          setIsMyCameraBlocked(false);
+          showToast('Your camera was unblocked by the instructor');
+        }
+      } else if (eventName === 'STUDENT_REMOVED_BY_HOST' || (eventName === 'TEACHER_REMOVE_STUDENT' && data?.targetStudentId === myId)) {
+        if (data?.targetStudentId === myId && userRoleRef.current === 'student') {
+          setBlockedByHost(true);
+          leaveCall(false).catch(() => {});
+        } else if (data?.targetStudentId && data.targetStudentId !== myId) {
+          setParticipants((prev) => prev.filter((p) => p.id !== data.targetStudentId));
+        }
       } else if (eventName === 'TEACHER_REQUEST_UNMUTE' && data?.targetStudentId === myId) {
+        if (isMyMicBlockedRef.current || !session.permissions.allowStudentMicrophone) {
+          return;
+        }
         setPendingMediaRequest({
           type: 'unmute',
           targetStudentId: myId,
@@ -2031,6 +2226,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           timestamp: Date.now(),
         });
       } else if (eventName === 'TEACHER_REQUEST_CAMERA' && data?.targetStudentId === myId) {
+        if (isMyCameraBlockedRef.current || !session.permissions.allowStudentCamera) {
+          return;
+        }
         setPendingMediaRequest({
           type: 'camera',
           targetStudentId: myId,
@@ -2039,12 +2237,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           timestamp: Date.now(),
         });
       } else if (eventName === 'TEACHER_MUTE_ALL' && userRoleRef.current === 'student') {
-        if (localAudioStreamRef.current) {
-          localAudioStreamRef.current.getAudioTracks().forEach((t) => {
-            t.enabled = false;
-          });
-        }
-        setDeviceState((prev) => ({ ...prev, isMuted: true, audioLevel: 0 }));
+        stopMicrophone();
         setParticipants((prev) => prev.map((p) => (p.role === 'student' ? { ...p, isMuted: true } : p)));
         showToast('All student microphones were muted by the instructor');
       } else if (eventName === 'TEACHER_STOP_ALL_CAMERAS' && userRoleRef.current === 'student') {
@@ -2085,7 +2278,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         leaveCall(false).catch(() => {});
       }
     },
-    [appendChatMessage, applyReactionForPeer, leaveCall, rebuildPeerMediaMaps, showToast, stopCamera]
+    [appendChatMessage, applyReactionForPeer, leaveCall, rebuildPeerMediaMaps, session.permissions.allowStudentCamera, session.permissions.allowStudentMicrophone, showToast, stopCamera, stopMicrophone]
   );
 
   // Cross-tab BroadcastChannel listener
@@ -2138,6 +2331,17 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
     const unsubMessage = client.onMessage((envelope) => {
       const myId = currentUserIdRef.current;
+
+      if (envelope.type === 'JOIN_REJECTED') {
+        const rej = envelope.payload as any;
+        if (rej?.code === 'BLOCKED_BY_HOST') {
+          setBlockedByHost(true);
+          leaveCall(false).catch(() => {});
+        } else if (rej?.reason) {
+          showToast(rej.reason);
+        }
+        return;
+      }
 
       if (envelope.type === 'JOIN_ACCEPTED') {
         const payload = envelope.payload as JoinAcceptedPayload;
@@ -2218,6 +2422,28 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             ...prev,
             permissions: { ...prev.permissions, ...snap.permissions },
           }));
+        }
+        if (Array.isArray(snap?.blockedMicUserIds)) {
+          const blockedMicSet = new Set<string>(snap.blockedMicUserIds);
+          if (myId && blockedMicSet.has(myId) && userRoleRef.current === 'student') {
+            isMyMicBlockedRef.current = true;
+            setIsMyMicBlocked(true);
+            stopMicrophone();
+          }
+          setParticipants((prev) =>
+            prev.map((p) => ({ ...p, micBlockedByHost: blockedMicSet.has(p.id) }))
+          );
+        }
+        if (Array.isArray(snap?.blockedCameraUserIds)) {
+          const blockedCamSet = new Set<string>(snap.blockedCameraUserIds);
+          if (myId && blockedCamSet.has(myId) && userRoleRef.current === 'student') {
+            isMyCameraBlockedRef.current = true;
+            setIsMyCameraBlocked(true);
+            stopCamera();
+          }
+          setParticipants((prev) =>
+            prev.map((p) => ({ ...p, cameraBlockedByHost: blockedCamSet.has(p.id) }))
+          );
         }
         if (Array.isArray(snap?.chatMessages) && snap.chatMessages.length > 0) {
           setChatMessages((prev) => {
@@ -2495,6 +2721,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         requestStudentUnmute,
         turnOffStudentCamera,
         requestStudentCamera,
+        blockStudentMic,
+        blockStudentCamera,
+        removeAndBlockStudent,
         turnOffAllStudentCameras,
         toggleStudentMicrophoneLock,
         toggleStudentCameraLock,
@@ -2520,6 +2749,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         joinCall,
         leaveCall,
         sessionEndedByHost,
+        blockedByHost,
+        isMyMicBlocked,
+        isMyCameraBlocked,
         callJoinedAt,
         pinnedParticipantId,
         setPinnedParticipantId,

@@ -71,6 +71,8 @@ export interface Participant {
   isSimulated?: boolean;
   unmuteRequestStatus?: MediaRequestStatus;
   cameraRequestStatus?: MediaRequestStatus;
+  micBlockedByHost?: boolean;
+  cameraBlockedByHost?: boolean;
   connectionStatus?: ConnectionStatus;
   screenStreamId?: string;
   lastReaction?: ParticipantReaction | null;

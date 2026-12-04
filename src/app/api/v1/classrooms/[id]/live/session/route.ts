@@ -43,9 +43,9 @@ function createDemoClassroom(id: string): Classroom {
       defaultAIPolicy: 'full',
       allowStudentMicrophone: true,
       allowStudentCamera: true,
-      allowStudentScreenShare: true,
+      allowStudentScreenShare: false,
       allowStudentChat: true,
-      allowIndependentMode: true,
+      allowIndependentMode: false,
     },
   };
 }
@@ -126,7 +126,7 @@ export async function GET(
       allowStudentCamera: settings.allowStudentCamera ?? true,
       allowStudentScreenShare: settings.allowStudentScreenShare ?? false,
       allowStudentChat: settings.allowStudentChat ?? settings.allowStudentMessaging ?? true,
-      allowIndependentMode: settings.allowIndependentMode ?? settings.allowCodeSharing ?? true,
+      allowIndependentMode: false,
     };
 
     const tokenLifetimeMs = 1000 * 60 * 60 * 12; // 12h lifetime for live signaling

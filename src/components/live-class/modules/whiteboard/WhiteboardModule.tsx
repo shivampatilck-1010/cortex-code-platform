@@ -679,6 +679,9 @@ export const WhiteboardModule: React.FC = () => {
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (userRole !== 'teacher' && selectedTool !== 'pan' && e.button !== 1) {
+      return;
+    }
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1346,6 +1349,7 @@ export const WhiteboardModule: React.FC = () => {
 
   // Double click on canvas to re-edit existing text
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (userRole !== 'teacher') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -1654,6 +1658,17 @@ export const WhiteboardModule: React.FC = () => {
         return;
       }
 
+      if (userRole !== 'teacher') {
+        if (e.key === 'Escape' && (isFullscreen || isFullscreenFallback)) {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => { /* browser may already be in windowed mode */ });
+          }
+          setIsFullscreen(false);
+          setIsFullscreenFallback(false);
+        }
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
@@ -1712,6 +1727,7 @@ export const WhiteboardModule: React.FC = () => {
       {/* 1. TOP TOOLBAR & PRIMARY TOOL PALETTE */}
       <WhiteboardToolbar
         document={doc}
+        readOnly={userRole !== 'teacher'}
         selectedTool={selectedTool}
         background={activePage?.background || 'dark-grid'}
         zoom={zoom}
@@ -1745,39 +1761,43 @@ export const WhiteboardModule: React.FC = () => {
         onRenameDocument={(title) => setDoc((d) => ({ ...d, title }))}
       />
 
-      {/* 2. FLOATING CONTEXTUAL PROPERTIES BAR */}
-      <WhiteboardContextBar
-        selectedTool={selectedTool}
-        strokeColor={strokeColor}
-        fillColor={fillColor}
-        strokeWidth={strokeWidth}
-        strokeDash={strokeDash}
-        selectedElements={activePage.elements.filter((el) => selectedElementIds.includes(el.id))}
-        onSetStrokeColor={setStrokeColor}
-        onSetFillColor={setFillColor}
-        onSetStrokeWidth={setStrokeWidth}
-        onSetStrokeDash={setStrokeDash}
-        onSetTool={setSelectedTool}
-        onDuplicateSelected={handleDuplicateSelected}
-        onDeleteSelected={handleDeleteSelected}
-        onBringForward={handleBringForward}
-        onSendBackward={handleSendBackward}
-        onUpdateSelectedProps={handleUpdateSelectedProps}
-      />
+      {/* 2. FLOATING CONTEXTUAL PROPERTIES BAR (Instructor only) */}
+      {userRole === 'teacher' && (
+        <WhiteboardContextBar
+          selectedTool={selectedTool}
+          strokeColor={strokeColor}
+          fillColor={fillColor}
+          strokeWidth={strokeWidth}
+          strokeDash={strokeDash}
+          selectedElements={activePage.elements.filter((el) => selectedElementIds.includes(el.id))}
+          onSetStrokeColor={setStrokeColor}
+          onSetFillColor={setFillColor}
+          onSetStrokeWidth={setStrokeWidth}
+          onSetStrokeDash={setStrokeDash}
+          onSetTool={setSelectedTool}
+          onDuplicateSelected={handleDuplicateSelected}
+          onDeleteSelected={handleDeleteSelected}
+          onBringForward={handleBringForward}
+          onSendBackward={handleSendBackward}
+          onUpdateSelectedProps={handleUpdateSelectedProps}
+        />
+      )}
 
-      {/* 3. COLLAPSIBLE PAGE NAVIGATOR THUMBNAIL PANEL */}
-      <WhiteboardPageNavigator
-        document={doc}
-        activePageId={doc.activePageId}
-        isOpen={isNavigatorOpen}
-        onClose={() => setIsNavigatorOpen(false)}
-        onSelectPage={(id) => setDoc((d) => ({ ...d, activePageId: id }))}
-        onAddPage={handleAddPage}
-        onDuplicatePage={handleDuplicatePage}
-        onDeletePage={handleDeletePage}
-        onRenamePage={handleRenamePage}
-        onMovePage={handleMovePage}
-      />
+      {/* 3. COLLAPSIBLE PAGE NAVIGATOR THUMBNAIL PANEL (Instructor only) */}
+      {userRole === 'teacher' && (
+        <WhiteboardPageNavigator
+          document={doc}
+          activePageId={doc.activePageId}
+          isOpen={isNavigatorOpen}
+          onClose={() => setIsNavigatorOpen(false)}
+          onSelectPage={(id) => setDoc((d) => ({ ...d, activePageId: id }))}
+          onAddPage={handleAddPage}
+          onDuplicatePage={handleDuplicatePage}
+          onDeletePage={handleDeletePage}
+          onRenamePage={handleRenamePage}
+          onMovePage={handleMovePage}
+        />
+      )}
 
       {/* 4. MASTER CANVAS ELEMENT */}
       <canvas

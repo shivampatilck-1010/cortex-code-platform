@@ -30,6 +30,7 @@ export const FollowTeacherProvider: React.FC<{
 }> = ({ children, userRole, activeModule, onModuleChange }) => {
   const { signalingClient, lastNetworkEvent } = useClassroom();
   const [followMode, setFollowModeState] = useState<FollowMode>(() => {
+    if (userRole === 'student') return 'following';
     if (typeof window !== 'undefined' && window.location) {
       const mode = new URLSearchParams(window.location.search).get('mode');
       if (mode === 'independent') return 'independent';
@@ -37,12 +38,7 @@ export const FollowTeacherProvider: React.FC<{
     return 'following';
   });
   const [teacherActivity, setTeacherActivity] = useState<TeacherActivityContext>(defaultTeacherActivity);
-  const [hasUnfollowedChanges, setHasUnfollowedChanges] = useState(() => {
-    if (typeof window !== 'undefined' && window.location) {
-      return new URLSearchParams(window.location.search).get('mode') === 'independent';
-    }
-    return false;
-  });
+  const [hasUnfollowedChanges, setHasUnfollowedChanges] = useState(false);
 
   // Listen to real-time teacher surface broadcasts over WebSocket & BroadcastChannel
   useEffect(() => {
@@ -119,31 +115,33 @@ export const FollowTeacherProvider: React.FC<{
     [signalingClient]
   );
 
-  // When student initiates independent navigation away from teacher's current focus
+  // Students strictly follow instructor navigation at all times
   const notifyStudentNavigation = useCallback(
-    (targetModule: ClassroomModule, _subLocation?: string) => {
+    (_targetModule: ClassroomModule, _subLocation?: string) => {
       if (userRole === 'student') {
-        if (targetModule !== teacherActivity.module) {
-          setFollowModeState('independent');
-          setHasUnfollowedChanges(true);
-        } else {
-          setFollowModeState('following');
-          setHasUnfollowedChanges(false);
-        }
+        setFollowModeState('following');
+        setHasUnfollowedChanges(false);
+        onModuleChange(teacherActivity.module);
       }
     },
-    [userRole, teacherActivity.module]
+    [userRole, teacherActivity.module, onModuleChange]
   );
 
   const setFollowMode = useCallback(
     (mode: FollowMode) => {
+      if (userRole === 'student') {
+        setFollowModeState('following');
+        setHasUnfollowedChanges(false);
+        onModuleChange(teacherActivity.module);
+        return;
+      }
       setFollowModeState(mode);
       if (mode === 'following') {
         setHasUnfollowedChanges(false);
         onModuleChange(teacherActivity.module);
       }
     },
-    [teacherActivity.module, onModuleChange]
+    [userRole, teacherActivity.module, onModuleChange]
   );
 
   const returnToTeacher = useCallback(() => {
@@ -152,14 +150,20 @@ export const FollowTeacherProvider: React.FC<{
     onModuleChange(teacherActivity.module);
   }, [teacherActivity.module, onModuleChange]);
 
-  // If in following mode and teacher activity changes module, keep student synchronized
+  // Keep student synchronized strictly to instructor's active surface
   useEffect(() => {
-    if (userRole === 'student' && followMode === 'following') {
+    if (userRole === 'student') {
+      if (followMode !== 'following') {
+        setFollowModeState('following');
+      }
+      if (hasUnfollowedChanges) {
+        setHasUnfollowedChanges(false);
+      }
       if (activeModule !== teacherActivity.module) {
         onModuleChange(teacherActivity.module);
       }
     }
-  }, [userRole, followMode, teacherActivity.module, activeModule, onModuleChange]);
+  }, [userRole, followMode, hasUnfollowedChanges, teacherActivity.module, activeModule, onModuleChange]);
 
   return (
     <FollowTeacherContext.Provider

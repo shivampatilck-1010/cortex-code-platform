@@ -73,17 +73,13 @@ export const ClassroomHeader: React.FC = () => {
   }, [callJoinedAt]);
 
   const handleSelectSurface = (modId: ClassroomModule) => {
-    if (userRole === 'teacher') {
-      setActiveModule(modId);
-      broadcastTeacherActivity({
-        module: modId,
-        subLocation: SURFACE_TABS.find((t) => t.id === modId)?.label,
-        timestamp: Date.now(),
-      });
-    } else {
-      notifyStudentNavigation(modId);
-      setActiveModule(modId);
-    }
+    if (userRole !== 'teacher') return;
+    setActiveModule(modId);
+    broadcastTeacherActivity({
+      module: modId,
+      subLocation: SURFACE_TABS.find((t) => t.id === modId)?.label,
+      timestamp: Date.now(),
+    });
   };
 
   const handleExportNotes = async () => {
@@ -99,8 +95,9 @@ export const ClassroomHeader: React.FC = () => {
     }
   };
 
-  const backHref = classroomId ? `/classroom/${encodeURIComponent(classroomId)}` : '/classroom';
-  const teacherTabLabel = SURFACE_TABS.find((t) => t.id === teacherActivity.module)?.label || 'Stage';
+  const backHref = classroomId ? `/classroom?classroomId=${encodeURIComponent(classroomId)}` : '/classroom';
+  const activeTabInfo = SURFACE_TABS.find((t) => t.id === activeModule) || SURFACE_TABS[0];
+  const ActiveTabIcon = activeTabInfo.icon;
   const statusDotColor =
     connectionStatus === 'connected'
       ? 'bg-emerald-400'
@@ -148,76 +145,70 @@ export const ClassroomHeader: React.FC = () => {
         </div>
       </div>
 
-      {/* Center: Clean Surface Switcher (Glowing Amber Underline) */}
-      <nav
-        aria-label="Live Class Surfaces"
-        className="flex items-center space-x-1 h-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"
-      >
-        {SURFACE_TABS.map(({ id, label, icon: Icon }) => {
-          const isActive = activeModule === id;
-          const isTeacherHere = teacherActivity.module === id;
+      {/* Center: Teacher Surface Switcher OR Read-Only Student Follow Pill */}
+      {userRole === 'teacher' ? (
+        <nav
+          aria-label="Live Class Surfaces"
+          className="flex items-center space-x-1 h-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"
+        >
+          {SURFACE_TABS.map(({ id, label, icon: Icon }) => {
+            const isActive = activeModule === id;
 
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => handleSelectSurface(id)}
-              className={
-                isActive
-                  ? 'relative flex items-center space-x-1.5 px-3 h-12 whitespace-nowrap shrink-0 text-[13.5px] font-semibold tracking-[-0.01em] text-amber-400 cursor-pointer'
-                  : 'group flex items-center space-x-1.5 px-3 h-8 whitespace-nowrap shrink-0 rounded-lg text-[13.5px] font-medium tracking-[-0.01em] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] transition-colors cursor-pointer'
-              }
-            >
-              <Icon
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleSelectSurface(id)}
                 className={
                   isActive
-                    ? 'w-4 h-4 shrink-0 text-amber-400'
-                    : 'w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-300 transition-colors'
+                    ? 'relative flex items-center space-x-1.5 px-3 h-12 whitespace-nowrap shrink-0 text-[13.5px] font-semibold tracking-[-0.01em] text-amber-400 cursor-pointer'
+                    : 'group flex items-center space-x-1.5 px-3 h-8 whitespace-nowrap shrink-0 rounded-lg text-[13.5px] font-medium tracking-[-0.01em] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] transition-colors cursor-pointer'
                 }
-              />
-              <span>{label}</span>
-
-              {userRole === 'student' && isTeacherHere && !isActive && (
-                <span
-                  className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"
-                  title={`Instructor is on ${label}`}
+              >
+                <Icon
+                  className={
+                    isActive
+                      ? 'w-4 h-4 shrink-0 text-amber-400'
+                      : 'w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-300 transition-colors'
+                  }
                 />
-              )}
+                <span>{label}</span>
 
-              {isActive && (
-                <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.75)]" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+                {isActive && (
+                  <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.75)]" />
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      ) : (
+        <div
+          aria-label="Following Instructor Surface"
+          className="flex items-center space-x-2 px-3.5 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-medium text-zinc-300 whitespace-nowrap min-w-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+          <ActiveTabIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <span className="truncate">
+            Following Instructor: <strong className="text-amber-300 font-semibold">{activeTabInfo.label}</strong>
+          </span>
+        </div>
+      )}
 
-      {/* Right: Sync Status CTA & Export Notes */}
+      {/* Right: Teacher Lecture Bundle Export (Instructor Only) */}
       <div className="flex items-center space-x-2 shrink-0">
-        {userRole === 'student' && followMode === 'independent' && (
+        {userRole === 'teacher' && (
           <button
             type="button"
-            onClick={returnToTeacher}
-            className="inline-flex items-center space-x-1.5 h-8 px-3 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-300 text-xs font-medium transition cursor-pointer"
-            title={`Jump back to instructor's active surface (${teacherTabLabel})`}
+            onClick={handleExportNotes}
+            disabled={isExporting}
+            className="inline-flex items-center space-x-1.5 h-8 px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-white text-xs font-medium transition disabled:opacity-50 cursor-pointer"
+            title="Download lecture notes & code bundle"
+            aria-label="Export lecture bundle"
           >
-            <Radio className="w-3 h-3 animate-pulse" />
-            <span className="hidden md:inline">Follow {teacherTabLabel}</span>
-            <span className="md:hidden">Sync</span>
+            <Download className="w-3.5 h-3.5 text-zinc-400" />
+            <span className="hidden lg:inline">{isExporting ? 'Exporting...' : 'Export Notes'}</span>
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={handleExportNotes}
-          disabled={isExporting}
-          className="inline-flex items-center space-x-1.5 h-8 px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-white text-xs font-medium transition disabled:opacity-50 cursor-pointer"
-          title="Download lecture notes & code bundle"
-          aria-label="Export lecture bundle"
-        >
-          <Download className="w-3.5 h-3.5 text-zinc-400" />
-          <span className="hidden lg:inline">{isExporting ? 'Exporting...' : 'Export Notes'}</span>
-        </button>
       </div>
     </header>
   );

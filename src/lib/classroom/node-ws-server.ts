@@ -82,12 +82,21 @@ const roomChatHistory = new Map<string, Array<{
 }>>();
 const roomActiveTeacherModule = new Map<string, string>();
 const roomPermissions = new Map<string, Record<string, boolean>>();
+const roomBlockedUserIds = new Map<string, Set<string>>();
+const roomBlockedMicUserIds = new Map<string, Set<string>>();
+const roomBlockedCameraUserIds = new Map<string, Set<string>>();
 
 const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_MUTE_ALL',
   'TEACHER_STOP_ALL_CAMERAS',
   'TEACHER_MUTE_STUDENT',
   'TEACHER_STOP_CAMERA',
+  'TEACHER_BLOCK_STUDENT_MIC',
+  'TEACHER_UNBLOCK_STUDENT_MIC',
+  'TEACHER_BLOCK_STUDENT_CAMERA',
+  'TEACHER_UNBLOCK_STUDENT_CAMERA',
+  'TEACHER_REMOVE_STUDENT',
+  'TEACHER_UNBLOCK_STUDENT',
   'LOWER_ALL_HANDS',
   'TEACHER_END_SESSION',
   'TEACHER_REQUEST_CAMERA',
@@ -585,6 +594,25 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         // Authoritative role assignment from verified token
         const authoritativeRole = verified.role;
         const participantId = verified.userId;
+        const blockedUsers = roomBlockedUserIds.get(targetSessionId);
+        if (authoritativeRole !== 'teacher' && blockedUsers?.has(participantId)) {
+          sendJson(client.ws, {
+            version: '1.0',
+            messageId: 'rej-' + crypto.randomUUID(),
+            type: 'JOIN_REJECTED',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              code: 'BLOCKED_BY_HOST',
+              reason: 'You were removed and blocked from this live session by the instructor.',
+            },
+          });
+          try {
+            client.ws.close(4003, 'Blocked by instructor');
+          } catch {}
+          return;
+        }
+
         const finalName = (participantName && typeof participantName === 'string' && participantName.trim())
           ? participantName.trim().slice(0, 50)
           : verified.userName || 'Participant';
@@ -597,6 +625,18 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         if (typeof payload?.isMuted === 'boolean') client.isMuted = payload.isMuted;
         if (typeof payload?.isVideoOff === 'boolean') client.isVideoOff = payload.isVideoOff;
         if (typeof payload?.isScreenSharing === 'boolean') client.isScreenSharing = payload.isScreenSharing;
+        const joinPerms = roomPermissions.get(targetSessionId) || {};
+        if (authoritativeRole !== 'teacher') {
+          if (joinPerms.allowStudentMicrophone === false || roomBlockedMicUserIds.get(targetSessionId)?.has(participantId)) {
+            client.isMuted = true;
+          }
+          if (joinPerms.allowStudentCamera === false || roomBlockedCameraUserIds.get(targetSessionId)?.has(participantId)) {
+            client.isVideoOff = true;
+          }
+          if (joinPerms.allowStudentScreenShare === false) {
+            client.isScreenSharing = false;
+          }
+        }
         if (typeof payload?.isHandRaised === 'boolean') client.isHandRaised = payload.isHandRaised;
         if (typeof payload?.currentModule === 'string') client.currentModule = payload.currentModule;
 
@@ -637,9 +677,9 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         const roomPerms = {
           allowStudentMicrophone: true,
           allowStudentCamera: true,
-          allowStudentScreenShare: true,
+          allowStudentScreenShare: false,
           allowStudentChat: true,
-          allowIndependentMode: true,
+          allowIndependentMode: false,
           ...(roomPermissions.get(targetSessionId) || {}),
         };
 
@@ -680,6 +720,8 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
             permissions: roomPerms,
             chatMessages: (roomChatHistory.get(targetSessionId) || []).slice(-50),
             activeTeacherModule: roomActiveTeacherModule.get(targetSessionId) || 'meeting',
+            blockedMicUserIds: Array.from(roomBlockedMicUserIds.get(targetSessionId) || []),
+            blockedCameraUserIds: Array.from(roomBlockedCameraUserIds.get(targetSessionId) || []),
           },
         });
 
@@ -1043,10 +1085,109 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
 
         // Track live presence media state and chat history
         if (eventName === 'PARTICIPANT_MEDIA_CHANGED' && payload?.data) {
-          if (typeof payload.data.isMuted === 'boolean') client.isMuted = payload.data.isMuted;
-          if (typeof payload.data.isVideoOff === 'boolean') client.isVideoOff = payload.data.isVideoOff;
-          if (typeof payload.data.isScreenSharing === 'boolean') client.isScreenSharing = payload.data.isScreenSharing;
+          const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+          const curPerms = roomPermissions.get(client.classroomId) || {};
+          if (typeof payload.data.isMuted === 'boolean') {
+            client.isMuted = !isInstructor && (curPerms.allowStudentMicrophone === false || roomBlockedMicUserIds.get(client.classroomId)?.has(client.participantId))
+              ? true
+              : payload.data.isMuted;
+            payload.data.isMuted = client.isMuted;
+          }
+          if (typeof payload.data.isVideoOff === 'boolean') {
+            client.isVideoOff = !isInstructor && (curPerms.allowStudentCamera === false || roomBlockedCameraUserIds.get(client.classroomId)?.has(client.participantId))
+              ? true
+              : payload.data.isVideoOff;
+            payload.data.isVideoOff = client.isVideoOff;
+          }
+          if (typeof payload.data.isScreenSharing === 'boolean') {
+            client.isScreenSharing = !isInstructor && curPerms.allowStudentScreenShare === false
+              ? false
+              : payload.data.isScreenSharing;
+            payload.data.isScreenSharing = client.isScreenSharing;
+          }
           if (typeof payload.data.isHandRaised === 'boolean') client.isHandRaised = payload.data.isHandRaised;
+        } else if (eventName === 'TEACHER_MUTE_STUDENT' && payload?.data?.targetStudentId) {
+          connectedClients.forEach((other) => {
+            if ((other.classroomId === client.classroomId || other.roomId === client.classroomId) && other.participantId === payload.data.targetStudentId) {
+              other.isMuted = true;
+            }
+          });
+        } else if (eventName === 'TEACHER_STOP_CAMERA' && payload?.data?.targetStudentId) {
+          connectedClients.forEach((other) => {
+            if ((other.classroomId === client.classroomId || other.roomId === client.classroomId) && other.participantId === payload.data.targetStudentId) {
+              other.isVideoOff = true;
+            }
+          });
+        } else if (eventName === 'TEACHER_BLOCK_STUDENT_MIC' && payload?.data?.targetStudentId) {
+          const set = roomBlockedMicUserIds.get(client.classroomId) || new Set<string>();
+          set.add(payload.data.targetStudentId);
+          roomBlockedMicUserIds.set(client.classroomId, set);
+          connectedClients.forEach((other) => {
+            if ((other.classroomId === client.classroomId || other.roomId === client.classroomId) && other.participantId === payload.data.targetStudentId) {
+              other.isMuted = true;
+            }
+          });
+        } else if (eventName === 'TEACHER_UNBLOCK_STUDENT_MIC' && payload?.data?.targetStudentId) {
+          roomBlockedMicUserIds.get(client.classroomId)?.delete(payload.data.targetStudentId);
+        } else if (eventName === 'TEACHER_BLOCK_STUDENT_CAMERA' && payload?.data?.targetStudentId) {
+          const set = roomBlockedCameraUserIds.get(client.classroomId) || new Set<string>();
+          set.add(payload.data.targetStudentId);
+          roomBlockedCameraUserIds.set(client.classroomId, set);
+          connectedClients.forEach((other) => {
+            if ((other.classroomId === client.classroomId || other.roomId === client.classroomId) && other.participantId === payload.data.targetStudentId) {
+              other.isVideoOff = true;
+            }
+          });
+        } else if (eventName === 'TEACHER_UNBLOCK_STUDENT_CAMERA' && payload?.data?.targetStudentId) {
+          roomBlockedCameraUserIds.get(client.classroomId)?.delete(payload.data.targetStudentId);
+        } else if (eventName === 'TEACHER_REMOVE_STUDENT' && payload?.data?.targetStudentId) {
+          const targetId = payload.data.targetStudentId;
+          const set = roomBlockedUserIds.get(client.classroomId) || new Set<string>();
+          set.add(targetId);
+          roomBlockedUserIds.set(client.classroomId, set);
+          connectedClients.forEach((other) => {
+            if (
+              (other.classroomId === client.classroomId || other.roomId === client.classroomId) &&
+              other.participantId === targetId &&
+              other.participantRole !== 'teacher' &&
+              other.participantRole !== 'admin' &&
+              other.ws.readyState === 1
+            ) {
+              sendJson(other.ws, {
+                version: '1.0',
+                messageId: 'rem-' + crypto.randomUUID(),
+                type: 'CLASSROOM_EVENT',
+                sessionId: client.classroomId,
+                timestamp: Date.now(),
+                payload: {
+                  eventName: 'STUDENT_REMOVED_BY_HOST',
+                  data: { targetStudentId: targetId, blocked: true },
+                },
+              });
+              try {
+                other.ws.close(4003, 'Removed and blocked by instructor');
+              } catch {}
+            }
+          });
+          const leftNotice = JSON.stringify({
+            version: '1.0',
+            messageId: 'left-' + crypto.randomUUID(),
+            type: 'PARTICIPANT_LEFT',
+            sessionId: client.classroomId,
+            timestamp: Date.now(),
+            payload: { participantId: targetId, reason: 'removed_by_host' },
+          });
+          connectedClients.forEach((other) => {
+            if (
+              other !== client &&
+              (other.classroomId === client.classroomId || other.roomId === client.classroomId) &&
+              other.ws.readyState === 1
+            ) {
+              try { other.ws.send(leftNotice); } catch {}
+            }
+          });
+        } else if (eventName === 'TEACHER_UNBLOCK_STUDENT' && payload?.data?.targetStudentId) {
+          roomBlockedUserIds.get(client.classroomId)?.delete(payload.data.targetStudentId);
         } else if (eventName === 'HAND_RAISED' && payload?.data) {
           if (typeof payload.data.isRaised === 'boolean') client.isHandRaised = payload.data.isRaised;
         } else if (eventName === 'SCREEN_SHARE_CHANGED' && payload?.data) {

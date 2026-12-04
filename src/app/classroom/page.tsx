@@ -400,7 +400,13 @@ export default function ClassroomHubPage() {
       if (Array.isArray(data.classrooms)) {
         setClassrooms(data.classrooms);
         if (data.classrooms.length > 0 && !selectedClassroom) {
-          setSelectedClassroom(data.classrooms[0]);
+          const qRoom = typeof window !== 'undefined'
+            ? (new URLSearchParams(window.location.search).get('classroomId') || new URLSearchParams(window.location.search).get('roomId'))
+            : null;
+          const matchingRoom = qRoom
+            ? data.classrooms.find((c: Classroom) => c.id === qRoom || c.id.toUpperCase() === qRoom.toUpperCase())
+            : null;
+          setSelectedClassroom(matchingRoom || data.classrooms[0]);
         }
       }
     } catch (err) {
@@ -601,6 +607,15 @@ export default function ClassroomHubPage() {
       const tokenQuery = qToken ? `?sebToken=${encodeURIComponent(qToken)}` : '';
       router.push(`/classroom/${targetRoom}/assignments/${qAssignmentId}/solve${tokenQuery}`);
       return;
+    }
+
+    if (qClassroomId && classrooms.length > 0 && (!selectedClassroom || selectedClassroom.id.toUpperCase() !== qClassroomId.toUpperCase())) {
+      const foundByParam = classrooms.find(
+        (c) => c.id === qClassroomId || c.id.toUpperCase() === qClassroomId.toUpperCase()
+      );
+      if (foundByParam && !selectedClassroom) {
+        setSelectedClassroom(foundByParam);
+      }
     }
 
     if (qExamId) {

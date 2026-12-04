@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   Video,
   VideoOff,
+  UserX,
+  Lock,
 } from 'lucide-react';
 
 interface ParticipantVideoTileProps {
@@ -32,6 +34,9 @@ interface ParticipantVideoTileProps {
   onMuteStudent?: () => void;
   onRequestUnmute?: () => void;
   onStopStudentCamera?: () => void;
+  onBlockStudentMic?: () => void;
+  onBlockStudentCamera?: () => void;
+  onRemoveStudent?: () => void;
   isTeacherModerator?: boolean;
   compact?: boolean;
   className?: string;
@@ -57,6 +62,9 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
   onMuteStudent,
   onRequestUnmute,
   onStopStudentCamera,
+  onBlockStudentMic,
+  onBlockStudentCamera,
+  onRemoveStudent,
   isTeacherModerator = false,
   compact = false,
   className = '',
@@ -158,7 +166,7 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
 
       {/* Top-Right Hover Toolbar (Pin & Host Quick Controls) */}
       <div className="absolute top-3 right-3 flex items-center space-x-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-10">
-        {isTeacherModerator && !isLocal && !isScreenShare && (
+        {isTeacherModerator && !isLocal && !isScreenShare && participant.role === 'student' && (
           <>
             {!participant.isMuted && onMuteStudent ? (
               <button
@@ -188,6 +196,47 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
                 title={`Turn off ${participant.name}'s camera`}
               >
                 <VideoOff className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {onBlockStudentMic && (
+              <button
+                type="button"
+                onClick={onBlockStudentMic}
+                className={`p-1.5 rounded-full border transition cursor-pointer ${
+                  participant.micBlockedByHost
+                    ? 'bg-red-500/80 border-red-400 text-white'
+                    : 'bg-black/70 hover:bg-amber-500/80 border-white/10 text-zinc-200 hover:text-black'
+                }`}
+                title={participant.micBlockedByHost ? `Allow ${participant.name}'s mic` : `Block ${participant.name}'s mic`}
+              >
+                <Lock className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {onBlockStudentCamera && (
+              <button
+                type="button"
+                onClick={onBlockStudentCamera}
+                className={`p-1.5 rounded-full border transition cursor-pointer ${
+                  participant.cameraBlockedByHost
+                    ? 'bg-red-500/80 border-red-400 text-white'
+                    : 'bg-black/70 hover:bg-amber-500/80 border-white/10 text-zinc-200 hover:text-black'
+                }`}
+                title={participant.cameraBlockedByHost ? `Allow ${participant.name}'s camera` : `Block ${participant.name}'s camera`}
+              >
+                <VideoOff className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {onRemoveStudent && (
+              <button
+                type="button"
+                onClick={onRemoveStudent}
+                className="p-1.5 rounded-full bg-black/70 hover:bg-red-600 border border-white/10 text-red-300 hover:text-white transition cursor-pointer"
+                title={`Block & remove ${participant.name} from live class`}
+              >
+                <UserX className="w-3.5 h-3.5" />
               </button>
             )}
           </>
@@ -232,9 +281,17 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
                 ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-300'
                 : 'bg-black/60 border-white/[0.08] text-zinc-300'
             }`}
-            title={participant.isMuted ? 'Muted' : 'Microphone on'}
+            title={
+              participant.micBlockedByHost
+                ? 'Microphone blocked by host'
+                : participant.isMuted
+                ? 'Muted'
+                : 'Microphone on'
+            }
           >
-            {participant.isMuted ? (
+            {participant.micBlockedByHost ? (
+              <Lock className="w-3 h-3" />
+            ) : participant.isMuted ? (
               <MicOff className="w-3.5 h-3.5" />
             ) : showActivePulse ? (
               <span className="flex items-end space-x-0.5 h-3">

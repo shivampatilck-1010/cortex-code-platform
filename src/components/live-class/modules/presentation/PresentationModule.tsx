@@ -323,8 +323,9 @@ export const PresentationModule: React.FC = () => {
     [isTeacher, broadcastTeacherActivity, deck.slides, session?.id]
   );
 
-  // Slide Navigation Handlers
+  // Slide Navigation Handlers (Instructor-driven)
   const handleNextSlide = () => {
+    if (!isTeacher) return;
     const totalSlides = deck?.slides?.length ?? 0;
     if (currentSlideIndex < totalSlides - 1) {
       const nextIndex = currentSlideIndex + 1;
@@ -338,6 +339,7 @@ export const PresentationModule: React.FC = () => {
   };
 
   const handlePrevSlide = () => {
+    if (!isTeacher) return;
     if (currentSlideIndex > 0) {
       const prevIndex = currentSlideIndex - 1;
       const prevSlide = deck?.slides?.[prevIndex];
@@ -350,6 +352,7 @@ export const PresentationModule: React.FC = () => {
   };
 
   const handleSelectSlide = (slideId: string) => {
+    if (!isTeacher) return;
     const currentSlides = deck?.slides || [];
     const idx = currentSlides.findIndex((s) => s.id === slideId);
     if (idx >= 0 && idx !== currentSlideIndex) {
@@ -636,9 +639,11 @@ export const PresentationModule: React.FC = () => {
       }
 
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        if (!isTeacher) return;
         e.preventDefault();
         handleNextSlide();
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (!isTeacher) return;
         e.preventDefault();
         handlePrevSlide();
       } else if (e.key === 'Escape') {
@@ -725,8 +730,8 @@ export const PresentationModule: React.FC = () => {
       {/* Top Presentation Toolbar */}
       <div className="h-11 border-b border-[#282A36] bg-[#111216] px-4 flex items-center justify-between shrink-0">
         <div className="flex items-center space-x-3">
-          {/* Thumbnails Sidebar Toggle */}
-          {!isFullscreen && (
+          {/* Thumbnails Sidebar Toggle (Instructor only) */}
+          {isTeacher && !isFullscreen && (
             <button
               onClick={() => setShowThumbnails((prev) => !prev)}
               className={`p-1.5 rounded transition-colors ${
@@ -751,24 +756,31 @@ export const PresentationModule: React.FC = () => {
             Slide {currentSlideIndex + 1} of {deck?.slides?.length || 1}
           </span>
 
-          {/* Persistence Save Indicator */}
-          <span
-            className={`text-[10px] font-mono px-2 py-0.5 rounded-full flex items-center space-x-1 border ${
-              saveStatus === 'Saved'
-                ? 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/25'
-                : saveStatus === 'Saving...'
-                ? 'text-[#FF9100] bg-[#FF9100]/10 border-[#FF9100]/25'
-                : 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/25'
-            }`}
-          >
-            {saveStatus === 'Saved' && <Check className="w-3 h-3 mr-0.5" />}
-            <span>{saveStatus}</span>
-          </span>
-
+          {/* Persistence Save Indicator (Instructor only) */}
           {isTeacher && (
+            <span
+              className={`text-[10px] font-mono px-2 py-0.5 rounded-full flex items-center space-x-1 border ${
+                saveStatus === 'Saved'
+                  ? 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/25'
+                  : saveStatus === 'Saving...'
+                  ? 'text-[#FF9100] bg-[#FF9100]/10 border-[#FF9100]/25'
+                  : 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/25'
+              }`}
+            >
+              {saveStatus === 'Saved' && <Check className="w-3 h-3 mr-0.5" />}
+              <span>{saveStatus}</span>
+            </span>
+          )}
+
+          {isTeacher ? (
             <span className="hidden sm:inline-flex items-center space-x-1 text-[11px] font-mono text-[#06B6D4] bg-[#06B6D4]/10 border border-[#06B6D4]/20 px-2 py-0.5 rounded-full">
               <Radio className="w-3 h-3 animate-pulse" />
               <span>Broadcasting Live</span>
+            </span>
+          ) : (
+            <span className="hidden sm:inline-flex items-center space-x-1.5 text-[11px] text-amber-300 bg-amber-400/10 border border-amber-400/20 px-2.5 py-0.5 rounded-full">
+              <Radio className="w-3 h-3 animate-pulse" />
+              <span>Following Instructor</span>
             </span>
           )}
         </div>
@@ -911,8 +923,8 @@ export const PresentationModule: React.FC = () => {
 
       {/* Main Workspace Body: Thumbnails Sidebar + Slide Stage */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Thumbnails Panel */}
-        {showThumbnails && !isFullscreen && (
+        {/* Left Thumbnails Panel (Instructor only) */}
+        {isTeacher && showThumbnails && !isFullscreen && (
           <SlideThumbnailList
             slides={deck.slides}
             activeSlideId={deck.activeSlideId}
@@ -1037,43 +1049,57 @@ export const PresentationModule: React.FC = () => {
       )}
 
       {/* Slide Navigation Bottom Strip */}
-      <div className="h-14 border-t border-[#282A36] bg-[#111216] px-6 flex items-center justify-between shrink-0">
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={handlePrevSlide}
-            disabled={currentSlideIndex === 0}
-            className="flex items-center space-x-1 px-3 py-1.5 rounded-lg border border-[#282A36] text-xs font-medium text-white hover:bg-[#1D1F27] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-            title="Previous Slide (Left Arrow)"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            <span>Previous</span>
-          </button>
-          <button
-            onClick={handleNextSlide}
-            disabled={currentSlideIndex === (deck?.slides?.length ?? 1) - 1}
-            className="flex items-center space-x-1 px-3 py-1.5 rounded-lg border border-[#282A36] text-xs font-medium text-white hover:bg-[#1D1F27] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-            title="Next Slide (Right Arrow / Space)"
-          >
-            <span>Next Slide</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+      <div className="h-12 border-t border-white/[0.08] bg-[#0B0C0E] px-6 flex items-center justify-between shrink-0">
+        {isTeacher ? (
+          <>
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={handlePrevSlide}
+                disabled={currentSlideIndex === 0}
+                className="flex items-center space-x-1 px-3 py-1.5 rounded-lg border border-[#282A36] text-xs font-medium text-white hover:bg-[#1D1F27] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                title="Previous Slide (Left Arrow)"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Previous</span>
+              </button>
+              <button
+                onClick={handleNextSlide}
+                disabled={currentSlideIndex === (deck?.slides?.length ?? 1) - 1}
+                className="flex items-center space-x-1 px-3 py-1.5 rounded-lg border border-[#282A36] text-xs font-medium text-white hover:bg-[#1D1F27] disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+                title="Next Slide (Right Arrow / Space)"
+              >
+                <span>Next Slide</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
 
-        {/* Thumbnail Dots */}
-        <div className="flex items-center space-x-2">
-          {deck.slides.map((s, idx) => (
-            <button
-              key={s.id}
-              onClick={() => handleSelectSlide(s.id)}
-              className={`w-2.5 h-2.5 rounded-full transition-all ${
-                idx === currentSlideIndex
-                  ? 'bg-[#06B6D4] scale-125'
-                  : 'bg-[#282A36] hover:bg-[#71717A]'
-              }`}
-              title={`Jump to Slide ${idx + 1}: ${s.title}`}
-            />
-          ))}
-        </div>
+            {/* Thumbnail Dots */}
+            <div className="flex items-center space-x-2">
+              {deck.slides.map((s, idx) => (
+                <button
+                  key={s.id}
+                  onClick={() => handleSelectSlide(s.id)}
+                  className={`w-2.5 h-2.5 rounded-full transition-all cursor-pointer ${
+                    idx === currentSlideIndex
+                      ? 'bg-[#06B6D4] scale-125'
+                      : 'bg-[#282A36] hover:bg-[#71717A]'
+                  }`}
+                  title={`Jump to Slide ${idx + 1}: ${s.title}`}
+                />
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="w-full flex items-center justify-between text-xs text-zinc-400">
+            <span className="inline-flex items-center space-x-2">
+              <Radio className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+              <span>Slides are synchronized with your instructor</span>
+            </span>
+            <span className="text-zinc-500 font-mono">
+              Slide {currentSlideIndex + 1} / {deck?.slides?.length || 1}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Import / Export Modal */}

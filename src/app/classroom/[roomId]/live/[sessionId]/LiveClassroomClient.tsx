@@ -45,6 +45,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
     respondToMediaRequest,
     hasJoinedCall,
     sessionEndedByHost,
+    blockedByHost,
   } = useClassroom();
 
   if (authStatus === 'loading') {
@@ -101,7 +102,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
               Log In to Cortex
             </button>
             <button
-              onClick={() => router.push(`/classroom/${roomId}`)}
+              onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')}
               className="w-full py-2 px-4 rounded-full text-zinc-400 hover:text-white text-xs transition cursor-pointer"
             >
               Back to Classroom
@@ -125,7 +126,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
           </div>
           <div className="pt-2">
             <button
-              onClick={() => router.push(`/classroom/${roomId}`)}
+              onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')}
               className="inline-flex items-center space-x-2 py-2.5 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white font-medium text-xs transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -162,6 +163,33 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
     );
   }
 
+  if (blockedByHost) {
+    return (
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
+        <div className="bg-[#111216] border border-red-500/25 rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
+          <div className="w-12 h-12 rounded-full bg-red-500/15 border border-red-500/25 text-red-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Removed from live class</h2>
+            <p className="text-xs text-zinc-400">
+              You were removed and blocked from rejoining this live session by the instructor.
+            </p>
+          </div>
+          <div className="pt-2">
+            <button
+              onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')}
+              className="inline-flex items-center space-x-2 py-2.5 px-6 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Return to Classroom</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (sessionEndedByHost) {
     return (
       <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
@@ -175,7 +203,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
           </div>
           <div className="pt-2">
             <button
-              onClick={() => router.push(`/classroom/${roomId}`)}
+              onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')}
               className="inline-flex items-center space-x-2 py-2.5 px-6 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />

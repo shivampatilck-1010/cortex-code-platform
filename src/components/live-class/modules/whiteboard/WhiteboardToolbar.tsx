@@ -40,6 +40,7 @@ import {
 
 interface WhiteboardToolbarProps {
   document: WhiteboardDocument;
+  readOnly?: boolean;
   selectedTool: WhiteboardTool;
   background: BackgroundType;
   zoom: number;
@@ -72,6 +73,7 @@ interface WhiteboardToolbarProps {
 
 export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
   document: doc,
+  readOnly = false,
   selectedTool,
   background,
   zoom,
@@ -135,6 +137,65 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
     }
     setIsEditingTitle(false);
   };
+
+  if (readOnly) {
+    return (
+      <div className="absolute top-2 left-2 right-2 z-20 flex items-center justify-between gap-2 pointer-events-none select-none max-w-[calc(100%-16px)]">
+        <div className="flex items-center space-x-2 px-3 py-1.5 rounded-xl border border-white/[0.08] bg-[#111216]/95 backdrop-blur-md shadow-2xl pointer-events-auto text-xs">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+          <span className="font-semibold text-white truncate max-w-[200px]">{doc.title}</span>
+          <span className="text-zinc-500">·</span>
+          <span className="text-zinc-400">
+            Page {currentPageNum}/{doc.pages?.length || 1} (Following Instructor)
+          </span>
+        </div>
+
+        <div className="flex items-center space-x-1 p-1 rounded-xl border border-white/[0.08] bg-[#111216]/95 backdrop-blur-md shadow-2xl pointer-events-auto shrink-0">
+          <button
+            onClick={onZoomOut}
+            className="p-1.5 text-[#A1A1AA] hover:text-white transition-colors rounded-lg cursor-pointer"
+            title="Zoom Out"
+            aria-label="Zoom Out"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <span className="font-mono text-[11px] text-[#A1A1AA] px-1">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            onClick={onZoomIn}
+            className="p-1.5 text-[#A1A1AA] hover:text-white transition-colors rounded-lg cursor-pointer"
+            title="Zoom In"
+            aria-label="Zoom In"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={onZoomFit}
+            className="p-1.5 text-[#A1A1AA] hover:text-white transition-colors rounded-lg cursor-pointer"
+            title="Fit to Screen"
+            aria-label="Fit to Screen"
+          >
+            <Maximize className="w-3.5 h-3.5" />
+          </button>
+          {onToggleFullscreen && (
+            <button
+              onClick={onToggleFullscreen}
+              className={`p-1.5 transition-colors rounded-lg cursor-pointer ${
+                isFullscreen
+                  ? 'bg-[#06B6D4]/20 text-[#06B6D4] border border-[#06B6D4]/40'
+                  : 'text-[#A1A1AA] hover:text-white'
+              }`}
+              title={isFullscreen ? 'Exit Full Screen (Esc)' : 'Enter Full Screen'}
+              aria-label={isFullscreen ? 'Exit Full Screen' : 'Enter Full Screen'}
+            >
+              {isFullscreen ? <Minimize className="w-3.5 h-3.5" /> : <Focus className="w-3.5 h-3.5" />}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="absolute top-2 left-2 right-2 z-20 flex items-center justify-between gap-1 pointer-events-none select-none max-w-[calc(100%-16px)]">

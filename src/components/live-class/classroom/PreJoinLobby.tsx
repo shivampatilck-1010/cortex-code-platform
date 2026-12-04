@@ -82,7 +82,7 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
         <div className="flex items-center space-x-3 min-w-0">
           <button
             type="button"
-            onClick={() => router.push(`/classroom/${encodeURIComponent(roomId)}`)}
+            onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')}
             className="inline-flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -287,33 +287,37 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
                 Join now
               </button>
 
-              <button
-                type="button"
-                onClick={handleJoinWithCode}
-                className="inline-flex items-center space-x-2 h-11 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 text-sm font-medium transition-colors cursor-pointer"
-              >
-                <Code2 className="w-4 h-4 text-zinc-400" />
-                <span>Join in Code Studio</span>
-              </button>
+              {userRole === 'teacher' && (
+                <button
+                  type="button"
+                  onClick={handleJoinWithCode}
+                  className="inline-flex items-center space-x-2 h-11 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 text-sm font-medium transition-colors cursor-pointer"
+                >
+                  <Code2 className="w-4 h-4 text-zinc-400" />
+                  <span>Join in Code Studio</span>
+                </button>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopyInvite}
-              className="inline-flex items-center space-x-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
-            >
-              {copiedLink ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">Invite link copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy joining link for participants</span>
-                </>
-              )}
-            </button>
+            {userRole === 'teacher' && (
+              <button
+                type="button"
+                onClick={handleCopyInvite}
+                className="inline-flex items-center space-x-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span className="text-emerald-300">Invite link copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy joining link for participants</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </main>
