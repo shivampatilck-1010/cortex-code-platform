@@ -1545,10 +1545,10 @@ class CppInterpreter {
   private recursionStack: string[] = [];
   private recursionCounter = 0;
 
-  constructor(ast: ProgramAST, language: 'c' | 'cpp', stdin: string, sessionId: string) {
+  constructor(ast: ProgramAST, language: 'c' | 'cpp', stdin: string, sessionId: string, fileName?: string) {
     this.ast = ast;
     this.language = language;
-    this.fileName = language === 'c' ? 'main.c' : 'main.cpp';
+    this.fileName = fileName || (language === 'c' ? 'main.c' : 'main.cpp');
     this.sessionId = sessionId;
     this.stdinTokens = stdin.trim() ? stdin.trim().split(/\s+/) : [];
     this.buildVTables();
@@ -3274,14 +3274,16 @@ class CppInterpreter {
 export function traceCppProgram(
   code: string,
   language: 'c' | 'cpp',
-  stdin = ''
+  stdin = '',
+  fileName?: string
 ): TraceSession {
   const sessionId = `trace_${language}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const resolvedFileName = fileName || (language === 'c' ? 'main.c' : 'main.cpp');
   try {
     const { tokens } = tokenize(code);
     const parser = new Parser(tokens);
     const ast = parser.parseProgram();
-    const interpreter = new CppInterpreter(ast, language, stdin, sessionId);
+    const interpreter = new CppInterpreter(ast, language, stdin, sessionId, resolvedFileName);
     return interpreter.run();
   } catch (err: any) {
     const msg = err?.message || 'Failed to parse C/C++ source';
@@ -3295,7 +3297,7 @@ export function traceCppProgram(
           sessionId,
           timestamp: Date.now(),
           type: 'program_start',
-          file: language === 'c' ? 'main.c' : 'main.cpp',
+          file: resolvedFileName,
           line: 1,
         },
         {
@@ -3304,7 +3306,7 @@ export function traceCppProgram(
           sessionId,
           timestamp: Date.now(),
           type: 'exception',
-          file: language === 'c' ? 'main.c' : 'main.cpp',
+          file: resolvedFileName,
           line: 1,
           exception: { type: 'ParseError', message: msg, line: 1 },
         },
@@ -3314,7 +3316,7 @@ export function traceCppProgram(
           sessionId,
           timestamp: Date.now(),
           type: 'program_end',
-          file: language === 'c' ? 'main.c' : 'main.cpp',
+          file: resolvedFileName,
           line: 1,
         },
       ],

@@ -674,6 +674,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
 
                   <button
                     type="button"
+                    data-testid="ide-visualize-btn"
                     onClick={() =>
                       onChangeEditorLayoutMode(
                         editorLayoutMode === 'code' ? 'split' : 'code'

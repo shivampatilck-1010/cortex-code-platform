@@ -28,6 +28,8 @@ import { CallStackInspector } from './CallStackInspector';
 import { StructureRenderer, SelectedElementInfo } from './StructureRenderer';
 import { TimelineControls } from './TimelineControls';
 
+const EMPTY_EVENTS: TraceEvent[] = [];
+
 interface CodeVisualizationWorkspaceProps {
   traceSession: TraceSession | null;
   isLoading: boolean;
@@ -36,6 +38,7 @@ interface CodeVisualizationWorkspaceProps {
   onRunTrace: () => void;
   onStepChange?: (line: number) => void;
   showSourcePane?: boolean;
+  activeFileName?: string;
 }
 
 export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProps> = ({
@@ -46,6 +49,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   onRunTrace,
   onStepChange,
   showSourcePane = false,
+  activeFileName,
 }) => {
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<'canvas' | 'state' | 'callstack' | 'output'>('canvas');
@@ -58,19 +62,17 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const [predictionAnswered, setPredictionAnswered] = useState<boolean>(false);
   const [isPredictionCorrect, setIsPredictionCorrect] = useState<boolean | null>(null);
 
-  const events = traceSession?.events || [];
+  const events = traceSession?.events ?? EMPTY_EVENTS;
   const totalSteps = events.length;
 
-  // Reset step index, playback, and selection when a new trace session arrives
+  // Reset step index, playback, and selection when a new trace session or active file arrives
   useEffect(() => {
-    if (traceSession && traceSession.events.length > 0) {
-      setCurrentStepIndex(0);
-      setIsPlaying(false);
-      setSelectedElement(null);
-      setPredictionAnswered(false);
-      setIsPredictionCorrect(null);
-    }
-  }, [traceSession?.sessionId]);
+    setCurrentStepIndex(0);
+    setIsPlaying(false);
+    setSelectedElement(null);
+    setPredictionAnswered(false);
+    setIsPredictionCorrect(null);
+  }, [traceSession?.sessionId, traceSession, activeFileName]);
 
   // Reconstruct deterministic execution state at currentStepIndex + merge event structureHints & enhanced Python/JS/TS extractors
   const snapshot: ExecutionStateSnapshot = useMemo(() => {
@@ -469,17 +471,23 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     return null;
   }, [events, currentStepIndex, totalSteps]);
 
+  const isTraceSupported = hasTracingSupport(language);
+  const matrixInfo = LANGUAGE_SUPPORT_MATRIX.find((m) => m.language === language.toLowerCase());
+
   // Notify parent on step change for editor line synchronization
   useEffect(() => {
-    if (snapshot.currentLine && onStepChange) {
+    if (
+      traceSession &&
+      traceSession.events.length > 0 &&
+      isTraceSupported &&
+      snapshot.currentLine &&
+      onStepChange
+    ) {
       onStepChange(snapshot.currentLine);
     }
     setPredictionAnswered(false);
     setIsPredictionCorrect(null);
-  }, [snapshot.currentLine, onStepChange, currentStepIndex]);
-
-  const isTraceSupported = hasTracingSupport(language);
-  const matrixInfo = LANGUAGE_SUPPORT_MATRIX.find((m) => m.language === language.toLowerCase());
+  }, [snapshot.currentLine, onStepChange, currentStepIndex, traceSession, isTraceSupported]);
 
   // Source Code Split Lines
   const sourceLines = useMemo(() => sourceCode.split('\n'), [sourceCode]);
@@ -544,14 +552,19 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     return deduped;
   }, [targetPredictionVar, nextVal, currentVal, currentStepIndex]);
 
-  // If language does not support tracing, display honest status message
-  if (!isTraceSupported && (!traceSession || traceSession.events.length === 0)) {
+  // If language does not support tracing, display honest status message unconditionally
+  if (!isTraceSupported) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA] select-text">
         <Cpu className="w-10 h-10 mb-3 text-[#FF9100]/60" />
         <h3 className="text-sm font-semibold text-white mb-1">
           Internal Tracing Unavailable for {matrixInfo?.name || language}
         </h3>
+        {activeFileName && (
+          <div className="text-[11px] font-mono text-[#A1A1AA] mb-2">
+            Active file: {activeFileName}
+          </div>
+        )}
         <p className="text-xs max-w-md text-[#71717A] leading-relaxed mb-4 font-mono">
           Program execution is available; internal visualization is not supported by this runtime yet.
         </p>
@@ -566,14 +579,34 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     );
   }
 
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA]">
+        <RefreshCw className="w-8 h-8 mb-3 text-[#06B6D4] animate-spin" />
+        <p className="text-xs font-mono text-white font-semibold">
+          Executing in Sandbox &amp; Recording Runtime Events...
+        </p>
+        <p className="text-[11px] text-[#71717A] mt-1 font-mono">
+          {activeFileName ? `Tracing ${activeFileName}` : 'Introspecting frames, call stacks, and memory mutations'}
+        </p>
+      </div>
+    );
+  }
+
   // Empty state before trace execution
-  if (!traceSession && !isLoading) {
+  if (!traceSession) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA]">
         <Database className="w-12 h-12 mb-3 text-[#06B6D4]/40" />
         <h3 className="text-sm font-semibold text-white mb-1">
           Live Code Execution Visualizer
         </h3>
+        {activeFileName && (
+          <div className="text-[11px] font-mono text-[#06B6D4] mb-1.5">
+            {activeFileName}
+          </div>
+        )}
         <p className="text-xs max-w-md text-[#71717A] leading-relaxed mb-5 font-mono">
           Run your {matrixInfo?.name || 'Python'} program with runtime event tracing to inspect variables, call stacks, memory mutations, and data structures step by step.
         </p>
@@ -582,23 +615,30 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
           className="inline-flex items-center space-x-2 px-4 py-2 bg-[#06B6D4] hover:bg-[#0891B2] text-black font-semibold font-mono text-xs rounded-md shadow-md transition"
         >
           <Play className="w-4 h-4 fill-current" />
-          <span>Execute & Visualize Trace</span>
+          <span>Execute &amp; Visualize Trace</span>
         </button>
       </div>
     );
   }
 
-  // Loading state
-  if (isLoading) {
+  // Empty-events trace state (e.g., blank or comment-only file)
+  if (traceSession.events.length === 0) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA]">
-        <RefreshCw className="w-8 h-8 mb-3 text-[#06B6D4] animate-spin" />
-        <p className="text-xs font-mono text-white font-semibold">
-          Executing in Sandbox & Recording Runtime Events...
+        <Database className="w-10 h-10 mb-3 text-[#71717A]" />
+        <h3 className="text-sm font-semibold text-white mb-1">
+          No Executable Trace Steps{activeFileName ? ` in ${activeFileName}` : ''}
+        </h3>
+        <p className="text-xs max-w-md text-[#71717A] leading-relaxed mb-4 font-mono">
+          Add executable statements in {activeFileName || 'this file'} and run Re-trace to inspect runtime steps.
         </p>
-        <p className="text-[11px] text-[#71717A] mt-1 font-mono">
-          Introspecting frames, call stacks, and memory mutations
-        </p>
+        <button
+          onClick={onRunTrace}
+          className="inline-flex items-center space-x-2 px-3.5 py-1.5 bg-[#1C1D22] hover:bg-[#272930] text-[#E6EDF3] border border-[#2D303A] font-semibold font-mono text-xs rounded-md transition"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Re-trace</span>
+        </button>
       </div>
     );
   }
@@ -613,6 +653,11 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             <span className="w-1.5 h-1.5 rounded-full bg-[#06B6D4]" />
             <span>Trace Active</span>
           </span>
+          {activeFileName && (
+            <span className="px-1.5 py-0.5 rounded bg-[#181920] border border-[#252730] text-[10px] font-mono text-[#A1A1AA] truncate max-w-[140px]">
+              {activeFileName}
+            </span>
+          )}
           <button
             onClick={onRunTrace}
             disabled={isLoading}
