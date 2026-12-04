@@ -195,6 +195,7 @@ export default function ClassroomHubPage() {
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [selectedClassroom, setSelectedClassroom] = useState<Classroom | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
+  const notificationWrapperRef = useRef<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<'stream' | 'people' | 'assignments' | 'examinations' | 'teams' | 'grades' | 'resources' | 'leaderboard' | 'analytics' | 'settings'>('stream');
   const [isLoading, setIsLoading] = useState(true);
 
@@ -494,6 +495,12 @@ export default function ClassroomHubPage() {
 
   // Direct tab navigation upon clicking notification
   const handleSelectNotification = (notif: Notification) => {
+    if (notif.classroomId && notif.classroomId !== selectedClassroom?.id) {
+      const targetClass = classrooms.find((c) => c.id === notif.classroomId);
+      if (targetClass) {
+        setSelectedClassroom(targetClass);
+      }
+    }
     if (notif.data?.tab) {
       setActiveTab(notif.data.tab as any);
     } else {
@@ -571,6 +578,20 @@ export default function ClassroomHubPage() {
       console.error('Error fetching classroom sub-data', err);
     }
   };
+
+  useEffect(() => {
+    if (!showNotifications) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        notificationWrapperRef.current &&
+        !notificationWrapperRef.current.contains(event.target as Node)
+      ) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showNotifications]);
 
   useEffect(() => {
     if (profileLoaded && currentUserId) {
@@ -1713,15 +1734,23 @@ export default function ClassroomHubPage() {
           </div>
 
           {/* Notifications */}
-          <div className="relative">
+          <div ref={notificationWrapperRef} className="relative">
             <button
+              type="button"
               onClick={() => setShowNotifications((p) => !p)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1c22] transition relative"
+              className={`p-1.5 rounded-lg transition-colors relative ${
+                showNotifications
+                  ? 'bg-white/[0.08] text-zinc-100'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+              }`}
               title="Notifications"
+              aria-label="Notifications"
+              aria-expanded={showNotifications}
+              aria-haspopup="dialog"
             >
               <Bell className="w-4 h-4" />
               {unreadNotifCount > 0 && (
-                <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-[#FF9100] text-black shadow-md shadow-[#FF9100]/30 animate-pulse">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full text-[10px] font-semibold bg-[#FF9100] text-black leading-none tabular-nums ring-2 ring-[#0a0b0e]">
                   {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
                 </span>
               )}
