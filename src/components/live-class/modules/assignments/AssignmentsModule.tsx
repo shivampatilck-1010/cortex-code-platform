@@ -874,7 +874,6 @@ export const AssignmentsModule: React.FC = () => {
       <GradingDrawer
         isOpen={isGradingDrawerOpen}
         onClose={() => setIsGradingDrawerOpen(false)}
-        classroomId={classroomId}
         assignment={selectedAssignment}
         submissions={submissions}
         onSaveGrade={handleSaveGrade}

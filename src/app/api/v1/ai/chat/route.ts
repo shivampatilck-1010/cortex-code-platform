@@ -1,14 +1,15 @@
 import { ClassroomAuth } from "@/lib/classroom/auth";
 import { classroomDb } from "@/lib/classroom/db";
-import { AIPolicy } from "@/lib/classroom/models";
-import {
-  buildStudentPolicyInstruction,
-  callGeminiText,
-  generateOfflineStudentHint,
-  resolveGeminiApiKey,
-} from "@/lib/classroom/ai-helpers";
 import { NextRequest, NextResponse } from 'next/server';
 import { aiRateLimiter } from '@/lib/execution/rate-limiter';
+import { getRuntimeVar } from '@/lib/env';
+
+const CANDIDATE_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-flash-latest',
+  'gemini-2.0-flash',
+];
+
 
 async function readJsonBody(req: NextRequest, maxSize: number = 512 * 1024) {
   const text = await req.text();
@@ -22,6 +23,9 @@ export async function POST(req: NextRequest) {
     if (!contentType.includes("application/json")) {
       return NextResponse.json({ error: "Invalid Content-Type" }, { status: 415 });
     }
+
+    
+    
 
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) {
@@ -37,28 +41,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let body: any;
+    let body;
     try {
       body = await readJsonBody(req);
-    } catch (err: any) {
+    } catch(err: any) {
       if (err.message === "Payload too large") return NextResponse.json({ error: "Payload too large" }, { status: 413 });
       return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
     }
 
-    const {
-      userMessage = "",
-      code = "",
-      language = "javascript",
-      classroomId,
-      assignmentId,
-      stderr = "",
-      failedTestSummary = "",
-      problemTitle = "",
-    } = body;
-
-    let effectivePolicy: AIPolicy = 'full';
-    let assignmentTitle = problemTitle;
-    let assignmentDescription = '';
+    const { userMessage = "", code = "", language = "javascript", classroomId, assignmentId } = body as any;
 
     if (classroomId) {
       const membershipResult = await ClassroomAuth.verifyClassroomMembership(user, classroomId);
@@ -66,20 +57,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Not a member of this classroom." }, { status: 403 });
       }
 
-      const classroom = await classroomDb.getClassroom(classroomId);
       if (assignmentId) {
         const assignment = await classroomDb.getAssignment(assignmentId);
         if (!assignment || assignment.classroomId !== classroomId) {
           return NextResponse.json({ error: "Assignment not found in this classroom." }, { status: 404 });
         }
 
-        assignmentTitle = assignment.title || problemTitle;
-        assignmentDescription = (assignment.description || assignment.instructions || '').slice(0, 1000);
-
         const isTeacher = membershipResult.role === "teacher" || membershipResult.role === "admin";
-        const policy: AIPolicy = assignment.aiPolicy || classroom?.settings?.defaultAIPolicy || "hints_only";
         if (!isTeacher) {
-          effectivePolicy = policy;
+          const policy = assignment.aiPolicy || "hints_only";
           if (policy === "disabled") {
             return NextResponse.json(
               { error: "AI assistance has been disabled by your instructor for this assignment." },
@@ -90,69 +76,56 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const codeSnippet = (code || "").slice(0, 5000);
-    const msg = (userMessage || "").slice(0, 1000);
-    const stderrSnippet = typeof stderr === 'string' ? stderr.slice(0, 1500) : '';
-    const testSnippet = typeof failedTestSummary === 'string' ? failedTestSummary.slice(0, 800) : '';
-
-    const key = resolveGeminiApiKey(body.apiKey);
+    const key =
+      (typeof body.apiKey === "string" && body.apiKey.trim()) ||
+      getRuntimeVar("GEMINI_API_KEY") ||
+      getRuntimeVar("GOOGLE_API_KEY");
     if (!key) {
-      const offlineReply = generateOfflineStudentHint({
-        policy: effectivePolicy,
-        code: codeSnippet,
-        language,
-        userMessage: msg,
-        stderr: stderrSnippet,
-        failedTestSummary: testSnippet,
-      });
       return NextResponse.json(
-        { reply: offlineReply, model: "cortex-offline-fallback", policy: effectivePolicy },
+        { reply: "Offline: API key not configured on server.", model: "cortex-offline-fallback" },
         { status: 200 }
       );
     }
 
-    const policyInstruction = buildStudentPolicyInstruction(effectivePolicy);
-    const contextLines = [
-      assignmentTitle ? `Problem: ${assignmentTitle}` : '',
-      assignmentDescription ? `Summary: ${assignmentDescription}` : '',
-      stderrSnippet ? `Compiler/Runtime Error:\n${stderrSnippet}` : '',
-      testSnippet ? `Test Run Summary: ${testSnippet}` : '',
-    ].filter(Boolean).join('\n');
-
-    const prompt = `${policyInstruction}
-
-The user is working on ${language} code.
-${contextLines ? `${contextLines}\n` : ''}
+    const codeSnippet = (code || "").slice(0, 5000); // Strict limit on code length to prevent context exhaustion
+    const msg = (userMessage || "").slice(0, 1000);
+    const prompt = `You are Cortex AI, a senior software engineer and code assistant. The user is working on ${language} code.
 Current code:
 \`\`\`${language}
 ${codeSnippet}
 \`\`\`
-Student/User question: ${msg}
-Reply:`;
+User: ${msg}
+Cortex AI:`;
 
-    const result = await callGeminiText(prompt, {
-      apiKey: key,
-      temperature: effectivePolicy === 'full' ? 0.4 : 0.25,
-      maxOutputTokens: 800,
-    });
-
-    if (result) {
-      return NextResponse.json({ reply: result.text, model: result.model, policy: effectivePolicy });
+    for (const model of CANDIDATE_MODELS) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.4, maxOutputTokens: 800 }
+          }),
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        if (res.ok) {
+          const json = await res.json();
+          const reply = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "No response generated.";
+          return NextResponse.json({ reply, model });
+        }
+      } catch (e) {
+        console.warn('[AI Route] Swallowed non-fatal error:', e instanceof Error ? e.message : String(e));
+      }
     }
 
-    const fallback = generateOfflineStudentHint({
-      policy: effectivePolicy,
-      code: codeSnippet,
-      language,
-      userMessage: msg,
-      stderr: stderrSnippet,
-      failedTestSummary: testSnippet,
-    });
     return NextResponse.json(
-      { reply: fallback, model: "cortex-offline-fallback", policy: effectivePolicy },
+      { reply: "AI request failed.", model: "cortex-offline-fallback" },
       { status: 200 }
     );
-  } catch {
+  } catch (err: any) {
     return NextResponse.json({ reply: "System error" }, { status: 200 });
   }
 }

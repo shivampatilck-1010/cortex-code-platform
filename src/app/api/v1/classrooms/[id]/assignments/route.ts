@@ -134,7 +134,7 @@ export async function POST(
       latePenaltyPercent: latePenaltyPercent !== undefined ? Number(latePenaltyPercent) : 10,
       autoGrade: autoGrade !== undefined ? Boolean(autoGrade) : true,
       manualGrade: manualGrade !== undefined ? Boolean(manualGrade) : false,
-      aiPolicy: (aiPolicy as any) || classroom.settings?.defaultAIPolicy || 'hints_only',
+      aiPolicy: (aiPolicy as any) || 'hints_only',
       plagiarismPolicy: (plagiarismPolicy as any) || 'review_only',
       status: 'published',
       createdBy: user.id,

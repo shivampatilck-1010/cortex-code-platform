@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Clock,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/AppShell';
@@ -158,31 +159,30 @@ export default function FilesPage() {
     <AppShell>
       <div className="flex-1 flex flex-col h-full bg-[#0b0c0e] text-[#e6edf3] overflow-y-auto font-sans select-none">
         {/* Header Bar */}
-        <header className="px-6 py-5 border-b border-white/[0.08] bg-[#0b0c0e] sticky top-0 z-20">
+        <header className="px-6 py-6 border-b border-[#1f2024] bg-[#0d0e12]/80 backdrop-blur-md sticky top-0 z-20">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center space-x-2.5">
-                <FolderOpen className="w-5 h-5 text-zinc-300" />
-                <h1 className="text-lg font-semibold text-zinc-100">
-                  Projects
+                <FolderOpen className="w-6 h-6 text-[#ff9100]" />
+                <h1 className="text-xl font-bold font-heading text-white tracking-wide">
+                  Global File Manager
                 </h1>
-                <span className="text-xs text-zinc-500 tabular-nums">
-                  · {projectGroups.length} {projectGroups.length === 1 ? 'project' : 'projects'} · {totalFilesCount} files
+                <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-[#1e1f26] text-[#ff9100] border border-[#2e303d]">
+                  {projectGroups.length} {projectGroups.length === 1 ? 'Project' : 'Projects'} • {totalFilesCount} Files
                 </span>
               </div>
-              <p className="text-xs text-zinc-400 mt-1">
-                Browse, search, and open your saved projects and files.
+              <p className="text-xs text-gray-400 mt-1">
+                Browse, search, and launch all your source files and projects across the Cortex Cloud IDE.
               </p>
             </div>
 
             {/* Quick Actions */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-2.5">
               <button
-                type="button"
                 onClick={fetchFiles}
                 disabled={isLoading}
-                className="h-8 px-3 rounded-lg border border-white/[0.08] bg-[#141519] hover:bg-white/[0.06] text-xs font-medium text-zinc-300 hover:text-zinc-100 transition-colors flex items-center space-x-1.5"
-                title="Refresh files"
+                className="h-9 px-3 rounded-md border border-[#232530] bg-[#14151a] hover:bg-[#1c1e24] text-xs font-semibold text-gray-300 hover:text-white transition flex items-center space-x-1.5"
+                title="Refresh Files"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
                 <span>Refresh</span>
@@ -190,31 +190,30 @@ export default function FilesPage() {
 
               <Link
                 href="/ide"
-                className="h-8 px-3 rounded-lg bg-[#ff9100] hover:bg-[#ff9100]/90 text-black text-xs font-medium transition-colors flex items-center space-x-1.5"
+                className="h-9 px-3.5 rounded-md bg-[#ff9100] hover:bg-[#ffa726] text-black text-xs font-bold font-heading transition flex items-center space-x-1.5 shadow-sm active:scale-95"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New project</span>
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>New Project</span>
               </Link>
             </div>
           </div>
 
           {/* Search & Filter Toolbar */}
-          <div className="max-w-7xl mx-auto mt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="max-w-7xl mx-auto mt-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             {/* Search Input */}
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-zinc-500" />
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-gray-500" />
               <input
                 type="text"
-                placeholder="Search files or projects..."
+                placeholder="Search files by name, path, or project..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#141519] border border-white/[0.08] text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2] transition-colors"
+                className="w-full h-9 pl-9 pr-3 rounded-md bg-[#131418] border border-[#232530] text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-[#ff9100] transition"
               />
               {searchQuery && (
                 <button
-                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-2 text-zinc-500 hover:text-zinc-200"
+                  className="absolute right-2.5 top-2.5 text-gray-500 hover:text-gray-300"
                   aria-label="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -223,18 +222,18 @@ export default function FilesPage() {
             </div>
 
             {/* Extension Filter */}
-            <div className="flex items-center space-x-1 overflow-x-auto pb-1 sm:pb-0">
-              <Filter className="w-3.5 h-3.5 text-zinc-500 ml-1 shrink-0" />
+            <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 sm:pb-0">
+              <Filter className="w-3.5 h-3.5 text-gray-500 ml-1 shrink-0" />
+              <span className="text-xs text-gray-500 mr-1 shrink-0">Filter:</span>
               <div className="flex items-center space-x-1">
                 {availableExtensions.map((ext) => (
                   <button
                     key={ext}
-                    type="button"
                     onClick={() => setSelectedExt(ext)}
-                    className={`h-7 px-2.5 rounded-md text-xs font-mono transition-colors ${
+                    className={`h-7 px-2.5 rounded text-xs font-mono font-medium transition ${
                       selectedExt === ext
-                        ? 'bg-white/[0.1] text-zinc-100 font-medium'
-                        : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+                        ? 'bg-[#1e1f26] text-[#ff9100] border border-[#ff9100]/50'
+                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171d] border border-transparent'
                     }`}
                   >
                     {ext === 'all' ? 'All' : ext}
@@ -272,10 +271,10 @@ export default function FilesPage() {
               </p>
               <Link
                 href="/ide"
-                className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-[#ff9100] text-black font-medium text-xs hover:bg-[#ff9100]/90 transition-colors"
+                className="inline-flex items-center space-x-2 px-4 py-2 rounded-md bg-[#ff9100] text-black font-bold text-xs hover:bg-[#ffa726] transition shadow-md"
               >
-                <Code2 className="w-3.5 h-3.5" />
-                <span>Open IDE</span>
+                <Code2 className="w-4 h-4" />
+                <span>Launch Cloud IDE</span>
               </Link>
             </div>
           ) : totalMatchingFiles === 0 ? (
@@ -287,14 +286,13 @@ export default function FilesPage() {
                 {selectedExt !== 'all' ? ` and extension ${selectedExt}` : ''}.
               </p>
               <button
-                type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setSelectedExt('all');
                 }}
-                className="px-3.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-xs font-medium text-zinc-200 border border-white/[0.08] transition-colors"
+                className="px-3.5 py-1.5 rounded-md bg-[#1e1f26] hover:bg-[#252830] text-xs font-semibold text-[#ff9100] border border-[#2e303d] transition"
               >
-                Reset filters
+                Reset Filters
               </button>
             </div>
           ) : (
@@ -327,10 +325,10 @@ export default function FilesPage() {
 
                         <div className="min-w-0">
                           <div className="flex items-center space-x-2">
-                            <span className="font-medium text-sm text-zinc-100 truncate">
+                            <span className="font-bold text-sm text-gray-100 truncate">
                               {group.project.name}
                             </span>
-                            <span className="text-xs text-zinc-500">
+                            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#1e1f26] text-[#ff9100] font-semibold border border-[#2c2d3a]">
                               {group.project.language}
                             </span>
                           </div>
@@ -343,18 +341,18 @@ export default function FilesPage() {
                       </div>
 
                       <div className="flex items-center space-x-3 shrink-0">
-                        <div className="text-[11px] text-zinc-500 hidden sm:flex items-center space-x-1">
+                        <div className="text-[11px] text-gray-500 hidden sm:flex items-center space-x-1">
                           <Clock className="w-3 h-3" />
                           <span>Updated {formatDate(group.project.updatedAt)}</span>
                         </div>
 
                         <Link
                           href={`/ide?projectId=${group.project.id}`}
-                          className="h-7 px-2.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 border border-white/[0.08] transition-colors"
+                          className="h-7 px-2.5 rounded bg-[#1e1f26] hover:bg-[#252834] text-[#ff9100] text-xs font-semibold flex items-center space-x-1.5 border border-[#2e303d] transition"
                         >
-                          <Code2 className="w-3.5 h-3.5 text-zinc-400" />
+                          <Code2 className="w-3.5 h-3.5" />
                           <span>Open in IDE</span>
-                          <ExternalLink className="w-3 h-3 text-zinc-500" />
+                          <ExternalLink className="w-3 h-3 text-[#ff9100]/70" />
                         </Link>
                       </div>
                     </div>

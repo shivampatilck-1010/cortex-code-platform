@@ -1,13 +1,16 @@
 'use client';
 
 import React from 'react';
-import {
-  Lock,
-  ExternalLink,
-  Palette,
-  ChevronRight,
-  UserPlus,
-  UserMinus
+import { 
+  Users, 
+  Lock, 
+  ExternalLink, 
+  Palette, 
+  Shield, 
+  ChevronRight, 
+  UserPlus, 
+  UserMinus,
+  Clock
 } from 'lucide-react';
 import { ThemePresetId, ProjectTeamMember, TeamThemePolicy } from '@/lib/classroom/models';
 import { THEME_PRESETS } from './theme-presets';
@@ -70,22 +73,22 @@ export function ProjectCard({
     canCustomizeTheme = true;
   }
 
-  // Format status label
+  // Format status badge
   const formatStatus = (s: string) => {
     switch (s.toLowerCase()) {
       case 'forming':
-        return { label: 'Forming', dot: 'bg-amber-400' };
+        return { label: 'Forming', bg: 'bg-amber-500/10 text-amber-400 border-amber-500/20' };
       case 'in_progress':
       case 'active':
-        return { label: 'Active', dot: 'bg-emerald-400' };
+        return { label: 'Active', bg: 'bg-blue-500/10 text-blue-400 border-blue-500/20' };
       case 'submitted':
-        return { label: 'Submitted', dot: 'bg-blue-400' };
+        return { label: 'Submitted', bg: 'bg-purple-500/10 text-purple-400 border-purple-500/20' };
       case 'completed':
-        return { label: 'Completed', dot: 'bg-emerald-500' };
+        return { label: 'Completed', bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' };
       case 'archived':
-        return { label: 'Archived', dot: 'bg-zinc-500' };
+        return { label: 'Archived', bg: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20' };
       default:
-        return { label: s, dot: 'bg-zinc-400' };
+        return { label: s, bg: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20' };
     }
   };
 
@@ -105,129 +108,145 @@ export function ProjectCard({
 
   return (
     <div
-      onClick={() => onOpenDetails(card)}
-      className="group relative h-[304px] rounded-xl border border-white/[0.1] hover:border-white/[0.22] bg-[#0c0d11] overflow-hidden flex flex-col cursor-pointer transition-colors"
+      className={`group relative rounded-xl border p-5 flex flex-col justify-between overflow-hidden transition-all duration-200 hover:shadow-xl ${theme.cardBg} ${theme.cardBorder}`}
     >
-      {/* Cover Image Canvas (~83% of card height) */}
-      <div className="relative flex-1 min-h-0 w-full overflow-hidden bg-[#0a0b0e]">
-        <img
-          src={theme.imageUrl}
-          alt={theme.name}
-          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-        />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/55 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/75 to-transparent" />
+      {/* Dynamic theme accent gradient */}
+      <div
+        className={`absolute inset-0 bg-gradient-to-br ${theme.headerGradient} pointer-events-none opacity-40 group-hover:opacity-75 transition`}
+      />
 
-        {/* Top Status & Capacity Overlay */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-100 font-medium bg-black/55 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/[0.12]">
-            <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
-            <span>{statusStyle.label}</span>
+      {/* Top Header Row */}
+      <div className="relative z-10">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${statusStyle.bg}`}
+            >
+              {statusStyle.label}
+            </span>
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${theme.badgeBg} ${theme.badgeText}`}
+            >
+              {theme.name}
+            </span>
           </div>
 
-          <div className="text-[11px] text-zinc-200 tabular-nums bg-black/55 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/[0.12]">
+          <div className="flex items-center gap-1.5 text-xs text-[#8A8F98]">
             {card.is_locked ? (
-              <span className="inline-flex items-center gap-1">
+              <span className="flex items-center gap-1 text-amber-400 text-[11px] font-mono">
                 <Lock className="w-3 h-3" />
                 Locked
               </span>
             ) : (
-              <span>
-                {card.member_count} / {card.max_size}
+              <span className={`text-[11px] font-mono ${isFull ? 'text-amber-400' : 'text-[#8A8F98]'}`}>
+                {card.member_count} / {card.max_size} members
               </span>
             )}
           </div>
         </div>
 
-        {/* Bottom Title & Team Overlay */}
-        <div className="absolute inset-x-0 bottom-0 px-4 pb-3 pt-6">
-          <h3 className="text-[15px] font-semibold text-white tracking-[-0.01em] leading-snug line-clamp-1">
+        {/* Title and Team Name */}
+        <div className="mb-3">
+          <h3 className="text-base font-bold text-white group-hover:text-white transition line-clamp-1">
             {card.project_title || 'Untitled Project'}
           </h3>
-          <p className="text-xs text-zinc-300/90 mt-0.5 line-clamp-1 flex items-center gap-1.5">
-            <span className="font-medium text-zinc-200 shrink-0">{card.name}</span>
+          <p className="text-xs text-[#A0A0A0] font-mono mt-0.5 flex items-center gap-1.5">
+            <span>{card.name}</span>
             {isMember && (
-              <span className="text-zinc-300/80 shrink-0">
-                · {isLeader ? 'Leader' : 'Member'}
+              <span className="text-[10px] bg-[#FF9100]/20 text-[#FF9100] px-1.5 py-0.2 rounded font-sans">
+                {isLeader ? 'You (Leader)' : 'You (Member)'}
               </span>
-            )}
-            {card.description && card.description.trim() !== (card.project_title || '').trim() && (
-              <span className="text-zinc-300/75 truncate">· {card.description}</span>
             )}
           </p>
         </div>
-      </div>
 
-      {/* Compact Single-Row Action Bar (~17% of card height) */}
-      <div className="h-[52px] shrink-0 px-4 bg-[#0c0d11] border-t border-white/[0.08] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {(card.members?.length ?? 0) > 0 ? (
-            <div className="flex -space-x-1.5 overflow-hidden shrink-0">
-              {(card.members || []).slice(0, 4).map((member) => (
-                <div
-                  key={member.id}
-                  title={`${member.userName || member.userId} (${member.teamRole})`}
-                  className="w-6 h-6 rounded-full bg-[#1c1e26] border border-[#0c0d11] flex items-center justify-center text-[10px] font-medium text-zinc-200"
-                >
-                  {getInitials(member.userName)}
-                </div>
-              ))}
-              {(card.members?.length ?? 0) > 4 && (
-                <div className="w-6 h-6 rounded-full bg-[#181920] border border-[#0c0d11] flex items-center justify-center text-[10px] text-zinc-400 tabular-nums">
-                  +{(card.members?.length ?? 0) - 4}
-                </div>
-              )}
-            </div>
-          ) : (
-            <span className="text-[11px] text-zinc-400 truncate">No members</span>
-          )}
+        {/* Description */}
+        <p className="text-xs text-[#8A8F98] line-clamp-2 leading-relaxed mb-4 min-h-[32px]">
+          {card.description || 'No project description provided yet.'}
+        </p>
 
-          <span className="text-[11px] text-zinc-500 tabular-nums shrink-0">
-            · {new Date(card.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-          </span>
-
-          {card.repo_url && (
+        {/* Repository Link (if present) */}
+        {card.repo_url && (
+          <div className="mb-3">
             <a
               href={card.repo_url}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              title={card.repo_url}
-              className="hidden sm:inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 text-[11px] text-[#A0A0A0] hover:text-[#FF9100] transition font-mono bg-black/30 px-2 py-1 rounded border border-white/5"
             >
               <ExternalLink className="w-3 h-3" />
-              <span>Repo</span>
+              <span className="truncate max-w-[220px]">{card.repo_url.replace(/^https?:\/\//, '')}</span>
             </a>
-          )}
-        </div>
+          </div>
+        )}
 
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Members Roster Stack */}
+        <div className="pt-3 border-t border-white/5 flex items-center justify-between mb-4">
+          <div className="flex items-center space-x-2">
+            <div className="flex -space-x-2 overflow-hidden">
+              {(card.members || []).slice(0, 4).map((member) => (
+                <div
+                  key={member.id}
+                  title={`${member.userName || member.userId} (${member.teamRole})`}
+                  className={`relative w-7 h-7 rounded-full border border-[#17181F] flex items-center justify-center text-[10px] font-semibold text-white ${
+                    member.teamRole === 'leader'
+                      ? 'bg-[#FF9100]/30 text-[#FF9100] ring-1 ring-[#FF9100]/50'
+                      : 'bg-[#282A36]'
+                  }`}
+                >
+                  {getInitials(member.userName)}
+                  {member.teamRole === 'leader' && (
+                    <div className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-[#FF9100] text-black flex items-center justify-center">
+                      <Shield className="w-2 h-2" />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {(card.members?.length ?? 0) > 4 && (
+                <div className="w-7 h-7 rounded-full bg-[#1C1E26] border border-[#282A36] flex items-center justify-center text-[10px] text-[#8A8F98] font-mono">
+                  +{(card.members?.length ?? 0) - 4}
+                </div>
+              )}
+            </div>
+
+            {(card.members?.length ?? 0) === 0 && (
+              <span className="text-xs text-[#666] italic flex items-center gap-1">
+                <Users className="w-3 h-3" />
+                No members assigned
+              </span>
+            )}
+          </div>
+
+          <div className="text-[11px] text-[#666] flex items-center gap-1 font-mono">
+            <Clock className="w-3 h-3" />
+            {new Date(card.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          </div>
+        </div>
+      </div>
+
+      {/* Action Footer */}
+      <div className="relative z-10 pt-2 flex items-center justify-between border-t border-white/5 gap-2">
+        <div className="flex items-center gap-1.5">
           {canCustomizeTheme && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenThemeStudio(card);
-              }}
-              title="Change cover image"
-              className="h-7 px-2 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1 text-xs"
+              onClick={() => onOpenThemeStudio(card)}
+              title="Open Theme Studio"
+              className="p-1.5 rounded-lg text-[#8A8F98] hover:text-[#FF9100] hover:bg-white/5 transition flex items-center gap-1 text-xs"
             >
               <Palette className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Cover</span>
+              <span className="text-[11px] hidden sm:inline">Theme</span>
             </button>
           )}
 
           {isMember && onLeaveTeam && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onLeaveTeam(card.id);
-              }}
+              onClick={() => onLeaveTeam(card.id)}
               title="Leave this team"
-              className="h-7 px-2 rounded-md text-zinc-400 hover:text-rose-400 hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1 text-xs"
+              className="p-1.5 rounded-lg text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition flex items-center gap-1 text-[11px]"
             >
-              <UserMinus className="w-3.5 h-3.5" />
+              <UserMinus className="w-3 h-3" />
               <span>Leave</span>
             </button>
           )}
@@ -235,29 +254,23 @@ export function ProjectCard({
           {!isMember && canJoin && !card.is_locked && !isFull && onJoinTeam && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onJoinTeam(card.id);
-              }}
-              className="h-7 px-2.5 rounded-md bg-white/[0.08] hover:bg-white/[0.14] text-zinc-100 border border-white/[0.12] transition-colors inline-flex items-center gap-1 text-xs font-medium"
+              onClick={() => onJoinTeam(card.id)}
+              className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1 text-[11px] font-medium"
             >
-              <UserPlus className="w-3.5 h-3.5" />
+              <UserPlus className="w-3 h-3" />
               <span>Join</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenDetails(card);
-            }}
-            className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-100 border border-white/[0.08] transition-colors inline-flex items-center gap-1 text-xs font-medium"
-          >
-            <span>Open</span>
-            <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
-          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => onOpenDetails(card)}
+          className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white text-xs font-medium transition flex items-center gap-1 group/btn border border-white/10"
+        >
+          <span>Workspace</span>
+          <ChevronRight className="w-3.5 h-3.5 text-[#8A8F98] group-hover/btn:translate-x-0.5 transition" />
+        </button>
       </div>
     </div>
   );

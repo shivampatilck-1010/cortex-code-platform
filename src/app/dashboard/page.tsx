@@ -98,18 +98,21 @@ export default function DashboardPage() {
       {/* Main Dashboard Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6 overflow-y-auto">
         {/* Welcome Banner */}
-        <div className="p-5 bg-[#121318] border border-white/[0.08] rounded-xl flex items-center justify-between gap-4">
+        <div className="p-6 bg-[#131418] border border-white/[0.08] rounded-xl flex items-center justify-between">
           <div>
-            <h1 className="text-lg font-semibold text-zinc-100 mb-1">Workspace Overview</h1>
+            <div className="text-xs font-medium text-[#FF9100] mb-1">
+              Workspace Overview
+            </div>
+            <h1 className="text-xl font-semibold text-white mb-1">Cortex - Code Beyond Limits</h1>
             <p className="text-zinc-400 text-xs">
-              Manage your code workspaces, active challenges, and classrooms.
+              Cloud execution runtime across 16 languages. All workers healthy.
             </p>
           </div>
           <Link
             href="/ide"
-            className="h-8 px-3.5 bg-[#ff9100] hover:bg-[#ff9100]/90 text-black font-medium rounded-lg text-xs flex items-center space-x-1.5 transition-colors shrink-0"
+            className="px-4 py-2 bg-[#ff9100] hover:bg-[#ff9100]/90 text-[#0b0c0e] font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition"
           >
-            <span>Open editor</span>
+            <span>Continue Workspace</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -149,11 +152,11 @@ export default function DashboardPage() {
                     <span className="font-semibold text-xs text-white block">{p.name}</span>
                     <span className="text-[11px] text-gray-400 font-mono">{p.lang} | Updated {p.updated}</span>
                   </div>
-                  <div className="flex items-center space-x-2.5">
-                    <span className="text-xs text-zinc-400">
+                  <div className="flex items-center space-x-2">
+                    <span className="px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-400 border border-emerald-800/40 text-[10px]">
                       {p.status}
                     </span>
-                    <Link href={`/ide?projectId=${encodeURIComponent(p.id)}`} className="p-1 text-zinc-400 hover:text-zinc-100" title="Open in editor">
+                    <Link href={`/ide?projectId=${encodeURIComponent(p.id)}`} className="p-1 text-gray-400 hover:text-white" title="Open in IDE">
                       <ExternalLink className="w-3.5 h-3.5" />
                     </Link>
                   </div>
