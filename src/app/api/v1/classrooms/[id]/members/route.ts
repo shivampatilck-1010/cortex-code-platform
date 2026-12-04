@@ -18,8 +18,9 @@ export async function GET(
       return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
     }
 
-    if (auth.user?.id) {
-      await classroomDb.updateMemberPresence(classroom.id, auth.user.id, true).catch(() => {});
+    const currentUserId = auth.context?.user?.id;
+    if (currentUserId) {
+      await classroomDb.updateMemberPresence(classroom.id, currentUserId, true).catch(() => {});
     }
 
     let members = await classroomDb.listMembers(classroom.id);
@@ -36,7 +37,7 @@ export async function GET(
             const liveUserIds = new Set(doData.activeUserIds);
             members = members.map((m) => ({
               ...m,
-              isOnline: liveUserIds.has(m.userId) || m.userId === auth.user?.id,
+              isOnline: liveUserIds.has(m.userId) || (Boolean(currentUserId) && m.userId === currentUserId),
             }));
           }
         }
