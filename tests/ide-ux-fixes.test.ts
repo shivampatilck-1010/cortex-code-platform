@@ -3,7 +3,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { formatCodeForLanguage } from '../src/lib/editor/code-formatter';
 import { buildFileTree } from '../src/components/sidebar/FileExplorer';
-import { buildAssistantSystemPrompt } from '../src/components/panels/AIAssistantPanel';
+import {
+  buildAssistantConversationMessages,
+  buildAssistantSystemPrompt,
+} from '../src/components/panels/AIAssistantPanel';
 import { detectEmojisInText } from './test-utils';
 
 async function runIdeUxFixesTests() {
@@ -96,19 +99,51 @@ async function runIdeUxFixesTests() {
   assert.strictEqual(tree.childrenByParent['dir-1']?.length, 1, 'Nested file must appear under parent folder via path');
   assert.strictEqual(tree.childrenByParent['dir-1']?.[0]?.id, 'file-1');
 
-  // 5. buildAssistantSystemPrompt: enforces active file language
+  // 5. buildAssistantSystemPrompt & multi-turn buildAssistantConversationMessages
   const cppSysPrompt = buildAssistantSystemPrompt('main.cpp', 'cpp');
   assert.ok(cppSysPrompt.includes('main.cpp'), 'System prompt includes active filename');
   assert.ok(cppSysPrompt.includes('cpp') && cppSysPrompt.includes('```cpp'), 'System prompt enforces active language fenced block');
 
-  // 6. Contract checks across modified files + zero-emoji TC4.1
+  const convMessages = buildAssistantConversationMessages(
+    [
+      { id: 'w1', sender: 'ai', text: 'Cortex Local Assistant (Qwen3.5-2B & Qwen3.5-0.8B) runs 100% in your browser.' },
+      { id: 'u1', sender: 'user', text: 'Create hotel reservation tables' },
+      { id: 'a1', sender: 'ai', text: '```sql\nCREATE TABLE customers (id INT);\n```' },
+      { id: 'e1', sender: 'ai', text: 'Error: failed' },
+      { id: 's1', sender: 'ai', text: '', isStreaming: true },
+    ],
+    'Also add 150 dummy rows',
+    '1.sql',
+    'sql'
+  );
+  assert.strictEqual(convMessages.length, 4, 'Conversation includes system + 2 prior turns + current user');
+  assert.strictEqual(convMessages[1]?.role, 'user');
+  assert.strictEqual(convMessages[2]?.role, 'assistant');
+  assert.strictEqual(convMessages[3]?.content, 'Also add 150 dummy rows');
+
   const root = process.cwd();
+  const chatWorkerSrc = fs.readFileSync(path.join(root, 'src/lib/ai/workers/chat.worker.ts'), 'utf8');
+  assert.ok(chatWorkerSrc.includes('max_new_tokens: 4096'), 'chat.worker.ts uses max_new_tokens: 4096');
+
+  const assistantSrc = fs.readFileSync(path.join(root, 'src/components/panels/AIAssistantPanel.tsx'), 'utf8');
+  assert.ok(assistantSrc.includes('shouldAutoScrollRef'), 'AIAssistantPanel respects user scroll-up during streaming');
+  assert.ok(assistantSrc.includes('data-testid="assistant-model-selector"'), 'AIAssistantPanel renders Qwen3.5 model selector');
+  assert.ok(assistantSrc.includes('Ask Qwen3.5 about'), 'AIAssistantPanel uses Qwen3.5 prompt placeholder');
+
+  // 6. Contract checks across modified files + zero-emoji TC4.1
   const explorerSrc = fs.readFileSync(path.join(root, 'src/components/sidebar/FileExplorer.tsx'), 'utf8');
   assert.ok(explorerSrc.includes("setCreateInput('')"), 'FileExplorer starts new file input empty');
   assert.ok(explorerSrc.includes("'filename.ext'"), 'FileExplorer has filename.ext placeholder');
 
+  const shellSrc = fs.readFileSync(path.join(root, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');
+  assert.ok(shellSrc.includes('AI Complete: Loading Qwen3.5-0.8B'), 'CortexIdeShell tooltip displays Qwen3.5-0.8B');
+
+  const monacoSrc = fs.readFileSync(path.join(root, 'src/components/editor/MonacoCodeEditor.tsx'), 'utf8');
+  assert.ok(monacoSrc.includes('modelCoordinator.requestInlineCompletion'), 'MonacoCodeEditor routes inline completions through modelCoordinator');
+
   const ideSrc = fs.readFileSync(path.join(root, 'src/app/ide/page.tsx'), 'utf8');
   assert.ok(ideSrc.includes('ASSISTANT_QUICK_FIX_EVENT'), 'ide/page.tsx dispatches Quick Fix to Local AI Assistant');
+  assert.ok(ideSrc.includes('modelCoordinator.activateInline()'), 'ide/page.tsx routes inline toggle through modelCoordinator');
   assert.ok(
     /if \(mode !== 'code'\)\s*\{\s*setIsBottomCollapsed\(true\);/.test(ideSrc),
     'ide/page.tsx closes Workbench when Visualize opens'

@@ -77,6 +77,7 @@ import {
   AIAnalysisResult 
 } from '@/lib/ai/assistant';
 import { localInlineClient, type InlineClientSnapshot } from '@/lib/ai/local-inline-client';
+import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { CollaborationBroker, Collaborator } from '@/lib/collaboration/broker';
 import { detectLanguage, detectLanguageFromFilename, getMonacoLanguage } from '@/lib/editor/language-detector';
 import { zipSync, strToU8 } from 'fflate';
@@ -480,7 +481,17 @@ function CloudIDEPageInner() {
     });
   }, []);
 
-  // Load saved Gemini API Key from browser storage (never auto-load local 0.5B model on startup)
+  // Synchronize mutual-exclusion unloading of Qwen3.5-0.8B back to UI toggles without stale closures
+  useEffect(() => {
+    if (!inlineAiState.enabled) {
+      setEnableInlineSuggestions(false);
+      setAiSettings((prev) =>
+        prev.enableInlineSuggestions ? { ...prev, enableInlineSuggestions: false } : prev
+      );
+    }
+  }, [inlineAiState.enabled]);
+
+  // Load saved Gemini API Key from browser storage (never auto-load local Qwen3.5-0.8B model on startup)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedKey = localStorage.getItem('cortex_gemini_api_key');
@@ -492,16 +503,16 @@ function CloudIDEPageInner() {
 
   const handleToggleInlineSuggestions = () => {
     if (enableInlineSuggestions && inlineAiState.status === 'error') {
-      localInlineClient.init();
+      void modelCoordinator.activateInline();
       return;
     }
     const next = !enableInlineSuggestions;
     setEnableInlineSuggestions(next);
     setAiSettings((s) => ({ ...s, enableInlineSuggestions: next }));
     if (next) {
-      localInlineClient.init();
+      void modelCoordinator.activateInline();
     } else {
-      localInlineClient.pause();
+      modelCoordinator.pauseInline();
     }
   };
 
@@ -3671,9 +3682,9 @@ function CloudIDEPageInner() {
             if (s.enableInlineSuggestions !== undefined) {
               setEnableInlineSuggestions(s.enableInlineSuggestions);
               if (s.enableInlineSuggestions) {
-                localInlineClient.init();
+                void modelCoordinator.activateInline();
               } else {
-                localInlineClient.pause();
+                modelCoordinator.pauseInline();
               }
             }
           }}

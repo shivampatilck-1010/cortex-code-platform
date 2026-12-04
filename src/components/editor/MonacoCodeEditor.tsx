@@ -6,6 +6,7 @@ import { X, Plus, FileCode, Sparkles, Play, ChevronDown, Bug } from 'lucide-reac
 import { ProjectFile, DiagnosticError } from '@/lib/execution/types';
 import { AIFixResult } from '@/lib/ai/assistant';
 import { localInlineClient } from '@/lib/ai/local-inline-client';
+import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { sliceFimContext } from '@/lib/ai/fim-helpers';
 import { registerMonacoSnippets } from '@/lib/editor/snippets';
 import { formatCodeForLanguage } from '@/lib/editor/code-formatter';
@@ -490,10 +491,13 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
             });
 
             const sliced = sliceFimContext(textBefore, textAfter, 50, 20);
-            const suggestion = await localInlineClient.requestCompletion(
+            const suggestion = await modelCoordinator.requestInlineCompletion(
               sliced.prefix,
               sliced.suffix,
-              () => Boolean(token.isCancellationRequested)
+              {
+                language: languageRef.current,
+                isCancelled: () => Boolean(token.isCancellationRequested),
+              }
             );
 
             if (!suggestion || token.isCancellationRequested) {
@@ -576,7 +580,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     });
   }, []);
 
-  // Sync inline suggestion state with Monaco editor and auto-trigger when 0.5B becomes ready
+  // Sync inline suggestion state with Monaco editor and auto-trigger when Qwen3.5-0.8B becomes ready
   useEffect(() => {
     if (!editorRef.current) {
       return;

@@ -21,6 +21,16 @@ import {
 } from 'lucide-react';
 import { AISettings, AIAnalysisResult } from '@/lib/ai/assistant';
 import { localChatClient, type ChatClientSnapshot } from '@/lib/ai/local-chat-client';
+import { modelCoordinator, type ModelCoordinatorSnapshot } from '@/lib/ai/model-coordinator';
+import {
+  QWEN35_MODEL_LIST,
+  QWEN35_MODELS,
+  getQwen35ModelSpec,
+  routeActionToModel,
+  type IdeAiAction,
+  type Qwen35ModelKey,
+} from '@/lib/ai/model-registry';
+import { classifyLocalAiError } from '@/lib/ai/workers/hardware';
 import {
   getChatStoreMessages,
   resetChatStoreForTesting,
@@ -53,7 +63,53 @@ export interface AssistantQuickFixDetail {
 
 export function buildAssistantSystemPrompt(fileLabel: string, language: string): string {
   const safeLang = (language || 'plaintext').trim() || 'plaintext';
-  return `You are Cortex AI, an expert coding assistant. The user is currently working in file "${fileLabel}" (language: ${safeLang}). Unless the user explicitly asks for another language, always write all generated code in ${safeLang} inside fenced \`\`\`${safeLang} markdown code blocks. Answer concisely.`;
+  return `You are Cortex AI, an expert coding assistant. The user is currently working in file "${fileLabel}" (language: ${safeLang}). Always respect the ongoing conversation history as well as the active file context. Unless the user explicitly asks for another language, write generated code in ${safeLang} inside fenced \`\`\`${safeLang} markdown code blocks. Answer concisely and completely.`;
+}
+
+export function buildAssistantConversationMessages(
+  history: ChatMessage[],
+  currentUserPrompt: string,
+  fileLabel: string,
+  language: string,
+  maxHistoryChars = 6000
+): ChatWorkerMessageInput[] {
+  const collected: ChatWorkerMessageInput[] = [];
+  let charBudget = maxHistoryChars;
+
+  for (let i = history.length - 1; i >= 0; i--) {
+    const msg = history[i];
+    if (!msg || msg.isStreaming) continue;
+    const text = (msg.text || '').trim();
+    if (!text) continue;
+    if (
+      msg.sender === 'ai' &&
+      (text.startsWith('Error:') ||
+        text === 'Generation stopped.' ||
+        text.startsWith('Cortex Local Assistant ('))
+    ) {
+      continue;
+    }
+    if (charBudget - text.length < 0 && collected.length > 0) {
+      break;
+    }
+    charBudget -= text.length;
+    collected.unshift({
+      role: msg.sender === 'user' ? 'user' : 'assistant',
+      content: text,
+    });
+  }
+
+  return [
+    {
+      role: 'system',
+      content: buildAssistantSystemPrompt(fileLabel, language),
+    },
+    ...collected,
+    {
+      role: 'user',
+      content: currentUserPrompt,
+    },
+  ];
 }
 
 const TOKEN_COLOR_CLASSES: Record<SyntaxTokenType, string> = {
@@ -113,38 +169,63 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const [includeFileContext, setIncludeFileContext] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [chatState, setChatState] = useState<ChatClientSnapshot>(() => localChatClient.getSnapshot());
+  const [coordinatorState, setCoordinatorState] = useState<ModelCoordinatorSnapshot>(() =>
+    modelCoordinator.getSnapshot()
+  );
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
   const hasTriggeredLazyInitRef = useRef(false);
 
-  // Subscribe to local 1.5B chat worker state
+  // Subscribe to local chat client and unified Qwen3.5 model coordinator
   useEffect(() => {
     return localChatClient.subscribe((snap) => {
       setChatState(snap);
     });
   }, []);
 
-  // Lazy-load 1.5B model ONLY when user opens the Assistant tab for the first time
+  useEffect(() => {
+    return modelCoordinator.subscribe((snap) => {
+      setCoordinatorState(snap);
+    });
+  }, []);
+
+  // Lazy-load Qwen3.5 model ONLY when user opens the Assistant tab for the first time
   useEffect(() => {
     if (isActiveTab && !hasTriggeredLazyInitRef.current) {
       hasTriggeredLazyInitRef.current = true;
-      localChatClient.init();
+      const targetSpec = routeActionToModel('complex_chat', modelCoordinator.getManualOverride());
+      void modelCoordinator.loadModel(targetSpec.key, 'chat');
     }
   }, [isActiveTab]);
 
+  const handleChatScroll = () => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    shouldAutoScrollRef.current = distanceFromBottom <= 48;
+  };
+
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!shouldAutoScrollRef.current) return;
+    chatEndRef.current?.scrollIntoView({
+      behavior: chatState.isGenerating ? 'auto' : 'smooth',
+    });
   }, [chatMessages, chatState.isGenerating]);
 
   const sendPromptToLocalAssistant = async (
     displayText: string,
     userPrompt: string,
     targetLanguage: string,
-    targetFileLabel: string
+    targetFileLabel: string,
+    action: IdeAiAction = 'complex_chat'
   ) => {
     if (!displayText.trim() || localChatClient.getSnapshot().isGenerating) return;
 
     hasTriggeredLazyInitRef.current = true;
+    shouldAutoScrollRef.current = true;
 
+    const priorHistory = getChatStoreMessages();
     const userMsgId = `user-${Date.now()}`;
     const aiMsgId = `ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -154,24 +235,28 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       { id: aiMsgId, sender: 'ai', text: '', isStreaming: true },
     ]);
 
-    const messages: ChatWorkerMessageInput[] = [
-      {
-        role: 'system',
-        content: buildAssistantSystemPrompt(targetFileLabel, targetLanguage),
-      },
-      {
-        role: 'user',
-        content: userPrompt,
-      },
-    ];
+    const messages = buildAssistantConversationMessages(
+      priorHistory,
+      userPrompt,
+      targetFileLabel,
+      targetLanguage
+    );
+
+    const manualOverride = modelCoordinator.getManualOverride();
+    const routedSpec = routeActionToModel(action, manualOverride);
 
     try {
-      await localChatClient.generate(messages, (token) => {
-        updateChatStore((prev) =>
-          prev.map((m) =>
-            m.id === aiMsgId ? { ...m, text: m.text + token } : m
-          )
-        );
+      await modelCoordinator.streamGenerate({
+        action,
+        messages,
+        manualOverride: routedSpec.key,
+        onToken: (token) => {
+          updateChatStore((prev) =>
+            prev.map((m) =>
+              m.id === aiMsgId ? { ...m, text: m.text + token } : m
+            )
+          );
+        },
       });
       updateChatStore((prev) =>
         prev.map((m) =>
@@ -223,7 +308,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         .filter(Boolean)
         .join('\n\n');
 
-      void sendPromptToLocalAssistant(displayText, prompt, targetLang, targetFile);
+      void sendPromptToLocalAssistant(displayText, prompt, targetLang, targetFile, 'debug_code');
     };
 
     window.addEventListener(ASSISTANT_QUICK_FIX_EVENT, handleQuickFixEvent);
@@ -243,7 +328,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         ? `Active file: ${fileLabel} (${language})\n\`\`\`${language}\n${currentCode}\n\`\`\`\n\nRequest: ${trimmed}`
         : `Active file: ${fileLabel} (${language})\n\nRequest: ${trimmed}`;
 
-    await sendPromptToLocalAssistant(trimmed, userPrompt, language, fileLabel);
+    await sendPromptToLocalAssistant(trimmed, userPrompt, language, fileLabel, 'complex_chat');
   };
 
   const handleCopyCode = (text: string, key: string) => {
@@ -387,9 +472,22 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     );
   };
 
-  const modelBadgeLabel = chatState.modelId?.includes('0.5B')
-    ? 'Qwen2.5-Coder-0.5B (Fallback)'
-    : 'Qwen2.5-Coder-1.5B';
+  const activeSpec =
+    getQwen35ModelSpec(
+      chatState.status === 'loading'
+        ? chatState.selectedModelId
+        : (chatState.modelId ?? chatState.selectedModelId)
+    ) ?? QWEN35_MODELS['qwen3.5-2b'];
+  const selectedModelKey: Qwen35ModelKey = coordinatorState.manualOverride ?? activeSpec.key;
+  const modelBadgeLabel = activeSpec.shortLabel;
+  const useWasmSizes =
+    chatState.backend === 'wasm' ||
+    (coordinatorState.capability !== null && !coordinatorState.capability.available);
+
+  const activeModelInfo = coordinatorState.models[activeSpec.key];
+  const ttftMs = activeModelInfo?.metrics.lastTtftMs ?? chatState.ttftMs;
+  const tokensPerSec = activeModelInfo?.metrics.lastTokensPerSec ?? chatState.tokensPerSec;
+  const loadTimeMs = activeModelInfo?.metrics.loadTimeMs ?? chatState.loadTimeMs;
 
   const hardwareBadgeLabel =
     chatState.backend === 'webgpu'
@@ -398,7 +496,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         ? 'CPU (WASM)'
         : chatState.status === 'loading'
           ? 'Detecting...'
-          : 'Local';
+          : coordinatorState.capability && !coordinatorState.capability.available
+            ? 'CPU (WASM)'
+            : 'Local';
 
   const statusDotClass =
     chatState.status === 'ready'
@@ -423,7 +523,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           isDarkMode ? 'bg-[#18191d] border-[#252830]' : 'bg-slate-100 border-slate-200'
         }`}
       >
-        <div className="flex space-x-1">
+        <div className="flex space-x-1 shrink-0">
           {[
             { id: 'assistant', label: 'Assistant', Icon: Sparkles },
             { id: 'convert', label: 'Convert', Icon: ArrowRightLeft },
@@ -449,16 +549,72 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           ))}
         </div>
 
-        {/* Model + Hardware Badge */}
-        <div className="flex items-center gap-2 text-[11px] shrink-0">
-          <span
-            className={`hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap ${
-              isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+        {/* Compact Model Selector, Auto Routing Indicator, Hardware Badge & Unload */}
+        <div className="flex items-center gap-1.5 text-[11px] shrink-0 min-w-0">
+          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotClass}`} />
+          <select
+            data-testid="assistant-model-selector"
+            aria-label="Select Qwen3.5 Assistant Model"
+            value={selectedModelKey}
+            disabled={chatState.isGenerating}
+            onChange={(e) => {
+              const nextKey = e.target.value as Qwen35ModelKey;
+              hasTriggeredLazyInitRef.current = true;
+              modelCoordinator.setManualOverride(nextKey);
+              void modelCoordinator.loadModel(nextKey, 'chat');
+            }}
+            className={`max-w-[200px] px-1.5 py-0.5 rounded border text-[10.5px] font-sans font-medium focus:outline-none focus:border-[#ff9100] cursor-pointer disabled:opacity-60 ${
+              isDarkMode
+                ? 'bg-[#1f2129] border-[#303340] text-zinc-200'
+                : 'bg-white border-slate-300 text-slate-800'
             }`}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${statusDotClass}`} />
-            <span>{modelBadgeLabel}</span>
-          </span>
+            {QWEN35_MODEL_LIST.map((spec) => {
+              const sizeLabel = useWasmSizes
+                ? spec.downloadSizeLabel.q4
+                : spec.downloadSizeLabel.q4f16;
+              return (
+                <option
+                  key={spec.key}
+                  value={spec.key}
+                  className={isDarkMode ? 'bg-[#1c1e24] text-gray-200' : 'bg-white text-slate-900'}
+                >
+                  {spec.label} ({sizeLabel})
+                </option>
+              );
+            })}
+          </select>
+          <button
+            type="button"
+            data-testid="assistant-routing-auto-btn"
+            onClick={() => {
+              modelCoordinator.setManualOverride(null);
+              const defaultSpec = routeActionToModel('complex_chat');
+              if (
+                activeSpec.key !== defaultSpec.key &&
+                (chatState.status === 'ready' || chatState.status === 'loading')
+              ) {
+                hasTriggeredLazyInitRef.current = true;
+                void modelCoordinator.loadModel(defaultSpec.key, 'chat');
+              }
+            }}
+            title={
+              coordinatorState.manualOverride === null
+                ? 'Auto routing active (0.8B inline/syntax, 2B chat/codegen)'
+                : 'Manual override active. Click to reset to Auto routing'
+            }
+            className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap transition ${
+              coordinatorState.manualOverride === null
+                ? isDarkMode
+                  ? 'bg-[#ff9100]/15 border-[#ff9100]/40 text-[#ff9100]'
+                  : 'bg-amber-50 border-amber-300 text-amber-700'
+                : isDarkMode
+                  ? 'bg-[#1f2129] border-[#303340] text-zinc-400 hover:text-zinc-200'
+                  : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {coordinatorState.manualOverride === null ? 'Auto' : 'Auto (Reset)'}
+          </button>
           <span
             data-testid="assistant-hardware-badge"
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${
@@ -478,6 +634,24 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             )}
             <span>{hardwareBadgeLabel}</span>
           </span>
+          {chatState.status === 'ready' && (
+            <button
+              type="button"
+              data-testid="assistant-unload-btn"
+              onClick={() =>
+                void modelCoordinator.unloadModel(activeSpec.id)
+              }
+              disabled={chatState.isGenerating}
+              title={`Unload ${modelBadgeLabel} from memory (browser cache preserved)`}
+              className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap transition disabled:opacity-50 ${
+                isDarkMode
+                  ? 'bg-[#1f2129] border-[#303340] text-zinc-300 hover:text-rose-300 hover:border-rose-800/60'
+                  : 'bg-white border-slate-200 text-slate-700 hover:text-rose-600 hover:border-rose-300'
+              }`}
+            >
+              Unload
+            </button>
+          )}
         </div>
       </div>
 
@@ -534,7 +708,59 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             </div>
 
             {/* Scrollable Status, Analysis & Chat Messages */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
+            <div
+              ref={chatScrollRef}
+              onScroll={handleChatScroll}
+              className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5"
+            >
+              {/* WebGPU Capability Warning */}
+              {coordinatorState.capability && !coordinatorState.capability.available && (
+                <div
+                  data-testid="assistant-webgpu-warning"
+                  className={`px-3 py-1.5 rounded border text-[11px] flex items-center gap-2 ${
+                    isDarkMode
+                      ? 'border-amber-800/50 bg-amber-950/30 text-amber-300'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {coordinatorState.capability.reason ||
+                      'WebGPU is unavailable in this browser; falling back to CPU (WASM).'}
+                  </span>
+                </div>
+              )}
+
+              {/* Live Performance Metrics */}
+              {(chatState.status === 'ready' ||
+                ttftMs !== null ||
+                tokensPerSec !== null ||
+                loadTimeMs !== null) && (
+                <div
+                  data-testid="assistant-perf-metrics"
+                  className={`px-2.5 py-1 rounded border text-[10.5px] flex flex-wrap items-center justify-between gap-2 ${
+                    isDarkMode
+                      ? 'border-[#252830] bg-[#18191e] text-zinc-400'
+                      : 'border-slate-200 bg-slate-50 text-slate-600'
+                  }`}
+                >
+                  <span className="font-semibold text-[#ff9100]">{modelBadgeLabel}</span>
+                  <div className="flex items-center gap-3 font-mono">
+                    <span>
+                      TTFT: {ttftMs !== null ? `${Math.round(ttftMs)} ms` : '--'}
+                    </span>
+                    <span>
+                      {tokensPerSec !== null && tokensPerSec > 0
+                        ? `${tokensPerSec.toFixed(1)} tok/s`
+                        : '-- tok/s'}
+                    </span>
+                    <span>
+                      Load: {loadTimeMs !== null ? `${Math.round(loadTimeMs)} ms` : '--'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Download / Loading Progress Bar */}
               {chatState.status === 'loading' && (
                 <div
@@ -545,12 +771,30 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                       : 'border-slate-200 bg-slate-50 shadow-sm'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] mb-1.5">
                     <span className="flex items-center gap-1.5 font-semibold text-[#ff9100]">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Loading {modelBadgeLabel} ({chatState.progress}%)</span>
                     </span>
-                    <span className="text-zinc-500 text-[10px]">Cached in browser after first fetch</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-zinc-500 text-[10px] hidden sm:inline">
+                        Cached in browser after first fetch
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="assistant-cancel-load-btn"
+                        onClick={() =>
+                          modelCoordinator.cancelDownload(activeSpec.id)
+                        }
+                        className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition ${
+                          isDarkMode
+                            ? 'border-[#303340] bg-[#1f2129] text-zinc-300 hover:text-rose-300'
+                            : 'border-slate-300 bg-white text-slate-700 hover:text-rose-600'
+                        }`}
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                   <div
                     className={`w-full h-1.5 rounded-full overflow-hidden ${
@@ -577,7 +821,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   <span>Model unloaded after 10m idle to free RAM. Send a prompt to reload.</span>
                   <button
                     type="button"
-                    onClick={() => localChatClient.init()}
+                    onClick={() => void modelCoordinator.loadModel(chatState.selectedModelId, 'chat')}
                     className="text-[#ff9100] hover:underline font-semibold ml-2 shrink-0"
                   >
                     Reload Now
@@ -594,13 +838,24 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                       : 'border-rose-200 bg-rose-50 text-rose-700'
                   }`}
                 >
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5" title={chatState.error}>
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{chatState.error}</span>
+                    <span>
+                      {(() => {
+                        const classified = classifyLocalAiError(chatState.error);
+                        return chatState.errorCategory &&
+                          chatState.errorCategory !== 'unknown' &&
+                          classified.category === chatState.errorCategory &&
+                          classified.userMessage !== chatState.error
+                          ? `${classified.userMessage} (${chatState.error})`
+                          : chatState.error;
+                      })()}
+                    </span>
                   </span>
                   <button
                     type="button"
-                    onClick={() => localChatClient.init()}
+                    data-testid="assistant-retry-btn"
+                    onClick={() => void modelCoordinator.loadModel(chatState.selectedModelId, 'chat')}
                     className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
                   >
                     Retry
@@ -760,7 +1015,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   type="text"
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder={`Ask Qwen2.5-Coder about ${activeFileName || 'your code'}...`}
+                  placeholder={`Ask Qwen3.5 about ${activeFileName || 'your code'}...`}
                   disabled={chatState.isGenerating}
                   className={`flex-1 min-w-0 px-3 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#ff9100] text-xs disabled:opacity-60 ${
                     isDarkMode
@@ -771,7 +1026,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 {chatState.isGenerating ? (
                   <button
                     type="button"
-                    onClick={() => localChatClient.stop()}
+                    onClick={() => modelCoordinator.cancelGeneration('chat')}
                     data-testid="assistant-stop-btn"
                     className="px-2.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-heading font-bold rounded transition shadow-sm inline-flex items-center gap-1"
                     title="Stop generation"
