@@ -2145,10 +2145,10 @@ export default function ClassroomHubPage() {
                         type="button"
                         onClick={() => { setIsChatExpanded(true); setIsChatPinned(true); }}
                         title="Open Class Chat"
-                        className="w-10 h-full flex flex-col items-center justify-between py-4 shrink-0 border-l border-white/[0.08] bg-[#0C0D10] hover:bg-white/[0.03] transition-colors select-none cursor-pointer z-10"
+                        className="w-10 h-full flex flex-col items-center justify-between py-4 shrink-0 border-l border-white/[0.08] bg-[#0C0D10] hover:bg-white/[0.03] transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] select-none cursor-pointer z-10 group"
                       >
                         <div className="flex flex-col items-center gap-2">
-                          <ChevronLeft className="w-3.5 h-3.5 text-zinc-400" />
+                          <ChevronLeft className="w-3.5 h-3.5 text-zinc-400 animate-pulse" />
                           {unreadChatCount > 0 && (
                             <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9100] text-black text-[10px] font-semibold flex items-center justify-center tabular-nums">
                               {unreadChatCount > 9 ? '9+' : unreadChatCount}
@@ -2179,7 +2179,7 @@ export default function ClassroomHubPage() {
                         onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
                       />
 
-                      <div className="absolute right-0 top-0 bottom-0 h-full z-30 w-full sm:w-[376px] xl:w-96 xl:relative xl:z-20 xl:shrink-0 flex flex-col border-l border-white/[0.08] bg-[#0e0f12] shadow-2xl max-w-full min-w-0">
+                      <div className="absolute right-0 top-0 bottom-0 h-full z-30 w-full sm:w-[376px] xl:w-96 xl:relative xl:z-20 xl:shrink-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] animate-chat-slide-left flex flex-col border-l border-white/[0.08] bg-[#0e0f12] shadow-2xl max-w-full min-w-0">
                         {/* Chat Header */}
                         <div className="h-12 px-3.5 border-b border-white/[0.08] flex items-center justify-between bg-[#111216] shrink-0 z-10">
                           {currentUserRole === 'teacher' && activeChatUserId !== null ? (
@@ -2187,7 +2187,7 @@ export default function ClassroomHubPage() {
                               <button
                                 type="button"
                                 onClick={() => setActiveChatUserId(null)}
-                                className="p-1 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+                                className="p-1 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-all active:scale-90 shrink-0"
                                 title="Back to threads"
                               >
                                 <ArrowLeft className="w-4 h-4" />
@@ -2236,7 +2236,7 @@ export default function ClassroomHubPage() {
                               type="button"
                               onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
                               title="Close chat"
-                              className="p-1.5 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+                              className="p-1.5 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-all active:scale-90 shrink-0"
                             >
                               <ChevronRight className="w-4 h-4" />
                             </button>
@@ -2278,13 +2278,13 @@ export default function ClassroomHubPage() {
                         )}
 
                         {currentUserRole === 'teacher' && activeChatUserId === null ? (
-                          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 animate-chat-slide-right custom-scrollbar">
                             <button
                               type="button"
                               onClick={() => setActiveChatUserId('class')}
-                              className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/[0.04] cursor-pointer transition-colors"
+                              className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/[0.04] cursor-pointer transition-colors group"
                             >
-                              <div className="w-8 h-8 rounded-full bg-[#FF9100]/15 border border-[#FF9100]/30 flex items-center justify-center text-[#FF9100] shrink-0">
+                              <div className="w-8 h-8 rounded-full bg-[#FF9100]/15 border border-[#FF9100]/30 flex items-center justify-center text-[#FF9100] shrink-0 group-hover:scale-105 transition-transform">
                                 <MessageSquare className="w-4 h-4" />
                               </div>
                               <div className="flex-1 min-w-0">
@@ -2327,10 +2327,10 @@ export default function ClassroomHubPage() {
                                   type="button"
                                   key={student.userId}
                                   onClick={() => setActiveChatUserId(student.userId)}
-                                  className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/[0.04] cursor-pointer transition-colors"
+                                  className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/[0.04] cursor-pointer transition-colors group"
                                 >
                                   <div className="relative shrink-0">
-                                    <div className="w-8 h-8 rounded-full bg-[#181a20] border border-white/[0.1] flex items-center justify-center font-medium text-zinc-200 text-xs">
+                                    <div className="w-8 h-8 rounded-full bg-[#181a20] border border-white/[0.1] flex items-center justify-center font-medium text-zinc-200 text-xs group-hover:scale-105 transition-transform">
                                       {student.userName.charAt(0) || '?'}
                                     </div>
                                     {unreadCount > 0 && (
@@ -2359,7 +2359,7 @@ export default function ClassroomHubPage() {
                           /* Messages Feed View */
                           <div
                             ref={chatMessagesContainerRef}
-                            className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 custom-scrollbar"
+                            className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 animate-chat-slide-left custom-scrollbar"
                           >
                             {(() => {
                               const effectiveChatId = activeChatUserId || 'class';
@@ -2402,7 +2402,7 @@ export default function ClassroomHubPage() {
                                 return (
                                   <div
                                     key={m.id}
-                                    className={`flex flex-col space-y-1 ${isMe ? 'items-end' : 'items-start'} max-w-full`}
+                                    className={`flex flex-col space-y-1 ${isMe ? 'items-end' : 'items-start'} animate-chat-pop-in max-w-full`}
                                   >
                                     <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 max-w-full">
                                       <span className="font-medium text-zinc-300 truncate max-w-[150px]">
@@ -2452,7 +2452,7 @@ export default function ClassroomHubPage() {
                               <button
                                 type="submit"
                                 disabled={!newChatText.trim()}
-                                className="h-9 w-9 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 disabled:opacity-40 text-black flex items-center justify-center transition-colors shrink-0"
+                                className="h-9 w-9 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 active:scale-95 disabled:opacity-40 text-black flex items-center justify-center transition-all shrink-0"
                                 aria-label="Send message"
                               >
                                 <Send className="w-3.5 h-3.5" />
