@@ -31,56 +31,56 @@ export function ProjectActivityTimeline({
       case 'TEAM_CREATED':
         return {
           icon: Users,
-          color: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
-          title: 'Project Team Created',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Project team created',
         };
       case 'MEMBERS_AUTO_ASSIGNED':
         return {
           icon: Users,
-          color: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
-          title: 'Automated Team Balancing Executed',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Students auto-assigned to teams',
         };
       case 'MEMBER_ADDED':
         return {
           icon: UserPlus,
-          color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-          title: 'Student Assigned to Team',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Student added to team',
         };
       case 'MEMBER_REMOVED':
         return {
           icon: UserMinus,
-          color: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
-          title: 'Member Removed from Team',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Member removed from team',
         };
       case 'MEMBER_ROLE_UPDATED':
         return {
           icon: ShieldCheck,
-          color: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
-          title: 'Team Member Role Updated',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Team role updated',
         };
       case 'THEME_UPDATED':
         return {
           icon: Palette,
-          color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
-          title: 'Theme Studio Preset Changed',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Team theme updated',
         };
       case 'SETTINGS_UPDATED':
         return {
           icon: Settings,
-          color: 'text-zinc-300 bg-zinc-500/10 border-zinc-500/20',
-          title: 'Formation Settings Modified',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Team settings updated',
         };
       case 'TEAM_ARCHIVED':
         return {
           icon: Archive,
-          color: 'text-orange-400 bg-orange-500/10 border-orange-500/20',
-          title: 'Project Team Archived',
+          color: 'text-zinc-300 bg-white/[0.04] border-white/[0.08]',
+          title: 'Project team archived',
         };
       default:
         return {
           icon: Activity,
-          color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
-          title: eventType.replace(/_/g, ' '),
+          color: 'text-zinc-400 bg-white/[0.04] border-white/[0.08]',
+          title: eventType.replace(/_/g, ' ').toLowerCase(),
         };
     }
   };

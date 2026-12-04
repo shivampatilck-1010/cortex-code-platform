@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ProjectCard, GalleryProjectCardData } from './ProjectCard';
 import { ThemeStudioModal } from './ThemeStudioModal';
+import { THEME_PRESETS } from './theme-presets';
 import { ThemePresetId, ClassroomTeamSettings, TeamThemePolicy } from '@/lib/classroom/models';
 
 interface ProjectGalleryViewProps {
@@ -122,21 +123,22 @@ export function ProjectGalleryView({
   return (
     <div className="space-y-6">
       {/* Controls Bar */}
-      <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Search */}
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8A8F98]" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500" />
           <input
             type="text"
-            placeholder="Search projects by title, team name, or member..."
+            placeholder="Search projects, teams, or members..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-[#17181F] border border-[#282A36] rounded-lg pl-9 pr-4 py-2 text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#FF9100] transition"
+            className="w-full h-8 bg-[#111216] border border-white/[0.08] rounded-lg pl-8 pr-8 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2] transition-colors"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#666] hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -144,17 +146,18 @@ export function ProjectGalleryView({
         </div>
 
         {/* Filter Pills & Sort Dropdown & Action */}
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Status Pills */}
-          <div className="flex items-center bg-[#17181F] p-1 rounded-lg border border-[#282A36] gap-1">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Status Filter */}
+          <div className="flex items-center bg-[#111216] p-0.5 rounded-lg border border-white/[0.08] gap-0.5">
             {statusOptions.map((opt) => (
               <button
                 key={opt.id}
+                type="button"
                 onClick={() => setStatusFilter(opt.id)}
-                className={`px-2.5 py-1 rounded text-[11px] font-medium transition ${
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                   statusFilter === opt.id
-                    ? 'bg-[#FF9100] text-black font-semibold shadow-sm'
-                    : 'text-[#8A8F98] hover:text-white'
+                    ? 'bg-white/[0.1] text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {opt.label}
@@ -163,16 +166,16 @@ export function ProjectGalleryView({
           </div>
 
           {/* Sort Dropdown */}
-          <div className="relative flex items-center bg-[#17181F] border border-[#282A36] rounded-lg px-2.5 py-1.5 gap-2 text-xs text-[#8A8F98]">
+          <div className="relative flex items-center h-8 bg-[#111216] border border-white/[0.08] rounded-lg px-2.5 gap-1.5 text-xs text-zinc-400">
             <ArrowUpDown className="w-3.5 h-3.5" />
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-transparent text-white text-xs focus:outline-none cursor-pointer"
+              className="bg-transparent text-zinc-200 text-xs focus:outline-none cursor-pointer"
             >
-              <option value="updated" className="bg-[#17181F] text-white">Most Active</option>
-              <option value="name" className="bg-[#17181F] text-white">Project Title (A-Z)</option>
-              <option value="members" className="bg-[#17181F] text-white">Member Count</option>
+              <option value="updated" className="bg-[#141519] text-zinc-100">Most Active</option>
+              <option value="name" className="bg-[#141519] text-zinc-100">Title (A-Z)</option>
+              <option value="members" className="bg-[#141519] text-zinc-100">Member Count</option>
             </select>
           </div>
 
@@ -181,10 +184,10 @@ export function ProjectGalleryView({
             <button
               type="button"
               onClick={onOpenCreateTeamModal}
-              className="px-3.5 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-semibold transition flex items-center gap-1.5 shadow-sm"
+              className="h-8 px-3 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-medium transition-colors flex items-center gap-1.5"
             >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Create Team</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>New team</span>
             </button>
           )}
         </div>
@@ -207,11 +210,12 @@ export function ProjectGalleryView({
           </p>
           {canCreateTeam && !searchQuery && statusFilter === 'all' && (
             <button
+              type="button"
               onClick={onOpenCreateTeamModal}
-              className="mt-4 px-4 py-2 rounded-lg bg-[#FF9100] text-black text-xs font-semibold inline-flex items-center gap-1.5"
+              className="mt-4 h-8 px-3.5 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
             >
-              <Plus className="w-4 h-4" />
-              <span>Form First Team</span>
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create first team</span>
             </button>
           )}
         </div>
@@ -236,60 +240,75 @@ export function ProjectGalleryView({
 
       {/* Team Details Modal / Drawer */}
       {selectedCardForDetails && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-[#121318] border border-[#282A36] rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedCardForDetails(null);
+          }}
+        >
+          <div className="bg-[#0e0f12] border border-white/[0.1] rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="p-5 border-b border-[#282A36] flex items-center justify-between bg-[#17181F]">
+            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <div>
-                <span className="text-xs font-mono text-[#FF9100]">{selectedCardForDetails.name}</span>
-                <h3 className="text-lg font-bold text-white mt-0.5">{selectedCardForDetails.project_title}</h3>
+                <span className="text-xs text-zinc-400">{selectedCardForDetails.name}</span>
+                <h3 className="text-base font-semibold text-zinc-100 mt-0.5">{selectedCardForDetails.project_title}</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedCardForDetails(null)}
-                className="p-1.5 rounded-lg text-[#8A8F98] hover:text-white hover:bg-[#282A36] transition"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
+                aria-label="Close"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-5">
+            <div className="p-5 overflow-y-auto space-y-5">
               {/* Description */}
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#8A8F98] mb-1.5">
-                  Project Description
+                <h4 className="text-xs font-medium text-zinc-400 mb-1.5">
+                  Description
                 </h4>
-                <p className="text-xs text-[#CCCCCC] leading-relaxed bg-[#17181F] border border-[#282A36] p-3 rounded-lg">
+                <p className="text-xs text-zinc-300 leading-relaxed bg-[#141519] border border-white/[0.08] p-3 rounded-lg">
                   {selectedCardForDetails.description || 'No description provided.'}
                 </p>
               </div>
 
               {/* Theme & Repository info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-[#17181F] border border-[#282A36] p-3 rounded-lg flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] text-[#8A8F98]">Visual Theme</div>
-                    <div className="text-xs font-semibold text-white capitalize mt-0.5">
-                      {selectedCardForDetails.theme_preset_id.replace(/_/g, ' ')}
+                <div className="bg-[#141519] border border-white/[0.08] p-2.5 rounded-lg flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={(THEME_PRESETS[selectedCardForDetails.theme_preset_id as ThemePresetId] || THEME_PRESETS.cortex_signature).imageUrl}
+                      alt="Cover"
+                      className="w-12 h-8 rounded object-cover border border-white/[0.08] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-zinc-400">Cover image</div>
+                      <div className="text-xs font-medium text-zinc-100 truncate">
+                        {(THEME_PRESETS[selectedCardForDetails.theme_preset_id as ThemePresetId] || THEME_PRESETS.cortex_signature).name}
+                      </div>
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => {
                       const c = selectedCardForDetails;
                       setSelectedCardForDetails(null);
                       setThemeModalCard(c);
                     }}
-                    className="p-1.5 rounded-lg text-[#FF9100] hover:bg-white/5 transition flex items-center gap-1 text-xs"
+                    className="px-2.5 py-1 rounded-md text-zinc-300 hover:text-zinc-100 hover:bg-white/[0.06] border border-white/[0.08] transition-colors flex items-center gap-1.5 text-xs shrink-0"
                   >
                     <Palette className="w-3.5 h-3.5" />
                     <span>Change</span>
                   </button>
                 </div>
 
-                <div className="bg-[#17181F] border border-[#282A36] p-3 rounded-lg flex items-center justify-between">
+                <div className="bg-[#141519] border border-white/[0.08] p-3 rounded-lg flex items-center justify-between">
                   <div>
-                    <div className="text-[11px] text-[#8A8F98]">Repository</div>
-                    <div className="text-xs font-mono text-[#A0A0A0] mt-0.5 truncate max-w-[160px]">
+                    <div className="text-[11px] text-zinc-400">Repository</div>
+                    <div className="text-xs font-mono text-zinc-300 mt-0.5 truncate max-w-[160px]">
                       {selectedCardForDetails.repo_url || 'None linked'}
                     </div>
                   </div>
@@ -298,7 +317,7 @@ export function ProjectGalleryView({
                       href={selectedCardForDetails.repo_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-1.5 rounded-lg text-white hover:text-[#FF9100] transition"
+                      className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 transition-colors"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
@@ -309,11 +328,11 @@ export function ProjectGalleryView({
               {/* Members List */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#8A8F98]">
-                    Team Members ({(selectedCardForDetails.members?.length ?? 0)} / {selectedCardForDetails.max_size})
+                  <h4 className="text-xs font-medium text-zinc-400">
+                    Members ({(selectedCardForDetails.members?.length ?? 0)} / {selectedCardForDetails.max_size})
                   </h4>
                   {selectedCardForDetails.is_locked && (
-                    <span className="text-[11px] text-amber-400 font-mono">Roster Locked</span>
+                    <span className="text-[11px] text-zinc-400">Locked</span>
                   )}
                 </div>
 
@@ -321,42 +340,34 @@ export function ProjectGalleryView({
                   {(selectedCardForDetails.members || []).map((member) => (
                     <div
                       key={member.id}
-                      className="bg-[#17181F] border border-[#282A36] rounded-lg p-3 flex items-center justify-between"
+                      className="bg-[#141519] border border-white/[0.08] rounded-lg p-3 flex items-center justify-between"
                     >
                       <div className="flex items-center space-x-3">
-                        <div className="w-8 h-8 rounded-full bg-[#282A36] border border-white/10 flex items-center justify-center text-xs font-semibold text-white">
+                        <div className="w-7 h-7 rounded-full bg-[#1c1e26] border border-white/[0.08] flex items-center justify-center text-[11px] font-medium text-zinc-200">
                           {(member.userName || member.userId).slice(0, 2).toUpperCase()}
                         </div>
                         <div>
-                          <div className="text-xs font-semibold text-white flex items-center gap-2">
+                          <div className="text-xs font-medium text-zinc-100 flex items-center gap-1.5">
                             <span>{member.userName || member.userId}</span>
                             {member.userId === currentUserId && (
-                              <span className="text-[10px] text-[#FF9100]">(You)</span>
+                              <span className="text-[11px] text-zinc-400">(You)</span>
                             )}
                           </div>
-                          <div className="text-[11px] text-[#8A8F98] font-mono">
-                            {member.userEmail || 'No email published'}
+                          <div className="text-[11px] text-zinc-500">
+                            {member.userEmail || 'No email listed'}
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center space-x-2">
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded font-mono uppercase font-semibold ${
-                            member.teamRole === 'leader'
-                              ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/30'
-                              : 'bg-[#282A36] text-[#A0A0A0]'
-                          }`}
-                        >
-                          {member.teamRole}
-                        </span>
-                      </div>
+                      <span className="text-xs text-zinc-400 capitalize">
+                        {member.teamRole}
+                      </span>
                     </div>
                   ))}
 
                   {(selectedCardForDetails.members?.length ?? 0) === 0 && (
-                    <p className="text-xs text-[#8A8F98] italic text-center py-4 bg-[#17181F] rounded-lg border border-[#282A36]">
-                      No students currently assigned to this team
+                    <p className="text-xs text-zinc-500 text-center py-4 bg-[#141519] rounded-lg border border-white/[0.08]">
+                      No students assigned to this team yet.
                     </p>
                   )}
                 </div>
@@ -364,10 +375,11 @@ export function ProjectGalleryView({
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-[#282A36] bg-[#17181F] flex items-center justify-end">
+            <div className="px-5 py-3.5 border-t border-white/[0.08] flex items-center justify-end">
               <button
+                type="button"
                 onClick={() => setSelectedCardForDetails(null)}
-                className="px-4 py-2 rounded-lg text-xs font-medium text-[#A0A0A0] hover:text-white hover:bg-[#282A36] transition"
+                className="h-8 px-3.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] transition-colors"
               >
                 Close
               </button>

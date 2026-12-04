@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from 'react';
 import { 
   Users, 
-  SlidersHorizontal, 
   Plus, 
   Settings, 
   Lock, 
@@ -358,76 +357,76 @@ export function TeamFormationStudioView({
   return (
     <div className="space-y-6">
       {/* Top Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4">
-          <div className="text-xs text-[#8A8F98]">Enrolled Students</div>
-          <div className="text-2xl font-bold text-white mt-1">{stats.totalStudents}</div>
-          <div className="text-[11px] text-[#666] mt-0.5">Total class roster</div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="bg-[#111216] border border-white/[0.08] rounded-xl p-4">
+          <div className="text-xs text-zinc-400">Enrolled</div>
+          <div className="text-xl font-semibold text-zinc-100 mt-1 tabular-nums">{stats.totalStudents}</div>
+          <div className="text-[11px] text-zinc-500 mt-0.5">Class roster</div>
         </div>
 
-        <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4">
-          <div className="text-xs text-[#8A8F98]">Formed Teams</div>
-          <div className="text-2xl font-bold text-[#FF9100] mt-1">{stats.totalTeams}</div>
-          <div className="text-[11px] text-[#666] mt-0.5">Active team workspaces</div>
+        <div className="bg-[#111216] border border-white/[0.08] rounded-xl p-4">
+          <div className="text-xs text-zinc-400">Teams</div>
+          <div className="text-xl font-semibold text-zinc-100 mt-1 tabular-nums">{stats.totalTeams}</div>
+          <div className="text-[11px] text-zinc-500 mt-0.5">Active workspaces</div>
         </div>
 
-        <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4">
-          <div className="text-xs text-[#8A8F98]">Assigned Students</div>
-          <div className="text-2xl font-bold text-emerald-400 mt-1">{stats.assignedStudents}</div>
-          <div className="text-[11px] text-[#666] mt-0.5">
+        <div className="bg-[#111216] border border-white/[0.08] rounded-xl p-4">
+          <div className="text-xs text-zinc-400">Assigned</div>
+          <div className="text-xl font-semibold text-zinc-100 mt-1 tabular-nums">{stats.assignedStudents}</div>
+          <div className="text-[11px] text-zinc-500 mt-0.5 tabular-nums">
             {stats.totalStudents > 0
-              ? `${Math.round((stats.assignedStudents / stats.totalStudents) * 100)}% allocated`
-              : '0% allocated'}
+              ? `${Math.round((stats.assignedStudents / stats.totalStudents) * 100)}% placed`
+              : '0% placed'}
           </div>
         </div>
 
-        <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4">
-          <div className="text-xs text-[#8A8F98]">Unassigned</div>
-          <div className="text-2xl font-bold text-amber-400 mt-1">{stats.unassignedStudents}</div>
-          <div className="text-[11px] text-[#666] mt-0.5">Pending team placement</div>
+        <div className="bg-[#111216] border border-white/[0.08] rounded-xl p-4">
+          <div className="text-xs text-zinc-400">Unassigned</div>
+          <div className="text-xl font-semibold text-zinc-100 mt-1 tabular-nums">{stats.unassignedStudents}</div>
+          <div className="text-[11px] text-zinc-500 mt-0.5">Waiting for team</div>
         </div>
 
-        <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4">
-          <div className="text-xs text-[#8A8F98]">Avg Team Size</div>
-          <div className="text-2xl font-bold text-cyan-400 mt-1">{stats.avgTeamSize}</div>
-          <div className="text-[11px] text-[#666] mt-0.5">Members per active team</div>
+        <div className="bg-[#111216] border border-white/[0.08] rounded-xl p-4">
+          <div className="text-xs text-zinc-400">Avg team size</div>
+          <div className="text-xl font-semibold text-zinc-100 mt-1 tabular-nums">{stats.avgTeamSize}</div>
+          <div className="text-[11px] text-zinc-500 mt-0.5">Members per team</div>
         </div>
       </div>
 
       {/* Action / Toolbar */}
-      <div className="bg-[#111216] border border-[#282A36] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center space-x-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setIsAutoAssignModalOpen(true)}
-            className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-semibold transition flex items-center space-x-2"
+            className="h-8 px-3 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-medium transition-colors flex items-center gap-1.5"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Auto-Assign Students</span>
+            <span>Auto-assign students</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsCreateTeamModalOpen(true)}
-            className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white text-xs font-semibold border border-white/10 transition flex items-center space-x-1.5"
+            className="h-8 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 text-xs font-medium border border-white/[0.08] transition-colors flex items-center gap-1.5"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Create Team</span>
+            <span>New team</span>
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-          className={`px-3 py-2 rounded-lg text-xs font-medium border transition flex items-center space-x-2 ${
+          className={`h-8 px-3 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 ${
             isSettingsOpen
-              ? 'bg-[#1C1E26] text-[#FF9100] border-[#FF9100]/40'
-              : 'bg-[#14151B] text-[#A0A0A0] border-[#282A36] hover:text-white'
+              ? 'bg-white/[0.09] text-zinc-100 border-white/[0.16]'
+              : 'bg-[#111216] text-zinc-400 border-white/[0.08] hover:text-zinc-200'
           }`}
         >
           <Settings className="w-3.5 h-3.5" />
-          <span>Formation Settings</span>
-          {isSettingsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          <span>Team settings</span>
+          {isSettingsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
         </button>
       </div>
 
@@ -541,9 +540,9 @@ export function TeamFormationStudioView({
         <div className="lg:col-span-5 bg-[#111216] border border-[#282A36] rounded-xl p-4 flex flex-col h-[650px]">
           <div className="border-b border-[#282A36] pb-3 mb-3">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <span>Unassigned Students</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 font-mono">
+              <h3 className="text-xs font-semibold text-zinc-200 flex items-center gap-2">
+                <span>Unassigned students</span>
+                <span className="text-zinc-500 font-normal tabular-nums">
                   {unassignedStudents?.length ?? 0}
                 </span>
               </h3>
@@ -551,9 +550,9 @@ export function TeamFormationStudioView({
                 <button
                   type="button"
                   onClick={toggleSelectAll}
-                  className="text-[11px] text-[#FF9100] hover:underline font-medium"
+                  className="text-xs text-zinc-400 hover:text-zinc-100 font-medium"
                 >
-                  {(selectedStudentIds?.length ?? 0) === (filteredUnassigned?.length ?? 0) ? 'Deselect All' : 'Select All'}
+                  {(selectedStudentIds?.length ?? 0) === (filteredUnassigned?.length ?? 0) ? 'Deselect all' : 'Select all'}
                 </button>
               )}
             </div>
@@ -587,8 +586,8 @@ export function TeamFormationStudioView({
                     onClick={() => toggleStudentSelection(student.userId)}
                     className={`p-2.5 rounded-lg border transition cursor-pointer flex items-center justify-between ${
                       isSelected
-                        ? 'bg-[#1C1E26] border-[#FF9100]/60 ring-1 ring-[#FF9100]/20'
-                        : 'bg-[#14151B] border-[#282A36] hover:border-[#3E4251]'
+                        ? 'bg-white/[0.06] border-white/[0.2]'
+                        : 'bg-[#14151B] border-white/[0.08] hover:border-white/[0.14]'
                     }`}
                   >
                     <div className="flex items-center space-x-2.5">
@@ -646,9 +645,9 @@ export function TeamFormationStudioView({
         <div className="lg:col-span-7 bg-[#111216] border border-[#282A36] rounded-xl p-4 flex flex-col h-[650px]">
           <div className="border-b border-[#282A36] pb-3 mb-3 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <span>Formed Teams & Rosters</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-[#282A36] text-[#A0A0A0] font-mono">
+              <h3 className="text-xs font-semibold text-zinc-200 flex items-center gap-2">
+                <span>Teams</span>
+                <span className="text-zinc-500 font-normal tabular-nums">
                   {teams?.length ?? 0}
                 </span>
               </h3>
@@ -710,11 +709,7 @@ export function TeamFormationStudioView({
                         >
                           <div className="flex items-center space-x-2">
                             <div
-                              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                                member.teamRole === 'leader'
-                                  ? 'bg-[#FF9100]/20 text-[#FF9100]'
-                                  : 'bg-[#282A36] text-[#A0A0A0]'
-                              }`}
+                              className="w-5 h-5 rounded-full bg-[#1c1e26] border border-white/[0.08] flex items-center justify-center text-[10px] font-medium text-zinc-300"
                             >
                               {(member.userName || member.userId).slice(0, 2).toUpperCase()}
                             </div>
@@ -766,15 +761,15 @@ export function TeamFormationStudioView({
       {isAutoAssignModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
           <div className="bg-[#121318] border border-[#282A36] rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="p-5 border-b border-[#282A36] flex items-center justify-between bg-[#17181F]">
+            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 flex items-center justify-center text-[#FF9100]">
-                  <SlidersHorizontal className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-300">
+                  <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">Automated Team Balancing Studio</h3>
-                  <p className="text-xs text-[#8A8F98]">
-                    Partition students into balanced, equal-size project teams with verified distribution
+                  <h3 className="text-sm font-semibold text-zinc-100">Auto-assign students</h3>
+                  <p className="text-xs text-zinc-400">
+                    Split unassigned students evenly into project teams
                   </p>
                 </div>
               </div>
@@ -834,26 +829,22 @@ export function TeamFormationStudioView({
                   type="button"
                   onClick={handleGeneratePreview}
                   disabled={isPreviewingAutoAssign || (unassignedStudents?.length ?? 0) === 0}
-                  className="px-4 py-2 rounded-lg bg-[#FF9100] text-black text-xs font-semibold hover:bg-[#FF9100]/90 transition flex items-center space-x-1.5 disabled:opacity-50"
+                  className="h-8 px-3.5 rounded-lg bg-[#FF9100] text-black text-xs font-medium hover:bg-[#FF9100]/90 transition-colors flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>{isPreviewingAutoAssign ? 'Calculating Distribution...' : 'Generate Distribution Preview'}</span>
+                  <span>{isPreviewingAutoAssign ? 'Calculating...' : 'Preview teams'}</span>
                 </button>
               </div>
 
               {/* Preview Distribution Breakdown */}
               {autoAssignPreview && (
                 <div className="space-y-4 pt-4 border-t border-[#282A36]">
-                  <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-lg p-3.5 flex items-center justify-between">
+                  <div className="bg-[#141519] border border-white/[0.08] rounded-lg p-3.5 flex items-center justify-between">
                     <div>
-                      <div className="text-xs font-bold text-emerald-400">Balanced Distribution Verified</div>
-                      <div className="text-[11px] text-[#A0A0A0] mt-0.5">
-                        {autoAssignPreview.distribution.totalStudents} students distributed across {autoAssignPreview.distribution.teamCount} teams. Delta between any two teams is at most 1.
+                      <div className="text-xs font-medium text-zinc-100">Preview ready</div>
+                      <div className="text-[11px] text-zinc-400 mt-0.5">
+                        {autoAssignPreview.distribution.totalStudents} students across {autoAssignPreview.distribution.teamCount} teams.
                       </div>
                     </div>
-                    <span className="text-xs font-mono px-2.5 py-1 bg-emerald-500/20 text-emerald-300 rounded font-semibold">
-                      Delta &le; 1
-                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-60 overflow-y-auto">
@@ -898,9 +889,9 @@ export function TeamFormationStudioView({
                   type="button"
                   onClick={handlePublishAutoAssign}
                   disabled={!autoAssignPreview || isPublishingAutoAssign}
-                  className="px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-black text-xs font-semibold transition disabled:opacity-50"
+                  className="h-8 px-4 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-medium transition-colors disabled:opacity-50"
                 >
-                  {isPublishingAutoAssign ? 'Publishing Teams...' : 'Publish Teams'}
+                  {isPublishingAutoAssign ? 'Saving...' : 'Create teams'}
                 </button>
               </div>
             </div>
@@ -912,13 +903,14 @@ export function TeamFormationStudioView({
       {isCreateTeamModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
           <div className="bg-[#121318] border border-[#282A36] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
-            <div className="p-5 border-b border-[#282A36] flex items-center justify-between bg-[#17181F]">
-              <h3 className="text-base font-bold text-white">Create Project Team</h3>
+            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-100">New project team</h3>
               <button
+                type="button"
                 onClick={() => setIsCreateTeamModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#8A8F98] hover:text-white"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -972,18 +964,25 @@ export function TeamFormationStudioView({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Visual Theme</label>
-                  <select
-                    value={createTeamForm.theme_preset_id}
-                    onChange={(e) => setCreateTeamForm({ ...createTeamForm, theme_preset_id: e.target.value as any })}
-                    className="w-full bg-[#17181F] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF9100]"
-                  >
-                    {Object.values(THEME_PRESETS).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Cover image</label>
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={(THEME_PRESETS[createTeamForm.theme_preset_id] || THEME_PRESETS.cortex_signature).imageUrl}
+                      alt="Cover preview"
+                      className="w-11 h-8 rounded object-cover border border-white/[0.08] shrink-0"
+                    />
+                    <select
+                      value={createTeamForm.theme_preset_id}
+                      onChange={(e) => setCreateTeamForm({ ...createTeamForm, theme_preset_id: e.target.value as any })}
+                      className="flex-1 bg-[#141519] border border-white/[0.08] rounded-lg px-2.5 py-2 text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
+                    >
+                      {Object.values(THEME_PRESETS).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -998,20 +997,20 @@ export function TeamFormationStudioView({
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#282A36] flex items-center justify-end space-x-3">
+              <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsCreateTeamModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-xs text-[#A0A0A0] hover:text-white"
+                  className="h-8 px-3.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-100"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isCreatingTeam}
-                  className="px-5 py-2 rounded-lg bg-[#FF9100] text-black text-xs font-semibold hover:bg-[#FF9100]/90 transition disabled:opacity-50"
+                  className="h-8 px-4 rounded-lg bg-[#FF9100] text-black text-xs font-medium hover:bg-[#FF9100]/90 transition-colors disabled:opacity-50"
                 >
-                  {isCreatingTeam ? 'Creating Team...' : 'Create Team'}
+                  {isCreatingTeam ? 'Creating...' : 'Create team'}
                 </button>
               </div>
             </form>
