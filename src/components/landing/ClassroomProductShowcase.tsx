@@ -129,7 +129,7 @@ export const ClassroomProductShowcase: React.FC = () => {
               isDark ? 'border-[#1F2024]' : 'border-slate-200'
             }`}>
               <div className="flex items-center gap-3">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 <span className={`text-xs font-mono font-semibold ${isDark ? 'text-zinc-300' : 'text-zinc-700'}`}>
                   ROOM: CS-301-DISTRIBUTED-SYSTEMS
                 </span>

@@ -226,7 +226,7 @@ function LandingHeaderNav({
           >
             <span
               className={`h-2 w-2 rounded-full ${
-                isDark ? 'bg-[#FF9100] shadow-[0_0_8px_#FF9100]' : 'bg-amber-500'
+                isDark ? 'bg-[#FF9100]' : 'bg-amber-500'
               }`}
             />
             <span>{isDark ? 'DARK // OBSIDIAN' : 'LIGHT // ALABASTER'}</span>
@@ -272,7 +272,7 @@ function LandingHero({ isDark }: { isDark: boolean }) {
                 : 'border-zinc-300 bg-white/95 text-black font-semibold shadow-sm'
             }`}
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF9100] shadow-[0_0_10px_#FF9100]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FF9100]" />
             <span className="font-mono text-[11px] font-bold tracking-[0.16em]">
               CORTEX PLATFORM v1.0 // THREE PRODUCTION SUITES
             </span>
@@ -502,8 +502,8 @@ function LandingFooter({ isDark }: { isDark?: boolean }) {
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 pb-14">
           {/* Left Column: Heading, Subtitle & Action CTAs */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#FF9100]/40 bg-[#FF9100]/10 px-3 py-1 font-mono text-[11px] font-bold tracking-widest text-[#FF9100]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#FF9100] animate-pulse" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#FF9100]/30 bg-[#FF9100]/10 px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-[#FF9100]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#FF9100]" />
               <span>CORTEX PLATFORM v1.0 // LIFTOFF</span>
             </div>
 
@@ -616,7 +616,7 @@ function LandingFooter({ isDark }: { isDark?: boolean }) {
                 </li>
                 <li>
                   <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                     <span>Status: Operational</span>
                   </div>
                 </li>
@@ -1113,7 +1113,7 @@ function CortexLandingPageInner() {
                       exam_sessions &bull; exam_integrity_events
                     </p>
                     <div className="mt-3 flex items-center gap-2 font-mono text-[11px] font-bold text-black dark:text-zinc-400">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
                       <span>Continuous 10-second transactional integrity checkpoint</span>
                     </div>
                   </div>

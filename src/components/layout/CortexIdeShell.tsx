@@ -491,9 +491,9 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                     const roundedProgress = Math.max(0, Math.min(100, Math.round(aiCompleteProgress)));
                     const dotClass =
                       effectiveAiStatus === 'loading'
-                        ? 'bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.65)]'
+                        ? 'bg-amber-400 animate-pulse'
                         : effectiveAiStatus === 'ready'
-                          ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]'
+                          ? 'bg-emerald-500'
                           : effectiveAiStatus === 'error'
                             ? 'bg-rose-500'
                             : 'bg-zinc-400 dark:bg-zinc-600';

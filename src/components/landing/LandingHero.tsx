@@ -92,7 +92,6 @@ export const LandingHero: React.FC = () => {
         {/* Central Brand Emblem Display */}
         <div className="flex justify-center mb-6">
           <div className="relative group p-2">
-            <div className="absolute -inset-2 bg-gradient-to-r from-[#FF9100]/40 to-purple-500/40 rounded-3xl blur-lg opacity-40 group-hover:opacity-80 transition duration-500" />
             <div className="relative">
               <CortexLogo variant="icon" size="xl" />
             </div>
@@ -109,7 +108,7 @@ export const LandingHero: React.FC = () => {
                 : 'bg-white/90 border-slate-300 text-zinc-800 hover:border-slate-400 shadow-md'
             }`}
           >
-            <span className="w-2 h-2 rounded-full bg-[#FF9100] animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#FF9100]" />
             <span className="font-semibold">CORTEX PLATFORM v1.0</span>
             <span className="opacity-40">//</span>
             <span className="text-[#FF9100] font-bold">THREE PRODUCTION SUITES</span>
@@ -128,8 +127,8 @@ export const LandingHero: React.FC = () => {
         </div>
 
         {/* Master Headline */}
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight mb-6 uppercase">
-          CODE BEYOND <span className="bg-gradient-to-r from-[#FF9100] via-[#FB7185] to-[#8B5CF6] bg-clip-text text-transparent">LIMITS</span>
+        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6 uppercase">
+          CODE BEYOND <span className="text-[#FF9100]">LIMITS</span>
         </h1>
 
         {/* Subtitle */}

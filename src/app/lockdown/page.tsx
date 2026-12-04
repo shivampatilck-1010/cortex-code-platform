@@ -292,25 +292,17 @@ export default function LockdownProductPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#08090A] text-[#E6EDF3] flex flex-col font-sans select-none relative overflow-x-hidden">
-      {/* Background Radial Glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[400px] bg-gradient-to-b from-[#FF9100]/10 via-[#FF9100]/5 to-transparent blur-3xl pointer-events-none -z-10" />
-
+    <div className="min-h-screen bg-[#0B0C0E] text-[#E6EDF3] flex flex-col font-sans select-none relative overflow-x-hidden">
       {/* 1. Global Navigation Header */}
-      <header className="h-14 border-b border-[#1F2024] bg-[#0B0C0E]/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between sticky top-0 z-40">
+      <header className="h-14 border-b border-white/[0.08] bg-[#0B0C0E] px-4 sm:px-8 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center group transition" title="Cortex — Home">
             <CortexLogo variant="header" size="sm" />
           </Link>
-          <div className="h-4 w-px bg-[#1F2024] hidden sm:block" />
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="font-heading font-bold text-xs tracking-wider text-white">
-              CORTEX BROWSER
-            </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-[#FF9100]/10 text-[#FF9100] border border-[#FF9100]/30">
-              PRODUCT 03
-            </span>
-          </div>
+          <span className="text-zinc-600 text-xs hidden sm:inline">/</span>
+          <span className="hidden sm:inline text-xs font-medium text-zinc-300">
+            Lockdown Browser
+          </span>
         </div>
 
         {/* Global Links */}
@@ -347,17 +339,14 @@ export default function LockdownProductPage() {
       {/* 2. Hero & Official Status Banner */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
         <section className="text-center space-y-4 max-w-4xl mx-auto">
-          {/* Prominent Status Badge */}
-          <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold tracking-wider">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-            </span>
+          {/* Status Badge */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-xs font-mono font-medium">
+            <span className="inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
             <span>ENTERPRISE SECURITY SUITE // PRODUCTION ACTIVE</span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-heading font-extrabold text-white tracking-tight leading-tight">
-            CORTEX LOCKDOWN BROWSER
+          <h1 className="text-3xl sm:text-5xl lg:text-5xl font-heading font-semibold text-white tracking-tight leading-tight">
+            Cortex Lockdown Browser
           </h1>
 
           <p className="text-sm sm:text-base text-gray-400 max-w-2xl mx-auto leading-relaxed">
@@ -382,16 +371,16 @@ export default function LockdownProductPage() {
         </section>
 
         {/* 2.5 Candidate Examination Launch Station */}
-        <section className="rounded-xl border border-emerald-500/30 bg-[#0E1210]/80 backdrop-blur-md p-6 lg:p-8 space-y-6 shadow-xl relative overflow-hidden">
+        <section className="rounded-xl border border-white/[0.08] bg-[#101215] p-6 lg:p-8 space-y-6 relative overflow-hidden">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                <h2 className="text-base font-heading font-bold text-white">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <h2 className="text-base font-heading font-semibold text-white">
                   Candidate Examination Launch Station
                 </h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                  STATION ACTIVE
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-400">
+                  Active
                 </span>
               </div>
               <p className="text-xs text-gray-400">
@@ -699,14 +688,14 @@ export default function LockdownProductPage() {
 
                       {/* Overlay Toast Alerts */}
                       {isKeyboardHookSimulated && (
-                        <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono flex items-center gap-2 animate-pulse">
+                        <div className="p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-mono flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           <span>[HOOK INTERCEPT] Alt+Tab suppressed. Keycode discarded.</span>
                         </div>
                       )}
 
                       {isWatchdogSimulated && (
-                        <div className="p-2 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-mono flex items-center gap-2 animate-pulse">
+                        <div className="p-2 rounded bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-mono flex items-center gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           <span>[CRITICAL] Blacklisted process obs64.exe detected. Event logged.</span>
                         </div>
@@ -876,11 +865,11 @@ export default function LockdownProductPage() {
       <footer className="border-t border-[#1F2024] bg-[#0B0C0E] py-8 px-4 sm:px-8 mt-12 text-xs font-mono text-gray-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
             <span className="text-gray-300">SYSTEM STATUS // ALL SYSTEMS OPERATIONAL</span>
           </div>
           <div>
-            <span>CORTEX UNIVERSAL CODE PLATFORM — PRODUCT 03: LOCKDOWN BROWSER</span>
+            <span>Cortex Lockdown Browser</span>
           </div>
         </div>
       </footer>

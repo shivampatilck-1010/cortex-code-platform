@@ -126,7 +126,7 @@ export default function AdminPage() {
           </div>
         </div>
         <div className="flex items-center space-x-2 text-emerald-400 text-xs font-mono">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
           <span>
             {healthInfo
               ? `API ${healthInfo.status.toUpperCase()} (${healthInfo.latencyMs}ms)`

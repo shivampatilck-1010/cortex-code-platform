@@ -50,7 +50,6 @@ import {
   Terminal,
   Activity,
   Layers,
-  Sparkles,
   ArrowRight,
   LogOut,
   Maximize2,
@@ -1036,9 +1035,9 @@ export function CortexLockdownApp() {
         <div className="flex items-center gap-3">
           {currentScreen === 'workspace' && (
             <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-950/50 text-emerald-400 border border-emerald-800/60 text-[11px]">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>PROCTOR ACTIVE</span>
+              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 text-[11px] font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                <span>Proctor active</span>
               </span>
               <span className="text-[11px] font-mono text-gray-400">
                 {isAutosaving ? 'Saving...' : 'Saved'}
@@ -1056,7 +1055,7 @@ export function CortexLockdownApp() {
       </div>
 
       {/* Main Dynamic Viewport */}
-      <div className="flex-1 overflow-hidden relative flex flex-col bg-[#0B0C10] bg-[radial-gradient(#1e2129_1px,transparent_1px)] [background-size:24px_24px]">
+      <div className="flex-1 overflow-hidden relative flex flex-col bg-[#0B0C0E]">
         {/* ========================================================================= */}
         {/* SCREEN 1: WELCOME DASHBOARD                                               */}
         {/* ========================================================================= */}
@@ -1066,19 +1065,18 @@ export function CortexLockdownApp() {
               {/* Header Greeting & Device Badge */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#22242a]">
                 <div>
-                  <h1 className="text-2xl lg:text-3xl font-heading font-extrabold text-white flex items-center gap-3">
-                    <span>Welcome to Cortex Lockdown, {studentName}</span>
-                    <Sparkles className="w-5 h-5 text-[#FF9100]" />
+                  <h1 className="text-2xl lg:text-3xl font-heading font-semibold text-white">
+                    Welcome, {studentName}
                   </h1>
                   <p className="text-xs text-gray-400 mt-1">
-                    Student ID: <span className="text-gray-300 font-mono">{studentId}</span> | Institution: <span className="text-cyan-400">Cortex Institute of Technology</span>
+                    Student ID: <span className="text-gray-300 font-mono">{studentName === 'Shivam' || studentId ? studentId : 'N/A'}</span> | Institution: <span className="text-zinc-200">Cortex Institute of Technology</span>
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3 bg-[#121316] border border-[#22242a] p-2.5 rounded-xl">
                   <Monitor className="w-5 h-5 text-emerald-400" />
                   <div className="text-left">
-                    <div className="text-[11px] font-bold text-gray-200">Enrolled Device</div>
+                    <div className="text-[11px] font-semibold text-gray-200">Enrolled Device</div>
                     <div className="text-[10px] text-gray-400 font-mono">ThinkPad P1 Gen 5 | Windows 11 (x64)</div>
                   </div>
                 </div>
@@ -1088,13 +1086,12 @@ export function CortexLockdownApp() {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Hero Assessment Card */}
                 <div className="lg:col-span-2 bg-[#121316] border border-[#22242a] hover:border-[#30333d] rounded-2xl p-6 flex flex-col justify-between space-y-5 relative overflow-hidden group">
-                  <div className="absolute top-0 right-0 w-64 h-64 bg-[#FF9100]/5 rounded-full blur-3xl pointer-events-none" />
 
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-800/60 flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        AVAILABLE NOW
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-400 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Available now
                       </span>
                       <span className="text-xs font-mono text-gray-400">{selectedExam.courseCode}</span>
                     </div>
@@ -1422,7 +1419,7 @@ export function CortexLockdownApp() {
                     <div className="space-y-1.5">
                       <div className="h-3 w-full bg-[#181920] rounded-full overflow-hidden p-0.5 border border-[#262832]">
                         <div
-                          className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 rounded-full transition-all duration-300"
+                          className="h-full bg-emerald-500 rounded-full transition-all duration-300"
                           style={{ width: `${audioLevel}%` }}
                         />
                       </div>
@@ -1581,9 +1578,9 @@ export function CortexLockdownApp() {
                 <button
                   disabled={!instructionsAcknowledged}
                   onClick={() => setCurrentScreen('workspace')}
-                  className={`h-11 px-8 rounded-xl font-heading font-extrabold text-xs transition flex items-center gap-2 ${
+                  className={`h-11 px-7 rounded-xl font-heading font-semibold text-xs transition flex items-center gap-2 ${
                     instructionsAcknowledged
-                      ? 'bg-[#FF9100] hover:bg-[#e08000] text-black shadow-lg shadow-[#FF9100]/20'
+                      ? 'bg-[#FF9100] hover:bg-[#FF9100]/90 text-black'
                       : 'bg-gray-800 text-gray-500 cursor-not-allowed'
                   }`}
                 >
@@ -1702,11 +1699,11 @@ export function CortexLockdownApp() {
                 {/* Live Candidate Proctoring PIP Stream */}
                 <div className="bg-[#121316] border border-[#22242a] rounded-xl p-2.5 space-y-2 mt-4">
                   <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-mono font-bold text-emerald-400 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block" />
+                    <span className="font-mono font-semibold text-emerald-400 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
                       REC
                     </span>
-                    <span className="font-mono text-gray-400">PROCTORING</span>
+                    <span className="font-mono text-gray-400">Proctoring</span>
                   </div>
                   <div className="w-full h-24 bg-[#090A0C] border border-[#1e2026] rounded-lg overflow-hidden relative flex items-center justify-center">
                     <video
@@ -1724,15 +1721,15 @@ export function CortexLockdownApp() {
                     {/* Real-time Biometric Face Presence Indicator */}
                     <div className="absolute top-1.5 right-1.5">
                       {faceCount === 1 ? (
-                        <span className="px-1.5 py-0.5 rounded text-[8px] font-mono bg-emerald-950/90 text-emerald-400 border border-emerald-800/70">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-950/90 text-emerald-400 border border-emerald-800/70">
                           1 Face Verified
                         </span>
                       ) : faceCount === 0 ? (
-                        <span className="px-1.5 py-0.5 rounded text-[8px] font-mono bg-rose-950/90 text-rose-400 border border-rose-800/70 animate-pulse">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-rose-950/90 text-rose-400 border border-rose-800/70">
                           0 Faces (Absent)
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 rounded text-[8px] font-mono bg-amber-950/90 text-amber-400 border border-amber-800/70 animate-pulse">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-950/90 text-amber-400 border border-amber-800/70">
                           {faceCount} Faces (Multiple)
                         </span>
                       )}
@@ -2047,10 +2044,10 @@ export function CortexLockdownApp() {
                 <button
                   disabled={isSubmitting}
                   onClick={handleFinalSubmit}
-                  className={`h-10 px-6 rounded-xl font-heading font-extrabold text-xs transition shadow-lg flex items-center gap-2 ${
+                  className={`h-10 px-6 rounded-xl font-heading font-semibold text-xs transition flex items-center gap-2 ${
                     isSubmitting
                       ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
-                      : 'bg-[#FF9100] hover:bg-[#e08000] text-black shadow-[#FF9100]/10'
+                      : 'bg-[#FF9100] hover:bg-[#FF9100]/90 text-black'
                   }`}
                 >
                   {isSubmitting ? (

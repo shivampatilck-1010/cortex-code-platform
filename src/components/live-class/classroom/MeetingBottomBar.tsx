@@ -23,7 +23,7 @@ import {
   Minimize2,
   CircleDot,
   MoreVertical,
-  Sparkles,
+  Smile,
   ThumbsUp,
   HelpCircle,
   CheckCircle2,
@@ -39,7 +39,7 @@ const REACTION_OPTIONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { type: 'approve', label: 'Thumbs up', icon: ThumbsUp },
-  { type: 'celebrate', label: 'Great point', icon: Sparkles },
+  { type: 'celebrate', label: 'Great point', icon: Smile },
   { type: 'agree', label: 'Got it', icon: CheckCircle2 },
   { type: 'question', label: 'Need help', icon: HelpCircle },
 ];
@@ -151,7 +151,7 @@ export const MeetingBottomBar: React.FC = () => {
               className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-red-500/15 border border-red-500/35 text-red-300 text-xs font-mono cursor-pointer hover:bg-red-500/25 transition"
               title="Stop recording and save file"
             >
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-red-500" />
               <span>REC {recorder.formattedDuration}</span>
             </button>
           )}
@@ -366,7 +366,7 @@ export const MeetingBottomBar: React.FC = () => {
               title="Send reaction"
               aria-label="Send reaction"
             >
-              <Sparkles className="w-4 h-4" />
+              <Smile className="w-4 h-4" />
             </button>
 
             {openMenu === 'reactions' && (
@@ -438,7 +438,7 @@ export const MeetingBottomBar: React.FC = () => {
                   >
                     <span className="inline-flex items-center space-x-2">
                       <CircleDot
-                        className={`w-4 h-4 ${recorder.isRecording ? 'text-red-400 animate-pulse' : 'text-zinc-400'}`}
+                        className={`w-4 h-4 ${recorder.isRecording ? 'text-red-400' : 'text-zinc-400'}`}
                       />
                       <span>{recorder.isRecording ? 'Stop Recording' : 'Record Lecture'}</span>
                     </span>

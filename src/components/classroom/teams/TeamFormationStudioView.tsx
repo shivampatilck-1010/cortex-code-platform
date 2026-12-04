@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { 
   Users, 
-  Sparkles, 
+  SlidersHorizontal, 
   Plus, 
   Settings, 
   Lock, 
@@ -400,9 +400,9 @@ export function TeamFormationStudioView({
           <button
             type="button"
             onClick={() => setIsAutoAssignModalOpen(true)}
-            className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-semibold transition flex items-center space-x-2 shadow-sm"
+            className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-semibold transition flex items-center space-x-2"
           >
-            <Sparkles className="w-3.5 h-3.5 stroke-[2.5]" />
+            <Users className="w-3.5 h-3.5" />
             <span>Auto-Assign Students</span>
           </button>
 
@@ -769,7 +769,7 @@ export function TeamFormationStudioView({
             <div className="p-5 border-b border-[#282A36] flex items-center justify-between bg-[#17181F]">
               <div className="flex items-center space-x-3">
                 <div className="w-10 h-10 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 flex items-center justify-center text-[#FF9100]">
-                  <Sparkles className="w-5 h-5" />
+                  <SlidersHorizontal className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white">Automated Team Balancing Studio</h3>
@@ -836,7 +836,7 @@ export function TeamFormationStudioView({
                   disabled={isPreviewingAutoAssign || (unassignedStudents?.length ?? 0) === 0}
                   className="px-4 py-2 rounded-lg bg-[#FF9100] text-black text-xs font-semibold hover:bg-[#FF9100]/90 transition flex items-center space-x-1.5 disabled:opacity-50"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Users className="w-3.5 h-3.5" />
                   <span>{isPreviewingAutoAssign ? 'Calculating Distribution...' : 'Generate Distribution Preview'}</span>
                 </button>
               </div>

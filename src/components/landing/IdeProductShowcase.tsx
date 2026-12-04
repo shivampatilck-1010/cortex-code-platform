@@ -426,7 +426,7 @@ export const IdeProductShowcase: React.FC = () => {
                 <span className="text-[10px] font-mono tracking-widest text-[#FF9100] uppercase font-bold">
                   AI ENGINE // GEMINI 2.5 FLASH
                 </span>
-                <span className="w-2 h-2 rounded-full bg-[#FF9100] animate-ping" />
+                <span className="w-2 h-2 rounded-full bg-[#FF9100]" />
               </div>
               <h4 className={`text-sm font-bold mb-1.5 ${isDark ? 'text-white' : 'text-zinc-900'}`}>
                 Autonomous AST Self-Healing

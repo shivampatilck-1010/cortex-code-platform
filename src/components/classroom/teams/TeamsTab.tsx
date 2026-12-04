@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   Users, 
-  Sparkles, 
+  SlidersHorizontal, 
   Palette, 
   Activity, 
   BookOpen, 
@@ -292,7 +292,7 @@ export function TeamsTab({
                   : 'text-[#8A8F98] hover:text-white hover:bg-white/5'
               }`}
             >
-              <Sparkles className="w-4 h-4" />
+              <SlidersHorizontal className="w-4 h-4" />
               <span>Formation Studio</span>
               {studioStats.unassignedStudents > 0 && (
                 <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 font-mono">

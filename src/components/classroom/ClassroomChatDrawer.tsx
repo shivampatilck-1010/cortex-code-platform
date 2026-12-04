@@ -8,7 +8,6 @@ import {
   X, 
   Crown, 
   User, 
-  Sparkles,
   Smile,
   Bell
 } from 'lucide-react';
@@ -170,22 +169,22 @@ export const ClassroomChatDrawer: React.FC<ClassroomChatDrawerProps> = ({
               return (
                 <div
                   key={msg.id}
-                  className="p-3 rounded-xl bg-gradient-to-r from-amber-950/40 to-amber-900/20 border border-amber-500/30 text-amber-200 space-y-1.5 shadow-sm"
+                  className="p-3 rounded-xl bg-[#14151A] border border-[#FF9100]/25 text-zinc-200 space-y-1.5"
                 >
-                  <div className="flex items-center justify-between text-[10px] text-amber-400/80">
-                    <span className="font-heading font-bold flex items-center space-x-1.5 text-amber-300">
-                      <Megaphone className="w-3 h-3 text-amber-400" />
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span className="font-semibold flex items-center space-x-1.5 text-[#FF9100]">
+                      <Megaphone className="w-3 h-3 text-[#FF9100]" />
                       <span>{msg.senderName}</span>
-                      {isAdmin && <Crown className="w-3 h-3 text-amber-400" />}
-                      <span className="px-1 py-0.2 rounded bg-amber-500/20 text-[9px] font-bold text-amber-300">
-                        ANNOUNCEMENT
+                      {isAdmin && <Crown className="w-3 h-3 text-[#FF9100]" />}
+                      <span className="px-1.5 py-0.5 rounded bg-[#FF9100]/10 text-[10px] font-medium text-[#FF9100]">
+                        Announcement
                       </span>
                     </span>
-                    <span className="font-mono opacity-70">
+                    <span className="font-mono text-zinc-500">
                       {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
-                  <p className="leading-relaxed whitespace-pre-wrap select-text text-amber-100 font-medium text-xs">
+                  <p className="leading-relaxed whitespace-pre-wrap select-text text-zinc-200 text-xs">
                     {msg.text}
                   </p>
                 </div>

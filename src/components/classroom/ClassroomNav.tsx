@@ -45,7 +45,7 @@ export interface ClassroomNavProps {
 }
 
 /**
- * Top Classroom section navigation bar with glowing amber active indicator,
+ * Top Classroom section navigation bar with crisp amber active indicator,
  * dynamic overflow edge fades, auto-hiding scroll chevrons, and Live Class CTA.
  */
 export function ClassroomNav({
@@ -154,13 +154,13 @@ export function ClassroomNav({
   return (
     <nav
       aria-label="Classroom Navigation"
-      className={`${manrope.className} flex items-center justify-between h-12 px-4 bg-[#070708] border-b border-white/[0.08] select-none shrink-0 relative z-10 w-full max-w-full`}
+      className={`${manrope.className} flex items-center justify-between h-11 px-4 bg-[#0B0C0E] border-b border-white/[0.08] select-none shrink-0 relative z-10 w-full max-w-full`}
     >
       {/* Responsive Scrollable Tab Area */}
       <div className="relative flex-1 min-w-0 flex items-center h-full">
         {/* Left Edge Fade + Auto-Hide Chevron */}
         <div
-          className={`pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pr-6 bg-gradient-to-r from-[#070708] via-[#070708]/95 to-transparent transition-opacity duration-200 ${
+          className={`pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pr-6 bg-gradient-to-r from-[#0B0C0E] via-[#0B0C0E]/95 to-transparent transition-opacity duration-200 ${
             canScrollLeft ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -198,14 +198,14 @@ export function ClassroomNav({
                 onClick={(e) => handleTabSelect(id, e)}
                 className={
                   isActive
-                    ? "relative flex items-center gap-2 px-3 h-12 whitespace-nowrap shrink-0 text-[14.5px] font-semibold tracking-[-0.01em] text-amber-400 cursor-pointer"
-                    : "group flex items-center gap-2 px-3 h-8 whitespace-nowrap shrink-0 rounded-lg text-[14.5px] font-medium tracking-[-0.01em] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                    ? "relative flex items-center gap-2 px-3 h-11 whitespace-nowrap shrink-0 text-[13.5px] font-semibold text-[#FF9100] cursor-pointer"
+                    : "group flex items-center gap-2 px-3 h-8 whitespace-nowrap shrink-0 rounded-lg text-[13.5px] font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] transition-colors cursor-pointer"
                 }
               >
                 <Icon
                   className={`w-4 h-4 shrink-0 stroke-[1.75] transition-colors ${
                     isActive
-                      ? "text-amber-400"
+                      ? "text-[#FF9100]"
                       : "text-zinc-500 group-hover:text-zinc-300"
                   }`}
                 />
@@ -215,8 +215,8 @@ export function ClassroomNav({
                   <span
                     className={
                       isActive
-                        ? "px-1.5 py-0.5 text-[11px] font-semibold tabular-nums rounded-full bg-amber-400/15 text-amber-300"
-                        : "px-1.5 py-0.5 text-[11px] font-medium tabular-nums rounded-full bg-white/[0.08] text-zinc-300"
+                        ? "px-1.5 py-0.5 text-[11px] font-medium tabular-nums rounded-md bg-[#FF9100]/15 text-[#FF9100]"
+                        : "px-1.5 py-0.5 text-[11px] font-medium tabular-nums rounded-md bg-white/[0.06] text-zinc-400"
                     }
                   >
                     {count}
@@ -224,7 +224,7 @@ export function ClassroomNav({
                 )}
 
                 {isActive && (
-                  <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.75)]" />
+                  <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-[#FF9100]" />
                 )}
               </button>
             );
@@ -233,7 +233,7 @@ export function ClassroomNav({
 
         {/* Right Edge Fade + Auto-Hide Chevron */}
         <div
-          className={`pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center justify-end pl-6 bg-gradient-to-l from-[#070708] via-[#070708]/95 to-transparent transition-opacity duration-200 ${
+          className={`pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center justify-end pl-6 bg-gradient-to-l from-[#0B0C0E] via-[#0B0C0E]/95 to-transparent transition-opacity duration-200 ${
             canScrollRight ? "opacity-100" : "opacity-0"
           }`}
         >
@@ -259,9 +259,9 @@ export function ClassroomNav({
           data-testid="live-class-cta"
           onClick={onLiveClassClick}
           title="Launch Live Class (Interactive Whiteboard, Slides & Media)"
-          className="flex items-center gap-2 h-8 px-3.5 whitespace-nowrap shrink-0 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-zinc-100 text-[13px] font-semibold transition-colors cursor-pointer"
+          className="flex items-center gap-2 h-8 px-3.5 whitespace-nowrap shrink-0 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-100 text-[13px] font-medium transition-colors cursor-pointer"
         >
-          <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+          <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
           <span>Live Class</span>
         </button>
       </div>

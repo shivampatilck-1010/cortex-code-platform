@@ -566,41 +566,35 @@ export default function AssignmentBuilderPage({
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-2.5">
           {/* Quick Import Modal Trigger */}
           <button
             onClick={() => setShowImportModal(true)}
-            className="cyber-btn-ring cyber-btn-silver active:scale-95 transition"
+            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition cursor-pointer"
             title="Import an assignment from a JSON file or text"
           >
-            <div className="cyber-btn-inner px-3 py-1.5 text-xs font-mono font-bold flex items-center space-x-1.5">
-              <Upload className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Import JSON</span>
-            </div>
+            <Upload className="w-3.5 h-3.5 text-zinc-400" />
+            <span>Import JSON</span>
           </button>
 
           {/* Quick Export JSON */}
           <button
             onClick={handleExportJson}
-            className="cyber-btn-ring cyber-btn-silver active:scale-95 transition"
+            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition cursor-pointer"
             title="Export this assignment to JSON"
           >
-            <div className="cyber-btn-inner px-3 py-1.5 text-xs font-mono font-bold flex items-center space-x-1.5">
-              <Download className="w-3.5 h-3.5 text-zinc-300" />
-              <span>Export</span>
-            </div>
+            <Download className="w-3.5 h-3.5 text-zinc-400" />
+            <span>Export</span>
           </button>
 
           {/* Save / Publish Button */}
           <button 
             onClick={handleSave}
             disabled={isSaving}
-            className="cyber-btn-ring cyber-btn-emerald active:scale-95 transition shadow-lg shadow-emerald-950/40 disabled:opacity-50"
+            className="px-4 py-1.5 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] text-xs font-semibold flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
           >
-            <div className="cyber-btn-inner px-5 py-1.5 text-xs font-mono font-bold flex items-center space-x-2">
-              <Save className="w-4 h-4" />
-              <span>{isSaving ? 'Publishing...' : 'Publish Assignment'}</span>
-            </div>
+            <Save className="w-3.5 h-3.5" />
+            <span>{isSaving ? 'Publishing...' : 'Publish Assignment'}</span>
           </button>
         </div>
       </header>

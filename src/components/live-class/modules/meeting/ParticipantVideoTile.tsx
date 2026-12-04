@@ -12,7 +12,7 @@ import {
   Hand,
   Shield,
   ThumbsUp,
-  Sparkles,
+  Smile,
   HelpCircle,
   CheckCircle2,
   Video,
@@ -44,7 +44,7 @@ interface ParticipantVideoTileProps {
 
 const ReactionBadgeIcon: React.FC<{ type: ParticipantReaction['type'] }> = ({ type }) => {
   if (type === 'approve') return <ThumbsUp className="w-3.5 h-3.5 text-amber-300" />;
-  if (type === 'celebrate') return <Sparkles className="w-3.5 h-3.5 text-amber-300" />;
+  if (type === 'celebrate') return <Smile className="w-3.5 h-3.5 text-amber-300" />;
   if (type === 'question') return <HelpCircle className="w-3.5 h-3.5 text-sky-300" />;
   return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />;
 };
@@ -99,7 +99,7 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
     <div
       className={`relative rounded-2xl overflow-hidden bg-[#141519] border transition-all duration-200 select-none group flex flex-col items-center justify-center ${
         showActivePulse
-          ? 'border-emerald-400/80 ring-2 ring-emerald-400/35 shadow-[0_0_24px_rgba(52,211,153,0.16)]'
+          ? 'border-emerald-400/80 ring-1 ring-emerald-400/35'
           : isPinned
           ? 'border-amber-400/70 ring-1 ring-amber-400/35'
           : 'border-white/[0.08] hover:border-white/[0.16]'
@@ -295,9 +295,9 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
               <MicOff className="w-3.5 h-3.5" />
             ) : showActivePulse ? (
               <span className="flex items-end space-x-0.5 h-3">
-                <span className="w-0.5 h-2 bg-emerald-300 rounded-full animate-pulse" />
+                <span className="w-0.5 h-2 bg-emerald-300 rounded-full" />
                 <span className="w-0.5 h-3 bg-emerald-300 rounded-full" />
-                <span className="w-0.5 h-1.5 bg-emerald-300 rounded-full animate-pulse" />
+                <span className="w-0.5 h-1.5 bg-emerald-300 rounded-full" />
               </span>
             ) : (
               <Mic className="w-3.5 h-3.5" />

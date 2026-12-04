@@ -8,7 +8,6 @@ import {
   Play, 
   Trophy, 
   BookOpen, 
-  Sparkles, 
   FolderGit2, 
   Clock, 
   Cpu, 
@@ -99,25 +98,19 @@ export default function DashboardPage() {
       {/* Main Dashboard Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6 overflow-y-auto">
         {/* Welcome Banner */}
-        <div className="p-6 bg-gradient-to-r from-[#17181c] to-[#121316] border border-[#262832] rounded-xl flex items-center justify-between">
+        <div className="p-6 bg-[#131418] border border-white/[0.08] rounded-xl flex items-center justify-between">
           <div>
-            <div className="flex items-center space-x-2 text-[#ff9100] text-[10px] font-bold uppercase tracking-wider mb-1">
-              <span>COMPILE</span>
-              <span className="text-gray-600">|</span>
-              <span>CREATE</span>
-              <span className="text-gray-600">|</span>
-              <span>COLLABORATE</span>
-              <span className="text-gray-600">|</span>
-              <span>DEPLOY</span>
+            <div className="text-xs font-medium text-[#FF9100] mb-1">
+              Workspace Overview
             </div>
-            <h1 className="text-xl font-black text-white mb-1">Cortex - Code Beyond Limits</h1>
-            <p className="text-gray-400 text-xs">
-              Universal cloud execution sandbox active across 16 runtimes. All workers healthy.
+            <h1 className="text-xl font-semibold text-white mb-1">Cortex - Code Beyond Limits</h1>
+            <p className="text-zinc-400 text-xs">
+              Cloud execution runtime across 16 languages. All workers healthy.
             </p>
           </div>
           <Link
             href="/ide"
-            className="px-4 py-2 bg-[#ff9100] hover:bg-[#e07f00] text-[#0b0c0e] font-bold rounded text-xs shadow flex items-center space-x-1.5 transition active:scale-95"
+            className="px-4 py-2 bg-[#ff9100] hover:bg-[#ff9100]/90 text-[#0b0c0e] font-semibold rounded-lg text-xs flex items-center space-x-1.5 transition"
           >
             <span>Continue Workspace</span>
             <ArrowRight className="w-3.5 h-3.5" />

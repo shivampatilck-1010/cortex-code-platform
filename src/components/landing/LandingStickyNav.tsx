@@ -126,7 +126,7 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
               <span className="whitespace-nowrap">{item.label}</span>
               {isActive && (
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${item.activeIndicator} animate-pulse`}
+                  className={`w-1.5 h-1.5 rounded-full ${item.activeIndicator}`}
                   aria-hidden="true"
                 />
               )}

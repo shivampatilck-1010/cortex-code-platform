@@ -10,7 +10,6 @@ import {
   UserMinus, 
   ShieldCheck, 
   Archive, 
-  Sparkles,
   RefreshCw,
   Clock
 } from 'lucide-react';
@@ -37,7 +36,7 @@ export function ProjectActivityTimeline({
         };
       case 'MEMBERS_AUTO_ASSIGNED':
         return {
-          icon: Sparkles,
+          icon: Users,
           color: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
           title: 'Automated Team Balancing Executed',
         };

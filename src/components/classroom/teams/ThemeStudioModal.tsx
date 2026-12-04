@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Check, Sparkles, Palette, Shield } from 'lucide-react';
+import { X, Check, Palette, Shield } from 'lucide-react';
 import { ThemePresetId } from '@/lib/classroom/models';
 import { THEME_PRESETS, ThemePresetDefinition } from './theme-presets';
 
@@ -79,7 +79,7 @@ export function ThemeStudioModal({
                 </span>
               </h2>
               <p className="text-xs text-[#8A8F98]">
-                Select a visual identity preset to customize your project card and workspace aura
+                Select a visual preset for your project card and workspace header
               </p>
             </div>
           </div>
@@ -95,8 +95,8 @@ export function ThemeStudioModal({
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* Live Preview Card */}
           <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#8A8F98] mb-3 flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#FF9100]" />
+            <div className="text-xs font-medium text-[#8A8F98] mb-3 flex items-center gap-2">
+              <Palette className="w-3.5 h-3.5 text-[#FF9100]" />
               Live Preset Preview
             </div>
             <div

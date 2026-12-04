@@ -13,7 +13,6 @@ import {
   Terminal,
   ArrowLeft,
   Users,
-  Sparkles,
   RefreshCw,
   Table2,
   Cpu,
@@ -600,15 +599,15 @@ Please provide a concise, structured comparative analysis with:
           <button
             onClick={handleAiCompare}
             disabled={aiLoading}
-            className={`px-2.5 py-1 rounded text-xs font-medium border transition flex items-center space-x-1.5 ${
+            className={`px-2.5 py-1 rounded-md text-xs font-medium border transition flex items-center space-x-1.5 ${
               aiLoading
-                ? 'bg-purple-900/40 text-purple-300 border-purple-700/50 animate-pulse'
-                : 'bg-[#1e192c] hover:bg-[#28223d] text-purple-300 border-purple-800/40'
+                ? 'bg-white/[0.08] text-zinc-200 border-white/[0.14]'
+                : 'bg-[#14151a] hover:bg-[#1c1e26] text-zinc-200 border-white/[0.1]'
             }`}
-            title="Perform AI Comparison of algorithms"
+            title="Compare algorithm complexity and structure"
           >
-            <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-            <span className="hidden sm:inline">{aiLoading ? 'Analyzing...' : 'AI Compare'}</span>
+            {aiLoading ? <RefreshCw className="w-3.5 h-3.5 text-[#FF9100] animate-spin" /> : <Cpu className="w-3.5 h-3.5 text-[#FF9100]" />}
+            <span className="hidden sm:inline">{aiLoading ? 'Analyzing...' : 'Complexity Check'}</span>
           </button>
 
           {/* Reset */}
@@ -845,12 +844,12 @@ Please provide a concise, structured comparative analysis with:
               onClick={() => setActiveTab('ai')}
               className={`px-3 py-1 rounded text-xs font-medium transition flex items-center space-x-1.5 ${
                 activeTab === 'ai'
-                  ? 'bg-[#1e2029] text-white border-b-2 border-purple-400'
+                  ? 'bg-[#1e2029] text-white border-b-2 border-[#FF9100]'
                   : 'text-gray-400 hover:text-gray-200'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-              <span>AI Analysis</span>
+              <Cpu className="w-3.5 h-3.5 text-[#FF9100]" />
+              <span>Complexity Analysis</span>
             </button>
 
             <button
@@ -1047,7 +1046,7 @@ Please provide a concise, structured comparative analysis with:
                       )}
                     </>
                   ) : isComparing || isRunningA ? (
-                    <span className="text-cyan-400 italic animate-pulse">Running Code A...</span>
+                    <span className="text-zinc-400">Running Code A...</span>
                   ) : (
                     <span className="text-gray-600 italic">Output will appear here after execution.</span>
                   )}
@@ -1084,7 +1083,7 @@ Please provide a concise, structured comparative analysis with:
                       )}
                     </>
                   ) : isComparing || isRunningB ? (
-                    <span className="text-amber-400 italic animate-pulse">Running Code B...</span>
+                    <span className="text-zinc-400">Running Code B...</span>
                   ) : (
                     <span className="text-gray-600 italic">Output will appear here after execution.</span>
                   )}
@@ -1093,24 +1092,24 @@ Please provide a concise, structured comparative analysis with:
             </div>
           )}
 
-          {/* TAB 3: AI Comparative Analysis */}
+          {/* TAB 3: Comparative Analysis */}
           {activeTab === 'ai' && (
             <div className="h-full flex flex-col justify-start">
               {aiLoading ? (
                 <div className="h-40 flex flex-col items-center justify-center space-y-3 text-gray-400">
-                  <Sparkles className="w-6 h-6 text-purple-400 animate-spin" />
+                  <RefreshCw className="w-5 h-5 text-[#FF9100] animate-spin" />
                   <p className="text-sm">Evaluating algorithm efficiency, Big-O bounds, and memory trade-offs...</p>
                 </div>
               ) : aiComparison ? (
-                <div className="bg-[#12131a] border border-purple-900/30 rounded-lg p-4 font-sans text-xs text-gray-200 leading-relaxed overflow-y-auto">
-                  <div className="flex items-center justify-between border-b border-purple-900/30 pb-2 mb-3">
-                    <span className="flex items-center space-x-2 text-purple-300 font-semibold text-sm">
-                      <Sparkles className="w-4 h-4 text-purple-400" />
-                      <span>Cortex AI Comparative Evaluation</span>
+                <div className="bg-[#111216] border border-white/[0.08] rounded-lg p-4 font-sans text-xs text-gray-200 leading-relaxed overflow-y-auto">
+                  <div className="flex items-center justify-between border-b border-white/[0.08] pb-2 mb-3">
+                    <span className="flex items-center space-x-2 text-zinc-100 font-semibold text-sm">
+                      <Cpu className="w-4 h-4 text-[#FF9100]" />
+                      <span>Comparative Complexity Evaluation</span>
                     </span>
                     <button
                       onClick={handleAiCompare}
-                      className="text-[11px] text-purple-400 hover:text-purple-200 transition"
+                      className="text-[11px] text-[#FF9100] hover:text-amber-300 transition"
                     >
                       Re-analyze
                     </button>
@@ -1120,14 +1119,14 @@ Please provide a concise, structured comparative analysis with:
                   </div>
                 </div>
               ) : (
-                <div className="h-40 flex flex-col items-center justify-center space-y-2 text-gray-500">
-                  <Sparkles className="w-8 h-8 text-purple-400/50" />
-                  <p>Click &quot;AI Compare&quot; in the header to run an automated algorithmic breakdown.</p>
+                <div className="h-40 flex flex-col items-center justify-center space-y-2.5 text-zinc-500">
+                  <Cpu className="w-7 h-7 text-zinc-600" />
+                  <p className="text-xs">Click &quot;Complexity Check&quot; in the header to run a side-by-side algorithmic breakdown.</p>
                   <button
                     onClick={handleAiCompare}
-                    className="px-3 py-1 rounded bg-purple-900/50 hover:bg-purple-800/60 text-purple-200 text-xs font-medium transition"
+                    className="px-3 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-200 text-xs font-medium transition"
                   >
-                    Generate AI Evaluation Now
+                    Run Complexity Evaluation
                   </button>
                 </div>
               )}

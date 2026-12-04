@@ -950,16 +950,13 @@ export const PresentationModule: React.FC = () => {
               isFullscreen || isFullscreenFallback ? 'max-w-6xl max-h-[85vh]' : ''
             } ${isTeacher && isLaserActive ? 'cursor-none' : activeTool === 'pen' ? 'cursor-crosshair' : 'cursor-default'}`}
           >
-            {/* Subtle background ambient glow */}
-            <div className="absolute top-0 right-0 w-80 h-80 bg-[#06B6D4]/5 rounded-full blur-3xl pointer-events-none" />
-
             {/* Slide Header */}
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono uppercase tracking-widest text-[#FF9100] font-semibold">
-                  CORTEX {deck.courseCode || 'CS 201'} • ALGORITHMS
+                <span className="text-xs font-mono text-[#FF9100] font-medium">
+                  {deck.courseCode || 'CS 201'} · Algorithms
                 </span>
-                <span className="text-[10px] font-mono text-[#71717A]">
+                <span className="text-[11px] font-mono text-[#71717A]">
                   Topic {currentSlideIndex + 1} / {deck?.slides?.length || 1}
                 </span>
               </div>

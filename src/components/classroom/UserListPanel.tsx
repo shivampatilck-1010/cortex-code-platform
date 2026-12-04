@@ -141,9 +141,8 @@ export const UserListPanel: React.FC<UserListPanelProps> = ({
                     {/* Presence Dot */}
                     <span
                       className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                        (user.online || isSelf) ? user.status === 'coding'
-                            ? 'bg-emerald-400 animate-pulse'
-                            : 'bg-emerald-400'
+                        (user.online || isSelf)
+                          ? 'bg-emerald-400'
                           : 'bg-gray-600'
                       }`}
                       title={(user.online || isSelf) ? `Online (${isSelf && (!user.status || user.status === "offline") ? "active" : (user.status || "active")})` : "Offline"}

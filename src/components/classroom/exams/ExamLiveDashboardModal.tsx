@@ -312,13 +312,13 @@ export function ExamLiveDashboardModal({
         {/* Top Header */}
         <div className="p-4 sm:p-5 border-b border-[#22242b] flex items-center justify-between bg-[#0c0d10]">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-emerald-950/40 border border-emerald-800/50 text-emerald-400">
-              <Radio className="w-5 h-5 animate-pulse" />
+            <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+              <Radio className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-white">Live Proctoring & Session Monitor</h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-950 text-emerald-300 border border-emerald-800">
+                <h2 className="text-sm sm:text-base font-semibold text-white">Live Proctoring & Session Monitor</h2>
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-400">
                   Live
                 </span>
               </div>
@@ -383,23 +383,23 @@ export function ExamLiveDashboardModal({
 
         {/* Cortex Lockdown Enforcement & Native Session Status Banner */}
         {data?.exam?.securityLevel === 'restricted' && (
-          <div className="p-3.5 bg-gradient-to-r from-cyan-950/40 via-[#101520] to-[#0d0e12] border-b border-cyan-800/40 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
+          <div className="p-3.5 bg-[#121318] border-b border-white/[0.08] flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
             <div className="flex items-start sm:items-center gap-3">
-              <div className="p-2 rounded-lg bg-cyan-950/60 border border-cyan-700/50 text-[#FF9100]">
+              <div className="p-2 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/25 text-[#FF9100]">
                 <Shield className="w-5 h-5 text-[#FF9100]" />
               </div>
               <div>
                 <div className="flex items-center gap-2 font-semibold text-white">
                   <span>Cortex Lockdown Enforcement Active</span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/[0.06] text-zinc-300 border border-white/[0.08]">
                     Windows 10/11 x64
                   </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono text-gray-300 bg-gray-900 border border-gray-800">
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-mono text-zinc-400 bg-white/[0.04] border border-white/[0.07]">
                     Client v1.0.0-rc1.2
                   </span>
                 </div>
-                <p className="text-[11px] text-gray-400 mt-0.5">
-                  Standard browser access is blocked. Candidates must authenticate and launch via native client (<code className="text-cyan-300">cortex-lockdown://</code>) with an active launch grant.
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  Standard browser access is blocked. Candidates must authenticate and launch via native client (<code className="text-zinc-200">cortex-lockdown://</code>) with an active launch grant.
                 </p>
               </div>
             </div>
@@ -589,19 +589,19 @@ export function ExamLiveDashboardModal({
 
                         <td className="py-2.5 px-3">
                           {cand.status === 'in_progress' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 animate-pulse">
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-500/10 text-emerald-400">
                               In Progress
                             </span>
                           ) : cand.status === 'submitted' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/[0.06] text-zinc-200">
                               Submitted
                             </span>
                           ) : cand.status === 'timed_out' ? (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800">
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-500/10 text-amber-400">
                               Expired
                             </span>
                           ) : (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-800 text-gray-400">
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/[0.04] text-zinc-400">
                               Not Started
                             </span>
                           )}
@@ -610,7 +610,7 @@ export function ExamLiveDashboardModal({
                         <td className="py-2.5 px-3">
                           {cand.connectionState === 'active' ? (
                             <span className="flex items-center gap-1.5 text-[11px] text-emerald-400">
-                              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                               Active
                             </span>
                           ) : cand.connectionState === 'stale' ? (
@@ -992,7 +992,7 @@ export function ExamLiveDashboardModal({
             </div>
 
             {isLoadingDetail ? (
-              <div className="py-6 text-center text-xs text-gray-500 animate-pulse">Loading audit trail...</div>
+              <div className="py-6 text-center text-xs text-zinc-400">Loading audit trail...</div>
             ) : candidateDetail ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs max-h-48 overflow-y-auto">
                 {/* Session & Receipt Header */}

@@ -102,7 +102,7 @@ export const ClassroomHeader: React.FC = () => {
     connectionStatus === 'connected'
       ? 'bg-emerald-400'
       : connectionStatus === 'reconnecting'
-      ? 'bg-amber-400 animate-pulse'
+      ? 'bg-amber-400'
       : 'bg-red-500';
 
   return (
@@ -175,7 +175,7 @@ export const ClassroomHeader: React.FC = () => {
                 <span>{label}</span>
 
                 {isActive && (
-                  <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.75)]" />
+                  <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-amber-400" />
                 )}
               </button>
             );
@@ -186,7 +186,7 @@ export const ClassroomHeader: React.FC = () => {
           aria-label="Following Instructor Surface"
           className="flex items-center space-x-2 px-3.5 h-8 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs font-medium text-zinc-300 whitespace-nowrap min-w-0"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
           <ActiveTabIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span className="truncate">
             Following Instructor: <strong className="text-amber-300 font-semibold">{activeTabInfo.label}</strong>

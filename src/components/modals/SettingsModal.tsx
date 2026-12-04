@@ -598,7 +598,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }`}
                   >
                     <div className="flex items-center space-x-2.5">
-                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                      <div className="w-2 h-2 rounded-full bg-emerald-400" />
                       <div>
                         <span className={`font-heading font-bold block text-xs ${isDarkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
                           Sandbox Status: SECURE ISOLATE ACTIVE

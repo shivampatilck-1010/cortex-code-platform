@@ -1282,7 +1282,7 @@ export const CodeStudioModule: React.FC = () => {
             <div className="flex-1 flex flex-col h-full border-b lg:border-b-0 lg:border-r border-[#282A36] bg-[#0E0F13] overflow-hidden">
               <div className="h-9 border-b border-[#282A36] bg-[#111216] px-2 flex items-center justify-between shrink-0 overflow-x-auto no-scrollbar">
                 <div className="flex items-center space-x-1">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#FF9100] px-2 py-0.5 rounded bg-[#FF9100]/10 border border-[#FF9100]/20 mr-1.5 shrink-0 flex items-center space-x-1">
+                  <span className="text-[11px] font-medium text-[#FF9100] px-2 py-0.5 rounded-md bg-[#FF9100]/10 mr-1.5 shrink-0 flex items-center space-x-1">
                     <Radio className="w-3 h-3 text-[#FF9100]" />
                     <span>Teaching Workspace (Broadcast)</span>
                   </span>
@@ -1344,8 +1344,8 @@ export const CodeStudioModule: React.FC = () => {
             <div className="flex-1 flex flex-col h-full bg-[#0E0F13] overflow-hidden">
               <div className="h-9 border-b border-[#282A36] bg-[#111216] px-2 flex items-center justify-between shrink-0 overflow-x-auto no-scrollbar">
                 <div className="flex items-center space-x-1">
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#06B6D4] px-2 py-0.5 rounded bg-[#06B6D4]/10 border border-[#06B6D4]/20 mr-1.5 shrink-0 flex items-center space-x-1">
-                    <Lock className="w-3 h-3 text-[#06B6D4]" />
+                  <span className="text-[11px] font-medium text-sky-400 px-2 py-0.5 rounded-md bg-sky-500/10 mr-1.5 shrink-0 flex items-center space-x-1">
+                    <Lock className="w-3 h-3 text-sky-400" />
                     <span>Student: {observedStudentObj?.name || 'Observing Student'} (Read-Only)</span>
                   </span>
 
@@ -1412,8 +1412,8 @@ export const CodeStudioModule: React.FC = () => {
           <div className="flex-1 flex flex-col h-full bg-[#0E0F13] overflow-hidden">
             <div className="h-9 border-b border-[#282A36] bg-[#111216] px-2 flex items-center justify-between shrink-0 overflow-x-auto no-scrollbar">
               <div className="flex items-center space-x-1">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#06B6D4] px-2 py-0.5 rounded bg-[#06B6D4]/10 border border-[#06B6D4]/20 mr-1.5 shrink-0 flex items-center space-x-1">
-                  <Lock className="w-3 h-3 text-[#06B6D4]" />
+                <span className="text-[11px] font-medium text-sky-400 px-2 py-0.5 rounded-md bg-sky-500/10 mr-1.5 shrink-0 flex items-center space-x-1">
+                  <Lock className="w-3 h-3 text-sky-400" />
                   <span>Observing Student: {observedStudentObj?.name || 'Selected Student'} (Read-Only)</span>
                 </span>
 
@@ -1481,7 +1481,7 @@ export const CodeStudioModule: React.FC = () => {
           <div className="flex-1 flex flex-col h-full bg-[#0E0F13] overflow-hidden">
             <div className="h-9 border-b border-[#282A36] bg-[#111216] px-2 flex items-center justify-between shrink-0 overflow-x-auto no-scrollbar">
               <div className="flex items-center space-x-1">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-[#FF9100] px-2 py-0.5 rounded bg-[#FF9100]/10 border border-[#FF9100]/20 mr-1.5 shrink-0 flex items-center space-x-1">
+                <span className="text-[11px] font-medium text-[#FF9100] px-2 py-0.5 rounded-md bg-[#FF9100]/10 mr-1.5 shrink-0 flex items-center space-x-1">
                   <Radio className="w-3 h-3 text-[#FF9100]" />
                   <span>Instructor Demonstration (Read-Only)</span>
                 </span>

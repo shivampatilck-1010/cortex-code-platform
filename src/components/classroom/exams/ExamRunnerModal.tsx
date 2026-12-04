@@ -29,7 +29,6 @@ import {
   Terminal,
   Copy,
   FileText,
-  Sparkles,
   Layers,
   ListChecks,
   Eye,
@@ -811,7 +810,7 @@ export function ExamRunnerModal({
   const renderAutosaveIndicator = () => {
     if (autosaveStatus === 'saving') {
       return (
-        <span className="flex items-center gap-1.5 text-[#FF9100] font-medium text-xs animate-pulse">
+        <span className="flex items-center gap-1.5 text-[#FF9100] font-medium text-xs">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
           <span>Saving...</span>
         </span>
@@ -819,7 +818,7 @@ export function ExamRunnerModal({
     }
     if (autosaveStatus === 'retrying') {
       return (
-        <span className="flex items-center gap-1.5 text-amber-400 font-medium text-xs animate-pulse">
+        <span className="flex items-center gap-1.5 text-amber-400 font-medium text-xs">
           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
           <span>Retrying save...</span>
         </span>
@@ -835,8 +834,8 @@ export function ExamRunnerModal({
     }
     if (autosaveStatus === 'reconnected') {
       return (
-        <span className="flex items-center gap-1.5 text-cyan-400 font-medium text-xs">
-          <Wifi className="w-3.5 h-3.5 animate-pulse" />
+        <span className="flex items-center gap-1.5 text-zinc-300 font-medium text-xs">
+          <Wifi className="w-3.5 h-3.5 text-emerald-400" />
           <span>Reconnected, syncing...</span>
         </span>
       );
@@ -1013,7 +1012,7 @@ export function ExamRunnerModal({
       {/* 1. Top Linear Completion Progress Bar */}
       <div className="h-1 w-full bg-[#181920] shrink-0">
         <div
-          className="h-full bg-gradient-to-r from-[#FF9100] to-emerald-400 transition-all duration-300 ease-out"
+          className="h-full bg-[#FF9100] transition-all duration-300 ease-out"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -1079,11 +1078,11 @@ export function ExamRunnerModal({
           {/* Authoritative Monotonic Countdown Clock */}
           {remainingSeconds !== null && !submissionResult && (
             <div
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-mono font-bold text-xs sm:text-sm transition ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-mono font-semibold text-xs sm:text-sm transition ${
                 remainingSeconds < 120
-                  ? 'bg-rose-950/60 text-rose-300 border-rose-700 animate-pulse'
+                  ? 'bg-rose-950/50 text-rose-300 border-rose-700/70'
                   : remainingSeconds < 300
-                  ? 'bg-amber-950/40 text-amber-300 border-amber-700'
+                  ? 'bg-amber-950/40 text-amber-300 border-amber-700/70'
                   : 'bg-[#14151b] text-white border-[#272934]'
               }`}
               title="Authoritative Server Synchronized Time Remaining"
@@ -1212,8 +1211,8 @@ export function ExamRunnerModal({
             {/* Score Summary Box (If Available) */}
             {submissionResult.autoScore !== null && submissionResult.autoScore !== undefined && (
               <div className="p-4 bg-[#16171d] border border-[#262832] rounded-xl space-y-2">
-                <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider block">Official Score</span>
-                <div className="text-3xl font-extrabold text-[#FF9100]">
+                <span className="text-xs font-medium text-gray-400 block">Official Score</span>
+                <div className="text-3xl font-semibold text-[#FF9100] tabular-nums">
                   {submissionResult.autoScore}{' '}
                   <span className="text-sm text-gray-400 font-normal">/ {submissionResult.totalMarks || exam?.totalMarks}</span>
                 </div>
@@ -1336,7 +1335,7 @@ export function ExamRunnerModal({
 
                     let btnStyle = 'bg-[#14151b] text-gray-400 border-[#242732] hover:border-[#383b4c]';
                     if (isActive) {
-                      btnStyle = 'bg-[#FF9100] text-black font-extrabold border-[#FF9100] shadow-md shadow-[#FF9100]/20 scale-105';
+                      btnStyle = 'bg-[#FF9100] text-black font-semibold border-[#FF9100]';
                     } else if (isFlagged) {
                       btnStyle = 'bg-amber-950/80 text-amber-300 border-amber-700 font-semibold';
                     } else if (isAnswered) {
@@ -1357,7 +1356,7 @@ export function ExamRunnerModal({
                         )}
                         {isDirty && !isActive && (
                           <span
-                            className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-black absolute top-1 left-1 animate-pulse"
+                            className="w-1.5 h-1.5 rounded-full bg-amber-400 border border-black absolute top-1 left-1"
                             title="Syncing..."
                           />
                         )}
@@ -1420,7 +1419,7 @@ export function ExamRunnerModal({
                       </span>
                     )}
                     {dirtyQuestions.includes(currentQ.id) && (
-                      <span className="text-amber-400 font-mono text-[10px] animate-pulse">Syncing...</span>
+                      <span className="text-amber-400 font-mono text-[10px]">Syncing...</span>
                     )}
                   </div>
 

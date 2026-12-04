@@ -221,7 +221,7 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
           <div className="lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left space-y-6 px-2">
             <div className="space-y-2">
               <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-[11px] font-medium text-zinc-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 <span>{session.courseCode || roomId} Live Session</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
@@ -282,7 +282,7 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
               <button
                 type="button"
                 onClick={joinCall}
-                className="h-11 px-7 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-sm transition-all shadow-[0_0_25px_rgba(251,191,36,0.2)] active:scale-[0.98] cursor-pointer"
+                className="h-11 px-7 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-sm transition-colors active:scale-[0.98] cursor-pointer"
               >
                 Join now
               </button>

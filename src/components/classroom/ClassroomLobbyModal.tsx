@@ -9,7 +9,6 @@ import {
   Check, 
   QrCode, 
   ArrowRight, 
-  Sparkles, 
   ShieldCheck,
   X
 } from 'lucide-react';
@@ -424,7 +423,7 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
               <button
                 type="submit"
                 disabled={isLoading || !adminName.trim()}
-                className="w-full py-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-[#ff9100] hover:from-amber-400 hover:to-[#ffa229] text-black font-heading font-bold text-xs transition shadow-md disabled:opacity-50 flex items-center justify-center space-x-1.5"
+                className="w-full py-2.5 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold text-xs transition disabled:opacity-50 flex items-center justify-center space-x-1.5"
               >
                 <Crown className="w-3.5 h-3.5" />
                 <span>{isLoading ? 'Generating Room...' : 'Create Classroom'}</span>

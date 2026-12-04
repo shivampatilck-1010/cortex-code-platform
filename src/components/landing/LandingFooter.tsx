@@ -128,10 +128,7 @@ export const LandingFooter: React.FC = () => {
           isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-slate-50 border-slate-200 shadow-sm'
         }`}>
           <div className="flex items-center gap-3 font-mono text-xs">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
-            </span>
+            <span className="inline-flex rounded-full h-2 w-2 bg-emerald-500" />
             <span className={`font-semibold ${isDark ? 'text-zinc-200' : 'text-zinc-800'}`}>
               SYSTEM STATUS // ALL SYSTEMS OPERATIONAL
             </span>

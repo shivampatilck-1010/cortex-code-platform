@@ -10,8 +10,7 @@ import {
   CheckCircle2, 
   ArrowRight, 
   Flame, 
-  Award,
-  Sparkles
+  Award
 } from 'lucide-react';
 import { CHALLENGES } from '@/lib/challenges/challenges-data';
 import { CortexLogo } from '@/components/brand/CortexLogo';
@@ -79,13 +78,13 @@ export default function ChallengesPage() {
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6 overflow-y-auto">
         {/* Banner */}
-        <div className="p-6 bg-gradient-to-r from-[#201c2b] to-[#18191e] border border-purple-900/40 rounded-xl flex items-center justify-between">
+        <div className="p-6 bg-[#131418] border border-white/[0.08] rounded-xl flex items-center justify-between">
           <div>
-            <div className="flex items-center space-x-2 text-yellow-400 font-semibold text-xs mb-1">
-              <Trophy className="w-4 h-4" />
+            <div className="flex items-center space-x-2 text-[#FF9100] font-medium text-xs mb-1">
+              <Trophy className="w-3.5 h-3.5" />
               <span>Competitive Problem Solver & Arena</span>
             </div>
-            <h1 className="text-xl font-bold text-white">Master Algorithms with Live Cloud Sandboxes</h1>
+            <h1 className="text-xl font-semibold text-white">Master Algorithms with Live Cloud Sandboxes</h1>
             <p className="text-gray-400 text-xs mt-1">
               Execute against sample and hidden test cases with real-time memory and time complexity limits.
             </p>

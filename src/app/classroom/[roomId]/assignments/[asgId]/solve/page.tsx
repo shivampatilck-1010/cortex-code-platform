@@ -472,45 +472,39 @@ export default function SolveAssignmentPage({
           </div>
         </div>
         
-        {/* Top Action Buttons - Cortex Cyber Chamfer Theme */}
-        <div className="flex items-center space-x-2.5">
+        {/* Top Action Buttons */}
+        <div className="flex items-center space-x-2">
           {/* Run Code */}
           <button 
             onClick={handleRunCode}
             disabled={isRunning || isSubmitting}
-            className="cyber-btn-ring cyber-btn-silver active:scale-95 transition disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
             title="Execute current script directly"
           >
-            <div className="cyber-btn-inner px-3 py-1.5 text-xs font-mono font-bold flex items-center space-x-1.5">
-              {isRunning && !testResults ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-zinc-300" /> : <Terminal className="w-3.5 h-3.5 text-zinc-400" />}
-              <span>Run</span>
-            </div>
+            {isRunning && !testResults ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-zinc-300" /> : <Terminal className="w-3.5 h-3.5 text-zinc-400" />}
+            <span>Run</span>
           </button>
 
           {/* Test Visible Cases */}
           <button 
             onClick={handleRunTests}
             disabled={isRunning || isSubmitting}
-            className="cyber-btn-ring cyber-btn-silver active:scale-95 transition disabled:opacity-50"
+            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
             title="Execute public test cases against solution"
           >
-            <div className="cyber-btn-inner px-3 py-1.5 text-xs font-mono font-bold flex items-center space-x-1.5">
-              {isRunning && testResults ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-cyan-400" /> : <Play className="w-3.5 h-3.5 text-cyan-400 fill-cyan-400/20" />}
-              <span>Test Visible</span>
-            </div>
+            {isRunning && testResults ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#FF9100]" /> : <Play className="w-3.5 h-3.5 text-[#FF9100]" />}
+            <span>Test Visible</span>
           </button>
 
           {/* Submit Solution */}
           <button 
             onClick={handleSubmit}
             disabled={isRunning || isSubmitting}
-            className="cyber-btn-ring cyber-btn-emerald active:scale-95 transition shadow-lg shadow-emerald-950/40 disabled:opacity-50"
+            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
             title="Run autograder against all visible and hidden test cases"
           >
-            <div className="cyber-btn-inner px-4 py-1.5 text-xs font-mono font-bold flex items-center space-x-1.5">
-              {isSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>Submit Solution</span>
-            </div>
+            {isSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            <span>Submit Solution</span>
           </button>
         </div>
       </header>

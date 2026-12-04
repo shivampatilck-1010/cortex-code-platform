@@ -157,11 +157,11 @@ export const LockdownProductShowcase: React.FC = () => {
         {/* Section Header */}
         <div className="mb-12">
           {/* Status Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-400 text-xs font-mono font-semibold tracking-wider mb-4">
-            <span className="w-2 h-2 rounded-full bg-purple-400 animate-ping" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/25 text-purple-400 text-xs font-mono font-semibold tracking-wider mb-4">
+            <span className="w-2 h-2 rounded-full bg-purple-400" />
             <span>03 // CORTEX BROWSER &bull; NATIVE LOCKDOWN KIOSK ENGINE</span>
           </div>
-          <h2 className={`text-3xl sm:text-5xl font-extrabold tracking-tight mb-4 ${
+          <h2 className={`text-3xl sm:text-5xl font-bold tracking-tight mb-4 ${
             isDark ? 'text-white' : 'text-zinc-900'
           }`}>
             Zero-Trust Lockdown Kiosk Engine
@@ -230,7 +230,7 @@ export const LockdownProductShowcase: React.FC = () => {
               onClick={handleSimulateObs}
               className={`p-3 rounded-xl border text-left transition-all ${
                 activeSimulation === 'obs'
-                  ? 'bg-rose-500/20 border-rose-500 text-rose-300 shadow-[0_0_15px_rgba(244,63,94,0.3)]'
+                  ? 'bg-rose-500/15 border-rose-500 text-rose-300'
                   : isDark
                     ? 'bg-[#111216] border-[#20222A] hover:border-zinc-700 text-zinc-300'
                     : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-zinc-700'
@@ -249,7 +249,7 @@ export const LockdownProductShowcase: React.FC = () => {
               onClick={handleSimulateKeyboard}
               className={`p-3 rounded-xl border text-left transition-all ${
                 activeSimulation === 'keyboard'
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.3)]'
+                  ? 'bg-amber-500/15 border-amber-500 text-amber-300'
                   : isDark
                     ? 'bg-[#111216] border-[#20222A] hover:border-zinc-700 text-zinc-300'
                     : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-zinc-700'
@@ -268,7 +268,7 @@ export const LockdownProductShowcase: React.FC = () => {
               onClick={handleSimulateWatchdog}
               className={`p-3 rounded-xl border text-left transition-all ${
                 activeSimulation === 'watchdog'
-                  ? 'bg-purple-500/20 border-purple-500 text-purple-300 shadow-[0_0_15px_rgba(168,85,247,0.3)]'
+                  ? 'bg-purple-500/15 border-purple-500 text-purple-300'
                   : isDark
                     ? 'bg-[#111216] border-[#20222A] hover:border-zinc-700 text-zinc-300'
                     : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-zinc-700'
@@ -287,7 +287,7 @@ export const LockdownProductShowcase: React.FC = () => {
               onClick={handleSimulateNetwork}
               className={`p-3 rounded-xl border text-left transition-all ${
                 activeSimulation === 'network'
-                  ? 'bg-cyan-500/20 border-cyan-500 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.3)]'
+                  ? 'bg-cyan-500/15 border-cyan-500 text-cyan-300'
                   : isDark
                     ? 'bg-[#111216] border-[#20222A] hover:border-zinc-700 text-zinc-300'
                     : 'bg-slate-50 border-slate-200 hover:border-slate-300 text-zinc-700'
@@ -473,7 +473,7 @@ export const LockdownProductShowcase: React.FC = () => {
                   <span className="text-[10px] font-mono tracking-widest text-[#FF9100] uppercase font-bold">
                     SECURITY TELEMETRY // REAL-TIME KERNEL INTEGRITY
                   </span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
                 </div>
                 <h4 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-zinc-900'}`}>
                   Cryptographically Sealed Audit Pipeline

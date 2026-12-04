@@ -370,7 +370,7 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
                                 s.status === 'submitted'
                                   ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
                                   : s.status === 'in_progress'
-                                  ? 'bg-amber-950/60 text-amber-300 border border-amber-800 animate-pulse'
+                                  ? 'bg-amber-950/60 text-amber-300 border border-amber-800'
                                   : 'bg-rose-950/60 text-rose-300 border border-rose-800'
                               }`}
                             >

@@ -157,10 +157,10 @@ export function CortexLockdownPrepModal({
             <Shield className="w-5 h-5" />
           </div>
           <div className="space-y-1 pr-6">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FF9100]/10 border border-[#FF9100]/20 text-[#FF9100] text-[10px] font-bold tracking-wider uppercase">
-              Security Level 2 • Restricted OS Kiosk
+            <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FF9100]/10 text-[#FF9100] text-[11px] font-medium">
+              Security Level 2 · Restricted OS Kiosk
             </div>
-            <h2 className="text-base sm:text-lg font-heading font-extrabold text-white tracking-tight">
+            <h2 className="text-base sm:text-lg font-heading font-semibold text-white">
               This examination requires Cortex Lockdown.
             </h2>
             <p className="text-xs text-gray-400 leading-relaxed">
