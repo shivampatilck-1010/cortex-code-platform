@@ -1,15 +1,13 @@
 'use client';
 
 import React from 'react';
-import { 
-  Users, 
-  Lock, 
-  ExternalLink, 
-  Palette, 
-  ChevronRight, 
-  UserPlus, 
-  UserMinus,
-  Clock
+import {
+  Lock,
+  ExternalLink,
+  Palette,
+  ChevronRight,
+  UserPlus,
+  UserMinus
 } from 'lucide-react';
 import { ThemePresetId, ProjectTeamMember, TeamThemePolicy } from '@/lib/classroom/models';
 import { THEME_PRESETS } from './theme-presets';
@@ -107,23 +105,27 @@ export function ProjectCard({
 
   return (
     <div
-      className="group relative rounded-xl border border-white/[0.08] hover:border-white/[0.16] bg-[#111216] overflow-hidden flex flex-col justify-between transition-colors"
+      onClick={() => onOpenDetails(card)}
+      className="group relative h-[304px] rounded-xl border border-white/[0.1] hover:border-white/[0.22] bg-[#0c0d11] overflow-hidden flex flex-col cursor-pointer transition-colors"
     >
-      {/* Cover Image Banner */}
-      <div className="relative h-28 w-full bg-[#0b0c0e] overflow-hidden border-b border-white/[0.06]">
+      {/* Cover Image Canvas (~83% of card height) */}
+      <div className="relative flex-1 min-h-0 w-full overflow-hidden bg-[#0a0b0e]">
         <img
           src={theme.imageUrl}
           alt={theme.name}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#111216]/85 via-transparent to-black/25" />
-        <div className="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-100 font-medium bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-md border border-white/10">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/55 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/75 to-transparent" />
+
+        {/* Top Status & Capacity Overlay */}
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-100 font-medium bg-black/55 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/[0.12]">
             <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
             <span>{statusStyle.label}</span>
           </div>
 
-          <div className="text-[11px] text-zinc-200 tabular-nums bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded-md border border-white/10">
+          <div className="text-[11px] text-zinc-200 tabular-nums bg-black/55 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/[0.12]">
             {card.is_locked ? (
               <span className="inline-flex items-center gap-1">
                 <Lock className="w-3 h-3" />
@@ -136,123 +138,121 @@ export function ProjectCard({
             )}
           </div>
         </div>
+
+        {/* Bottom Title & Team Overlay */}
+        <div className="absolute inset-x-0 bottom-0 px-4 pb-3 pt-6">
+          <h3 className="text-[15px] font-semibold text-white tracking-[-0.01em] leading-snug line-clamp-1">
+            {card.project_title || 'Untitled Project'}
+          </h3>
+          <p className="text-xs text-zinc-300/90 mt-0.5 line-clamp-1 flex items-center gap-1.5">
+            <span className="font-medium text-zinc-200 shrink-0">{card.name}</span>
+            {isMember && (
+              <span className="text-zinc-300/80 shrink-0">
+                · {isLeader ? 'Leader' : 'Member'}
+              </span>
+            )}
+            {card.description && card.description.trim() !== (card.project_title || '').trim() && (
+              <span className="text-zinc-300/75 truncate">· {card.description}</span>
+            )}
+          </p>
+        </div>
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between">
-        <div>
-          {/* Title and Team Name */}
-          <div className="mb-2">
-            <h3 className="text-sm font-semibold text-zinc-100 line-clamp-1">
-              {card.project_title || 'Untitled Project'}
-            </h3>
-            <p className="text-xs text-zinc-400 mt-0.5 flex items-center gap-1.5">
-              <span>{card.name}</span>
-              {isMember && (
-                <span className="text-[11px] text-zinc-300">
-                  · {isLeader ? 'Leader' : 'Member'}
-                </span>
+      {/* Compact Single-Row Action Bar (~17% of card height) */}
+      <div className="h-[52px] shrink-0 px-4 bg-[#0c0d11] border-t border-white/[0.08] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {(card.members?.length ?? 0) > 0 ? (
+            <div className="flex -space-x-1.5 overflow-hidden shrink-0">
+              {(card.members || []).slice(0, 4).map((member) => (
+                <div
+                  key={member.id}
+                  title={`${member.userName || member.userId} (${member.teamRole})`}
+                  className="w-6 h-6 rounded-full bg-[#1c1e26] border border-[#0c0d11] flex items-center justify-center text-[10px] font-medium text-zinc-200"
+                >
+                  {getInitials(member.userName)}
+                </div>
+              ))}
+              {(card.members?.length ?? 0) > 4 && (
+                <div className="w-6 h-6 rounded-full bg-[#181920] border border-[#0c0d11] flex items-center justify-center text-[10px] text-zinc-400 tabular-nums">
+                  +{(card.members?.length ?? 0) - 4}
+                </div>
               )}
-            </p>
-          </div>
-
-          {/* Description */}
-          <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed mb-3 min-h-[32px]">
-            {card.description || 'No project description provided yet.'}
-          </p>
-
-          {/* Repository Link (if present) */}
-          {card.repo_url && (
-            <div className="mb-3">
-              <a
-                href={card.repo_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 hover:text-zinc-100 transition font-mono bg-white/[0.03] px-2 py-1 rounded-md border border-white/[0.06]"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span className="truncate max-w-[220px]">{card.repo_url.replace(/^https?:\/\//, '')}</span>
-              </a>
             </div>
+          ) : (
+            <span className="text-[11px] text-zinc-400 truncate">No members</span>
           )}
 
-          {/* Members Roster Stack */}
-          <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between mb-3">
-            <div className="flex items-center space-x-2">
-              <div className="flex -space-x-1.5 overflow-hidden">
-                {(card.members || []).slice(0, 4).map((member) => (
-                  <div
-                    key={member.id}
-                    title={`${member.userName || member.userId} (${member.teamRole})`}
-                    className="w-6 h-6 rounded-full bg-[#1c1e26] border border-[#2a2d38] flex items-center justify-center text-[10px] font-medium text-zinc-200"
-                  >
-                    {getInitials(member.userName)}
-                  </div>
-                ))}
-                {(card.members?.length ?? 0) > 4 && (
-                  <div className="w-6 h-6 rounded-full bg-[#181920] border border-[#2a2d38] flex items-center justify-center text-[10px] text-zinc-400 tabular-nums">
-                    +{(card.members?.length ?? 0) - 4}
-                  </div>
-                )}
-              </div>
+          <span className="text-[11px] text-zinc-500 tabular-nums shrink-0">
+            · {new Date(card.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          </span>
 
-              {(card.members?.length ?? 0) === 0 && (
-                <span className="text-xs text-zinc-500 flex items-center gap-1">
-                  <Users className="w-3 h-3" />
-                  No members yet
-                </span>
-              )}
-            </div>
-
-            <div className="text-[11px] text-zinc-500 flex items-center gap-1 tabular-nums">
-              <Clock className="w-3 h-3" />
-              {new Date(card.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-            </div>
-          </div>
+          {card.repo_url && (
+            <a
+              href={card.repo_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              title={card.repo_url}
+              className="hidden sm:inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>Repo</span>
+            </a>
+          )}
         </div>
 
-        {/* Action Footer */}
-        <div className="pt-2.5 flex items-center justify-between border-t border-white/[0.06] gap-2">
-          <div className="flex items-center gap-1">
-            {canCustomizeTheme && (
-              <button
-                type="button"
-                onClick={() => onOpenThemeStudio(card)}
-                title="Change cover image"
-                className="px-2 py-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] transition-colors flex items-center gap-1 text-xs"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Cover</span>
-              </button>
-            )}
+        <div className="flex items-center gap-1 shrink-0">
+          {canCustomizeTheme && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenThemeStudio(card);
+              }}
+              title="Change cover image"
+              className="h-7 px-2 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1 text-xs"
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cover</span>
+            </button>
+          )}
 
-            {isMember && onLeaveTeam && (
-              <button
-                type="button"
-                onClick={() => onLeaveTeam(card.id)}
-                title="Leave this team"
-                className="px-2 py-1 rounded-md text-zinc-400 hover:text-rose-400 hover:bg-white/[0.05] transition-colors flex items-center gap-1 text-xs"
-              >
-                <UserMinus className="w-3.5 h-3.5" />
-                <span>Leave</span>
-              </button>
-            )}
+          {isMember && onLeaveTeam && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onLeaveTeam(card.id);
+              }}
+              title="Leave this team"
+              className="h-7 px-2 rounded-md text-zinc-400 hover:text-rose-400 hover:bg-white/[0.06] transition-colors inline-flex items-center gap-1 text-xs"
+            >
+              <UserMinus className="w-3.5 h-3.5" />
+              <span>Leave</span>
+            </button>
+          )}
 
-            {!isMember && canJoin && !card.is_locked && !isFull && onJoinTeam && (
-              <button
-                type="button"
-                onClick={() => onJoinTeam(card.id)}
-                className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.11] text-zinc-100 border border-white/[0.1] transition-colors flex items-center gap-1 text-xs font-medium"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Join</span>
-              </button>
-            )}
-          </div>
+          {!isMember && canJoin && !card.is_locked && !isFull && onJoinTeam && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onJoinTeam(card.id);
+              }}
+              className="h-7 px-2.5 rounded-md bg-white/[0.08] hover:bg-white/[0.14] text-zinc-100 border border-white/[0.12] transition-colors inline-flex items-center gap-1 text-xs font-medium"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Join</span>
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={() => onOpenDetails(card)}
-            className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 text-xs font-medium transition-colors flex items-center gap-1 border border-white/[0.08]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenDetails(card);
+            }}
+            className="h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] text-zinc-100 border border-white/[0.08] transition-colors inline-flex items-center gap-1 text-xs font-medium"
           >
             <span>Open</span>
             <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />

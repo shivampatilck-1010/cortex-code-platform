@@ -94,24 +94,27 @@ export function ThemeStudioModal({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
-          {/* Cover Banner Preview */}
-          <div className="relative rounded-xl border border-white/[0.08] overflow-hidden bg-[#141519] h-36">
-            <img
-              src={activePreset.imageUrl}
-              alt={activePreset.name}
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0e0f12] via-[#0e0f12]/35 to-transparent" />
-            <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-4">
-              <div>
-                <div className="text-sm font-semibold text-zinc-100">
+          {/* Cover Banner Preview (~80% image + compact bottom strip) */}
+          <div className="rounded-xl border border-white/[0.1] overflow-hidden bg-[#0c0d11] h-52 flex flex-col">
+            <div className="relative flex-1 min-h-0 overflow-hidden bg-[#0a0b0e]">
+              <img
+                src={activePreset.imageUrl}
+                alt={activePreset.name}
+                className="w-full h-full object-cover"
+              />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0c0d11] via-[#0c0d11]/70 to-transparent" />
+              <div className="absolute bottom-2.5 left-4 right-4">
+                <div className="text-sm font-semibold text-white truncate">
                   {projectTitle || 'Untitled Project'}
                 </div>
-                <div className="text-xs text-zinc-400">
+                <div className="text-xs text-zinc-300/90 truncate">
                   {teamName} · {activePreset.name}
                 </div>
               </div>
-              <span className="text-[11px] text-zinc-300">{activePreset.description}</span>
+            </div>
+            <div className="h-9 shrink-0 px-4 bg-[#0c0d11] border-t border-white/[0.08] flex items-center justify-between text-[11px] text-zinc-400">
+              <span className="truncate">{activePreset.description}</span>
+              <span className="text-zinc-500 shrink-0 ml-2">Card cover preview</span>
             </div>
           </div>
 
