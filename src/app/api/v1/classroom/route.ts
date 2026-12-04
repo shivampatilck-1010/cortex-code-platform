@@ -1,11 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ClassroomRoomManager } from '@/lib/classroom/room-manager';
+import { ClassroomAuth } from '@/lib/classroom/auth';
 import { classroomDb } from '@/lib/classroom/db';
+
+function buildUniqueParticipantEmail(name: string, participantId: string, domain: string): string {
+  const handle =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '.')
+      .replace(/^\.+|\.+$/g, '') || 'participant';
+  const suffix =
+    participantId
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(-6) || Math.random().toString(36).slice(2, 8);
+  return `${handle}.${suffix}@${domain}`;
+}
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { action, name, roomId, settings, existingId } = body;
+    const authUser = await ClassroomAuth.authenticateRequest(req).catch(() => null);
 
     const host = req.headers.get('host') || 'localhost:3000';
     const protocol = host.includes('localhost') ? 'http' : 'https';
@@ -19,16 +35,23 @@ export async function POST(req: NextRequest) {
       const { room, adminParticipant } = ClassroomRoomManager.createRoom(name.trim(), settings);
       const inviteUrl = `${baseUrl}/classroom/${room.roomId}`;
 
-      // Persist in relational DB
-      await classroomDb.createUser({
-        id: adminParticipant.id,
-        name: adminParticipant.name,
-        email: `${adminParticipant.name.toLowerCase().replace(/\s+/g, '.')}@cortex.edu`,
-        role: 'teacher',
-        status: 'active',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
+      const creatorId = adminParticipant.id;
+      const existingUser = await classroomDb.getUser(creatorId);
+      const resolvedEmail =
+        existingUser?.email ||
+        buildUniqueParticipantEmail(adminParticipant.name, creatorId, 'cortex.edu');
+
+      if (!existingUser) {
+        await classroomDb.createUser({
+          id: creatorId,
+          name: adminParticipant.name,
+          email: resolvedEmail,
+          role: 'teacher',
+          status: 'active',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
+      }
 
       await classroomDb.createClassroom({
         id: room.roomId,
@@ -38,8 +61,8 @@ export async function POST(req: NextRequest) {
         courseCode: body.courseCode || room.roomId.split('-')[1] || 'CS-LAB',
         academicYear: '2026-2027',
         section: body.section || 'Sec 01',
-        teacherId: adminParticipant.id,
-        teacherName: adminParticipant.name,
+        teacherId: creatorId,
+        teacherName: existingUser?.name || adminParticipant.name,
         joinCode: room.roomId,
         joinEnabled: true,
         status: 'active',
@@ -55,11 +78,11 @@ export async function POST(req: NextRequest) {
       });
 
       await classroomDb.addMember({
-        id: `mem_${adminParticipant.id}_${room.roomId}`,
+        id: `mem_${room.roomId}_${creatorId}`,
         classroomId: room.roomId,
-        userId: adminParticipant.id,
-        userName: adminParticipant.name,
-        userEmail: `${adminParticipant.name.toLowerCase().replace(/\s+/g, '.')}@cortex.edu`,
+        userId: creatorId,
+        userName: existingUser?.name || adminParticipant.name,
+        userEmail: resolvedEmail,
         role: 'teacher',
         status: 'active',
         joinedAt: Date.now(),
@@ -87,6 +110,17 @@ export async function POST(req: NextRequest) {
       }
 
       const normRoomId = roomId.trim().toUpperCase();
+      const candidateId =
+        typeof existingId === 'string' && existingId.trim()
+          ? existingId.trim()
+          : authUser?.id;
+
+      const [dbClassroom, existingUser, existingMember] = await Promise.all([
+        classroomDb.getClassroom(normRoomId),
+        candidateId ? classroomDb.getUser(candidateId) : Promise.resolve(null),
+        candidateId ? classroomDb.getMember(normRoomId, candidateId) : Promise.resolve(null),
+      ]);
+
       const existingRoom = ClassroomRoomManager.getRoom(normRoomId, false);
       const hasActiveAdmin = Boolean(
         existingRoom &&
@@ -95,35 +129,70 @@ export async function POST(req: NextRequest) {
         existingRoom.participants[existingRoom.admin.id] &&
         existingRoom.participants[existingRoom.admin.id].role === 'admin'
       );
-      const requestedRole = body.role === 'admin' ? 'admin' : 'user';
-      const effectiveRole = (requestedRole === 'admin' && !hasActiveAdmin) ? 'admin' : 'user';
 
-      const { room, participant } = ClassroomRoomManager.joinRoom(normRoomId, name.trim(), effectiveRole, existingId);
+      const isDbTeacherForRoom = Boolean(
+        dbClassroom &&
+        candidateId &&
+        (dbClassroom.teacherId === candidateId || existingMember?.role === 'teacher')
+      );
+
+      const requestedRole = body.role === 'admin' ? 'admin' : 'user';
+      const effectiveRole: 'admin' | 'user' = isDbTeacherForRoom
+        ? 'admin'
+        : dbClassroom
+          ? 'user'
+          : requestedRole === 'admin' && !hasActiveAdmin
+            ? 'admin'
+            : 'user';
+
+      const { room, participant } = ClassroomRoomManager.joinRoom(
+        normRoomId,
+        name.trim(),
+        effectiveRole,
+        candidateId
+      );
       const inviteUrl = `${baseUrl}/classroom/${room.roomId}`;
 
-      // Persist in relational DB
-      await classroomDb.createUser({
-        id: participant.id,
-        name: participant.name,
-        email: `${participant.name.toLowerCase().replace(/\s+/g, '.')}@student.cortex.edu`,
-        role: participant.role === 'admin' ? 'teacher' : 'student',
-        status: 'active',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
+      const fallbackEmail = buildUniqueParticipantEmail(
+        participant.name,
+        participant.id,
+        'student.cortex.edu'
+      );
 
-      await classroomDb.addMember({
-        id: `mem_${participant.id}_${room.roomId}`,
-        classroomId: room.roomId,
-        userId: participant.id,
-        userName: participant.name,
-        userEmail: `${participant.name.toLowerCase().replace(/\s+/g, '.')}@student.cortex.edu`,
-        role: participant.role === 'admin' ? 'teacher' : 'student',
-        status: 'active',
-        joinedAt: Date.now(),
-        lastActiveAt: Date.now(),
-        isOnline: true,
-      });
+      // Never overwrite an authenticated/existing account on live room join
+      if (!existingUser) {
+        await classroomDb.createUser({
+          id: participant.id,
+          name: participant.name,
+          email: fallbackEmail,
+          role: participant.role === 'admin' ? 'teacher' : 'student',
+          status: 'active',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        });
+      }
+
+      if (dbClassroom) {
+        if (existingMember) {
+          await classroomDb.updateMemberPresence(room.roomId, participant.id, true);
+        } else {
+          await classroomDb.addMember({
+            id: `mem_${room.roomId}_${participant.id}`,
+            classroomId: room.roomId,
+            userId: participant.id,
+            userName: existingUser?.name || participant.name,
+            userEmail: existingUser?.email || fallbackEmail,
+            role:
+              dbClassroom.teacherId === participant.id || participant.role === 'admin'
+                ? 'teacher'
+                : 'student',
+            status: 'active',
+            joinedAt: Date.now(),
+            lastActiveAt: Date.now(),
+            isOnline: true,
+          });
+        }
+      }
 
       return NextResponse.json({
         success: true,

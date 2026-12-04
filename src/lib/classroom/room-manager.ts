@@ -230,7 +230,7 @@ export class ClassroomRoomManager {
     const normRoomId = roomId.toUpperCase().trim();
     let room = rooms.get(normRoomId);
     if (!room) {
-      const created = this.createRoom(role === 'admin' ? name : 'Classroom Host', undefined, normRoomId);
+      const created = this.createRoom('Classroom Host', undefined, normRoomId);
       room = created.room;
     }
     if (room.state === 'ended') {
@@ -266,9 +266,10 @@ export class ClassroomRoomManager {
       if (name && name.trim()) {
         existing.name = name.trim();
       }
-      // Admin role preservation & immediate arena activation only if this participant is the actual room admin
-      if (room.admin.id === existing.id) {
+      // Admin role preservation & immediate arena activation for the room admin (or authorized teacher claiming unowned room)
+      if (room.admin.id === existing.id || (role === 'admin' && !hasActiveAdmin)) {
         existing.role = 'admin';
+        room.admin.id = existing.id;
         room.admin.name = existing.name;
         room.admin.enteredArena = true;
         room.state = 'active';

@@ -1068,40 +1068,61 @@ class ClassroomDatabase {
 
   // --- USERS ---
   async createUser(user: User): Promise<User> {
-    if (!(await this.getDb())) return user;
+    const db = await this.getDb();
+    if (!db) return user;
+
+    // Never overwrite or cascade-delete an existing user row via INSERT OR REPLACE.
+    const existingById = user.id ? await this.getUser(user.id) : null;
+    if (existingById) {
+      return existingById;
+    }
+
+    const normalizedEmail = (user.email || '').trim().toLowerCase();
+    const existingByEmail = normalizedEmail ? await this.getUserByEmail(normalizedEmail) : null;
+    if (existingByEmail) {
+      return existingByEmail;
+    }
+
     const profEmail =
       (user as any).professional_email ||
       (user as any).professionalEmail ||
       ClassroomIdentity.generateProfessionalIdentity(user);
 
-    const stmt = (await this.getDb()).prepare(`
-      INSERT OR REPLACE INTO users (id, name, email, role, avatar, status, created_at, updated_at, cortex_id, password_hash, professional_email)
+    const cortexIdVal = (user as any).cortex_id || (user as any).cortexId || null;
+
+    const stmt = db.prepare(`
+      INSERT INTO users (id, name, email, role, avatar, status, created_at, updated_at, cortex_id, password_hash, professional_email)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT DO NOTHING
     `);
     await stmt.run(
       user.id,
       user.name,
-      user.email,
+      normalizedEmail || user.email,
       user.role,
       user.avatar || null,
       user.status || 'active',
       user.createdAt || Date.now(),
       user.updatedAt || Date.now(),
-      (user as any).cortex_id || null,
-      (user as any).password_hash || null,
+      cortexIdVal,
+      (user as any).password_hash || (user as any).passwordHash || null,
       profEmail
     );
     (user as any).professional_email = profEmail;
     (user as any).professionalEmail = profEmail;
-    return user;
+    return (await this.getUser(user.id)) || user;
   }
 
 
   // --- AUTH & SESSIONS ---
 
   async getUserByEmail(email: string): Promise<any | null> {
-    if (!(await this.getDb())) return null;
-    const row = await (await this.getDb()).prepare('SELECT * FROM users WHERE email = ?').get(email) as any;
+    const db = await this.getDb();
+    if (!db) return null;
+    let row = await db.prepare('SELECT * FROM users WHERE email = ?').get(email) as any;
+    if (!row && typeof email === 'string') {
+      row = await db.prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?)').get(email.trim()) as any;
+    }
     if (!row) return null;
     return this.getUser(row.id);
   }
@@ -1365,27 +1386,93 @@ class ClassroomDatabase {
       ? { ...maybeMember, classroomId: memberOrClassroomId }
       : memberOrClassroomId;
 
-    if (!(await this.getDb())) throw new Error('Database unavailable');
-    const stmt = (await this.getDb()).prepare(`
-      INSERT OR REPLACE INTO classroom_members (
+    const db = await this.getDb();
+    if (!db) throw new Error('Database unavailable');
+
+    const [existingMember, dbClassroom, dbUser] = await Promise.all([
+      this.getMember(member.classroomId, member.userId),
+      this.getClassroom(member.classroomId),
+      this.getUser(member.userId),
+    ]);
+
+    const isSyntheticEmail = (email?: string) =>
+      !email || email.endsWith('@student.cortex.edu') || email.endsWith('@cortex.edu');
+
+    // Never downgrade an existing teacher or classroom owner via a generic member join call
+    const resolvedRole =
+      dbClassroom?.teacherId === member.userId ||
+      existingMember?.role === 'teacher' ||
+      member.role === 'teacher'
+        ? 'teacher'
+        : member.role || 'student';
+
+    const resolvedEmail =
+      !isSyntheticEmail(dbUser?.email)
+        ? dbUser.email
+        : existingMember && !isSyntheticEmail(existingMember.userEmail)
+          ? existingMember.userEmail
+          : member.userEmail || dbUser?.email || `${member.userId}@cortex.edu`;
+
+    const status = member.status || existingMember?.status || 'active';
+    const joinedAt = existingMember?.joinedAt || member.joinedAt || Date.now();
+    const lastActiveAt = member.lastActiveAt || Date.now();
+    const profEmail =
+      (member as any).userProfessionalEmail ||
+      (member as any).user_professional_email ||
+      dbUser?.professional_email ||
+      null;
+
+    if (existingMember) {
+      await db.prepare(`
+        UPDATE classroom_members
+        SET user_name = ?, user_email = ?, role = ?, status = ?,
+            last_active_at = ?, is_online = ?,
+            suspended_at = ?, suspension_expires_at = ?, removed_at = ?,
+            user_professional_email = COALESCE(?, user_professional_email)
+        WHERE classroom_id = ? AND user_id = ?
+      `).run(
+        member.userName || existingMember.userName || 'Student',
+        resolvedEmail,
+        resolvedRole,
+        status,
+        lastActiveAt,
+        member.isOnline ? 1 : 0,
+        (member as any).suspendedAt ?? existingMember.suspendedAt ?? null,
+        (member as any).suspensionExpiresAt ?? existingMember.suspensionExpiresAt ?? null,
+        (member as any).removedAt ?? existingMember.removedAt ?? null,
+        profEmail,
+        member.classroomId,
+        member.userId
+      );
+      return {
+        ...existingMember,
+        ...member,
+        id: existingMember.id,
+        userEmail: resolvedEmail,
+        role: resolvedRole as any,
+        status: status as any,
+        joinedAt,
+        lastActiveAt,
+      };
+    }
+
+    const id = member.id || `mem_${member.classroomId}_${member.userId}`;
+    await db.prepare(`
+      INSERT INTO classroom_members (
         id, classroom_id, user_id, user_name, user_email, role, status,
         joined_at, last_active_at, is_online,
-        suspended_at, suspension_expires_at, removed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const id = member.id || `mem_${member.classroomId}_${member.userId}`;
-    const userEmail = member.userEmail || `${member.userId}@cortex.edu`;
-    const status = member.status || 'active';
-    const joinedAt = member.joinedAt || Date.now();
-    const lastActiveAt = member.lastActiveAt || Date.now();
-
-    await stmt.run(
+        suspended_at, suspension_expires_at, removed_at, user_professional_email
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(classroom_id, user_id) DO UPDATE SET
+        last_active_at = excluded.last_active_at,
+        is_online = excluded.is_online
+    `).run(
       id,
       member.classroomId,
       member.userId,
-      member.userName || 'Student',
-      userEmail,
-      member.role || 'student',
+      member.userName || dbUser?.name || 'Student',
+      resolvedEmail,
+      resolvedRole,
       status,
       joinedAt,
       lastActiveAt,
@@ -1393,8 +1480,17 @@ class ClassroomDatabase {
       (member as any).suspendedAt || null,
       (member as any).suspensionExpiresAt || null,
       (member as any).removedAt || null,
+      profEmail
     );
-    return member;
+    return {
+      ...member,
+      id,
+      userEmail: resolvedEmail,
+      role: resolvedRole as any,
+      status: status as any,
+      joinedAt,
+      lastActiveAt,
+    };
   }
 
   /**
