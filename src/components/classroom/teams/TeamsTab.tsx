@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { 
   Users, 
-  SlidersHorizontal, 
   Palette, 
   Activity, 
   BookOpen, 
@@ -227,57 +226,52 @@ export function TeamsTab({
     <div className="space-y-6 animate-fade-in pb-16">
       {/* Student Assigned Team Banner */}
       {!isTeacherOrAdmin && myTeam && (
-        <div className="relative rounded-xl border border-[#282A36] bg-[#111216] p-4 overflow-hidden shadow-lg">
-          <div
-            className={`absolute inset-0 bg-gradient-to-r ${
-              THEME_PRESETS[(myTeam.theme_preset_id as ThemePresetId) || 'cortex_signature']?.headerGradient ||
-              'from-[#FF9100]/20 to-transparent'
-            } opacity-50 pointer-events-none`}
-          />
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl border border-white/[0.08] bg-[#111216] p-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-lg bg-[#FF9100]/20 border border-[#FF9100]/40 flex items-center justify-center text-[#FF9100]">
-                <UserCheck className="w-5 h-5" />
-              </div>
+              <img
+                src={(THEME_PRESETS[(myTeam.theme_preset_id as ThemePresetId) || 'cortex_signature'] || THEME_PRESETS.cortex_signature).imageUrl}
+                alt={myTeam.project_title}
+                className="w-12 h-9 rounded-lg object-cover border border-white/[0.08] shrink-0"
+              />
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#FF9100]">
-                    Your Project Team
-                  </span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/40 text-[#A0A0A0] font-mono">
-                    {myTeamRole?.toUpperCase()}
-                  </span>
+                <div className="flex items-center gap-2 text-xs text-zinc-400">
+                  <span>Your team</span>
+                  {myTeamRole && (
+                    <>
+                      <span className="text-zinc-600">·</span>
+                      <span className="capitalize text-zinc-300">{myTeamRole}</span>
+                    </>
+                  )}
                 </div>
-                <h4 className="text-sm font-bold text-white mt-0.5">
-                  {myTeam.project_title} <span className="text-xs text-[#8A8F98] font-mono">({myTeam.name})</span>
+                <h4 className="text-sm font-semibold text-zinc-100 mt-0.5">
+                  {myTeam.project_title} <span className="text-xs text-zinc-400 font-normal">({myTeam.name})</span>
                 </h4>
               </div>
             </div>
 
-            <div className="flex items-center space-x-2">
-              <span className="text-xs text-[#8A8F98] font-mono">
-                {myTeam.members?.length ?? 0} / {myTeam.max_size} members
-              </span>
+            <div className="text-xs text-zinc-400 tabular-nums">
+              {myTeam.members?.length ?? 0} / {myTeam.max_size} members
             </div>
           </div>
         </div>
       )}
 
       {/* Sub-Navigation Header */}
-      <div className="flex items-center justify-between border-b border-[#282A36] pb-3">
-        <div className="flex items-center space-x-2">
+      <div className="flex items-center justify-between border-b border-white/[0.08]">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setSubTab('gallery')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-2 ${
+            className={`px-3 py-2.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 ${
               subTab === 'gallery'
-                ? 'bg-[#1C1E26] text-[#FF9100] border border-[#FF9100]/30 shadow-sm'
-                : 'text-[#8A8F98] hover:text-white hover:bg-white/5'
+                ? 'border-[#FF9100] text-zinc-100'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
-            <span>Project Gallery</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40 font-mono">
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Projects</span>
+            <span className="text-[11px] text-zinc-500 tabular-nums">
               {cards?.length ?? 0}
             </span>
           </button>
@@ -286,16 +280,16 @@ export function TeamsTab({
             <button
               type="button"
               onClick={() => setSubTab('studio')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-2 ${
+              className={`px-3 py-2.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 ${
                 subTab === 'studio'
-                  ? 'bg-[#1C1E26] text-[#FF9100] border border-[#FF9100]/30 shadow-sm'
-                  : 'text-[#8A8F98] hover:text-white hover:bg-white/5'
+                  ? 'border-[#FF9100] text-zinc-100'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Formation Studio</span>
+              <Users className="w-3.5 h-3.5" />
+              <span>Team Setup</span>
               {studioStats.unassignedStudents > 0 && (
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 font-mono">
+                <span className="text-[11px] text-amber-400 tabular-nums">
                   {studioStats.unassignedStudents} unassigned
                 </span>
               )}
@@ -305,15 +299,15 @@ export function TeamsTab({
           <button
             type="button"
             onClick={() => setSubTab('activity')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition flex items-center space-x-2 ${
+            className={`px-3 py-2.5 text-xs font-medium border-b-2 transition-colors flex items-center gap-2 ${
               subTab === 'activity'
-                ? 'bg-[#1C1E26] text-[#FF9100] border border-[#FF9100]/30 shadow-sm'
-                : 'text-[#8A8F98] hover:text-white hover:bg-white/5'
+                ? 'border-[#FF9100] text-zinc-100'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <Activity className="w-4 h-4" />
-            <span>Activity Log</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/40 font-mono">
+            <Activity className="w-3.5 h-3.5" />
+            <span>Activity</span>
+            <span className="text-[11px] text-zinc-500 tabular-nums">
               {activity?.length ?? 0}
             </span>
           </button>
@@ -323,10 +317,10 @@ export function TeamsTab({
           type="button"
           onClick={loadData}
           disabled={isLoading}
-          className="p-2 rounded-lg text-[#8A8F98] hover:text-white hover:bg-white/5 transition disabled:opacity-50"
-          title="Refresh Teams Data"
+          className="h-7 w-7 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] flex items-center justify-center transition-colors disabled:opacity-50 mb-1"
+          title="Refresh"
         >
-          <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
       </div>
 
@@ -382,108 +376,122 @@ export function TeamsTab({
 
       {/* Create Team Modal */}
       {isCreateTeamModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-[#121318] border border-[#282A36] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
-            <div className="p-5 border-b border-[#282A36] flex items-center justify-between bg-[#17181F]">
-              <h3 className="text-base font-bold text-white">Create Project Team</h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCreateTeamModalOpen(false);
+          }}
+        >
+          <div className="bg-[#0e0f12] border border-white/[0.1] rounded-xl w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-100">New project team</h3>
               <button
+                type="button"
                 onClick={() => setIsCreateTeamModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#8A8F98] hover:text-white"
+                className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors text-base leading-none"
+                aria-label="Close"
               >
                 &times;
               </button>
             </div>
 
-            <form onSubmit={handleCreateTeamSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleCreateTeamSubmit} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Team Identifier / Name</label>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">Team name</label>
                 <input
                   type="text"
-                  placeholder="e.g. Team Hyperion"
+                  placeholder="e.g. Team Alpha"
                   value={createTeamForm.name}
                   onChange={(e) => setCreateTeamForm({ ...createTeamForm, name: e.target.value })}
                   required
-                  className="w-full bg-[#17181F] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF9100]"
+                  className="w-full bg-[#141519] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Project Title</label>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">Project title</label>
                 <input
                   type="text"
-                  placeholder="e.g. Distributed Consensus Engine"
+                  placeholder="e.g. Distributed Task Scheduler"
                   value={createTeamForm.project_title}
                   onChange={(e) => setCreateTeamForm({ ...createTeamForm, project_title: e.target.value })}
                   required
-                  className="w-full bg-[#17181F] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF9100]"
+                  className="w-full bg-[#141519] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Project Description</label>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">Description</label>
                 <textarea
                   rows={3}
-                  placeholder="Summary of research or engineering goals..."
+                  placeholder="Short summary of project goals..."
                   value={createTeamForm.description}
                   onChange={(e) => setCreateTeamForm({ ...createTeamForm, description: e.target.value })}
-                  className="w-full bg-[#17181F] border border-[#282A36] rounded-lg p-3 text-xs text-white focus:outline-none focus:border-[#FF9100]"
+                  className="w-full bg-[#141519] border border-white/[0.08] rounded-lg p-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Max Capacity</label>
+                  <label className="block text-xs font-medium text-zinc-400 mb-1">Max members</label>
                   <input
                     type="number"
                     min="1"
                     max="20"
                     value={createTeamForm.max_size}
                     onChange={(e) => setCreateTeamForm({ ...createTeamForm, max_size: parseInt(e.target.value) || 5 })}
-                    className="w-full bg-[#17181F] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF9100]"
+                    className="w-full bg-[#141519] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Visual Theme</label>
-                  <select
-                    value={createTeamForm.theme_preset_id}
-                    onChange={(e) => setCreateTeamForm({ ...createTeamForm, theme_preset_id: e.target.value as any })}
-                    className="w-full bg-[#17181F] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF9100]"
-                  >
-                    {Object.values(THEME_PRESETS).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-medium text-zinc-400 mb-1">Cover image</label>
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={(THEME_PRESETS[createTeamForm.theme_preset_id] || THEME_PRESETS.cortex_signature).imageUrl}
+                      alt="Cover preview"
+                      className="w-11 h-8 rounded object-cover border border-white/[0.08] shrink-0"
+                    />
+                    <select
+                      value={createTeamForm.theme_preset_id}
+                      onChange={(e) => setCreateTeamForm({ ...createTeamForm, theme_preset_id: e.target.value as any })}
+                      className="flex-1 bg-[#141519] border border-white/[0.08] rounded-lg px-2.5 py-2 text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
+                    >
+                      {Object.values(THEME_PRESETS).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#A0A0A0] mb-1">Repository URL (Optional)</label>
+                <label className="block text-xs font-medium text-zinc-400 mb-1">Repository URL (optional)</label>
                 <input
                   type="url"
                   placeholder="https://github.com/org/repo"
                   value={createTeamForm.repo_url}
                   onChange={(e) => setCreateTeamForm({ ...createTeamForm, repo_url: e.target.value })}
-                  className="w-full bg-[#17181F] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF9100]"
+                  className="w-full bg-[#141519] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#282A36] flex items-center justify-end space-x-3">
+              <div className="pt-3 border-t border-white/[0.08] flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsCreateTeamModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-xs text-[#A0A0A0] hover:text-white"
+                  className="h-8 px-3.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-100"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingCreate}
-                  className="px-5 py-2 rounded-lg bg-[#FF9100] text-black text-xs font-semibold hover:bg-[#FF9100]/90 transition disabled:opacity-50"
+                  className="h-8 px-4 rounded-lg bg-[#FF9100] text-black text-xs font-medium hover:bg-[#FF9100]/90 transition-colors disabled:opacity-50"
                 >
-                  {isSubmittingCreate ? 'Creating Team...' : 'Create Team'}
+                  {isSubmittingCreate ? 'Creating...' : 'Create team'}
                 </button>
               </div>
             </form>
