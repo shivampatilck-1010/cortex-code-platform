@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Award, Shield, Clock, AlertCircle, Save, Check, Palette } from 'lucide-react';
-import { Exam, ExamSecurityLevel, ExamStatus, AssessmentThemePreset, AssessmentBrandingTheme } from '@/lib/classroom/models';
+import { X, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Exam, ExamSecurityLevel, ExamStatus, AssessmentThemePreset } from '@/lib/classroom/models';
 import { THEME_PRESETS, validateHexColor, hashQuitPassword } from '@/lib/classroom/seb-client';
 
 interface ExamBuilderModalProps {
@@ -52,6 +52,7 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
   const [institutionName, setInstitutionName] = useState<string>(initialBranding?.institutionName || '');
   const [institutionLogoUrl, setInstitutionLogoUrl] = useState<string>(initialBranding?.institutionLogoUrl || '');
   const [accentColorError, setAccentColorError] = useState<string | null>(null);
+  const [showBrandingOptions, setShowBrandingOptions] = useState<boolean>(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,67 +142,66 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#0f1013] border border-[#262830] rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[#22242b] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100]">
-              <Award className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-white">
-                {isEditing ? 'Edit Examination Configuration' : 'Create New Examination'}
-              </h2>
-              <p className="text-xs text-gray-400">Configure parameters, schedules, marks, and security constraints.</p>
-            </div>
+        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-zinc-100">
+              {isEditing ? 'Edit Exam Settings' : 'New Examination'}
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Set the schedule, passing score, and browser requirements.
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition"
+            aria-label="Close"
+            className="p-1.5 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
           {error && (
-            <div className="p-3 bg-red-950/40 border border-red-800 text-red-200 text-xs rounded-lg flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <div className="p-3 bg-rose-950/30 border border-rose-500/30 text-rose-200 text-xs rounded-lg flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{error}</span>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1">
-              Examination Title <span className="text-red-400">*</span>
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              Title <span className="text-rose-400">*</span>
             </label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Midterm Examination: Data Structures and Algorithms"
-              className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#FF9100]/60"
+              placeholder="e.g. Midterm Exam: Data Structures"
+              className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1">Instructions / Description</label>
+            <label className="block text-xs font-medium text-zinc-300 mb-1.5">Instructions</label>
             <textarea
-              rows={3}
+              rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter guidelines, allowed calculators or notes, and rules for students..."
-              className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#FF9100]/60 resize-none"
+              placeholder="Optional instructions or rules shown to students before starting..."
+              className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2] resize-none"
             />
           </div>
 
           {/* Timing Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Duration (Minutes)</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Duration (min)</label>
               <input
                 type="number"
                 min={5}
@@ -209,27 +209,27 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
                 required
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(parseInt(e.target.value, 10))}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Start Window</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Opens At</label>
               <input
                 type="datetime-local"
                 required
                 value={startTimeStr}
                 onChange={(e) => setStartTimeStr(e.target.value)}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">End Window</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Closes At</label>
               <input
                 type="datetime-local"
                 required
                 value={endTimeStr}
                 onChange={(e) => setEndTimeStr(e.target.value)}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
           </div>
@@ -237,29 +237,29 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
           {/* Marks and Attempts Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Total Marks</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Total Marks</label>
               <input
                 type="number"
                 min={1}
                 required
                 value={totalMarks}
                 onChange={(e) => setTotalMarks(parseFloat(e.target.value))}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Passing Marks</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Passing Marks</label>
               <input
                 type="number"
                 min={0}
                 required
                 value={passingMarks}
                 onChange={(e) => setPassingMarks(parseFloat(e.target.value))}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Attempts Allowed</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Attempts</label>
               <input
                 type="number"
                 min={1}
@@ -267,7 +267,7 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
                 required
                 value={attemptsAllowed}
                 onChange={(e) => setAttemptsAllowed(parseInt(e.target.value, 10))}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
           </div>
@@ -275,279 +275,249 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
           {/* Security and Initial Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Security Level</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Browser Security</label>
               <select
                 value={securityLevel}
                 onChange={(e) => setSecurityLevel(e.target.value as ExamSecurityLevel)}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               >
-                <option value="standard">Level 1: Standard Browser Examination (Deadline & Tab Focus Monitoring)</option>
-                <option value="restricted">Level 2: Cortex Lockdown Required (Windows Desktop Kiosk, App Switching & Screen Capture Blocked)</option>
-                <option value="seb">Level 3: Institution-Managed Restricted Examination (Safe Exam Browser)</option>
+                <option value="standard">Standard Browser (Tab focus tracking)</option>
+                <option value="restricted">Cortex Lockdown (Desktop Kiosk App)</option>
+                <option value="seb">Safe Exam Browser (SEB)</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">Examination Status</label>
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Status</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as ExamStatus)}
-                className="w-full px-3 py-2 bg-[#141519] border border-[#252730] rounded-lg text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                className="w-full px-3 py-2 bg-[#121317] border border-white/[0.08] rounded-lg text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
               >
                 <option value="draft">Draft (Hidden from students)</option>
-                <option value="scheduled">Scheduled (Visible, opens on start window)</option>
-                <option value="published">Published (Ready for testing/taking)</option>
-                <option value="active">Active (Currently underway)</option>
-                {isEditing && <option value="ended">Ended (Submissions closed)</option>}
-                {isEditing && <option value="results_published">Results Published (Grades released)</option>}
+                <option value="scheduled">Scheduled (Opens automatically)</option>
+                <option value="published">Published (Open to students)</option>
+                <option value="active">Active (In progress)</option>
+                {isEditing && <option value="ended">Closed</option>}
+                {isEditing && <option value="results_published">Graded (Results released)</option>}
               </select>
             </div>
           </div>
 
-          {/* Cortex Lockdown Desktop Enforcement Card */}
+          {/* Cortex Lockdown Note */}
           {securityLevel === 'restricted' && (
-            <div className="p-3.5 bg-cyan-950/20 border border-cyan-800/40 rounded-xl space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5 text-[#FF9100]" />
-                  Cortex Lockdown Desktop Enforcement (Windows 10/11 x64)
-                </span>
-                <a
-                  href="/lockdown"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] px-2 py-0.5 bg-cyan-900/40 hover:bg-cyan-900/70 text-cyan-200 border border-cyan-700/50 rounded font-semibold transition"
-                >
-                  Download Page
-                </a>
-              </div>
-              <p className="text-[11px] text-gray-300 leading-relaxed">
-                When enabled, students cannot take this examination in a standard browser. Candidates must install the native Cortex Lockdown application (v1.0.0-rc1.2), pass mandatory system readiness checks (single display, Windows 10/11 x64, kiosk lockdown), and receive an authorized launch grant before the test opens.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-gray-400">
-                <div className="bg-[#0e1014] p-2 rounded border border-[#1f222b]">
-                  <span className="text-gray-400 block text-[10px] uppercase font-mono tracking-wider">Required Client</span>
-                  <span className="text-white font-medium">v1.0.0-rc1.2 (Setup EXE)</span>
-                </div>
-                <div className="bg-[#0e1014] p-2 rounded border border-[#1f222b]">
-                  <span className="text-gray-400 block text-[10px] uppercase font-mono tracking-wider">Environment Lock</span>
-                  <span className="text-cyan-300 font-medium">Full Kiosk &amp; Shortcut Suppression</span>
-                </div>
-                <div className="bg-[#0e1014] p-2 rounded border border-[#1f222b]">
-                  <span className="text-gray-400 block text-[10px] uppercase font-mono tracking-wider">Launch Grant</span>
-                  <span className="text-[#FF9100] font-medium">HMAC-SHA256 (120s TTL)</span>
-                </div>
-              </div>
+            <div className="px-3.5 py-2.5 bg-white/[0.03] border border-white/[0.08] rounded-lg flex items-center justify-between gap-3 text-xs text-zinc-300">
+              <span>Requires the Windows Cortex Lockdown client to launch.</span>
+              <a
+                href="/lockdown"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-amber-300 hover:text-amber-200 font-medium shrink-0"
+              >
+                Download info
+              </a>
             </div>
           )}
 
           {/* Safe Exam Browser Configuration Box */}
           {securityLevel === 'seb' && (
-            <div className="p-3.5 bg-rose-950/20 border border-rose-900/40 rounded-xl space-y-3">
+            <div className="p-3.5 bg-white/[0.03] border border-white/[0.08] rounded-lg space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
-                  <Shield className="w-3.5 h-3.5" />
-                  Safe Exam Browser (SEB) Settings
-                </span>
+                <span className="text-xs font-medium text-zinc-200">Safe Exam Browser Options</span>
                 {isEditing && existingExam && (
                   <a
                     href={`/api/v1/classrooms/${classroomId}/exams/${existingExam.id}/seb-config`}
                     download
-                    className="text-[11px] px-2.5 py-1 bg-rose-900/50 hover:bg-rose-900 text-rose-200 rounded font-semibold transition"
+                    className="text-xs text-amber-300 hover:text-amber-200 font-medium"
                   >
-                    Download .seb File
+                    Download .seb
                   </a>
                 )}
               </div>
-              <p className="text-[11px] text-gray-400">
-                Safe Exam Browser transforms client computers into a secure workstation. Students must open the generated .seb configuration file to take this exam.
-              </p>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] text-gray-300 mb-1">Quit Password (Optional)</label>
+                  <label className="block text-[11px] text-zinc-400 mb-1">Quit Password (Optional)</label>
                   <input
                     type="password"
                     value={sebQuitPassword}
                     onChange={(e) => setSebQuitPassword(e.target.value)}
-                    placeholder={existingExam?.hasQuitPassword ? 'Password set (leave blank to keep unchanged)' : 'Enter password to exit SEB early'}
-                    className="w-full px-2.5 py-1.5 bg-[#141519] border border-[#252730] rounded text-xs text-white focus:outline-none focus:border-rose-500/60"
+                    placeholder={existingExam?.hasQuitPassword ? 'Leave blank to keep existing' : 'Optional exit password'}
+                    className="w-full px-2.5 py-1.5 bg-[#121317] border border-white/[0.08] rounded text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
                   />
                 </div>
                 <div className="space-y-1.5 pt-4">
-                  <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={sebAllowReload}
                       onChange={(e) => setSebAllowReload(e.target.checked)}
-                      className="rounded border-[#30333d] bg-[#1a1b22] text-rose-500 focus:ring-0"
+                      className="rounded border-white/20 bg-[#121317] text-amber-400 focus:ring-0"
                     />
-                    <span>Allow page reload in SEB</span>
+                    <span>Allow page reload</span>
                   </label>
-                  <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={sebShowReloadWarning}
                       onChange={(e) => setSebShowReloadWarning(e.target.checked)}
-                      className="rounded border-[#30333d] bg-[#1a1b22] text-rose-500 focus:ring-0"
+                      className="rounded border-white/20 bg-[#121317] text-amber-400 focus:ring-0"
                     />
-                    <span>Show warning before reload</span>
+                    <span>Warn before reload</span>
                   </label>
                 </div>
               </div>
 
-              {/* Safe Branding Theme Picker */}
-              <div className="border-t border-rose-900/30 pt-3 space-y-2.5">
-                <label className="block text-[11px] font-semibold text-gray-300 flex items-center gap-1.5">
-                  <Palette className="w-3.5 h-3.5 text-[#FF9100]" />
-                  <span>Safe Branding &amp; Theme Customization</span>
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {THEME_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        setThemePreset(preset.id as AssessmentThemePreset);
-                        setAccentColor(preset.accent);
-                        setAccentColorError(null);
-                      }}
-                      className={`p-2 rounded-lg border text-left transition flex flex-col gap-1 ${
-                        themePreset === preset.id
-                          ? 'border-[#FF9100] bg-[#FF9100]/10 text-white'
-                          : 'border-[#262832] bg-[#121318] text-gray-400 hover:text-white hover:border-[#3a3d4a]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold">{preset.name}</span>
-                        <span
-                          className="w-2.5 h-2.5 rounded-full border border-black/30 shrink-0"
-                          style={{ backgroundColor: preset.accent }}
-                        />
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <div className="w-3 h-3 rounded" style={{ backgroundColor: preset.bg }} />
-                        <div className="w-3 h-3 rounded" style={{ backgroundColor: preset.cardBg }} />
-                      </div>
-                    </button>
-                  ))}
-                </div>
+              <button
+                type="button"
+                onClick={() => setShowBrandingOptions((p) => !p)}
+                className="text-[11px] text-zinc-400 hover:text-zinc-200 flex items-center gap-1 pt-1"
+              >
+                {showBrandingOptions ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                <span>Customize exam header &amp; colors (optional)</span>
+              </button>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-[11px] text-gray-300 mb-1">
-                      Accent Color (Strict Hex)
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={validateHexColor(accentColor) ? (accentColor.length === 4 ? `#${accentColor[1]}${accentColor[1]}${accentColor[2]}${accentColor[2]}${accentColor[3]}${accentColor[3]}` : accentColor) : '#FF9100'}
-                        onChange={(e) => {
-                          setAccentColor(e.target.value);
+              {showBrandingOptions && (
+                <div className="border-t border-white/[0.08] pt-3 space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {THEME_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setThemePreset(preset.id as AssessmentThemePreset);
+                          setAccentColor(preset.accent);
                           setAccentColorError(null);
                         }}
-                        className="w-7 h-7 rounded border border-[#2b2d38] bg-transparent cursor-pointer p-0"
-                      />
+                        className={`p-2 rounded-lg border text-left transition flex items-center justify-between ${
+                          themePreset === preset.id
+                            ? 'border-amber-400 bg-amber-400/10 text-zinc-100'
+                            : 'border-white/[0.08] bg-[#121317] text-zinc-400 hover:text-zinc-200'
+                        }`}
+                      >
+                        <span className="text-[11px] font-medium truncate">{preset.name}</span>
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: preset.accent }}
+                        />
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">Accent Hex</label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={
+                            validateHexColor(accentColor)
+                              ? accentColor.length === 4
+                                ? `#${accentColor[1]}${accentColor[1]}${accentColor[2]}${accentColor[2]}${accentColor[3]}${accentColor[3]}`
+                                : accentColor
+                              : '#FF9100'
+                          }
+                          onChange={(e) => {
+                            setAccentColor(e.target.value);
+                            setAccentColorError(null);
+                          }}
+                          className="w-7 h-7 rounded border border-white/[0.1] bg-transparent cursor-pointer p-0"
+                        />
+                        <input
+                          type="text"
+                          value={accentColor}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setAccentColor(val);
+                            if (val && !validateHexColor(val)) {
+                              setAccentColorError('Must be valid hex (#RGB or #RRGGBB)');
+                            } else {
+                              setAccentColorError(null);
+                            }
+                          }}
+                          placeholder="#FF9100"
+                          maxLength={7}
+                          className="flex-1 px-2.5 py-1.5 bg-[#121317] border border-white/[0.08] rounded text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2] font-mono"
+                        />
+                      </div>
+                      {accentColorError && (
+                        <span className="text-[10px] text-rose-400 mt-1 block">{accentColorError}</span>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">Department / Institution</label>
                       <input
                         type="text"
-                        value={accentColor}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setAccentColor(val);
-                          if (val && !validateHexColor(val)) {
-                            setAccentColorError('Must be valid hex (#RGB or #RRGGBB)');
-                          } else {
-                            setAccentColorError(null);
-                          }
-                        }}
-                        placeholder="#FF9100"
-                        maxLength={7}
-                        className="flex-1 px-2.5 py-1.5 bg-[#141519] border border-[#252730] rounded text-xs text-white focus:outline-none focus:border-[#FF9100]/60 font-mono"
+                        value={institutionName}
+                        onChange={(e) => setInstitutionName(e.target.value)}
+                        placeholder="e.g. Computer Science Dept"
+                        className="w-full px-2.5 py-1.5 bg-[#121317] border border-white/[0.08] rounded text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
                       />
                     </div>
-                    {accentColorError && (
-                      <span className="text-[10px] text-rose-400 mt-1 block">{accentColorError}</span>
-                    )}
                   </div>
+
                   <div>
-                    <label className="block text-[11px] text-gray-300 mb-1">
-                      Institution Name (Optional)
-                    </label>
+                    <label className="block text-[11px] text-zinc-400 mb-1">Logo URL (HTTPS)</label>
                     <input
-                      type="text"
-                      value={institutionName}
-                      onChange={(e) => setInstitutionName(e.target.value)}
-                      placeholder="e.g. Faculty of Engineering"
-                      className="w-full px-2.5 py-1.5 bg-[#141519] border border-[#252730] rounded text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
+                      type="url"
+                      value={institutionLogoUrl}
+                      onChange={(e) => setInstitutionLogoUrl(e.target.value)}
+                      placeholder="https://example.edu/logo.png"
+                      className="w-full px-2.5 py-1.5 bg-[#121317] border border-white/[0.08] rounded text-xs text-zinc-100 focus:outline-none focus:border-white/[0.2]"
                     />
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] text-gray-300 mb-1">
-                    Institution Logo URL (HTTPS, Optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={institutionLogoUrl}
-                    onChange={(e) => setInstitutionLogoUrl(e.target.value)}
-                    placeholder="https://example.edu/logo.png"
-                    className="w-full px-2.5 py-1.5 bg-[#141519] border border-[#252730] rounded text-xs text-white focus:outline-none focus:border-[#FF9100]/60"
-                  />
-                </div>
-              </div>
+              )}
             </div>
           )}
 
-          {/* Options & Randomization Toggles */}
-          <div className="space-y-2 border-t border-[#1e2026] pt-3">
-            <span className="block text-xs font-semibold text-gray-300">Assessment Policies</span>
-
-            <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+          {/* Simple Options */}
+          <div className="space-y-2 border-t border-white/[0.08] pt-3">
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={shuffleQuestions}
                 onChange={(e) => setShuffleQuestions(e.target.checked)}
-                className="rounded border-[#30333d] bg-[#1a1b22] text-[#FF9100] focus:ring-0"
+                className="rounded border-white/20 bg-[#121317] text-amber-400 focus:ring-0"
               />
-              <span>Shuffle question order for each student</span>
+              <span>Shuffle question order</span>
             </label>
 
-            <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={shuffleOptions}
                 onChange={(e) => setShuffleOptions(e.target.checked)}
-                className="rounded border-[#30333d] bg-[#1a1b22] text-[#FF9100] focus:ring-0"
+                className="rounded border-white/20 bg-[#121317] text-amber-400 focus:ring-0"
               />
-              <span>Shuffle option order in multiple-choice questions</span>
+              <span>Shuffle multiple-choice options</span>
             </label>
 
-            <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={showResultsImmediately}
                 onChange={(e) => setShowResultsImmediately(e.target.checked)}
-                className="rounded border-[#30333d] bg-[#1a1b22] text-[#FF9100] focus:ring-0"
+                className="rounded border-white/20 bg-[#121317] text-amber-400 focus:ring-0"
               />
-              <span>Show score and results immediately upon submission (otherwise wait for manual release)</span>
+              <span>Release scores immediately after submission</span>
             </label>
           </div>
 
           {/* Submit Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#22242b]">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/[0.08]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-[#16171c] hover:bg-[#20222a] text-gray-300 hover:text-white text-xs font-medium border border-[#2a2d36] transition"
+              className="h-8 px-3.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 text-xs font-medium border border-white/[0.08] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-5 py-2 rounded-lg bg-[#FF9100] hover:bg-[#e08000] text-black font-bold text-xs transition flex items-center gap-1.5 shadow-lg shadow-[#FF9100]/10 disabled:opacity-50"
+              className="h-8 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold text-xs transition-colors disabled:opacity-50"
             >
-              <Save className="w-3.5 h-3.5" />
-              {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Examination'}
+              {isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Exam'}
             </button>
           </div>
         </form>
