@@ -39,6 +39,9 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_MUTE_ALL',
   'TEACHER_STOP_ALL_CAMERAS',
   'TEACHER_MUTE_STUDENT',
+  'TEACHER_STOP_CAMERA',
+  'LOWER_ALL_HANDS',
+  'TEACHER_END_SESSION',
   'TEACHER_REQUEST_CAMERA',
   'TEACHER_REQUEST_UNMUTE',
   'PERMISSIONS_UPDATED',
@@ -54,6 +57,7 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_STOP_BROADCAST',
   'TEACHER_CODE_BROADCAST',
   'TEACHER_SHARE_OUTPUT',
+  'TEACHER_SURFACE_BROADCAST',
   'OBSERVE_STUDENT_SUBSCRIBE',
   'OBSERVE_STUDENT_UNSUBSCRIBE',
 ]);
@@ -106,10 +110,20 @@ export class ClassroomRoomDO {
   } = {
     allowStudentMicrophone: true,
     allowStudentCamera: true,
-    allowStudentScreenShare: false,
+    allowStudentScreenShare: true,
     allowStudentChat: true,
     allowIndependentMode: true,
   };
+  private liveChatHistory: Array<{
+    id: string;
+    senderId: string;
+    senderName: string;
+    senderRole: string;
+    text: string;
+    timestamp: number;
+    isAnnouncement?: boolean;
+  }> = [];
+  private activeTeacherModule: string = 'meeting';
 
   constructor(state: DurableObjectState | any, env: Env | any) {
     this.state = state;
@@ -165,6 +179,10 @@ export class ClassroomRoomDO {
         const storedPerms = await this.state.storage.get('permissions');
         if (storedPerms && typeof storedPerms === 'object') {
           this.permissions = { ...this.permissions, ...storedPerms };
+        }
+        const storedChat = await this.state.storage.get('liveChatHistory');
+        if (Array.isArray(storedChat)) {
+          this.liveChatHistory = storedChat.slice(-50);
         }
       }
     } catch (e) {
@@ -335,9 +353,32 @@ export class ClassroomRoomDO {
     return delivered > 0;
   }
 
-  getActiveParticipants(): Array<{ id: string; name: string; role: string; connectedAt: number }> {
+  getActiveParticipants(): Array<{
+    id: string;
+    name: string;
+    role: string;
+    connectedAt: number;
+    isMuted: boolean;
+    isVideoOff: boolean;
+    isScreenSharing: boolean;
+    isHandRaised: boolean;
+    currentModule: string;
+  }> {
     const sockets = this.getActiveSockets();
-    const map = new Map<string, { id: string; name: string; role: string; connectedAt: number }>();
+    const map = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        role: string;
+        connectedAt: number;
+        isMuted: boolean;
+        isVideoOff: boolean;
+        isScreenSharing: boolean;
+        isHandRaised: boolean;
+        currentModule: string;
+      }
+    >();
     for (const ws of sockets) {
       const meta = this.getSessionMeta(ws);
       if (meta) {
@@ -346,6 +387,11 @@ export class ClassroomRoomDO {
           name: meta.name,
           role: meta.role,
           connectedAt: meta.lastActive,
+          isMuted: meta.isMuted ?? true,
+          isVideoOff: meta.isVideoOff ?? true,
+          isScreenSharing: meta.isScreenSharing ?? false,
+          isHandRaised: meta.isHandRaised ?? false,
+          currentModule: meta.currentModule || 'meeting',
         });
       }
     }
@@ -367,7 +413,7 @@ export class ClassroomRoomDO {
           isVideoOff: meta.isVideoOff ?? true,
           isScreenSharing: meta.isScreenSharing ?? false,
           isHandRaised: meta.isHandRaised ?? false,
-          currentModule: meta.currentModule || 'code',
+          currentModule: meta.currentModule || 'meeting',
           connectionStatus: 'connected',
         });
       }
@@ -419,6 +465,8 @@ export class ClassroomRoomDO {
         allowStudentChat: this.permissions.allowStudentChat,
         allowIndependentMode: this.permissions.allowIndependentMode,
       },
+      chatMessages: this.liveChatHistory.slice(-50),
+      activeTeacherModule: this.activeTeacherModule,
     };
   }
 
@@ -861,6 +909,11 @@ export class ClassroomRoomDO {
 
         meta.participantId = participantId;
         meta.name = finalName;
+        if (typeof payload?.isMuted === 'boolean') meta.isMuted = payload.isMuted;
+        if (typeof payload?.isVideoOff === 'boolean') meta.isVideoOff = payload.isVideoOff;
+        if (typeof payload?.isScreenSharing === 'boolean') meta.isScreenSharing = payload.isScreenSharing;
+        if (typeof payload?.isHandRaised === 'boolean') meta.isHandRaised = payload.isHandRaised;
+        if (typeof payload?.currentModule === 'string') meta.currentModule = payload.currentModule;
         this.updateSessionMeta(senderWs, meta);
 
         const activeParticipants = this.getActiveParticipants();
@@ -946,6 +999,11 @@ export class ClassroomRoomDO {
               id: participantId,
               name: finalName,
               role: meta.role,
+              isMuted: meta.isMuted ?? true,
+              isVideoOff: meta.isVideoOff ?? true,
+              isScreenSharing: meta.isScreenSharing ?? false,
+              isHandRaised: meta.isHandRaised ?? false,
+              currentModule: meta.currentModule || 'meeting',
             },
           },
         });
@@ -1112,6 +1170,8 @@ export class ClassroomRoomDO {
         if (eventName === 'PARTICIPANT_MEDIA_CHANGED' && data) {
           if (typeof data.isMuted === 'boolean') meta.isMuted = data.isMuted;
           if (typeof data.isVideoOff === 'boolean') meta.isVideoOff = data.isVideoOff;
+          if (typeof data.isScreenSharing === 'boolean') meta.isScreenSharing = data.isScreenSharing;
+          if (typeof data.isHandRaised === 'boolean') meta.isHandRaised = data.isHandRaised;
           this.updateSessionMeta(senderWs, meta);
         } else if (eventName === 'HAND_RAISED' && data) {
           if (typeof data.isRaised === 'boolean') meta.isHandRaised = data.isRaised;
@@ -1120,8 +1180,82 @@ export class ClassroomRoomDO {
           if (typeof data.isScreenSharing === 'boolean') meta.isScreenSharing = data.isScreenSharing;
           this.updateSessionMeta(senderWs, meta);
         } else if (eventName === 'MODULE_CHANGED' && data) {
-          if (typeof data.currentModule === 'string') meta.currentModule = data.currentModule;
+          if (typeof data.currentModule === 'string') {
+            meta.currentModule = data.currentModule;
+            if (meta.role === 'teacher' || meta.role === 'admin') {
+              this.activeTeacherModule = data.currentModule;
+            }
+          }
           this.updateSessionMeta(senderWs, meta);
+        } else if (eventName === 'TEACHER_SURFACE_BROADCAST' && data?.module) {
+          this.activeTeacherModule = data.module;
+        } else if (eventName === 'LOWER_ALL_HANDS') {
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m) {
+              m.isHandRaised = false;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+        } else if (eventName === 'TEACHER_MUTE_ALL') {
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.role === 'student') {
+              m.isMuted = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+        } else if (eventName === 'TEACHER_STOP_ALL_CAMERAS') {
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.role === 'student') {
+              m.isVideoOff = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+        } else if (eventName === 'CHAT_MESSAGE' && data) {
+          const isInstructor = meta.role === 'teacher' || meta.role === 'admin';
+          if (!isInstructor && this.permissions.allowStudentChat === false) {
+            senderWs.send(
+              JSON.stringify({
+                version: '1.0',
+                messageId: 'err-' + Date.now(),
+                type: 'PROTOCOL_ERROR',
+                sessionId: targetSessionId,
+                timestamp: Date.now(),
+                payload: {
+                  code: 'FORBIDDEN_EVENT',
+                  message: 'Chat is currently disabled by the instructor.',
+                },
+              })
+            );
+            return;
+          }
+          const rawText = typeof data.text === 'string' ? data.text.trim().slice(0, 2000) : '';
+          if (!rawText) return;
+          const chatEntry = {
+            id: typeof data.id === 'string' && data.id ? data.id : `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            senderId: meta.participantId,
+            senderName: meta.name,
+            senderRole: meta.role,
+            text: rawText,
+            timestamp: Date.now(),
+            isAnnouncement: Boolean(isInstructor && data.isAnnouncement),
+          };
+          data.id = chatEntry.id;
+          data.senderId = chatEntry.senderId;
+          data.senderName = chatEntry.senderName;
+          data.senderRole = chatEntry.senderRole;
+          data.timestamp = chatEntry.timestamp;
+          data.text = chatEntry.text;
+          data.isAnnouncement = chatEntry.isAnnouncement;
+          this.liveChatHistory.push(chatEntry);
+          if (this.liveChatHistory.length > 50) {
+            this.liveChatHistory = this.liveChatHistory.slice(-50);
+          }
+          if (this.state?.storage) {
+            this.state.storage.put('liveChatHistory', this.liveChatHistory).catch(() => {});
+          }
         } else if (eventName === 'PERMISSIONS_UPDATED' && data) {
           this.permissions = { ...this.permissions, ...data };
           if (this.state?.storage) {

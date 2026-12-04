@@ -48,6 +48,14 @@ export class WebSocketClient {
   private activeRole: UserRole | null = null;
   private activeParticipantId: string | null = null;
   private activeParticipantName: string | null = null;
+  private activeJoinToken: string | undefined = undefined;
+  private activeInitialMediaState: {
+    isMuted?: boolean;
+    isVideoOff?: boolean;
+    isScreenSharing?: boolean;
+    isHandRaised?: boolean;
+    currentModule?: JoinClassroomPayload['currentModule'];
+  } = {};
 
   constructor(options: WebSocketClientOptions = {}) {
     this.url = options.url || this.resolveDefaultUrl();
@@ -130,11 +138,13 @@ export class WebSocketClient {
     this.setState('connected');
     this.startHeartbeat();
 
-    // Auto-rejoin session if reconnected and active session context was previously established
+    // Join (or auto-rejoin after reconnect) once socket opens, preserving joinToken & current media state
     if (this.activeSessionId && this.activeRole && this.activeParticipantName) {
       this.joinClassroom(this.activeSessionId, {
         requestedRole: this.activeRole,
         participantName: this.activeParticipantName,
+        joinToken: this.activeJoinToken,
+        ...this.activeInitialMediaState,
       });
     }
   }
@@ -301,6 +311,16 @@ export class WebSocketClient {
     this.activeSessionId = sessionId;
     this.activeRole = payload.requestedRole;
     this.activeParticipantName = payload.participantName;
+    if (payload.joinToken !== undefined) {
+      this.activeJoinToken = payload.joinToken;
+    }
+    this.activeInitialMediaState = {
+      isMuted: payload.isMuted,
+      isVideoOff: payload.isVideoOff,
+      isScreenSharing: payload.isScreenSharing,
+      isHandRaised: payload.isHandRaised,
+      currentModule: payload.currentModule,
+    };
 
     return this.send({
       version: PROTOCOL_VERSION,

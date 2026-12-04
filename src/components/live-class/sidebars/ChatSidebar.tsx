@@ -1,186 +1,219 @@
-import React, { useState } from 'react';
-import { useClassroom, formatInitials } from '@/context/ClassroomContext';
-import { ChatMessage } from '@/types/realtime';
-import { X, Send, HelpCircle, MessageSquare } from 'lucide-react';
+'use client';
 
-const initialChatMessages: ChatMessage[] = [];
+import React, { useEffect, useRef, useState } from 'react';
+import { useClassroom, formatInitials } from '@/context/ClassroomContext';
+import { X, Send, HelpCircle, MessageSquare, Lock, Unlock } from 'lucide-react';
 
 export const ChatSidebar: React.FC = () => {
-  const { isChatOpen, setIsChatOpen, userRole, currentUserId, currentUserName } = useClassroom();
-  const [messages, setMessages] = useState<ChatMessage[]>(initialChatMessages);
+  const {
+    isChatOpen,
+    setIsChatOpen,
+    userRole,
+    session,
+    currentUserId,
+    chatMessages,
+    sendChatMessage,
+    toggleStudentChatLock,
+  } = useClassroom();
+
   const [inputText, setInputText] = useState('');
   const [filter, setFilter] = useState<'all' | 'questions'>('all');
   const [isQuestionMode, setIsQuestionMode] = useState(false);
+  const feedEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isChatOpen) {
+      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatMessages.length, isChatOpen]);
 
   if (!isChatOpen) return null;
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const canStudentChat = userRole === 'teacher' || session.permissions.allowStudentChat;
+
+  const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
-
-    const newMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      senderId: currentUserId || `usr_${Date.now()}`,
-      senderName: currentUserName || (userRole === 'teacher' ? 'Instructor' : 'Student'),
-      senderRole: userRole,
-      text: isQuestionMode ? `[QUESTION] ${inputText}` : inputText,
-      timestamp: Date.now(),
-    };
-
-    setMessages((prev) => [...prev, newMsg]);
+    if (!inputText.trim() || !canStudentChat) return;
+    sendChatMessage(inputText, isQuestionMode);
     setInputText('');
     setIsQuestionMode(false);
   };
 
-  const filteredMessages = messages.filter((m) => {
+  const filteredMessages = chatMessages.filter((m) => {
     if (filter === 'questions') {
-      return m.text.includes('?') || m.text.startsWith('[QUESTION]');
+      return m.text.includes('?') || m.text.startsWith('[Q]') || m.text.startsWith('[QUESTION]');
     }
     return true;
   });
 
   return (
     <aside
-      className="w-80 md:w-96 border-l border-[#282A36] bg-[#111216] flex flex-col h-full z-10 select-none shadow-xl"
-      aria-label="Classroom Discussion"
+      className="w-80 md:w-96 border-l border-white/[0.08] bg-[#0B0C0E] flex flex-col h-full z-20 select-none shrink-0"
+      aria-label="In-call messages"
     >
-      {/* Sidebar Header */}
-      <div className="h-12 border-b border-[#282A36] px-4 flex items-center justify-between bg-[#0B0C0E]">
+      {/* Clean Header */}
+      <div className="h-12 border-b border-white/[0.08] px-4 flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <MessageSquare className="w-4 h-4 text-[#06B6D4]" />
-          <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
-            Discussion & Q/A
-          </h3>
+          <MessageSquare className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-white">In-call messages</h3>
         </div>
-        <button
-          onClick={() => setIsChatOpen(false)}
-          className="p-1 rounded text-[#71717A] hover:text-white hover:bg-[#15161C] transition-colors"
-          aria-label="Close Chat"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center space-x-1">
+          {userRole === 'teacher' && (
+            <button
+              type="button"
+              onClick={toggleStudentChatLock}
+              className={`inline-flex items-center space-x-1 px-2 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
+                session.permissions.allowStudentChat
+                  ? 'border-white/[0.08] text-zinc-400 hover:text-white'
+                  : 'border-red-500/35 bg-red-500/10 text-red-300'
+              }`}
+              title={session.permissions.allowStudentChat ? 'Restrict student chat' : 'Allow student chat'}
+            >
+              {session.permissions.allowStudentChat ? (
+                <>
+                  <Unlock className="w-3 h-3" />
+                  <span>Open</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-3 h-3" />
+                  <span>Muted</span>
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsChatOpen(false)}
+            className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.06] transition cursor-pointer"
+            aria-label="Close Chat"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex border-b border-[#282A36] bg-[#15161C] px-3 py-1.5 space-x-2">
+      <div className="flex items-center space-x-1.5 border-b border-white/[0.06] px-4 py-2">
         <button
+          type="button"
           onClick={() => setFilter('all')}
-          className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+          className={`px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
             filter === 'all'
-              ? 'bg-[#1D1F27] text-white border border-[#282A36]'
-              : 'text-[#A1A1AA] hover:text-white'
+              ? 'bg-white/[0.12] text-white'
+              : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          All Messages ({messages?.length ?? 0})
+          All ({chatMessages.length})
         </button>
         <button
+          type="button"
           onClick={() => setFilter('questions')}
-          className={`flex items-center space-x-1 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+          className={`inline-flex items-center space-x-1 px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
             filter === 'questions'
-              ? 'bg-[#1D1F27] text-[#06B6D4] border border-[#06B6D4]/30'
-              : 'text-[#A1A1AA] hover:text-white'
+              ? 'bg-white/[0.12] text-white'
+              : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <HelpCircle className="w-3 h-3 text-[#06B6D4]" />
-          <span>Questions Only</span>
+          <HelpCircle className="w-3 h-3" />
+          <span>Questions</span>
         </button>
       </div>
 
       {/* Message Feed */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {(filteredMessages?.length ?? 0) === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#71717A]">
-            <HelpCircle className="w-8 h-8 text-[#282A36] mb-2" />
-            <p className="text-xs font-medium text-[#A1A1AA]">No questions posted yet</p>
-            <p className="text-[11px] mt-1">Questions marked by students or ending with a question mark appear here.</p>
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 select-text">
+        {filteredMessages.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-zinc-500">
+            <MessageSquare className="w-7 h-7 text-zinc-700 mb-2" />
+            <p className="text-xs font-medium text-zinc-300">No messages yet</p>
+            <p className="text-[11px] mt-1">
+              Messages sent here appear live for everyone in this call.
+            </p>
           </div>
         ) : (
           filteredMessages.map((msg) => {
+            const isSelf = msg.senderId === currentUserId;
             const isTeacher = msg.senderRole === 'teacher';
-            const isQuestion = msg.text.startsWith('[QUESTION]') || msg.text.includes('?');
+            const isQuestion = msg.text.startsWith('[Q]') || msg.text.startsWith('[QUESTION]') || msg.text.includes('?');
+            const cleanText = msg.text.replace(/^\[(Q|QUESTION)\]\s*/i, '');
 
             return (
-              <div
-                key={msg.id}
-                className={`rounded-lg p-3 border transition-colors ${
-                  msg.isAnnouncement
-                    ? 'bg-[#FF9100]/5 border-[#FF9100]/25'
-                    : isQuestion
-                    ? 'bg-[#06B6D4]/5 border-[#06B6D4]/25'
-                    : 'bg-[#15161C] border-[#282A36]'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center space-x-2">
-                    <div
-                      className={`w-6 h-6 rounded flex items-center justify-center font-bold text-[10px] ${
-                        isTeacher
-                          ? 'bg-[#FF9100] text-black'
-                          : 'bg-[#282A36] text-[#F5F5F5]'
-                      }`}
-                    >
+              <div key={msg.id} className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <div className="flex items-center space-x-1.5 min-w-0">
+                    <span className="w-5 h-5 rounded-full bg-white/[0.08] text-zinc-200 font-semibold text-[9px] flex items-center justify-center shrink-0">
                       {formatInitials(msg.senderName)}
-                    </div>
-                    <span className="text-xs font-medium text-white">{msg.senderName}</span>
-                    <span
-                      className={`text-[9px] px-1.5 py-0.2 rounded uppercase font-semibold tracking-wide ${
-                        isTeacher
-                          ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/30'
-                          : 'bg-[#282A36] text-[#A1A1AA]'
-                      }`}
-                    >
-                      {msg.senderRole}
                     </span>
+                    <span className={`font-medium truncate ${isTeacher ? 'text-amber-300' : 'text-zinc-200'}`}>
+                      {msg.senderName}
+                      {isSelf ? ' (You)' : ''}
+                    </span>
+                    {isQuestion && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 text-[10px]">
+                        Question
+                      </span>
+                    )}
                   </div>
-                  <span className="text-[10px] text-[#71717A] font-mono">
-                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  <span className="text-[10px] text-zinc-500 tabular-nums shrink-0 ml-2">
+                    {new Date(msg.timestamp).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 </div>
-
-                <p className="text-xs text-[#E4E4E7] leading-relaxed break-words pl-8">
-                  {msg.text}
+                <p className="text-xs text-zinc-200 leading-relaxed break-words pl-6.5 bg-white/[0.03] rounded-xl px-3 py-2 border border-white/[0.05]">
+                  {cleanText}
                 </p>
               </div>
             );
           })
         )}
+        <div ref={feedEndRef} />
       </div>
 
-      {/* Message Input Footer */}
-      <form onSubmit={handleSendMessage} className="p-3 border-t border-[#282A36] bg-[#0B0C0E] space-y-2">
-        <div className="flex items-center justify-between text-[11px]">
-          <button
-            type="button"
-            onClick={() => setIsQuestionMode(!isQuestionMode)}
-            className={`flex items-center space-x-1 px-2 py-0.5 rounded transition-colors ${
-              isQuestionMode
-                ? 'bg-[#06B6D4]/20 text-[#06B6D4] font-medium border border-[#06B6D4]/40'
-                : 'text-[#A1A1AA] hover:text-white'
-            }`}
-          >
-            <HelpCircle className="w-3 h-3" />
-            <span>Mark as Question</span>
-          </button>
-          <span className="text-[10px] text-[#71717A]">Press Enter to send</span>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          <input
-            type="text"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder={isQuestionMode ? 'Ask a question to the instructor...' : 'Type message to classroom...'}
-            className="flex-1 bg-[#15161C] border border-[#282A36] rounded-lg px-3 py-2 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-[#FF9100]"
-          />
-          <button
-            type="submit"
-            disabled={!inputText.trim()}
-            className="p-2 rounded-lg bg-[#FF9100] text-black hover:bg-[#E08000] disabled:opacity-40 disabled:hover:bg-[#FF9100] transition-colors"
-            title="Send"
-          >
-            <Send className="w-3.5 h-3.5" />
-          </button>
-        </div>
+      {/* Composer */}
+      <form onSubmit={handleSend} className="p-3 border-t border-white/[0.08] space-y-2">
+        {!canStudentChat ? (
+          <p className="text-[11px] text-zinc-500 text-center py-2">
+            Messaging has been turned off by the instructor.
+          </p>
+        ) : (
+          <>
+            <div className="flex items-center justify-between text-[11px]">
+              <button
+                type="button"
+                onClick={() => setIsQuestionMode(!isQuestionMode)}
+                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full transition cursor-pointer ${
+                  isQuestionMode
+                    ? 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <HelpCircle className="w-3 h-3" />
+                <span>Mark as question</span>
+              </button>
+              <span className="text-[10px] text-zinc-500">Enter to send</span>
+            </div>
+            <div className="flex items-center space-x-2">
+              <input
+                type="text"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={isQuestionMode ? 'Ask a question...' : 'Send a message'}
+                className="flex-1 bg-[#141519] border border-white/[0.1] rounded-full px-3.5 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/60"
+              />
+              <button
+                type="submit"
+                disabled={!inputText.trim()}
+                className="p-2 rounded-full bg-amber-400 text-black hover:bg-amber-300 disabled:opacity-40 disabled:hover:bg-amber-400 transition cursor-pointer"
+                title="Send message"
+                aria-label="Send message"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </>
+        )}
       </form>
     </aside>
   );

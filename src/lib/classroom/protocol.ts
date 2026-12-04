@@ -235,6 +235,16 @@ export interface ParticipantAVPresence {
   connectionStatus: 'connected' | 'reconnecting' | 'disconnected';
 }
 
+export interface LiveChatMessageRecord {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderRole: string;
+  text: string;
+  timestamp: number;
+  isAnnouncement?: boolean;
+}
+
 export interface SessionHydrationSnapshotPayload {
   sessionId: string;
   sequence: number;
@@ -284,6 +294,9 @@ export interface SessionHydrationSnapshotPayload {
     allowStudentChat: boolean;
     allowIndependentMode: boolean;
   };
+
+  chatMessages?: LiveChatMessageRecord[];
+  activeTeacherModule?: string;
 }
 
 export interface RealtimeMessage {

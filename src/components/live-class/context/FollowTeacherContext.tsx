@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { ClassroomModule, UserRole } from '@/types/classroom';
 import { TeacherActivityContext, FollowMode } from '@/types/realtime';
+import { useClassroom } from './ClassroomContext';
 
 interface FollowTeacherContextValue {
   followMode: FollowMode;
@@ -13,9 +14,9 @@ interface FollowTeacherContextValue {
 }
 
 const defaultTeacherActivity: TeacherActivityContext = {
-  module: 'code',
-  subLocation: 'binary_search.cpp',
-  title: 'CS 201: Binary Search Tree Optimization',
+  module: 'meeting',
+  subLocation: 'Stage & Video',
+  title: 'Live Classroom Stage',
   timestamp: Date.now(),
 };
 
@@ -27,6 +28,7 @@ export const FollowTeacherProvider: React.FC<{
   activeModule: ClassroomModule;
   onModuleChange: (module: ClassroomModule) => void;
 }> = ({ children, userRole, activeModule, onModuleChange }) => {
+  const { signalingClient, lastNetworkEvent } = useClassroom();
   const [followMode, setFollowModeState] = useState<FollowMode>(() => {
     if (typeof window !== 'undefined' && window.location) {
       const mode = new URLSearchParams(window.location.search).get('mode');
@@ -42,35 +44,107 @@ export const FollowTeacherProvider: React.FC<{
     return false;
   });
 
-  // When teacher navigates or changes activity, broadcast new context
-  const broadcastTeacherActivity = useCallback((activity: Partial<TeacherActivityContext>) => {
-    setTeacherActivity((prev) => {
-      const updated = {
+  // Listen to real-time teacher surface broadcasts over WebSocket & BroadcastChannel
+  useEffect(() => {
+    if (!lastNetworkEvent) return;
+    if (lastNetworkEvent.eventName === 'TEACHER_SURFACE_BROADCAST' && lastNetworkEvent.payload?.module) {
+      const nextMod = lastNetworkEvent.payload.module as ClassroomModule;
+      setTeacherActivity((prev) => ({
         ...prev,
-        ...activity,
-        timestamp: Date.now(),
-      };
-      return updated;
+        ...lastNetworkEvent.payload,
+        module: nextMod,
+        timestamp: lastNetworkEvent.timestamp || Date.now(),
+      }));
+    }
+  }, [lastNetworkEvent]);
+
+  useEffect(() => {
+    if (!signalingClient) return;
+    const unsub = signalingClient.onMessage((envelope) => {
+      if (envelope.type === 'SESSION_HYDRATION_SNAPSHOT') {
+        const mod = (envelope.payload as any)?.activeTeacherModule;
+        if (mod && typeof mod === 'string') {
+          setTeacherActivity((prev) => ({
+            ...prev,
+            module: mod as ClassroomModule,
+            timestamp: Date.now(),
+          }));
+        }
+      }
     });
+    return () => unsub();
+  }, [signalingClient]);
+
+  useEffect(() => {
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('cortex_classroom_control');
+      const prevOnMessage = channel.onmessage;
+      channel.onmessage = (ev: MessageEvent<any>) => {
+        prevOnMessage?.call(channel, ev);
+        if (ev.data?.type === 'TEACHER_SURFACE_BROADCAST' && ev.data?.payload?.module) {
+          setTeacherActivity((prev) => ({
+            ...prev,
+            ...ev.data.payload,
+            timestamp: Date.now(),
+          }));
+        }
+      };
+    } catch {}
+    return () => {
+      try { channel?.close(); } catch {}
+    };
   }, []);
 
-  // When student initiates independent navigation away from teacher's current focus
-  const notifyStudentNavigation = useCallback((targetModule: ClassroomModule, _subLocation?: string) => {
-    if (userRole === 'student') {
-      if (targetModule !== teacherActivity.module) {
-        setFollowModeState('independent');
-        setHasUnfollowedChanges(true);
-      }
-    }
-  }, [userRole, teacherActivity.module]);
+  // When teacher navigates or changes activity, broadcast new context across WebSocket + BroadcastChannel
+  const broadcastTeacherActivity = useCallback(
+    (activity: Partial<TeacherActivityContext>) => {
+      setTeacherActivity((prev) => {
+        const updated: TeacherActivityContext = {
+          ...prev,
+          ...activity,
+          timestamp: Date.now(),
+        };
+        try {
+          signalingClient?.emitClassroomEvent('TEACHER_SURFACE_BROADCAST', updated, true);
+        } catch {}
+        try {
+          const ch = new BroadcastChannel('cortex_classroom_control');
+          ch.postMessage({ type: 'TEACHER_SURFACE_BROADCAST', payload: updated });
+          ch.close();
+        } catch {}
+        return updated;
+      });
+    },
+    [signalingClient]
+  );
 
-  const setFollowMode = useCallback((mode: FollowMode) => {
-    setFollowModeState(mode);
-    if (mode === 'following') {
-      setHasUnfollowedChanges(false);
-      onModuleChange(teacherActivity.module);
-    }
-  }, [teacherActivity.module, onModuleChange]);
+  // When student initiates independent navigation away from teacher's current focus
+  const notifyStudentNavigation = useCallback(
+    (targetModule: ClassroomModule, _subLocation?: string) => {
+      if (userRole === 'student') {
+        if (targetModule !== teacherActivity.module) {
+          setFollowModeState('independent');
+          setHasUnfollowedChanges(true);
+        } else {
+          setFollowModeState('following');
+          setHasUnfollowedChanges(false);
+        }
+      }
+    },
+    [userRole, teacherActivity.module]
+  );
+
+  const setFollowMode = useCallback(
+    (mode: FollowMode) => {
+      setFollowModeState(mode);
+      if (mode === 'following') {
+        setHasUnfollowedChanges(false);
+        onModuleChange(teacherActivity.module);
+      }
+    },
+    [teacherActivity.module, onModuleChange]
+  );
 
   const returnToTeacher = useCallback(() => {
     setFollowModeState('following');

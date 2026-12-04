@@ -4,7 +4,7 @@ import path from 'node:path';
 const nextConfig = {
   
   reactStrictMode: false,
-  serverExternalPackages: ['node:sqlite'],
+  serverExternalPackages: ['node:sqlite', 'ws', 'bufferutil', 'utf-8-validate'],
   eslint: {
     ignoreDuringBuilds: true,
   },

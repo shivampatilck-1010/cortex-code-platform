@@ -1,18 +1,22 @@
 'use client';
 
 import React, { useRef, useEffect } from 'react';
-import { Participant, UserRole } from '@/types/classroom';
+import { Participant, ParticipantReaction } from '@/types/classroom';
 import { formatInitials } from '@/context/ClassroomContext';
 import {
   Mic,
   MicOff,
-  Video,
-  VideoOff,
   Pin,
   PinOff,
-  Shield,
   Monitor,
-  Volume2,
+  Hand,
+  Shield,
+  ThumbsUp,
+  Sparkles,
+  HelpCircle,
+  CheckCircle2,
+  Video,
+  VideoOff,
 } from 'lucide-react';
 
 interface ParticipantVideoTileProps {
@@ -23,12 +27,22 @@ interface ParticipantVideoTileProps {
   audioLevel?: number;
   isSpeaking?: boolean;
   isPinned?: boolean;
+  reaction?: ParticipantReaction | null;
   onTogglePin?: () => void;
   onMuteStudent?: () => void;
   onRequestUnmute?: () => void;
+  onStopStudentCamera?: () => void;
   isTeacherModerator?: boolean;
+  compact?: boolean;
   className?: string;
 }
+
+const ReactionBadgeIcon: React.FC<{ type: ParticipantReaction['type'] }> = ({ type }) => {
+  if (type === 'approve') return <ThumbsUp className="w-3.5 h-3.5 text-amber-300" />;
+  if (type === 'celebrate') return <Sparkles className="w-3.5 h-3.5 text-amber-300" />;
+  if (type === 'question') return <HelpCircle className="w-3.5 h-3.5 text-sky-300" />;
+  return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />;
+};
 
 const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
   participant,
@@ -38,30 +52,25 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
   audioLevel = 0,
   isSpeaking = false,
   isPinned = false,
+  reaction = null,
   onTogglePin,
   onMuteStudent,
   onRequestUnmute,
+  onStopStudentCamera,
   isTeacherModerator = false,
+  compact = false,
   className = '',
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
+
+  const liveVideoTrack = stream
+    ?.getVideoTracks()
+    .find((t) => t.readyState === 'live' && t.enabled);
 
   const hasVideoTrack = Boolean(
-    stream &&
-      stream.getVideoTracks().length > 0 &&
-      stream.getVideoTracks()[0].enabled &&
-      (!participant.isVideoOff || isScreenShare)
+    liveVideoTrack && (isScreenShare || !participant.isVideoOff)
   );
 
-  const hasAudioTrack = Boolean(
-    stream &&
-      stream.getAudioTracks().length > 0 &&
-      stream.getAudioTracks()[0].enabled &&
-      !participant.isMuted
-  );
-
-  // Bind video track to video element
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
@@ -76,31 +85,16 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
     }
   }, [stream, hasVideoTrack]);
 
-  // Bind audio track to audio element for remote peers to play incoming sound
-  useEffect(() => {
-    const audioEl = audioRef.current;
-    if (!audioEl || isLocal) return;
-
-    if (stream && hasAudioTrack) {
-      if (audioEl.srcObject !== stream) {
-        audioEl.srcObject = stream;
-      }
-      audioEl.play().catch(() => {});
-    } else {
-      audioEl.srcObject = null;
-    }
-  }, [stream, hasAudioTrack, isLocal]);
-
-  const showActivePulse = isSpeaking || (audioLevel > 15 && !participant.isMuted);
+  const showActivePulse = !isScreenShare && (isSpeaking || (audioLevel > 15 && !participant.isMuted));
 
   return (
     <div
-      className={`relative rounded-xl overflow-hidden bg-[#111216] border transition-all duration-200 select-none group flex flex-col items-center justify-center ${
+      className={`relative rounded-2xl overflow-hidden bg-[#141519] border transition-all duration-200 select-none group flex flex-col items-center justify-center ${
         showActivePulse
-          ? 'border-[#10B981] ring-2 ring-[#10B981]/50 shadow-[0_0_20px_rgba(16,185,129,0.25)]'
+          ? 'border-emerald-400/80 ring-2 ring-emerald-400/35 shadow-[0_0_24px_rgba(52,211,153,0.16)]'
           : isPinned
-          ? 'border-[#FF9100] ring-1 ring-[#FF9100]/40'
-          : 'border-[#282A36] hover:border-[#3E4251]'
+          ? 'border-amber-400/70 ring-1 ring-amber-400/35'
+          : 'border-white/[0.08] hover:border-white/[0.16]'
       } ${className}`}
     >
       {/* Video Stream Element */}
@@ -109,113 +103,157 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
           ref={videoRef}
           autoPlay
           playsInline
-          muted={isLocal}
-          className={`w-full h-full object-cover transition-opacity duration-300 ${
-            isLocal && !isScreenShare ? '-scale-x-100' : ''
+          muted
+          className={`w-full h-full transition-opacity duration-200 ${
+            isScreenShare
+              ? 'object-contain bg-[#090A0D]'
+              : `object-cover ${isLocal ? '-scale-x-100' : ''}`
           }`}
         />
       ) : (
-        /* Video Off Avatar Placeholder */
-        <div className="flex flex-col items-center justify-center p-4 text-center space-y-3">
+        /* Clean Avatar Placeholder (Google Meet Style) */
+        <div className="flex flex-col items-center justify-center p-4 text-center space-y-2.5">
           <div
-            className={`w-16 h-16 rounded-full flex items-center justify-center text-lg font-bold shadow-inner ${
+            className={`${
+              compact ? 'w-11 h-11 text-sm' : 'w-16 h-16 sm:w-20 sm:h-20 text-xl'
+            } rounded-full flex items-center justify-center font-semibold tracking-tight ${
               participant.role === 'teacher'
-                ? 'bg-[#FF9100]/15 text-[#FF9100] border border-[#FF9100]/30'
-                : 'bg-[#1D1F27] text-white border border-[#282A36]'
+                ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                : 'bg-white/[0.07] text-zinc-100 border border-white/[0.1]'
             }`}
           >
             {formatInitials(participant.name)}
           </div>
-          <div className="space-y-0.5">
-            <p className="text-xs font-semibold text-white tracking-wide truncate max-w-[140px]">
-              {participant.name} {isLocal && '(You)'}
-            </p>
-            <p className="text-[10px] text-[#71717A]">
-              {participant.role === 'teacher' ? 'Instructor' : 'Student'} • Camera off
-            </p>
-          </div>
+          {!compact && (
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-zinc-200 truncate max-w-[160px]">
+                {participant.name}
+                {isLocal ? ' (You)' : ''}
+              </p>
+              <p className="text-[11px] text-zinc-500">
+                {participant.role === 'teacher' ? 'Instructor' : 'Participant'}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Hidden Audio Output Element for Remote Peers */}
-      {!isLocal && <audio ref={audioRef} autoPlay playsInline />}
+      {/* Top-Left Badges: Raised Hand & Live Reactions */}
+      {(participant.isHandRaised || reaction) && (
+        <div className="absolute top-3 left-3 z-10 flex items-center space-x-1.5">
+          {participant.isHandRaised && !isScreenShare && (
+            <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-amber-400 text-black text-[11px] font-semibold shadow-lg">
+              <Hand className="w-3.5 h-3.5" />
+              {!compact && <span>Hand raised</span>}
+            </div>
+          )}
+          {reaction && !isScreenShare && (
+            <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-zinc-900/90 backdrop-blur-md border border-white/15 text-zinc-100 text-[11px] font-medium shadow-lg animate-fadeIn">
+              <ReactionBadgeIcon type={reaction.type} />
+              <span>{reaction.label}</span>
+            </div>
+          )}
+        </div>
+      )}
 
-      {/* Top Controls Overlay (Pin / Moderation) */}
-      <div className="absolute top-2.5 right-2.5 flex items-center space-x-1.5 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+      {/* Top-Right Hover Toolbar (Pin & Host Quick Controls) */}
+      <div className="absolute top-3 right-3 flex items-center space-x-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-10">
+        {isTeacherModerator && !isLocal && !isScreenShare && (
+          <>
+            {!participant.isMuted && onMuteStudent ? (
+              <button
+                type="button"
+                onClick={onMuteStudent}
+                className="p-1.5 rounded-full bg-black/70 hover:bg-red-500/80 border border-white/10 text-white transition cursor-pointer"
+                title={`Mute ${participant.name}`}
+              >
+                <MicOff className="w-3.5 h-3.5" />
+              </button>
+            ) : participant.isMuted && onRequestUnmute ? (
+              <button
+                type="button"
+                onClick={onRequestUnmute}
+                className="p-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/10 text-zinc-200 hover:text-white transition cursor-pointer"
+                title={`Ask ${participant.name} to unmute`}
+              >
+                <Mic className="w-3.5 h-3.5" />
+              </button>
+            ) : null}
+
+            {!participant.isVideoOff && onStopStudentCamera && (
+              <button
+                type="button"
+                onClick={onStopStudentCamera}
+                className="p-1.5 rounded-full bg-black/70 hover:bg-red-500/80 border border-white/10 text-white transition cursor-pointer"
+                title={`Turn off ${participant.name}'s camera`}
+              >
+                <VideoOff className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </>
+        )}
+
         {onTogglePin && (
           <button
+            type="button"
             onClick={onTogglePin}
-            className={`p-1.5 rounded-lg text-xs backdrop-blur-md transition ${
+            className={`p-1.5 rounded-full backdrop-blur-md border transition cursor-pointer ${
               isPinned
-                ? 'bg-[#FF9100] text-black hover:bg-[#E08000]'
-                : 'bg-black/60 hover:bg-black/80 text-white'
+                ? 'bg-amber-400 border-amber-300 text-black'
+                : 'bg-black/70 hover:bg-black/90 border-white/10 text-white'
             }`}
-            title={isPinned ? 'Unpin participant' : 'Pin participant to stage'}
+            title={isPinned ? 'Unpin' : 'Pin to stage'}
           >
             {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
           </button>
         )}
       </div>
 
-      {/* Bottom Information Ribbon */}
-      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none z-10">
-        {/* Name Tag and Role Badge */}
-        <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-black/70 backdrop-blur-md border border-white/10 text-white text-[11px] font-medium shadow-md">
+      {/* Bottom Nameplate & Audio State */}
+      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
+        <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/[0.08] text-zinc-100 text-xs font-medium max-w-[85%]">
           {isScreenShare ? (
-            <Monitor className="w-3.5 h-3.5 text-[#38BDF8]" />
+            <Monitor className="w-3.5 h-3.5 text-sky-400 shrink-0" />
           ) : participant.role === 'teacher' ? (
-            <Shield className="w-3.5 h-3.5 text-[#FF9100]" />
+            <Shield className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           ) : null}
-          <span className="truncate max-w-[120px]">
-            {isScreenShare ? `${participant.name}'s Screen` : participant.name}
+          <span className="truncate">
+            {isScreenShare ? `${participant.name} (Presenting)` : participant.name}
             {isLocal && !isScreenShare ? ' (You)' : ''}
           </span>
-          {showActivePulse && (
-            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-ping" />
-          )}
         </div>
 
-        {/* Media Track Status Badges */}
-        <div className="flex items-center space-x-1">
-          {/* Audio State */}
+        {!isScreenShare && (
           <div
-            className={`p-1 rounded-md text-[10px] backdrop-blur-md border ${
+            className={`w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md border ${
               participant.isMuted
-                ? 'bg-[#EF4444]/20 border-[#EF4444]/40 text-[#EF4444]'
+                ? 'bg-red-500/20 border-red-500/35 text-red-300'
                 : showActivePulse
-                ? 'bg-[#10B981]/20 border-[#10B981]/40 text-[#10B981]'
-                : 'bg-black/60 border-white/10 text-[#A1A1AA]'
+                ? 'bg-emerald-500/25 border-emerald-400/45 text-emerald-300'
+                : 'bg-black/60 border-white/[0.08] text-zinc-300'
             }`}
-            title={participant.isMuted ? 'Microphone is muted' : 'Microphone is active'}
+            title={participant.isMuted ? 'Muted' : 'Microphone on'}
           >
             {participant.isMuted ? (
-              <MicOff className="w-3 h-3" />
+              <MicOff className="w-3.5 h-3.5" />
             ) : showActivePulse ? (
-              <Volume2 className="w-3 h-3" />
+              <span className="flex items-end space-x-0.5 h-3">
+                <span className="w-0.5 h-2 bg-emerald-300 rounded-full animate-pulse" />
+                <span className="w-0.5 h-3 bg-emerald-300 rounded-full" />
+                <span className="w-0.5 h-1.5 bg-emerald-300 rounded-full animate-pulse" />
+              </span>
             ) : (
-              <Mic className="w-3 h-3" />
+              <Mic className="w-3.5 h-3.5" />
             )}
           </div>
-
-          {/* Video State */}
-          <div
-            className={`p-1 rounded-md text-[10px] backdrop-blur-md border ${
-              participant.isVideoOff && !isScreenShare
-                ? 'bg-[#EF4444]/20 border-[#EF4444]/40 text-[#EF4444]'
-                : 'bg-black/60 border-white/10 text-[#10B981]'
-            }`}
-            title={
-              participant.isVideoOff && !isScreenShare ? 'Camera is off' : 'Camera is streaming'
-            }
-          >
-            {participant.isVideoOff && !isScreenShare ? (
-              <VideoOff className="w-3 h-3" />
-            ) : (
-              <Video className="w-3 h-3" />
-            )}
-          </div>
-        </div>
+        )}
       </div>
+
+      {!hasVideoTrack && !participant.isVideoOff && !isScreenShare && (
+        <span className="sr-only">
+          <Video className="w-3 h-3" />
+        </span>
+      )}
     </div>
   );
 };

@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useState } from 'react';
 import { useClassroom, formatInitials } from '@/context/ClassroomContext';
 import {
   X,
@@ -10,362 +12,302 @@ import {
   Hand,
   MonitorUp,
   VolumeX,
-  HandMetal,
+  Pin,
+  PinOff,
   Shield,
-  Layers,
   Lock,
   Unlock,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 export const ParticipantsSidebar: React.FC = () => {
   const {
+    classroomId,
     isParticipantsOpen,
     setIsParticipantsOpen,
     participants,
+    currentUserId,
     userRole,
     session,
+    pinnedParticipantId,
+    setPinnedParticipantId,
     muteAllStudents,
     lowerAllHands,
-    turnOffAllStudentCameras,
+    lowerHand,
     toggleStudentMicrophoneLock,
     toggleStudentCameraLock,
+    toggleStudentScreenShareLock,
     muteStudent,
     turnOffStudentCamera,
     requestStudentUnmute,
     requestStudentCamera,
+    showToast,
   } = useClassroom();
+
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   if (!isParticipantsOpen) return null;
 
-  const safeParticipants = Array.isArray(participants) ? participants : [];
-  const teacher = safeParticipants.find((p) => p.role === 'teacher');
-  const students = safeParticipants.filter((p) => p.role === 'student');
+  const safeParticipants = (Array.isArray(participants) ? participants : []).filter(
+    (p) => p.connectionStatus !== 'disconnected'
+  );
+  const raisedHands = safeParticipants.filter((p) => p.isHandRaised);
+  const sortedParticipants = [...safeParticipants].sort((a, b) => {
+    if (a.isHandRaised !== b.isHandRaised) return a.isHandRaised ? -1 : 1;
+    if (a.role !== b.role) return a.role === 'teacher' ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const handleCopyInvite = async () => {
+    try {
+      const code = classroomId || session.id || 'session';
+      await navigator.clipboard.writeText(
+        `${window.location.origin}/classroom/${encodeURIComponent(code)}/live/session_main`
+      );
+      setCopiedInvite(true);
+      showToast('Invite link copied');
+      setTimeout(() => setCopiedInvite(false), 2000);
+    } catch {
+      showToast('Failed to copy link');
+    }
+  };
 
   return (
     <aside
-      className="w-80 md:w-96 border-l border-[#282A36] bg-[#111216] flex flex-col h-full z-10 select-none shadow-xl"
-      aria-label="Classroom Participants"
+      className="w-80 md:w-96 border-l border-white/[0.08] bg-[#0B0C0E] flex flex-col h-full z-20 select-none shrink-0"
+      aria-label="People in this call"
     >
-      {/* Sidebar Header */}
-      <div className="h-12 border-b border-[#282A36] px-4 flex items-center justify-between bg-[#0B0C0E]">
+      {/* Header */}
+      <div className="h-12 border-b border-white/[0.08] px-4 flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <Users className="w-4 h-4 text-[#A855F7]" />
-          <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
-            Participants ({safeParticipants.length})
+          <Users className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-white">
+            People ({safeParticipants.length})
           </h3>
         </div>
         <button
+          type="button"
           onClick={() => setIsParticipantsOpen(false)}
-          className="p-1 rounded text-[#71717A] hover:text-white hover:bg-[#15161C] transition-colors"
-          aria-label="Close Participants List"
+          className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.06] transition cursor-pointer"
+          aria-label="Close People list"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Instructor Moderation Bar (Visible to Teachers) */}
+      {/* Add / Invite Action */}
+      <div className="p-3 border-b border-white/[0.06]">
+        <button
+          type="button"
+          onClick={handleCopyInvite}
+          className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-zinc-200 transition cursor-pointer"
+        >
+          {copiedInvite ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="text-emerald-300">Invite link copied</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Copy joining link</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Host Moderation Strip (Instructor Only) */}
       {userRole === 'teacher' && (
-        <div className="p-3 border-b border-[#282A36] bg-[#15161C] flex flex-col space-y-2">
-          {/* Row 1: Bulk Actions */}
+        <div className="p-3 border-b border-white/[0.06] space-y-2">
+          <p className="text-[11px] font-medium text-zinc-400">Host controls</p>
           <div className="flex items-center space-x-1.5">
             <button
+              type="button"
               onClick={muteAllStudents}
-              className="flex-1 flex items-center justify-center space-x-1 px-2 py-1.5 rounded bg-[#1D1F27] hover:bg-[#282A36] text-[#EF4444] text-[11px] font-medium border border-[#282A36] transition-colors"
-              title="Mute All Student Microphones"
+              className="flex-1 inline-flex items-center justify-center space-x-1 py-1.5 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 text-[11px] font-medium transition cursor-pointer"
             >
-              <VolumeX className="w-3.5 h-3.5" />
-              <span>Mute All</span>
+              <VolumeX className="w-3.5 h-3.5 text-red-400" />
+              <span>Mute all</span>
             </button>
             <button
-              onClick={turnOffAllStudentCameras}
-              className="flex-1 flex items-center justify-center space-x-1 px-2 py-1.5 rounded bg-[#1D1F27] hover:bg-[#282A36] text-[#FF9100] text-[11px] font-medium border border-[#282A36] transition-colors"
-              title="Turn Off All Student Cameras"
-            >
-              <VideoOff className="w-3.5 h-3.5" />
-              <span>Stop All Cams</span>
-            </button>
-            <button
+              type="button"
               onClick={lowerAllHands}
-              className="flex-1 flex items-center justify-center space-x-1 px-2 py-1.5 rounded bg-[#1D1F27] hover:bg-[#282A36] text-[#A1A1AA] hover:text-white text-[11px] font-medium border border-[#282A36] transition-colors"
-              title="Lower All Raised Hands"
+              disabled={raisedHands.length === 0}
+              className="flex-1 inline-flex items-center justify-center space-x-1 py-1.5 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] disabled:opacity-40 text-zinc-200 text-[11px] font-medium transition cursor-pointer"
             >
-              <HandMetal className="w-3.5 h-3.5" />
-              <span>Lower Hands</span>
+              <Hand className="w-3.5 h-3.5 text-amber-400" />
+              <span>Lower hands</span>
             </button>
           </div>
 
-          {/* Row 2: Permission Locks */}
-          <div className="flex items-center space-x-1.5 pt-1 border-t border-[#282A36]/50">
+          <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px]">
             <button
+              type="button"
               onClick={toggleStudentMicrophoneLock}
-              className={`flex-1 flex items-center justify-center space-x-1 px-2 py-1.5 rounded text-[10px] font-medium border transition-colors ${
+              className={`flex items-center justify-center space-x-1 py-1.5 px-2 rounded-lg border transition cursor-pointer ${
                 session.permissions.allowStudentMicrophone
-                  ? 'bg-[#1D1F27] hover:bg-[#282A36] text-[#10B981] border-[#282A36]'
-                  : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40 font-semibold'
+                  ? 'border-white/[0.08] bg-white/[0.03] text-zinc-300'
+                  : 'border-red-500/35 bg-red-500/10 text-red-300'
               }`}
-              title={
-                session.permissions.allowStudentMicrophone
-                  ? 'Lock student microphones (prevent students from unmuting)'
-                  : 'Unlock student microphones (allow students to unmute)'
-              }
-              aria-label={
-                session.permissions.allowStudentMicrophone
-                  ? 'Lock Student Microphones'
-                  : 'Unlock Student Microphones'
-              }
             >
               {session.permissions.allowStudentMicrophone ? (
-                <>
-                  <Unlock className="w-3 h-3 text-[#10B981]" />
-                  <span>Mics Allowed</span>
-                </>
+                <Unlock className="w-3 h-3 text-emerald-400" />
               ) : (
-                <>
-                  <Lock className="w-3 h-3 text-[#EF4444]" />
-                  <span>Mics Locked</span>
-                </>
+                <Lock className="w-3 h-3" />
               )}
+              <span>Mic</span>
             </button>
 
             <button
+              type="button"
               onClick={toggleStudentCameraLock}
-              className={`flex-1 flex items-center justify-center space-x-1 px-2 py-1.5 rounded text-[10px] font-medium border transition-colors ${
+              className={`flex items-center justify-center space-x-1 py-1.5 px-2 rounded-lg border transition cursor-pointer ${
                 session.permissions.allowStudentCamera
-                  ? 'bg-[#1D1F27] hover:bg-[#282A36] text-[#10B981] border-[#282A36]'
-                  : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40 font-semibold'
+                  ? 'border-white/[0.08] bg-white/[0.03] text-zinc-300'
+                  : 'border-red-500/35 bg-red-500/10 text-red-300'
               }`}
-              title={
-                session.permissions.allowStudentCamera
-                  ? 'Lock student cameras (prevent students from starting video)'
-                  : 'Unlock student cameras (allow students to start video)'
-              }
-              aria-label={
-                session.permissions.allowStudentCamera
-                  ? 'Lock Student Cameras'
-                  : 'Unlock Student Cameras'
-              }
             >
               {session.permissions.allowStudentCamera ? (
-                <>
-                  <Unlock className="w-3 h-3 text-[#10B981]" />
-                  <span>Cams Allowed</span>
-                </>
+                <Unlock className="w-3 h-3 text-emerald-400" />
               ) : (
-                <>
-                  <Lock className="w-3 h-3 text-[#EF4444]" />
-                  <span>Cams Locked</span>
-                </>
+                <Lock className="w-3 h-3" />
               )}
+              <span>Cam</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleStudentScreenShareLock}
+              className={`flex items-center justify-center space-x-1 py-1.5 px-2 rounded-lg border transition cursor-pointer ${
+                session.permissions.allowStudentScreenShare
+                  ? 'border-white/[0.08] bg-white/[0.03] text-zinc-300'
+                  : 'border-red-500/35 bg-red-500/10 text-red-300'
+              }`}
+            >
+              {session.permissions.allowStudentScreenShare ? (
+                <Unlock className="w-3 h-3 text-emerald-400" />
+              ) : (
+                <Lock className="w-3 h-3" />
+              )}
+              <span>Share</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Participant List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">
-        {/* Teacher Section */}
-        {teacher && (
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#FF9100]">
-                Host / Instructor
-              </span>
-              <span className="text-[10px] text-[#71717A] flex items-center space-x-1">
-                <Shield className="w-3 h-3 text-[#FF9100]" />
-                <span>Admin</span>
-              </span>
-            </div>
-            <div className="rounded-lg border border-[#FF9100]/30 bg-[#FF9100]/5 p-3 flex items-center justify-between">
-              <div className="flex items-center space-x-2.5">
-                <div className="w-8 h-8 rounded-full bg-[#FF9100] text-black font-bold text-xs flex items-center justify-center">
-                  SP
-                </div>
-                <div>
-                  <h4 className="text-xs font-medium text-white">{teacher.name}</h4>
-                  <div className="flex items-center space-x-1.5 text-[10px] text-[#A1A1AA]">
-                    <Layers className="w-3 h-3 text-[#FF9100]" />
-                    <span className="capitalize">On {teacher.currentModule}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Status Icons */}
-              <div className="flex items-center space-x-1.5">
-                {teacher.isMuted ? (
-                  <MicOff className="w-3.5 h-3.5 text-[#EF4444]" />
-                ) : (
-                  <Mic className="w-3.5 h-3.5 text-[#10B981]" />
-                )}
-                {teacher.isVideoOff ? (
-                  <VideoOff className="w-3.5 h-3.5 text-[#71717A]" />
-                ) : (
-                  <Video className="w-3.5 h-3.5 text-white" />
-                )}
-                {teacher.isScreenSharing && (
-                  <MonitorUp className="w-3.5 h-3.5 text-[#06B6D4]" />
+      {/* Raised Hands Queue */}
+      {raisedHands.length > 0 && (
+        <div className="p-3 border-b border-white/[0.06] bg-amber-400/[0.04] space-y-2">
+          <p className="text-[11px] font-medium text-amber-300">
+            Raised hands ({raisedHands.length})
+          </p>
+          <div className="space-y-1.5">
+            {raisedHands.map((p) => (
+              <div key={`hand-${p.id}`} className="flex items-center justify-between text-xs">
+                <span className="text-zinc-200 truncate">{p.name}</span>
+                {userRole === 'teacher' && (
+                  <button
+                    type="button"
+                    onClick={() => lowerHand(p.id)}
+                    className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                  >
+                    Lower
+                  </button>
                 )}
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Students Section */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#A1A1AA]">
-              Students ({students.length})
-            </span>
-            <span className="text-[10px] text-[#71717A]">Active In Class</span>
-          </div>
-
-          <div className="space-y-2">
-            {students.map((stu) => {
-              const isDisconnected = stu.connectionStatus === 'disconnected';
-              return (
-                <div
-                  key={stu.id}
-                  className="rounded-lg border border-[#282A36] bg-[#15161C] p-2.5 flex flex-col space-y-2 hover:border-[#3E4251] transition-colors"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2.5">
-                      <div className="w-7 h-7 rounded-full bg-[#282A36] text-white font-medium text-[11px] flex items-center justify-center">
-                        {formatInitials(stu.name)}
-                      </div>
-                      <div>
-                        <div className="flex items-center space-x-1.5">
-                          <span className="text-xs font-medium text-white">{stu.name}</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#282A36]/60 text-emerald-400/90 font-mono border border-emerald-900/30">
-                            Enrolled
-                          </span>
-                          {isDisconnected && (
-                            <span className="text-[9px] px-1 py-0.2 rounded bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/30 font-medium">
-                              Disconnected
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-[#71717A]">
-                          {isDisconnected ? 'Offline / Disconnected' : `Exploring ${stu.currentModule}`}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Status indicators */}
-                    <div className="flex items-center space-x-1.5">
-                      {stu.isHandRaised && (
-                        <span className="flex items-center px-1.5 py-0.5 rounded bg-[#FF9100]/20 text-[#FF9100] text-[10px] font-medium border border-[#FF9100]/30 animate-pulse">
-                          <Hand className="w-3 h-3 mr-0.5" /> Hand
-                        </span>
-                      )}
-
-                      {stu.isMuted ? (
-                        <MicOff className="w-3.5 h-3.5 text-[#EF4444]" />
-                      ) : (
-                        <Mic className="w-3.5 h-3.5 text-[#10B981]" />
-                      )}
-
-                      {stu.isVideoOff ? (
-                        <VideoOff className="w-3.5 h-3.5 text-[#71717A]" />
-                      ) : (
-                        <Video className="w-3.5 h-3.5 text-white" />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Teacher Direct Control Buttons */}
-                  {userRole === 'teacher' && (
-                    <div className="pt-2 border-t border-[#282A36]/60 flex items-center justify-end space-x-1.5">
-                      {/* Mic Control */}
-                      {stu.isMuted ? (
-                        <button
-                          onClick={() => requestStudentUnmute(stu.id)}
-                          disabled={
-                            isDisconnected ||
-                            !session.permissions.allowStudentMicrophone ||
-                            stu.unmuteRequestStatus === 'pending'
-                          }
-                          className="flex items-center space-x-1 px-2 py-1 rounded text-[10px] font-medium bg-[#1D1F27] hover:bg-[#282A36] text-[#A1A1AA] hover:text-white border border-[#282A36] disabled:opacity-40 transition-colors"
-                          title={
-                            isDisconnected
-                              ? 'Participant is disconnected'
-                              : !session.permissions.allowStudentMicrophone
-                              ? 'Microphones locked'
-                              : stu.unmuteRequestStatus === 'pending'
-                              ? 'Unmute request pending'
-                              : `Request ${stu.name} to unmute`
-                          }
-                          aria-label={`Request ${stu.name} to unmute`}
-                        >
-                          <Mic className="w-3 h-3 text-[#10B981]" />
-                          <span>
-                            {stu.unmuteRequestStatus === 'pending' ? 'Request sent' : 'Ask Unmute'}
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => muteStudent(stu.id)}
-                          disabled={isDisconnected}
-                          className="flex items-center space-x-1 px-2 py-1 rounded text-[10px] font-medium bg-[#EF4444]/15 hover:bg-[#EF4444]/25 text-[#EF4444] border border-[#EF4444]/30 disabled:opacity-40 transition-colors"
-                          title={isDisconnected ? 'Participant is disconnected' : `Mute ${stu.name}`}
-                          aria-label={`Mute ${stu.name}`}
-                        >
-                          <MicOff className="w-3 h-3" />
-                          <span>Mute</span>
-                        </button>
-                      )}
-
-                      {/* Video Control */}
-                      {stu.isVideoOff ? (
-                        <button
-                          onClick={() => requestStudentCamera(stu.id)}
-                          disabled={
-                            isDisconnected ||
-                            !session.permissions.allowStudentCamera ||
-                            stu.cameraRequestStatus === 'pending'
-                          }
-                          className="flex items-center space-x-1 px-2 py-1 rounded text-[10px] font-medium bg-[#1D1F27] hover:bg-[#282A36] text-[#A1A1AA] hover:text-white border border-[#282A36] disabled:opacity-40 transition-colors"
-                          title={
-                            isDisconnected
-                              ? 'Participant is disconnected'
-                              : !session.permissions.allowStudentCamera
-                              ? 'Cameras locked'
-                              : stu.cameraRequestStatus === 'pending'
-                              ? 'Camera request pending'
-                              : `Request ${stu.name} to start video`
-                          }
-                          aria-label={`Request ${stu.name} to start camera`}
-                        >
-                          <Video className="w-3 h-3 text-[#06B6D4]" />
-                          <span>
-                            {stu.cameraRequestStatus === 'pending' ? 'Request sent' : 'Ask Cam'}
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => turnOffStudentCamera(stu.id)}
-                          disabled={isDisconnected}
-                          className="flex items-center space-x-1 px-2 py-1 rounded text-[10px] font-medium bg-[#FF9100]/15 hover:bg-[#FF9100]/25 text-[#FF9100] border border-[#FF9100]/30 disabled:opacity-40 transition-colors"
-                          title={
-                            isDisconnected ? 'Participant is disconnected' : `Turn off ${stu.name} camera`
-                          }
-                          aria-label={`Turn off ${stu.name} camera`}
-                        >
-                          <VideoOff className="w-3 h-3" />
-                          <span>Stop Cam</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            ))}
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Footer Info */}
-      <div className="p-3 border-t border-[#282A36] bg-[#0B0C0E] text-[11px] text-[#71717A] flex items-center justify-between">
-        <span>No attendance tracking enabled</span>
-        <span className="font-mono text-[#A1A1AA]">Local Roster (Phase 0)</span>
+      {/* Participant List */}
+      <div className="flex-1 overflow-y-auto p-3 divide-y divide-white/[0.05]">
+        {sortedParticipants.map((p) => {
+          const isSelf = p.id === currentUserId;
+          const isPinned = pinnedParticipantId === p.id;
+          return (
+            <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
+                    p.role === 'teacher'
+                      ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                      : 'bg-white/[0.08] text-zinc-200'
+                  }`}
+                >
+                  {formatInitials(p.name)}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-zinc-100 truncate">
+                    {p.name}
+                    {isSelf ? ' (You)' : ''}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 flex items-center space-x-1">
+                    {p.role === 'teacher' && <Shield className="w-3 h-3 text-amber-400" />}
+                    <span>{p.role === 'teacher' ? 'Meeting host' : 'Participant'}</span>
+                    {p.isScreenSharing && <span className="text-sky-400">· Presenting</span>}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-1 shrink-0">
+                {p.isHandRaised && <Hand className="w-3.5 h-3.5 text-amber-400 mr-0.5" />}
+                {p.isScreenSharing && <MonitorUp className="w-3.5 h-3.5 text-sky-400 mr-0.5" />}
+
+                {userRole === 'teacher' && !isSelf && p.role === 'student' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => (p.isMuted ? requestStudentUnmute(p.id) : muteStudent(p.id))}
+                      className="p-1.5 rounded-full hover:bg-white/[0.08] transition cursor-pointer"
+                      title={p.isMuted ? `Ask ${p.name} to unmute` : `Mute ${p.name}`}
+                    >
+                      {p.isMuted ? (
+                        <MicOff className="w-3.5 h-3.5 text-red-400" />
+                      ) : (
+                        <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        p.isVideoOff ? requestStudentCamera(p.id) : turnOffStudentCamera(p.id)
+                      }
+                      className="p-1.5 rounded-full hover:bg-white/[0.08] transition cursor-pointer"
+                      title={p.isVideoOff ? `Ask ${p.name} for camera` : `Stop ${p.name}'s camera`}
+                    >
+                      {p.isVideoOff ? (
+                        <VideoOff className="w-3.5 h-3.5 text-zinc-500" />
+                      ) : (
+                        <Video className="w-3.5 h-3.5 text-zinc-200" />
+                      )}
+                    </button>
+                  </>
+                ) : (
+                  <span className="p-1">
+                    {p.isMuted ? (
+                      <MicOff className="w-3.5 h-3.5 text-red-400" />
+                    ) : (
+                      <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setPinnedParticipantId(isPinned ? null : p.id)}
+                  className={`p-1.5 rounded-full hover:bg-white/[0.08] transition cursor-pointer ${
+                    isPinned ? 'text-amber-400' : 'text-zinc-500 hover:text-white'
+                  }`}
+                  title={isPinned ? 'Unpin' : 'Pin to stage'}
+                >
+                  {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </aside>
   );

@@ -51,6 +51,12 @@ export interface StudentMediaRequest {
   timestamp: number;
 }
 
+export interface ParticipantReaction {
+  type: 'approve' | 'celebrate' | 'question' | 'agree';
+  label: string;
+  timestamp: number;
+}
+
 export interface Participant {
   id: string;
   name: string;
@@ -66,6 +72,8 @@ export interface Participant {
   unmuteRequestStatus?: MediaRequestStatus;
   cameraRequestStatus?: MediaRequestStatus;
   connectionStatus?: ConnectionStatus;
+  screenStreamId?: string;
+  lastReaction?: ParticipantReaction | null;
 }
 
 export interface ClassroomPermissions {

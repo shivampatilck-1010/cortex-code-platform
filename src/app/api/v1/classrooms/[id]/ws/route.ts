@@ -9,8 +9,28 @@ export async function GET(
   const { id } = await params;
   const upgrade = req.headers.get('Upgrade');
 
-  // 1. Authenticate request before upgrade
-  const user = await ClassroomAuth.authenticateRequest(req);
+  // 1. Authenticate request via session cookie OR signed liveSessionToken (for guests/live links)
+  let user = await ClassroomAuth.authenticateRequest(req);
+  let verifiedLiveRole: 'teacher' | 'student' | null = null;
+  if (!user) {
+    const token = req.nextUrl.searchParams.get('token') || req.nextUrl.searchParams.get('joinToken');
+    if (token) {
+      const verified = ClassroomAuth.verifyLiveSessionToken(token, { expectedClassroomId: id });
+      if (verified) {
+        verifiedLiveRole = verified.role;
+        user = {
+          id: verified.userId,
+          name: verified.userName || 'Guest Student',
+          email: verified.userEmail || `${verified.userId}@guest.cortex.edu`,
+          isGuest: true,
+          role: verified.role === 'teacher' ? 'teacher' : 'student',
+          status: 'active',
+          createdAt: verified.issuedAt,
+          updatedAt: verified.issuedAt,
+        };
+      }
+    }
+  }
   if (!user) {
     return NextResponse.json(
       { error: 'Unauthorized', code: 'AUTH_REQUIRED', message: 'Authentication required. Please log in.' },
@@ -19,7 +39,9 @@ export async function GET(
   }
 
   // 2. Server-side Classroom Membership & Role Verification
-  const membership = await ClassroomAuth.verifyClassroomMembership(user, id);
+  const membership = verifiedLiveRole
+    ? { authorized: true, role: verifiedLiveRole }
+    : await ClassroomAuth.verifyClassroomMembership(user, id);
   if (!membership.authorized) {
     const isNotFound = membership.error?.toLowerCase().includes('not found');
     return NextResponse.json(

@@ -1,11 +1,13 @@
 'use client';
 
 import React from 'react';
+import { Manrope } from 'next/font/google';
 import { ClassroomProvider, useClassroom } from '@/components/live-class/context/ClassroomContext';
 import { FollowTeacherProvider } from '@/components/live-class/context/FollowTeacherContext';
 import { ClassroomHeader } from '@/components/live-class/classroom/ClassroomHeader';
-import { ModuleNavigation } from '@/components/live-class/classroom/ModuleNavigation';
-import { FollowTeacherBanner } from '@/components/live-class/classroom/FollowTeacherBanner';
+import { PreJoinLobby } from '@/components/live-class/classroom/PreJoinLobby';
+import { RemoteAudioSink } from '@/components/live-class/classroom/RemoteAudioSink';
+import { FloatingVideoStagePip } from '@/components/live-class/classroom/FloatingVideoStagePip';
 import { MeetingBottomBar } from '@/components/live-class/classroom/MeetingBottomBar';
 import { DeviceSettingsModal } from '@/components/live-class/classroom/DeviceSettingsModal';
 import { ChatSidebar } from '@/components/live-class/sidebars/ChatSidebar';
@@ -18,7 +20,12 @@ import { AssignmentsModule } from '@/components/live-class/modules/assignments/A
 import { ResourcesModule } from '@/components/live-class/modules/resources/ResourcesModule';
 import { LiveModuleErrorBoundary } from '@/components/live-class/classroom/LiveModuleErrorBoundary';
 import { useRouter } from 'next/navigation';
-import { ShieldAlert, LogIn, ArrowLeft, Loader2, VideoOff, Mic, Video } from 'lucide-react';
+import { ShieldAlert, LogIn, ArrowLeft, Loader2, VideoOff, Mic, Video, PhoneOff } from 'lucide-react';
+
+const manrope = Manrope({
+  subsets: ['latin'],
+  weight: ['500', '600'],
+});
 
 interface LiveClassroomClientProps {
   roomId: string;
@@ -36,18 +43,20 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
     toastMessage,
     pendingMediaRequest,
     respondToMediaRequest,
+    hasJoinedCall,
+    sessionEndedByHost,
   } = useClassroom();
 
   if (authStatus === 'loading') {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#0B0C0E] text-white">
-        <div className="flex flex-col items-center space-y-4 max-w-sm text-center">
-          <div className="w-12 h-12 rounded-xl bg-[#111216] border border-[#282A36] flex items-center justify-center text-[#FF9100] shadow-lg animate-pulse">
-            <Loader2 className="w-6 h-6 animate-spin" />
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white`}>
+        <div className="flex flex-col items-center space-y-4 max-w-sm text-center px-6">
+          <div className="w-11 h-11 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-amber-400">
+            <Loader2 className="w-5 h-5 animate-spin" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold tracking-wide">Connecting to Live Classroom</h2>
-            <p className="text-xs text-[#71717A]">Verifying authorization and establishing encrypted signaling channel...</p>
+            <h2 className="text-sm font-semibold tracking-tight text-zinc-100">Connecting to Live Class</h2>
+            <p className="text-xs text-zinc-500">Verifying room session and preparing audio/video devices...</p>
           </div>
         </div>
       </div>
@@ -56,41 +65,44 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
 
   if (authStatus === 'unauthorized') {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#0B0C0E] text-white p-4">
-        <div className="bg-[#111216] border border-[#282A36] rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-[#FF9100]/10 border border-[#FF9100]/25 text-[#FF9100] flex items-center justify-center mx-auto">
-            <LogIn className="w-7 h-7" />
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
+        <div className="bg-[#111216] border border-white/[0.08] rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
+          <div className="w-12 h-12 rounded-full bg-amber-400/15 border border-amber-400/25 text-amber-400 flex items-center justify-center mx-auto">
+            <LogIn className="w-5 h-5" />
           </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-bold">Authentication Required</h2>
-            <p className="text-xs text-[#A1A1AA]">Please log in to your Cortex account to join this live interactive classroom.</p>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Sign in to join</h2>
+            <p className="text-xs text-zinc-400">Sign in to your Cortex account or continue as a guest student.</p>
           </div>
           <div className="flex flex-col space-y-2.5 pt-2">
             <button
               onClick={() => {
                 if (typeof window !== 'undefined') {
                   const guestId = `guest_${Math.random().toString(36).substring(2, 9)}`;
-                  localStorage.setItem('cortex_guest_user', JSON.stringify({
-                    id: guestId,
-                    name: `Guest Student ${guestId.slice(-4).toUpperCase()}`,
-                    role: 'student'
-                  }));
+                  localStorage.setItem(
+                    'cortex_guest_user',
+                    JSON.stringify({
+                      id: guestId,
+                      name: `Guest Student ${guestId.slice(-4).toUpperCase()}`,
+                      role: 'student',
+                    })
+                  );
                   window.location.reload();
                 }
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold text-xs transition"
+              className="w-full py-2.5 px-4 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
             >
               Continue as Guest Student
             </button>
             <button
               onClick={() => router.push('/login')}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#15161C] hover:bg-[#1D1F27] border border-[#282A36] text-white font-medium text-xs transition"
+              className="w-full py-2.5 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white font-medium text-xs transition cursor-pointer"
             >
               Log In to Cortex
             </button>
             <button
               onClick={() => router.push(`/classroom/${roomId}`)}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#15161C] hover:bg-[#1D1F27] border border-[#282A36] text-white font-medium text-xs transition"
+              className="w-full py-2 px-4 rounded-full text-zinc-400 hover:text-white text-xs transition cursor-pointer"
             >
               Back to Classroom
             </button>
@@ -102,22 +114,22 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
 
   if (authStatus === 'forbidden') {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#0B0C0E] text-white p-4">
-        <div className="bg-[#111216] border border-[#EF4444]/30 rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-[#EF4444]/10 border border-[#EF4444]/25 text-[#EF4444] flex items-center justify-center mx-auto">
-            <ShieldAlert className="w-7 h-7" />
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
+        <div className="bg-[#111216] border border-red-500/25 rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
+          <div className="w-12 h-12 rounded-full bg-red-500/10 border border-red-500/25 text-red-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-5 h-5" />
           </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-bold">Access Denied</h2>
-            <p className="text-xs text-[#A1A1AA]">{authErrorMessage || 'You do not have permission to join this live classroom.'}</p>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Access Denied</h2>
+            <p className="text-xs text-zinc-400">{authErrorMessage || 'You do not have permission to join this live classroom.'}</p>
           </div>
           <div className="pt-2">
             <button
               onClick={() => router.push(`/classroom/${roomId}`)}
-              className="inline-flex items-center space-x-2 py-2.5 px-5 rounded-xl bg-[#15161C] hover:bg-[#1D1F27] border border-[#282A36] text-white font-medium text-xs transition"
+              className="inline-flex items-center space-x-2 py-2.5 px-5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white font-medium text-xs transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Return to Classroom Dashboard</span>
+              <span>Return to Classroom</span>
             </button>
           </div>
         </div>
@@ -127,19 +139,19 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
 
   if (authStatus === 'not_found') {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#0B0C0E] text-white p-4">
-        <div className="bg-[#111216] border border-[#282A36] rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
-          <div className="w-14 h-14 rounded-2xl bg-[#71717A]/10 border border-[#71717A]/25 text-[#71717A] flex items-center justify-center mx-auto">
-            <VideoOff className="w-7 h-7" />
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
+        <div className="bg-[#111216] border border-white/[0.08] rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
+          <div className="w-12 h-12 rounded-full bg-white/[0.06] border border-white/[0.1] text-zinc-400 flex items-center justify-center mx-auto">
+            <VideoOff className="w-5 h-5" />
           </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-bold">Classroom Not Found</h2>
-            <p className="text-xs text-[#A1A1AA]">The requested classroom session does not exist or has already concluded.</p>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Classroom Not Found</h2>
+            <p className="text-xs text-zinc-400">The requested classroom session does not exist or has already concluded.</p>
           </div>
           <div className="pt-2">
             <button
               onClick={() => router.push('/classroom')}
-              className="inline-flex items-center space-x-2 py-2.5 px-5 rounded-xl bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold text-xs transition"
+              className="inline-flex items-center space-x-2 py-2.5 px-5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Classrooms</span>
@@ -150,29 +162,74 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
     );
   }
 
+  if (sessionEndedByHost) {
+    return (
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
+        <div className="bg-[#111216] border border-white/[0.08] rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
+          <div className="w-12 h-12 rounded-full bg-red-500/15 border border-red-500/25 text-red-400 flex items-center justify-center mx-auto">
+            <PhoneOff className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Live class has ended</h2>
+            <p className="text-xs text-zinc-400">The instructor ended the live session for everyone.</p>
+          </div>
+          <div className="pt-2">
+            <button
+              onClick={() => router.push(`/classroom/${roomId}`)}
+              className="inline-flex items-center space-x-2 py-2.5 px-6 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Return to Classroom</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!hasJoinedCall) {
+    return (
+      <div className={manrope.className}>
+        <PreJoinLobby roomId={roomId} />
+        <LiveModuleErrorBoundary moduleName="Device Settings">
+          <DeviceSettingsModal />
+        </LiveModuleErrorBoundary>
+        {toastMessage && (
+          <div
+            role="status"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#18191E] border border-white/[0.12] text-zinc-100 px-4 py-2 rounded-full text-xs shadow-2xl flex items-center space-x-2"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <FollowTeacherProvider
       userRole={userRole}
       activeModule={activeModule}
       onModuleChange={setActiveModule}
     >
-      <div className="cortex-classroom-immersive-container flex flex-col h-screen w-screen overflow-hidden bg-[#0B0C0E] text-[#F5F5F5] font-sans antialiased">
-        {/* Header */}
+      <div className={`${manrope.className} cortex-classroom-immersive-container flex flex-col h-screen w-screen overflow-hidden bg-[#070708] text-zinc-100 antialiased`}>
+        {/* Persistent Hidden Remote Audio Playback */}
+        <RemoteAudioSink />
+
+        {/* Single Unified Studio + Meet Top Bar */}
         <LiveModuleErrorBoundary moduleName="Header Navigation">
           <ClassroomHeader />
         </LiveModuleErrorBoundary>
 
-        {/* Persistent Module Navigation Bar */}
-        <LiveModuleErrorBoundary moduleName="Module Navigation">
-          <ModuleNavigation />
-        </LiveModuleErrorBoundary>
-
-        {/* Follow Teacher / Independent Mode Status Banner */}
-        <FollowTeacherBanner />
-
-        {/* Primary Learning Canvas Stage and Sidebars */}
-        <main className="flex-1 flex overflow-hidden relative" role="main">
-          <div className="flex-1 flex flex-col h-full overflow-hidden relative">
+        {/* Primary Canvas Stage and Sidebars */}
+        <main className="flex-1 flex overflow-hidden relative min-h-0" role="main">
+          <div className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
+            <div className={`flex-1 flex-col h-full overflow-hidden ${activeModule === 'meeting' ? 'flex' : 'hidden'}`}>
+              <LiveModuleErrorBoundary moduleName="Meeting Stage">
+                <MeetingStageModule />
+              </LiveModuleErrorBoundary>
+            </div>
             <div className={`flex-1 flex-col h-full overflow-hidden ${activeModule === 'code' ? 'flex' : 'hidden'}`}>
               <LiveModuleErrorBoundary moduleName="Code Studio">
                 <CodeStudioModule />
@@ -181,11 +238,6 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
             <div className={`flex-1 flex-col h-full overflow-hidden ${activeModule === 'whiteboard' ? 'flex' : 'hidden'}`}>
               <LiveModuleErrorBoundary moduleName="Whiteboard">
                 <WhiteboardModule />
-              </LiveModuleErrorBoundary>
-            </div>
-            <div className={`flex-1 flex-col h-full overflow-hidden ${activeModule === 'meeting' ? 'flex' : 'hidden'}`}>
-              <LiveModuleErrorBoundary moduleName="Meeting Stage">
-                <MeetingStageModule />
               </LiveModuleErrorBoundary>
             </div>
             <div className={`flex-1 flex-col h-full overflow-hidden ${activeModule === 'presentation' ? 'flex' : 'hidden'}`}>
@@ -205,7 +257,10 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
             </div>
           </div>
 
-          {/* Integrated Sidebars */}
+          {/* Picture-in-Picture Speaker Tile when on Code/Whiteboard/Slides */}
+          <FloatingVideoStagePip />
+
+          {/* Google Meet Slide-Over Drawers */}
           <LiveModuleErrorBoundary moduleName="Chat Sidebar">
             <ChatSidebar />
           </LiveModuleErrorBoundary>
@@ -214,41 +269,41 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
           </LiveModuleErrorBoundary>
         </main>
 
-        {/* Persistent Meeting Controls Bar */}
+        {/* Google Meet Bottom Control Dock */}
         <LiveModuleErrorBoundary moduleName="Bottom Meeting Controls">
           <MeetingBottomBar />
         </LiveModuleErrorBoundary>
 
-        {/* Hardware Devices & Audio/Video Modal */}
+        {/* Audio & Video Settings Modal */}
         <LiveModuleErrorBoundary moduleName="Device Settings">
           <DeviceSettingsModal />
         </LiveModuleErrorBoundary>
 
-        {/* Explicit Student AV Consent Dialog */}
+        {/* Student AV Consent Dialog */}
         {pendingMediaRequest && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <div className="bg-[#111216] border border-[#282A36] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
-              <div className="w-12 h-12 rounded-xl bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100] flex items-center justify-center">
-                {pendingMediaRequest.type === 'unmute' ? <Mic className="w-6 h-6" /> : <Video className="w-6 h-6" />}
+          <div className="cortex-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+            <div className="cortex-modal-surface bg-[#111216] border border-white/[0.1] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+              <div className="w-10 h-10 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center">
+                {pendingMediaRequest.type === 'unmute' ? <Mic className="w-5 h-5" /> : <Video className="w-5 h-5" />}
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-white">
-                  {pendingMediaRequest.type === 'unmute' ? 'Instructor Requested Unmute' : 'Instructor Requested Camera'}
+                  {pendingMediaRequest.type === 'unmute' ? 'Instructor asked you to unmute' : 'Instructor asked for camera'}
                 </h3>
-                <p className="text-xs text-[#A1A1AA] mt-1">
-                  The instructor is asking you to turn on your {pendingMediaRequest.type === 'unmute' ? 'microphone' : 'camera'}. Would you like to share your {pendingMediaRequest.type === 'unmute' ? 'audio' : 'video'}?
+                <p className="text-xs text-zinc-400 mt-1">
+                  Allow turning on your {pendingMediaRequest.type === 'unmute' ? 'microphone' : 'camera'} for everyone in this live class?
                 </p>
               </div>
               <div className="flex items-center space-x-2 pt-2">
                 <button
                   onClick={() => respondToMediaRequest(pendingMediaRequest.type, false)}
-                  className="flex-1 py-2 px-3 rounded-lg bg-[#1D1F27] hover:bg-[#282A36] border border-[#282A36] text-white text-xs font-medium transition"
+                  className="flex-1 py-2 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-xs font-medium transition cursor-pointer"
                 >
                   Decline
                 </button>
                 <button
                   onClick={() => respondToMediaRequest(pendingMediaRequest.type, true)}
-                  className="flex-1 py-2 px-3 rounded-lg bg-[#FF9100] hover:bg-[#E08000] text-black text-xs font-semibold shadow-md transition"
+                  className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-black text-xs font-semibold transition cursor-pointer"
                 >
                   Allow & Turn On
                 </button>
@@ -257,14 +312,14 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
           </div>
         )}
 
-        {/* Global Toast Notification System */}
+        {/* Toast Notification Pill */}
         {toastMessage && (
           <div
-            role="alert"
+            role="status"
             aria-live="polite"
-            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-[#1D1F27] border border-[#282A36] text-white px-4 py-2.5 rounded-xl text-xs shadow-2xl flex items-center space-x-2.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9100]"
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-[#18191E]/95 backdrop-blur-md border border-white/[0.12] text-zinc-100 px-4 py-2 rounded-full text-xs shadow-2xl flex items-center space-x-2"
           >
-            <span className="w-2 h-2 rounded-full bg-[#FF9100] animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
             <span className="font-medium">{toastMessage}</span>
           </div>
         )}

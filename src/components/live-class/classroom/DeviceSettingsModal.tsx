@@ -135,9 +135,14 @@ export const DeviceSettingsModal: React.FC = () => {
       : 'Active Feed';
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setIsSettingsOpen(false);
+      }}
+      className="cortex-modal-backdrop fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    >
       <div
-        className="w-full max-w-xl rounded-xl border border-[#282A36] bg-[#111216] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+        className="cortex-modal-surface w-full max-w-xl rounded-2xl border border-white/[0.1] bg-[#111216] shadow-2xl flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="device-settings-title"

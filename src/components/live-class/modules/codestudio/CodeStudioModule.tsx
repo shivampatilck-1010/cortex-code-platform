@@ -988,26 +988,24 @@ export const CodeStudioModule: React.FC = () => {
         </button>
       )}
 
-      {/* Code Studio Primary Action Bar */}
-      <div className="h-11 border-b border-[#282A36] bg-[#111216] px-3 sm:px-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center space-x-2 sm:space-x-3 overflow-x-auto no-scrollbar">
-          {/* TEACHER WORKSPACE CONTROLS */}
+      {/* Unified Compact Code Studio Action Bar */}
+      <div className="h-11 border-b border-white/[0.08] bg-[#0B0C0E] px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center space-x-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0">
           {isTeacher && (
-            <div className="flex items-center space-x-1 bg-[#15161C] border border-[#282A36] rounded p-0.5">
+            <div className="flex items-center space-x-1 bg-white/[0.04] border border-white/[0.08] rounded-full p-0.5 shrink-0">
               <button
                 onClick={() => {
                   setTeacherMode('broadcast');
                   setIsSplitView(false);
                 }}
-                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-semibold transition ${
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   teacherMode === 'broadcast' && !isSplitView
-                    ? 'bg-[#1D1F27] text-white border border-[#282A36] shadow-sm'
-                    : 'text-[#71717A] hover:text-white'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
-                title="Teaching Workspace (Broadcast)"
               >
-                <Radio className={`w-3.5 h-3.5 ${broadcastState === 'broadcasting' ? 'text-[#10B981] animate-pulse' : 'text-[#FF9100]'}`} />
-                <span>Teaching Workspace</span>
+                <Radio className={`w-3.5 h-3.5 ${broadcastState === 'broadcasting' ? 'text-emerald-400 animate-pulse' : 'text-amber-400'}`} />
+                <span>Teaching</span>
               </button>
 
               <button
@@ -1017,15 +1015,14 @@ export const CodeStudioModule: React.FC = () => {
                     handleSelectStudentForObservation(studentParticipants[0].id);
                   }
                 }}
-                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition ${
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   teacherMode === 'observe' && !isSplitView
-                    ? 'bg-[#1D1F27] text-white border border-[#282A36] shadow-sm'
-                    : 'text-[#71717A] hover:text-white'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
-                title="Observe Student Workspaces"
               >
-                <Eye className="w-3.5 h-3.5 text-[#06B6D4]" />
-                <span>Observe Student</span>
+                <Eye className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Observe</span>
               </button>
 
               <button
@@ -1035,315 +1032,197 @@ export const CodeStudioModule: React.FC = () => {
                     handleSelectStudentForObservation(studentParticipants[0].id);
                   }
                 }}
-                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition ${
+                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   isSplitView
-                    ? 'bg-[#1D1F27] text-[#A855F7] border border-[#A855F7]/40 shadow-sm'
-                    : 'text-[#71717A] hover:text-white'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
-                title="Optional Split View: Compare Teaching Workspace and Selected Student"
+                title="Compare Teaching Workspace and Student"
               >
-                <Columns className="w-3.5 h-3.5 text-[#A855F7]" />
-                <span className="hidden md:inline">Split View</span>
+                <Columns className="w-3.5 h-3.5 text-zinc-400" />
+                <span className="hidden md:inline">Split</span>
               </button>
             </div>
           )}
 
-          {/* STUDENT WORKSPACE CONTROLS */}
           {isStudent && (
-            <div className="flex items-center space-x-1 bg-[#15161C] border border-[#282A36] rounded p-0.5">
+            <div className="flex items-center space-x-1 bg-white/[0.04] border border-white/[0.08] rounded-full p-0.5 shrink-0">
               <button
                 onClick={() => setStudentTab('my_workspace')}
-                className={`flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-semibold transition ${
+                className={`flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   studentTab === 'my_workspace'
-                    ? 'bg-[#1D1F27] text-white border border-[#282A36] shadow-sm'
-                    : 'text-[#71717A] hover:text-white'
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
-                title="My Personal Coding Workspace"
               >
-                <FileCode className="w-3.5 h-3.5 text-[#06B6D4]" />
+                <FileCode className="w-3.5 h-3.5 text-zinc-300" />
                 <span>My Workspace</span>
               </button>
 
               <button
                 onClick={() => setStudentTab('instructor_demo')}
-                className={`flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-semibold transition ${
+                className={`flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   studentTab === 'instructor_demo'
-                    ? 'bg-[#1D1F27] text-[#FF9100] border border-[#FF9100]/40 shadow-sm'
-                    : 'text-[#71717A] hover:text-white'
+                    ? 'bg-amber-400/15 text-amber-300'
+                    : 'text-zinc-400 hover:text-zinc-200'
                 }`}
-                title="Instructor Demonstration Code"
               >
-                <Radio className={`w-3.5 h-3.5 ${broadcastState === 'broadcasting' ? 'text-[#10B981] animate-pulse' : broadcastState === 'paused' ? 'text-[#EAB308]' : 'text-[#71717A]'}`} />
-                <span>Instructor Demonstration</span>
-                {broadcastState === 'broadcasting' && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-                )}
+                <Radio className={`w-3.5 h-3.5 ${broadcastState === 'broadcasting' ? 'text-emerald-400 animate-pulse' : 'text-zinc-500'}`} />
+                <span>Instructor Demo</span>
               </button>
             </div>
           )}
 
-          {/* Language Selector Dropdown */}
-          <div className="flex items-center space-x-2">
-            <span className="text-[10px] text-[#71717A] uppercase font-mono hidden xl:inline">
-              Language:
-            </span>
-            <select
-              value={currentEditorFile?.language || 'typescript'}
-              onChange={(e) => handleSelectLanguage(e.target.value as CodeLanguage)}
-              disabled={isStudent && studentTab === 'instructor_demo'}
-              className="bg-[#15161C] border border-[#282A36] text-white text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#FF9100] cursor-pointer disabled:opacity-50"
-              aria-label="Select Code Language"
-            >
-              <option value="typescript">TypeScript 5.7</option>
-              <option value="javascript">JavaScript ES2024</option>
-              <option value="python">Python 3.11</option>
-              <option value="cpp">C++17</option>
-              <option value="rust">Rust 1.75</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Action Controls & Execution Badge */}
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          {/* Honest Execution Support Badge */}
-          <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono bg-[#15161C] border-[#282A36]">
-            {isExecuting ? (
-              <span className="text-[#FF9100] flex items-center space-x-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FF9100] animate-pulse" />
-                <span>Running...</span>
-              </span>
-            ) : executionResult.status === 'success' ? (
-              <span className="text-[#10B981] flex items-center space-x-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                <span>Completed</span>
-              </span>
-            ) : (
-              <span className="text-[#10B981] flex items-center space-x-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                <span>Execution Ready</span>
-              </span>
-            )}
-          </div>
-
-          {/* Focus Mode Toggle */}
-          <button
-            onClick={() => setIsFocusMode((prev) => !prev)}
-            className={`hidden md:flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-              isFocusMode
-                ? 'bg-[#1D1F27] text-[#FF9100] border-[#FF9100]/40'
-                : 'bg-[#15161C] text-[#A1A1AA] hover:text-white border-[#282A36]'
-            }`}
-            title="Toggle Focus Mode (reduces secondary navigation)"
-            aria-label="Toggle Focus Mode"
+          <select
+            value={currentEditorFile?.language || 'typescript'}
+            onChange={(e) => handleSelectLanguage(e.target.value as CodeLanguage)}
+            disabled={isStudent && studentTab === 'instructor_demo'}
+            className="bg-[#141519] border border-white/[0.08] text-zinc-200 text-xs rounded-full px-3 py-1 focus:outline-none focus:border-amber-400/60 cursor-pointer disabled:opacity-50"
+            aria-label="Select Code Language"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#FF9100]" />
-            <span>Focus</span>
-          </button>
+            <option value="typescript">TypeScript 5.7</option>
+            <option value="javascript">JavaScript ES2024</option>
+            <option value="python">Python 3.11</option>
+            <option value="cpp">C++17</option>
+            <option value="rust">Rust 1.75</option>
+          </select>
 
-          {/* Fullscreen Toggle */}
-          <button
-            onClick={handleToggleFullscreen}
-            className={`flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-              isFullscreen
-                ? 'bg-[#1D1F27] text-[#FF9100] border-[#FF9100]/40'
-                : 'bg-[#15161C] text-[#A1A1AA] hover:text-white border-[#282A36]'
-            }`}
-            title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Editor'}
-            aria-label="Toggle Full Screen"
-          >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-
-          {/* Toggle Console Button */}
-          <button
-            onClick={() => setIsConsoleOpen((prev) => !prev)}
-            className={`flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-medium transition ${
-              isConsoleOpen
-                ? 'bg-[#1D1F27] text-white border-[#FF9100]/50'
-                : 'bg-[#15161C] text-[#A1A1AA] hover:text-white border-[#282A36]'
-            }`}
-            title="Toggle Execution Console (Ctrl+`)"
-            aria-label="Toggle Execution Console"
-          >
-            <Terminal className="w-3.5 h-3.5 text-[#FF9100]" />
-            <span className="hidden sm:inline">Console</span>
-            {executionResult.stderr && !isConsoleOpen && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" />
-            )}
-          </button>
-
-          {/* Execution Controls (Only available for editable workspaces) */}
-          {(!isStudent || studentTab === 'my_workspace') && (
-            isExecuting ? (
-              <button
-                onClick={handleStopExecution}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#EF4444] hover:bg-[#DC2626] text-white font-semibold text-xs transition shadow-sm"
-                title="Stop Execution"
-                aria-label="Stop Execution"
-              >
-                <Square className="w-3.5 h-3.5 fill-white" />
-                <span>Stop</span>
-              </button>
-            ) : (
-              <>
-              <button
-                onClick={handleRunCode}
-                className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold text-xs transition shadow-sm active:scale-95"
-                title="Run Code in Authorized Backend"
-                aria-label="Run Code"
-              >
-                <Play className="w-3.5 h-3.5 fill-black" />
-                <span>Run Code</span>
-              </button>
-              <button
-                onClick={handleRunVisualization}
-                disabled={isTracing}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#06B6D4]/15 hover:bg-[#06B6D4]/25 text-[#06B6D4] border border-[#06B6D4]/40 font-semibold text-xs transition shadow-sm active:scale-95 disabled:opacity-50"
-                title="Trace & Visualize Code Execution"
-                aria-label="Visualize Code"
-              >
-                <Activity className={`w-3.5 h-3.5 ${isTracing ? 'animate-spin' : ''}`} />
-                <span>{isTracing ? 'Tracing...' : 'Visualize'}</span>
-              </button>
-              </>
-            )
-          )}
-        </div>
-      </div>
-
-      {/* TEACHER SUB-TOOLBAR: BROADCAST CONTROLS & STUDENT OBSERVATION */}
-      {isTeacher && (
-        <div className="bg-[#0E0F13] border-b border-[#282A36] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          {/* Left: Broadcast Lifecycle Controls */}
-          <div className="flex items-center space-x-2">
-            <span className="text-[10px] uppercase font-bold text-[#71717A] tracking-wider">
-              Broadcast Status:
-            </span>
-
-            {broadcastState === 'broadcasting' && (
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-[#10B981]/10 border border-[#10B981]/30 text-[#10B981] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-                <span>Broadcasting Live</span>
-              </span>
-            )}
-
-            {broadcastState === 'paused' && (
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-[#EAB308]/10 border border-[#EAB308]/40 text-[#EAB308] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#EAB308]" />
-                <span>Broadcast Paused (Snapshot Preserved)</span>
-              </span>
-            )}
-
-            {broadcastState === 'stopped' && (
-              <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-[#282A36] text-[#A1A1AA] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#71717A]" />
-                <span>Broadcast Inactive</span>
-              </span>
-            )}
-
-            {/* Broadcast Action Buttons */}
-            <div className="flex items-center space-x-1.5 ml-2">
+          {isTeacher && (
+            <div className="flex items-center space-x-1.5 shrink-0">
               {broadcastState === 'stopped' ? (
                 <button
                   onClick={handleStartBroadcast}
-                  className="inline-flex items-center space-x-1 px-3 py-1 rounded-md bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold text-xs transition"
-                  title="Publish teaching code and begin live broadcasting"
+                  className="inline-flex items-center space-x-1 px-3 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-200 text-xs font-medium transition cursor-pointer"
+                  title="Stream teaching code to students"
                 >
-                  <Radio className="w-3.5 h-3.5" />
-                  <span>Start Broadcast</span>
+                  <Radio className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Broadcast Code</span>
                 </button>
               ) : broadcastState === 'broadcasting' ? (
                 <>
                   <button
                     onClick={handlePauseBroadcast}
-                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#1D1F27] hover:bg-[#282A36] text-[#EAB308] border border-[#282A36] font-medium text-xs transition"
-                    title="Pause live code streaming while preserving published state for students"
+                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-medium transition cursor-pointer"
                   >
-                    <Pause className="w-3.5 h-3.5" />
+                    <Pause className="w-3 h-3" />
                     <span>Pause</span>
                   </button>
                   <button
                     onClick={handleStopBroadcast}
-                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/30 font-medium text-xs transition"
-                    title="End broadcast and revoke student access to unpublished content"
+                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-medium transition cursor-pointer"
                   >
                     <Square className="w-3 h-3 fill-current" />
-                    <span>Stop Broadcast</span>
+                    <span>Stop</span>
                   </button>
                 </>
               ) : (
                 <>
                   <button
                     onClick={handleResumeBroadcast}
-                    className="inline-flex items-center space-x-1 px-3 py-1 rounded-md bg-[#10B981] hover:bg-[#059669] text-black font-semibold text-xs transition"
-                    title="Resume live streaming from teaching workspace"
+                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium transition cursor-pointer"
                   >
-                    <Play className="w-3.5 h-3.5 fill-black" />
-                    <span>Resume Broadcast</span>
+                    <Play className="w-3 h-3 fill-current" />
+                    <span>Resume</span>
                   </button>
                   <button
                     onClick={handleStopBroadcast}
-                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/30 font-medium text-xs transition"
-                    title="End broadcast and revoke student access to unpublished content"
+                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-medium transition cursor-pointer"
                   >
                     <Square className="w-3 h-3 fill-current" />
-                    <span>Stop Broadcast</span>
+                    <span>Stop</span>
                   </button>
                 </>
               )}
             </div>
+          )}
+        </div>
 
-            {/* Share Console Output Toggle */}
-            {(broadcastState === 'broadcasting' || broadcastState === 'paused') && (
-              <label className="hidden sm:inline-flex items-center space-x-1.5 text-[11px] text-[#A1A1AA] cursor-pointer ml-3">
-                <input
-                  type="checkbox"
-                  checked={shareOutputWithStudents}
-                  onChange={(e) => setShareOutputWithStudents(e.target.checked)}
-                  className="rounded border-[#282A36] bg-[#15161C] text-[#FF9100] focus:ring-0"
-                />
-                <span>Share Execution Output</span>
-              </label>
+        {/* Right: Console, Run & Visualize */}
+        <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+          <button
+            onClick={() => setIsConsoleOpen((prev) => !prev)}
+            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-xs font-medium transition cursor-pointer ${
+              isConsoleOpen
+                ? 'bg-white/[0.12] text-white border-white/20'
+                : 'bg-white/[0.04] text-zinc-400 hover:text-white border-white/[0.08]'
+            }`}
+            title="Toggle Execution Console (Ctrl+`)"
+          >
+            <Terminal className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Console</span>
+            {executionResult.stderr && !isConsoleOpen && (
+              <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+            )}
+          </button>
+
+          {(!isStudent || studentTab === 'my_workspace') && (
+            isExecuting ? (
+              <button
+                onClick={handleStopExecution}
+                className="flex items-center space-x-1.5 px-3 py-1 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold text-xs transition cursor-pointer"
+              >
+                <Square className="w-3 h-3 fill-white" />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={handleRunCode}
+                  className="flex items-center space-x-1.5 px-3.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-black" />
+                  <span>Run</span>
+                </button>
+                <button
+                  onClick={handleRunVisualization}
+                  disabled={isTracing}
+                  className="hidden sm:flex items-center space-x-1.5 px-3 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 font-medium text-xs transition disabled:opacity-50 cursor-pointer"
+                >
+                  <Activity className={`w-3.5 h-3.5 text-sky-400 ${isTracing ? 'animate-spin' : ''}`} />
+                  <span>{isTracing ? 'Tracing...' : 'Trace'}</span>
+                </button>
+              </>
+            )
+          )}
+        </div>
+      </div>
+
+      {/* Contextual Student Observation Picker Bar (Only shown when observing) */}
+      {isTeacher && (teacherMode === 'observe' || isSplitView) && (
+        <div className="bg-[#0E0F13] border-b border-white/[0.08] px-4 py-1.5 flex items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center space-x-2">
+            <span className="text-[11px] font-medium text-zinc-400 flex items-center space-x-1">
+              <Eye className="w-3.5 h-3.5 text-sky-400" />
+              <span>Observing:</span>
+            </span>
+
+            {(studentParticipants?.length ?? 0) === 0 ? (
+              <span className="text-xs text-zinc-500">No students connected in call yet</span>
+            ) : (
+              <select
+                value={observedStudentId || ''}
+                onChange={(e) => handleSelectStudentForObservation(e.target.value)}
+                className="bg-[#141519] border border-white/[0.08] text-white text-xs rounded-full px-3 py-1 focus:outline-none focus:border-sky-400 cursor-pointer"
+                aria-label="Select student to observe"
+              >
+                <option value="" disabled>Select a student...</option>
+                {studentParticipants.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.name}
+                  </option>
+                ))}
+              </select>
             )}
           </div>
 
-          {/* Right: Student Observation Roster & Selection */}
-          {(teacherMode === 'observe' || isSplitView) && (
-            <div className="flex items-center space-x-2">
-              <span className="text-[10px] uppercase font-bold text-[#06B6D4] tracking-wider flex items-center space-x-1">
-                <Eye className="w-3.5 h-3.5" />
-                <span>Observe Student:</span>
-              </span>
-
-              {(studentParticipants?.length ?? 0) === 0 ? (
-                <span className="text-xs text-[#71717A] italic">No students currently in classroom</span>
-              ) : (
-                <select
-                  value={observedStudentId || ''}
-                  onChange={(e) => handleSelectStudentForObservation(e.target.value)}
-                  className="bg-[#15161C] border border-[#282A36] text-white text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#06B6D4] cursor-pointer"
-                  aria-label="Select student to observe"
-                >
-                  <option value="" disabled>Select a student...</option>
-                  {studentParticipants.map((student) => (
-                    <option key={student.id} value={student.id}>
-                      {student.name} ({student.connectionStatus === 'connected' ? 'Online' : 'Offline'})
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {teacherMode === 'observe' && !isSplitView && (
-                <button
-                  onClick={handleReturnToTeachingWorkspace}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-[#15161C] hover:bg-[#1D1F27] border border-[#282A36] text-[#A1A1AA] hover:text-white transition ml-2"
-                  title="Return to Teaching Workspace"
-                >
-                  <ArrowLeft className="w-3 h-3" />
-                  <span>Return to Teaching Code</span>
-                </button>
-              )}
-            </div>
+          {teacherMode === 'observe' && !isSplitView && (
+            <button
+              onClick={handleReturnToTeachingWorkspace}
+              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 hover:text-white transition text-xs cursor-pointer"
+            >
+              <ArrowLeft className="w-3 h-3" />
+              <span>Back to Teaching</span>
+            </button>
           )}
         </div>
       )}

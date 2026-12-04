@@ -1,223 +1,222 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CortexLogo } from '@/components/brand/CortexLogo';
 import { useClassroom } from '@/context/ClassroomContext';
 import { useFollowTeacher } from '@/context/FollowTeacherContext';
-import { 
-  Radio, 
-  Wifi, 
-  WifiOff, 
-  Settings, 
-  Eye, 
-  Compass, 
-  UserCheck, 
-  Crown,
-  Users,
-  Maximize2,
-  Minimize2,
-  Download,
-} from 'lucide-react';
+import { ClassroomModule } from '@/types/classroom';
 import { exportLectureBundle } from '@/lib/classroom/lectureExport';
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckSquare,
+  Code2,
+  Download,
+  PenTool,
+  Presentation,
+  Radio,
+  Video,
+} from 'lucide-react';
+
+interface SurfaceTab {
+  id: ClassroomModule;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const SURFACE_TABS: SurfaceTab[] = [
+  { id: 'meeting', label: 'Stage', icon: Video },
+  { id: 'code', label: 'Code Studio', icon: Code2 },
+  { id: 'whiteboard', label: 'Whiteboard', icon: PenTool },
+  { id: 'presentation', label: 'Slides', icon: Presentation },
+  { id: 'assignments', label: 'Labs', icon: CheckSquare },
+  { id: 'resources', label: 'Files', icon: BookOpen },
+];
+
+const formatElapsed = (ms: number): string => {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
 
 export const ClassroomHeader: React.FC = () => {
-  const { 
-    session, 
-    userRole, 
-    connectionStatus, 
-    setIsSettingsOpen, 
+  const {
+    classroomId,
+    session,
+    userRole,
+    activeModule,
+    setActiveModule,
+    connectionStatus,
     participants,
-    isParticipantsOpen,
-    setIsParticipantsOpen,
-    isFullscreen,
-    toggleFullscreen,
+    callJoinedAt,
     exitFullscreen,
     showToast,
   } = useClassroom();
 
-  const { followMode, teacherActivity } = useFollowTeacher();
-  const [isExporting, setIsExporting] = React.useState(false);
+  const { followMode, teacherActivity, returnToTeacher, broadcastTeacherActivity, notifyStudentNavigation } =
+    useFollowTeacher();
+
+  const [elapsedText, setElapsedText] = useState('00:00');
+  const [isExporting, setIsExporting] = useState(false);
+
+  useEffect(() => {
+    const startAt = callJoinedAt || Date.now();
+    const update = () => setElapsedText(formatElapsed(Date.now() - startAt));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [callJoinedAt]);
+
+  const handleSelectSurface = (modId: ClassroomModule) => {
+    if (userRole === 'teacher') {
+      setActiveModule(modId);
+      broadcastTeacherActivity({
+        module: modId,
+        subLocation: SURFACE_TABS.find((t) => t.id === modId)?.label,
+        timestamp: Date.now(),
+      });
+    } else {
+      notifyStudentNavigation(modId);
+      setActiveModule(modId);
+    }
+  };
 
   const handleExportNotes = async () => {
     setIsExporting(true);
     try {
-      showToast?.('Packaging lecture notes & code bundle...');
-      await exportLectureBundle({
-        session,
-        participants,
-      });
-      showToast?.('Lecture bundle downloaded successfully!');
-    } catch (err: any) {
-      console.warn('[ClassroomHeader] Export notes error:', err);
-      showToast?.('Failed to export lecture bundle');
+      showToast('Packaging lecture notes & code bundle...');
+      await exportLectureBundle({ session, participants });
+      showToast('Lecture bundle downloaded');
+    } catch {
+      showToast('Failed to export lecture bundle');
     } finally {
       setIsExporting(false);
     }
   };
 
+  const backHref = classroomId ? `/classroom/${encodeURIComponent(classroomId)}` : '/classroom';
+  const teacherTabLabel = SURFACE_TABS.find((t) => t.id === teacherActivity.module)?.label || 'Stage';
+  const statusDotColor =
+    connectionStatus === 'connected'
+      ? 'bg-emerald-400'
+      : connectionStatus === 'reconnecting'
+      ? 'bg-amber-400 animate-pulse'
+      : 'bg-red-500';
+
   return (
-    <header className="h-14 bg-bg-surface border-b border-border-subtle px-4 flex items-center justify-between select-none z-20 shrink-0">
-      {/* Brand Identity & Global Breadcrumbs */}
-      <div className="flex items-center space-x-3 min-w-0">
+    <header className="h-12 bg-[#070708] border-b border-white/[0.08] px-3 sm:px-4 flex items-center justify-between gap-3 select-none shrink-0 z-20">
+      {/* Left: Back link, Course Identity, Live Connection & Timer */}
+      <div className="flex items-center space-x-2.5 min-w-0 shrink-0">
         <Link
-          href="/"
-          onClick={() => { exitFullscreen().catch(() => {}); }}
-          className="flex items-center group transition"
-          title="Return to IDE"
+          href={backHref}
+          prefetch={false}
+          onClick={() => {
+            exitFullscreen().catch(() => {});
+          }}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
+          title="Back to Classroom"
+          aria-label="Back to Classroom"
         >
-          <CortexLogo variant="header" size="sm" />
+          <ArrowLeft className="w-4 h-4" />
         </Link>
 
-        {/* Global Navigation Breadcrumbs */}
-        <div className="flex items-center space-x-1.5 text-xs font-heading">
-          <span className="text-gray-600">/</span>
-          <Link
-            href="/"
-            onClick={() => { exitFullscreen().catch(() => {}); }}
-            className="text-gray-400 hover:text-white transition"
+        <div className="flex items-center space-x-2 min-w-0">
+          <span
+            className="text-xs font-mono font-semibold text-amber-400 tracking-wide shrink-0"
+            title={session.title}
           >
-            IDE
-          </Link>
-          <span className="text-gray-600">/</span>
-          <Link
-            href="/classroom"
-            onClick={() => { exitFullscreen().catch(() => {}); }}
-            className="text-gray-400 hover:text-[#FF9100] transition"
-            title="Return to Classroom Lobby"
-          >
-            Classroom
-          </Link>
-          <span className="text-gray-600">/</span>
-          <span className="font-mono font-bold text-xs text-[#FF9100] tracking-wider truncate max-w-[120px]" title={session.title}>
             {session.courseCode || session.id}
           </span>
-        </div>
-
-        <div className="h-4 w-px bg-border-subtle mx-1 hidden sm:block" />
-
-        {/* Title, Session Status & Participant Roster Indicator */}
-        <div className="hidden md:flex flex-col min-w-0 max-w-xs lg:max-w-md truncate">
-          <span className="text-xs font-medium text-text-main truncate" title={session.title}>
+          <span className="hidden xl:inline text-xs font-medium text-zinc-200 truncate max-w-[200px]" title={session.title}>
             {session.title}
           </span>
-          <div className="flex items-center space-x-2 text-[10px] text-text-muted">
-            <span className="inline-flex items-center space-x-1 text-[#10B981]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-              <span>Active Session</span>
-            </span>
-            <span>•</span>
-            <button
-              onClick={() => setIsParticipantsOpen(!isParticipantsOpen)}
-              className="inline-flex items-center space-x-1 text-text-muted hover:text-white transition"
-              title="Click to view participant roster"
-            >
-              <Users className="w-3 h-3 text-[#A855F7]" />
-              <span>{participants?.length ?? 0} participant{(participants?.length ?? 0) !== 1 ? 's' : ''}</span>
-            </button>
-          </div>
         </div>
-      </div>
 
-      {/* Center: Realtime Broadcast / Follow Teacher Status */}
-      <div className="hidden md:flex items-center space-x-2 whitespace-nowrap">
-        {userRole === 'teacher' ? (
-          <div className="flex items-center space-x-2 px-2.5 py-1 rounded-full bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100] text-xs font-medium shadow-glow-primary">
-            <Radio className="w-3.5 h-3.5 animate-pulse" />
-            <span className="tracking-wide">Broadcasting Surface</span>
-            <span className="text-[10px] font-mono opacity-80 uppercase px-1 rounded bg-[#FF9100]/20">
-              {teacherActivity.module}
-            </span>
-          </div>
-        ) : followMode === 'following' ? (
-          <div className="flex items-center space-x-2 px-2.5 py-1 rounded-full bg-[#10B981]/10 border border-[#10B981]/30 text-[#10B981] text-xs font-medium">
-            <Eye className="w-3.5 h-3.5" />
-            <span>Following Teacher</span>
-            <span className="text-[10px] font-mono opacity-80 uppercase px-1 rounded bg-[#10B981]/20">
-              {teacherActivity.module}
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center space-x-2 px-2.5 py-1 rounded-full bg-[#EAB308]/10 border border-[#EAB308]/40 text-[#EAB308] text-xs">
-            <Compass className="w-3.5 h-3.5 text-[#EAB308]" />
-            <span className="font-medium">Independent Mode</span>
-          </div>
-        )}
-      </div>
+        <span className="h-3.5 w-px bg-white/[0.08] hidden sm:inline-block" />
 
-      {/* Right: Authenticated Role Indicator, Connection State & Settings */}
-      <div className="flex items-center space-x-3">
-        {/* Connection status badge */}
-        <div 
-          className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-bg-secondary border border-border-subtle text-[11px]"
-          title={`Connection: ${connectionStatus}`}
+        <div
+          className="hidden sm:inline-flex items-center space-x-1.5 text-[11px] text-zinc-400 tabular-nums"
+          title={`Signaling status: ${connectionStatus}`}
         >
-          {connectionStatus === 'connected' ? (
-            <>
-              <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
-              <Wifi className="w-3 h-3 text-[#10B981]" />
-              <span className="text-text-secondary hidden lg:inline">Connected</span>
-            </>
-          ) : (
-            <>
-              <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
-              <WifiOff className="w-3 h-3 text-[#EF4444]" />
-              <span className="text-[#EF4444]">Reconnecting</span>
-            </>
-          )}
+          <span className={`w-1.5 h-1.5 rounded-full ${statusDotColor}`} />
+          <span>{connectionStatus === 'connected' ? elapsedText : connectionStatus === 'reconnecting' ? 'Reconnecting' : 'Offline'}</span>
         </div>
+      </div>
 
-        {/* Verified User Role Indicator (Derived strictly from session authentication) */}
-        {userRole === 'teacher' ? (
-          <div 
-            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 text-xs font-semibold text-[#FF9100]"
-            title="Authenticated Session Role: Instructor"
+      {/* Center: Clean Surface Switcher (Glowing Amber Underline) */}
+      <nav
+        aria-label="Live Class Surfaces"
+        className="flex items-center space-x-1 h-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"
+      >
+        {SURFACE_TABS.map(({ id, label, icon: Icon }) => {
+          const isActive = activeModule === id;
+          const isTeacherHere = teacherActivity.module === id;
+
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => handleSelectSurface(id)}
+              className={
+                isActive
+                  ? 'relative flex items-center space-x-1.5 px-3 h-12 whitespace-nowrap shrink-0 text-[13.5px] font-semibold tracking-[-0.01em] text-amber-400 cursor-pointer'
+                  : 'group flex items-center space-x-1.5 px-3 h-8 whitespace-nowrap shrink-0 rounded-lg text-[13.5px] font-medium tracking-[-0.01em] text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] transition-colors cursor-pointer'
+              }
+            >
+              <Icon
+                className={
+                  isActive
+                    ? 'w-4 h-4 shrink-0 text-amber-400'
+                    : 'w-4 h-4 shrink-0 text-zinc-500 group-hover:text-zinc-300 transition-colors'
+                }
+              />
+              <span>{label}</span>
+
+              {userRole === 'student' && isTeacherHere && !isActive && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"
+                  title={`Instructor is on ${label}`}
+                />
+              )}
+
+              {isActive && (
+                <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.75)]" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Right: Sync Status CTA & Export Notes */}
+      <div className="flex items-center space-x-2 shrink-0">
+        {userRole === 'student' && followMode === 'independent' && (
+          <button
+            type="button"
+            onClick={returnToTeacher}
+            className="inline-flex items-center space-x-1.5 h-8 px-3 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-amber-300 text-xs font-medium transition cursor-pointer"
+            title={`Jump back to instructor's active surface (${teacherTabLabel})`}
           >
-            <Crown className="w-3.5 h-3.5 text-[#FF9100]" />
-            <span>Instructor</span>
-          </div>
-        ) : (
-          <div 
-            className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-bg-secondary border border-border text-xs text-[#A1A1AA]"
-            title="Authenticated Session Role: Student"
-          >
-            <UserCheck className="w-3.5 h-3.5 text-[#10B981]" />
-            <span>Student</span>
-          </div>
+            <Radio className="w-3 h-3 animate-pulse" />
+            <span className="hidden md:inline">Follow {teacherTabLabel}</span>
+            <span className="md:hidden">Sync</span>
+          </button>
         )}
 
-        {/* Unified Notes Exporter */}
         <button
+          type="button"
           onClick={handleExportNotes}
           disabled={isExporting}
-          className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-border-subtle bg-bg-secondary hover:bg-bg-tertiary text-text-secondary hover:text-white transition text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9100] disabled:opacity-50"
-          title="Download Complete Lecture Notes & Code Bundle (ZIP)"
-          aria-label="Download Complete Lecture Notes and Code Bundle"
+          className="inline-flex items-center space-x-1.5 h-8 px-3 rounded-full bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-white text-xs font-medium transition disabled:opacity-50 cursor-pointer"
+          title="Download lecture notes & code bundle"
+          aria-label="Export lecture bundle"
         >
-          <Download className="w-3.5 h-3.5 text-[#FF9100]" />
-          <span className="hidden sm:inline">{isExporting ? 'Exporting...' : 'Export Notes'}</span>
-        </button>
-
-        {/* Fullscreen Toggle */}
-        <button
-          onClick={toggleFullscreen}
-          className={`p-1.5 rounded-lg border transition focus-ring ${
-            isFullscreen
-              ? 'bg-[#FF9100]/20 border-[#FF9100]/40 text-[#FF9100]'
-              : 'bg-bg-secondary hover:bg-bg-tertiary border-border-subtle text-text-secondary hover:text-text-main'
-          }`}
-          title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-        >
-          {isFullscreen ? <Minimize2 className="w-4 h-4 text-[#FF9100]" /> : <Maximize2 className="w-4 h-4" />}
-        </button>
-
-        {/* Hardware Audio & Video Device Settings */}
-        <button
-          onClick={() => setIsSettingsOpen(true)}
-          className="p-1.5 rounded-lg bg-bg-secondary hover:bg-bg-tertiary border border-border-subtle text-text-secondary hover:text-text-main transition focus-ring"
-          title="Audio & Video Settings"
-          aria-label="Audio and Video Settings"
-        >
-          <Settings className="w-4 h-4" />
+          <Download className="w-3.5 h-3.5 text-zinc-400" />
+          <span className="hidden lg:inline">{isExporting ? 'Exporting...' : 'Export Notes'}</span>
         </button>
       </div>
     </header>

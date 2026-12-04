@@ -136,6 +136,11 @@ export interface JoinClassroomPayload {
   requestedRole: UserRole;
   participantName: string;
   joinToken?: string;
+  isMuted?: boolean;
+  isVideoOff?: boolean;
+  isScreenSharing?: boolean;
+  isHandRaised?: boolean;
+  currentModule?: ClassroomModule;
 }
 
 export interface ActiveParticipantSummary {
@@ -143,6 +148,11 @@ export interface ActiveParticipantSummary {
   name: string;
   role: UserRole;
   connectedAt: number;
+  isMuted?: boolean;
+  isVideoOff?: boolean;
+  isScreenSharing?: boolean;
+  isHandRaised?: boolean;
+  currentModule?: ClassroomModule;
 }
 
 export interface JoinAcceptedPayload {

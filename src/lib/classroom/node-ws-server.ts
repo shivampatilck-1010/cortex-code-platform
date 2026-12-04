@@ -57,6 +57,11 @@ interface ClientMeta {
   msgCount: number;
   windowStart: number;
   joinedAt: number;
+  isMuted: boolean;
+  isVideoOff: boolean;
+  isScreenSharing: boolean;
+  isHandRaised: boolean;
+  currentModule: string;
   unregisterRealtime?: () => void;
 }
 
@@ -66,11 +71,25 @@ const roomPublishedTeacherFiles = new Map<string, any[]>();
 const roomPublishedActiveFileId = new Map<string, string>();
 const roomObservedSubscriptions = new Map<string, Map<string, string>>(); // room -> (teacherId -> studentId)
 const roomStudentWorkspaces = new Map<string, Map<string, { files: any[]; activeFileId: string; timestamp: number }>>();
+const roomChatHistory = new Map<string, Array<{
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderRole: string;
+  text: string;
+  timestamp: number;
+  isAnnouncement?: boolean;
+}>>();
+const roomActiveTeacherModule = new Map<string, string>();
+const roomPermissions = new Map<string, Record<string, boolean>>();
 
 const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_MUTE_ALL',
   'TEACHER_STOP_ALL_CAMERAS',
   'TEACHER_MUTE_STUDENT',
+  'TEACHER_STOP_CAMERA',
+  'LOWER_ALL_HANDS',
+  'TEACHER_END_SESSION',
   'TEACHER_REQUEST_CAMERA',
   'TEACHER_REQUEST_UNMUTE',
   'PERMISSIONS_UPDATED',
@@ -86,6 +105,7 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_STOP_BROADCAST',
   'TEACHER_CODE_BROADCAST',
   'TEACHER_SHARE_OUTPUT',
+  'TEACHER_SURFACE_BROADCAST',
   'OBSERVE_STUDENT_SUBSCRIBE',
   'OBSERVE_STUDENT_UNSUBSCRIBE',
 ]);
@@ -205,6 +225,9 @@ export async function ensureNodeWsServer(desiredPort = 3002): Promise<number | n
   }
 
   try {
+    if (!process.env.WS_NO_BUFFER_UTIL) {
+      process.env.WS_NO_BUFFER_UTIL = '1';
+    }
     const { WebSocketServer } = await import('ws');
 
     let actualPort = desiredPort;
@@ -228,7 +251,7 @@ export async function ensureNodeWsServer(desiredPort = 3002): Promise<number | n
       res.end();
     });
 
-    const wss = new WebSocketServer({ server: httpServer, maxPayload: 65536 });
+    const wss = new WebSocketServer({ server: httpServer, maxPayload: 524288 });
     wss.on('error', () => {});
 
     await new Promise<void>((resolve, reject) => {
@@ -255,7 +278,7 @@ export async function ensureNodeWsServer(desiredPort = 3002): Promise<number | n
           fallbackServer.listen(0, () => {
             const addr = fallbackServer.address();
             actualPort = typeof addr === 'object' && addr?.port ? addr.port : 3003;
-            const fallbackWss = new WebSocketServer({ server: fallbackServer, maxPayload: 65536 });
+            const fallbackWss = new WebSocketServer({ server: fallbackServer, maxPayload: 524288 });
             globalThis.__cortex_node_ws_port = actualPort;
             globalThis.__cortex_node_ws_server = fallbackWss;
             globalThis.__cortex_node_http_server = fallbackServer;
@@ -319,9 +342,94 @@ function setupSocketHandlers(wss: any) {
       msgCount: 0,
       windowStart: Date.now(),
       joinedAt: Date.now(),
+      isMuted: true,
+      isVideoOff: true,
+      isScreenSharing: false,
+      isHandRaised: false,
+      currentModule: 'meeting',
     };
 
     connectedClients.add(clientMeta);
+
+    // Attach WebSocket event handlers synchronously BEFORE any awaits or SERVER_HELLO
+    // so early frames like JOIN_CLASSROOM are never missed during async auth lookups.
+    ws.on('pong', () => {
+      clientMeta.isAlive = true;
+    });
+
+    ws.on('message', (data: any) => {
+      try {
+        const now = Date.now();
+        if (now - clientMeta.windowStart > 1000) {
+          clientMeta.windowStart = now;
+          clientMeta.msgCount = 0;
+        }
+        clientMeta.msgCount++;
+        if (clientMeta.msgCount > 500) {
+          sendProtocolError(ws, 'RATE_LIMITED', 'Message rate limit exceeded. Please throttle sending.', clientMeta.classroomId || 'system');
+          return;
+        }
+
+        const rawStr = data.toString('utf-8');
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(rawStr);
+        } catch {
+          sendProtocolError(ws, 'MALFORMED_JSON', 'Could not parse message as JSON', clientMeta.classroomId || 'system');
+          return;
+        }
+
+        handleClientMessage(clientMeta, parsed);
+      } catch (err) {
+        console.error('[NodeWSServer] Message error', err);
+      }
+    });
+
+    ws.on('close', () => {
+      connectedClients.delete(clientMeta);
+      if (clientMeta.unregisterRealtime) {
+        clientMeta.unregisterRealtime();
+      }
+
+      if (clientMeta.classroomId && clientMeta.participantId) {
+        realtimeCoordinator.broadcast(
+          clientMeta.classroomId,
+          'student.left',
+          {
+            userId: clientMeta.participantId,
+            userName: clientMeta.participantName,
+            onlineCount: realtimeCoordinator.getOnlineCount(clientMeta.classroomId),
+          },
+          { id: clientMeta.participantId, name: clientMeta.participantName }
+        );
+
+        const leaveMsg = JSON.stringify({
+          version: '1.0',
+          messageId: 'leave-' + crypto.randomUUID(),
+          type: 'PARTICIPANT_LEFT',
+          sessionId: clientMeta.classroomId,
+          timestamp: Date.now(),
+          payload: {
+            participantId: clientMeta.participantId,
+            name: clientMeta.participantName,
+          },
+        });
+
+        connectedClients.forEach((other) => {
+          if (
+            other !== clientMeta &&
+            (other.classroomId === clientMeta.classroomId || other.roomId === clientMeta.classroomId) &&
+            other.ws.readyState === 1
+          ) {
+            try { other.ws.send(leaveMsg); } catch {}
+          }
+        });
+      }
+    });
+
+    ws.on('error', (err: any) => {
+      console.error('[NodeWSServer] Socket error', err);
+    });
 
     // Immediately emit SERVER_HELLO handshake (supports Live Class protocol)
     sendJson(ws, {
@@ -401,87 +509,6 @@ function setupSocketHandlers(wss: any) {
         }
       }
     }
-
-    ws.on('pong', () => {
-      clientMeta.isAlive = true;
-    });
-
-    ws.on('message', (data: any) => {
-      try {
-        // Rate limiting: 50 messages / sec
-        const now = Date.now();
-        if (now - clientMeta.windowStart > 1000) {
-          clientMeta.windowStart = now;
-          clientMeta.msgCount = 0;
-        }
-        clientMeta.msgCount++;
-        if (clientMeta.msgCount > 50) {
-          sendProtocolError(ws, 'RATE_LIMITED', 'Message rate limit exceeded. Please throttle sending.', clientMeta.classroomId || 'system');
-          return;
-        }
-
-        const rawStr = data.toString('utf-8');
-        let parsed: any = null;
-        try {
-          parsed = JSON.parse(rawStr);
-        } catch {
-          sendProtocolError(ws, 'MALFORMED_JSON', 'Could not parse message as JSON', clientMeta.classroomId || 'system');
-          return;
-        }
-
-        handleClientMessage(clientMeta, parsed);
-      } catch (err) {
-        console.error('[NodeWSServer] Message error', err);
-      }
-    });
-
-    ws.on('close', () => {
-      connectedClients.delete(clientMeta);
-      if (clientMeta.unregisterRealtime) {
-        clientMeta.unregisterRealtime();
-      }
-
-      if (clientMeta.classroomId && clientMeta.participantId) {
-        // Platform event
-        realtimeCoordinator.broadcast(
-          clientMeta.classroomId,
-          'student.left',
-          {
-            userId: clientMeta.participantId,
-            userName: clientMeta.participantName,
-            onlineCount: realtimeCoordinator.getOnlineCount(clientMeta.classroomId),
-          },
-          { id: clientMeta.participantId, name: clientMeta.participantName }
-        );
-
-        // Live Class protocol event
-        const leaveMsg = JSON.stringify({
-          version: '1.0',
-          messageId: 'leave-' + crypto.randomUUID(),
-          type: 'PARTICIPANT_LEFT',
-          sessionId: clientMeta.classroomId,
-          timestamp: Date.now(),
-          payload: {
-            participantId: clientMeta.participantId,
-            name: clientMeta.participantName,
-          },
-        });
-
-        connectedClients.forEach((other) => {
-          if (
-            other !== clientMeta &&
-            (other.classroomId === clientMeta.classroomId || other.roomId === clientMeta.classroomId) &&
-            other.ws.readyState === 1
-          ) {
-            try { other.ws.send(leaveMsg); } catch {}
-          }
-        });
-      }
-    });
-
-    ws.on('error', (err: any) => {
-      console.error('[NodeWSServer] Socket error', err);
-    });
   });
 }
 
@@ -560,13 +587,18 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         const participantId = verified.userId;
         const finalName = (participantName && typeof participantName === 'string' && participantName.trim())
           ? participantName.trim().slice(0, 50)
-          : (verified as any).name || 'Participant';
+          : verified.userName || 'Participant';
 
         client.classroomId = targetSessionId;
         client.roomId = targetSessionId;
         client.participantId = participantId;
         client.participantRole = authoritativeRole;
         client.participantName = finalName;
+        if (typeof payload?.isMuted === 'boolean') client.isMuted = payload.isMuted;
+        if (typeof payload?.isVideoOff === 'boolean') client.isVideoOff = payload.isVideoOff;
+        if (typeof payload?.isScreenSharing === 'boolean') client.isScreenSharing = payload.isScreenSharing;
+        if (typeof payload?.isHandRaised === 'boolean') client.isHandRaised = payload.isHandRaised;
+        if (typeof payload?.currentModule === 'string') client.currentModule = payload.currentModule;
 
         // Build list of active participants in the room
         const activeParticipants = Array.from(connectedClients)
@@ -576,6 +608,11 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
             name: c.participantName,
             role: c.participantRole,
             connectedAt: c.joinedAt,
+            isMuted: c.isMuted,
+            isVideoOff: c.isVideoOff,
+            isScreenSharing: c.isScreenSharing,
+            isHandRaised: c.isHandRaised,
+            currentModule: c.currentModule,
           }));
 
         // Send JOIN_ACCEPTED to caller
@@ -597,6 +634,54 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         const bState = roomBroadcastState.get(targetSessionId) || 'stopped';
         const pubFiles = roomPublishedTeacherFiles.get(targetSessionId) || [];
         const pubFileId = roomPublishedActiveFileId.get(targetSessionId) || '';
+        const roomPerms = {
+          allowStudentMicrophone: true,
+          allowStudentCamera: true,
+          allowStudentScreenShare: true,
+          allowStudentChat: true,
+          allowIndependentMode: true,
+          ...(roomPermissions.get(targetSessionId) || {}),
+        };
+
+        // Send SESSION_HYDRATION_SNAPSHOT for late joiners
+        sendJson(client.ws, {
+          version: '1.0',
+          messageId: 'snap-' + Date.now(),
+          type: 'SESSION_HYDRATION_SNAPSHOT',
+          sessionId: targetSessionId,
+          senderId: 'server',
+          timestamp: Date.now(),
+          payload: {
+            sessionId: targetSessionId,
+            sequence: 0,
+            timestamp: Date.now(),
+            code: {
+              broadcastState: bState,
+              activeFileId: pubFileId,
+              files: (bState === 'broadcasting' || bState === 'paused') ? pubFiles : [],
+              output: null,
+            },
+            whiteboard: { version: 1, activePageIndex: 0, pages: [] },
+            presentation: { isPresenting: false, activeSlideIndex: 0, laserActive: false },
+            presence: {
+              activeParticipants: activeParticipants.map((ap) => ({
+                userId: ap.id,
+                name: ap.name,
+                role: ap.role,
+                connectedAt: ap.connectedAt,
+                isMuted: ap.isMuted,
+                isVideoOff: ap.isVideoOff,
+                isScreenSharing: ap.isScreenSharing,
+                isHandRaised: ap.isHandRaised,
+                currentModule: ap.currentModule,
+                connectionStatus: 'connected',
+              })),
+            },
+            permissions: roomPerms,
+            chatMessages: (roomChatHistory.get(targetSessionId) || []).slice(-50),
+            activeTeacherModule: roomActiveTeacherModule.get(targetSessionId) || 'meeting',
+          },
+        });
 
         sendJson(client.ws, {
           version: '1.0',
@@ -626,6 +711,11 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               id: participantId,
               name: finalName,
               role: authoritativeRole,
+              isMuted: client.isMuted,
+              isVideoOff: client.isVideoOff,
+              isScreenSharing: client.isScreenSharing,
+              isHandRaised: client.isHandRaised,
+              currentModule: client.currentModule,
             },
           },
         });
@@ -924,12 +1014,105 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           return;
         }
 
+        // Targeted unicast routing for WebRTC signaling
+        if (eventName === 'WEBRTC_OFFER' || eventName === 'WEBRTC_ANSWER' || eventName === 'WEBRTC_ICE_CANDIDATE') {
+          const targetUserId = payload?.data?.targetUserId || payload?.targetUserId;
+          if (targetUserId && typeof targetUserId === 'string' && targetUserId !== client.participantId) {
+            const unicastEnvelope = JSON.stringify({
+              version: '1.0',
+              messageId: 'sig-' + crypto.randomUUID(),
+              type: 'CLASSROOM_EVENT',
+              sessionId: client.classroomId,
+              senderId: client.participantId,
+              senderRole: client.participantRole,
+              timestamp: Date.now(),
+              payload,
+            });
+            connectedClients.forEach((other) => {
+              if (
+                other.participantId === targetUserId &&
+                (other.classroomId === client.classroomId || other.roomId === client.classroomId) &&
+                other.ws.readyState === 1
+              ) {
+                try { other.ws.send(unicastEnvelope); } catch {}
+              }
+            });
+          }
+          return;
+        }
+
+        // Track live presence media state and chat history
+        if (eventName === 'PARTICIPANT_MEDIA_CHANGED' && payload?.data) {
+          if (typeof payload.data.isMuted === 'boolean') client.isMuted = payload.data.isMuted;
+          if (typeof payload.data.isVideoOff === 'boolean') client.isVideoOff = payload.data.isVideoOff;
+          if (typeof payload.data.isScreenSharing === 'boolean') client.isScreenSharing = payload.data.isScreenSharing;
+          if (typeof payload.data.isHandRaised === 'boolean') client.isHandRaised = payload.data.isHandRaised;
+        } else if (eventName === 'HAND_RAISED' && payload?.data) {
+          if (typeof payload.data.isRaised === 'boolean') client.isHandRaised = payload.data.isRaised;
+        } else if (eventName === 'SCREEN_SHARE_CHANGED' && payload?.data) {
+          if (typeof payload.data.isScreenSharing === 'boolean') client.isScreenSharing = payload.data.isScreenSharing;
+        } else if (eventName === 'MODULE_CHANGED' && payload?.data) {
+          if (typeof payload.data.currentModule === 'string') {
+            client.currentModule = payload.data.currentModule;
+            if (client.participantRole === 'teacher' || client.participantRole === 'admin') {
+              roomActiveTeacherModule.set(client.classroomId, payload.data.currentModule);
+            }
+          }
+        } else if (eventName === 'TEACHER_SURFACE_BROADCAST' && payload?.data?.module) {
+          roomActiveTeacherModule.set(client.classroomId, payload.data.module);
+        } else if (eventName === 'LOWER_ALL_HANDS') {
+          connectedClients.forEach((other) => {
+            if (other.classroomId === client.classroomId) other.isHandRaised = false;
+          });
+        } else if (eventName === 'TEACHER_MUTE_ALL') {
+          connectedClients.forEach((other) => {
+            if (other.classroomId === client.classroomId && other.participantRole === 'student') other.isMuted = true;
+          });
+        } else if (eventName === 'TEACHER_STOP_ALL_CAMERAS') {
+          connectedClients.forEach((other) => {
+            if (other.classroomId === client.classroomId && other.participantRole === 'student') other.isVideoOff = true;
+          });
+        } else if (eventName === 'PERMISSIONS_UPDATED' && payload?.data) {
+          const prevPerms = roomPermissions.get(client.classroomId) || {};
+          roomPermissions.set(client.classroomId, { ...prevPerms, ...payload.data });
+        } else if (eventName === 'CHAT_MESSAGE' && payload?.data) {
+          const currentPerms = roomPermissions.get(client.classroomId) || {};
+          const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+          if (!isInstructor && currentPerms.allowStudentChat === false) {
+            sendProtocolError(client.ws, 'FORBIDDEN_EVENT', 'Chat is currently disabled by the instructor.', client.classroomId);
+            return;
+          }
+          const rawText = typeof payload.data.text === 'string' ? payload.data.text.trim().slice(0, 2000) : '';
+          if (!rawText) return;
+          const chatEntry = {
+            id: typeof payload.data.id === 'string' && payload.data.id ? payload.data.id : `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            senderId: client.participantId,
+            senderName: client.participantName,
+            senderRole: client.participantRole,
+            text: rawText,
+            timestamp: Date.now(),
+            isAnnouncement: Boolean(isInstructor && payload.data.isAnnouncement),
+          };
+          payload.data.id = chatEntry.id;
+          payload.data.senderId = chatEntry.senderId;
+          payload.data.senderName = chatEntry.senderName;
+          payload.data.senderRole = chatEntry.senderRole;
+          payload.data.timestamp = chatEntry.timestamp;
+          payload.data.text = chatEntry.text;
+          payload.data.isAnnouncement = chatEntry.isAnnouncement;
+          const history = roomChatHistory.get(client.classroomId) || [];
+          history.push(chatEntry);
+          roomChatHistory.set(client.classroomId, history.slice(-50));
+        }
+
         // Broadcast to all other peers in the room
         const broadcastEnvelope = JSON.stringify({
           version: '1.0',
           messageId: 'evt-' + crypto.randomUUID(),
           type: 'CLASSROOM_EVENT',
           sessionId: client.classroomId,
+          senderId: client.participantId,
+          senderRole: client.participantRole,
           timestamp: Date.now(),
           payload,
         });

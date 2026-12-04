@@ -15,7 +15,13 @@ export interface IceServerResult {
 }
 
 const PUBLIC_STUN_SERVERS: RTCIceServerConfig[] = [
-  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  {
+    urls: [
+      'stun:stun.cloudflare.com:3478',
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+    ],
+  },
 ];
 
 /**
