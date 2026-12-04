@@ -674,6 +674,8 @@ export class ClassroomRoomDO {
 
   async webSocketMessage(ws: any, message: string | ArrayBuffer): Promise<void> {
     try {
+      if (this.env) { setEnv(this.env); }
+      await this.ensureInitialized();
       const meta = this.getSessionMeta(ws);
       if (!meta) return;
 
@@ -766,6 +768,8 @@ export class ClassroomRoomDO {
   }
 
   async webSocketClose(ws: any, code: number, reason: string, wasClean: boolean): Promise<void> {
+    if (this.env) { setEnv(this.env); }
+    await this.ensureInitialized();
     const meta = this.getSessionMeta(ws);
     this.sessions.delete(ws);
     if (!meta) return;

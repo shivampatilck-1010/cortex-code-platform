@@ -65,10 +65,32 @@ export class ClassroomRealtimeClient {
       this.allEventListeners.add(options.onEvent);
     }
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.handleWindowOnline);
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+
     if (options.autoConnect !== false) {
       this.connect();
     }
   }
+
+  private handleWindowOnline = () => {
+    if (this.isExplicitlyClosed || this.simulatedOffline) return;
+    if (this.state === 'DISCONNECTED' || this.state === 'RECONNECTING') {
+      this.reconnectAttempt = 0;
+      this.connect();
+    }
+  };
+
+  private handleVisibilityChange = () => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (this.isExplicitlyClosed || this.simulatedOffline) return;
+    if (this.state === 'DISCONNECTED') {
+      this.reconnectAttempt = 0;
+      this.connect();
+    }
+  };
 
   public getState(): ConnectionState {
     return this.state;
@@ -118,6 +140,9 @@ export class ClassroomRealtimeClient {
     }
 
     this.isExplicitlyClosed = false;
+    if (this.state === 'DISCONNECTED') {
+      this.reconnectAttempt = 0;
+    }
     this.clearTimers();
     const generation = ++this.connectionGeneration;
 
@@ -146,7 +171,7 @@ export class ClassroomRealtimeClient {
           try { socket.close(); } catch {}
           this.handleDisconnect();
         }
-      }, 4000);
+      }, 8000);
 
       this.ws.onopen = () => {
         if (generation !== this.connectionGeneration || socket !== this.ws) {
@@ -481,6 +506,10 @@ export class ClassroomRealtimeClient {
     this.isExplicitlyClosed = true;
     this.connectionGeneration += 1;
     this.clearTimers();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.handleWindowOnline);
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
     if (this.ws) {
       try { this.ws.close(); } catch {}
       this.ws = null;

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { ClassroomMessage, ClassroomMemberRole } from '@/lib/classroom/models';
+import { realtimeCoordinator } from '@/lib/classroom/realtime';
+import { getEnv } from '@/lib/env';
 
 export async function GET(
   req: NextRequest,
@@ -55,7 +57,7 @@ export async function POST(
     }
 
     const body = await req.json();
-    const { content, recipientType, recipientId, attachments } = body;
+    const { id: clientMsgId, content, recipientType, recipientId } = body;
 
     if (!content || !content.trim()) {
       return NextResponse.json({ error: 'Message content is required' }, { status: 400 });
@@ -73,8 +75,13 @@ export async function POST(
     const role: ClassroomMemberRole =
       (member?.role as ClassroomMemberRole) || (user.role === 'teacher' ? 'teacher' : 'student');
 
+    const safeClientId =
+      typeof clientMsgId === 'string' && /^msg_[a-zA-Z0-9_]{6,48}$/.test(clientMsgId)
+        ? clientMsgId
+        : null;
+
     const message: ClassroomMessage = {
-      id: `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      id: safeClientId || `msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       classroomId: id,
       senderId: user.id,
       senderName: user.name,
@@ -88,8 +95,45 @@ export async function POST(
 
     await classroomDb.createMessage(message);
 
-    // Real-time delivery is handled by the Durable Object WebSocket broadcast.
-    // This API route only needs to persist the message to D1.
+    // Broadcast message.created to Durable Object (Cloudflare Workers) and Node fallback
+    const normClassroomId = id.toUpperCase().trim();
+    const eventId = `evt_msg_${message.id}`;
+    let broadcastedViaDo = false;
+
+    try {
+      const env = getEnv();
+      if (env?.CLASSROOM_ROOM_DO) {
+        const doId = env.CLASSROOM_ROOM_DO.idFromName(normClassroomId);
+        const stub = env.CLASSROOM_ROOM_DO.get(doId);
+        await stub.fetch('https://internal/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'broadcast',
+            id: eventId,
+            classroomId: normClassroomId,
+            eventType: 'message.created',
+            actor: { id: user.id, name: user.name },
+            payload: { message },
+          }),
+        });
+        broadcastedViaDo = true;
+      }
+    } catch {
+      // Non-Cloudflare runtime falls through to local RealtimeCoordinator
+    }
+
+    if (!broadcastedViaDo) {
+      realtimeCoordinator
+        .broadcast(
+          normClassroomId,
+          'message.created',
+          { message },
+          { id: user.id, name: user.name },
+          eventId
+        )
+        .catch(() => {});
+    }
 
     return NextResponse.json({ success: true, message });
   } catch (err: any) {
