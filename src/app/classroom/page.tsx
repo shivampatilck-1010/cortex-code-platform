@@ -30,9 +30,10 @@ import {
   Lock, 
   UserCheck, 
   AlertTriangle,
-  Radio,
+  ClipboardCheck,
+  Folder,
+  FolderKanban,
   SlidersHorizontal,
-  FolderOpen,
   Wifi,
   WifiOff,
   Bell,
@@ -65,6 +66,7 @@ import { ResourceBranchingCard } from '@/components/classroom/ResourceBranchingC
 import { TeamsTab } from '@/components/classroom/teams/TeamsTab';
 import { ExaminationsTab } from '@/components/classroom/exams/ExaminationsTab';
 import { NotificationCenter } from '@/components/classroom/NotificationCenter';
+import { ClassroomNav, ClassroomTab } from '@/components/classroom/ClassroomNav';
 import { 
   useClassroomFullscreen, 
   requestBrowserFullscreen, 
@@ -106,16 +108,6 @@ export default function ClassroomHubPage() {
   });
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const tabsContainerRef = useRef<HTMLDivElement>(null);
-
-  const scrollTabs = (direction: 'left' | 'right') => {
-    if (tabsContainerRef.current) {
-      tabsContainerRef.current.scrollBy({
-        left: direction === 'left' ? -220 : 220,
-        behavior: 'smooth',
-      });
-    }
-  };
 
   const handleExitToIDE = async () => {
     await hookExitToIDE();
@@ -214,6 +206,27 @@ export default function ClassroomHubPage() {
   const [members, setMembers] = useState<ClassroomMember[]>([]);
     const [liveSession, setLiveSession] = useState<LiveClassSession | null>(null);
   const [resources, setResources] = useState<ClassroomResource[]>([]);
+  const classroomTabs = useMemo<ClassroomTab[]>(() => {
+    const baseTabs: ClassroomTab[] = [
+      { id: 'stream', label: 'Stream', icon: MessageSquare },
+      { id: 'people', label: 'People', icon: Users },
+      { id: 'assignments', label: 'Assignments', icon: FileText },
+      { id: 'examinations', label: 'Examinations', icon: ClipboardCheck },
+      { id: 'teams', label: 'Project Teams', icon: FolderKanban },
+      { id: 'grades', label: 'Grades & Feedback', icon: Award },
+      { id: 'resources', label: 'Resources', icon: Folder, count: resources?.length ?? 0 },
+      { id: 'leaderboard', label: 'Leaderboard', icon: Flame },
+    ];
+
+    if (currentUserRole === 'teacher') {
+      baseTabs.push(
+        { id: 'analytics', label: 'Teacher Analytics', icon: BarChart2 },
+        { id: 'settings', label: 'Class Settings', icon: SettingsIcon },
+      );
+    }
+
+    return baseTabs;
+  }, [resources?.length, currentUserRole]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [analytics, setAnalytics] = useState<ClassroomAnalytics | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -1751,229 +1764,18 @@ export default function ClassroomHubPage() {
           {selectedClassroom ? (
             <main className="flex-1 flex flex-col min-w-0 min-h-0">
 
-              {/* Top Navigation Tabs - Responsive Scroll Strip with Zero Page Overflow */}
-              <div className="h-11 sm:h-12 bg-[#0A0A0A]/90 backdrop-blur-md border-b border-[#262832] px-2 sm:px-4 flex items-center justify-between shrink-0 relative z-10 w-full max-w-full overflow-hidden">
-                {/* Scroll Left Button (desktop/touch affordance) */}
-                <button
-                  type="button"
-                  onClick={() => scrollTabs('left')}
-                  className="p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-[#1a1c22] transition shrink-0 hidden sm:flex items-center justify-center mr-1"
-                  title="Scroll tabs left"
-                  aria-label="Scroll tabs left"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-
-                {/* Scrollable Tab Track */}
-                <div
-                  ref={tabsContainerRef}
-                  role="tablist"
-                  aria-label="Classroom sections"
-                  className="flex items-center gap-1.5 overflow-x-auto scrollbar-none scrollbar-hide scroll-smooth min-w-0 flex-1 py-1"
-                >
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'stream'}
-                    onClick={(e) => {
-                      setActiveTab('stream');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'stream'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Stream</span>
-                  </button>
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'people'}
-                    onClick={(e) => {
-                      setActiveTab('people');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'people'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <Users className="w-3.5 h-3.5" />
-                    <span>People</span>
-                  </button>
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'assignments'}
-                    onClick={(e) => {
-                      setActiveTab('assignments');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'assignments'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Assignments</span>
-                  </button>
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'examinations'}
-                    onClick={(e) => {
-                      setActiveTab('examinations');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'examinations'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <Award className="w-3.5 h-3.5 text-[#FF9100]" />
-                    <span>Examinations</span>
-                  </button>
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'teams'}
-                    onClick={(e) => {
-                      setActiveTab('teams');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'teams'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <Users className="w-3.5 h-3.5 text-[#FF9100]" />
-                    <span>Project Teams</span>
-                  </button>
-
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'grades'}
-                    onClick={(e) => {
-                      setActiveTab('grades');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'grades'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <Award className="w-3.5 h-3.5" />
-                    <span>Grades & Feedback</span>
-                  </button>
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'resources'}
-                    onClick={(e) => {
-                      setActiveTab('resources');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'resources'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                    <span>Resources ({(resources?.length ?? 0)})</span>
-                  </button>
-
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === 'leaderboard'}
-                    onClick={(e) => {
-                      setActiveTab('leaderboard');
-                      e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                    }}
-                    className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                      activeTab === 'leaderboard'
-                        ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                    }`}
-                  >
-                    <Flame className="w-3.5 h-3.5" />
-                    <span>Leaderboard</span>
-                  </button>
-
-                  {currentUserRole === 'teacher' && (
-                    <button
-                      role="tab"
-                      aria-selected={activeTab === 'analytics'}
-                      onClick={(e) => {
-                        setActiveTab('analytics');
-                        e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                      }}
-                      className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                        activeTab === 'analytics'
-                          ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                          : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                      }`}
-                    >
-                      <BarChart2 className="w-3.5 h-3.5" />
-                      <span>Teacher Analytics</span>
-                    </button>
-                  )}
-
-                  {currentUserRole === 'teacher' && (
-                    <button
-                      role="tab"
-                      aria-selected={activeTab === 'settings'}
-                      onClick={(e) => {
-                        setActiveTab('settings');
-                        e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                      }}
-                      className={`h-8 px-3 rounded-lg text-xs font-heading font-semibold transition flex items-center space-x-1.5 shrink-0 ${
-                        activeTab === 'settings'
-                          ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 font-bold shadow-sm'
-                          : 'text-gray-400 hover:text-gray-200 hover:bg-[#16171c] border border-transparent'
-                      }`}
-                    >
-                      <SettingsIcon className="w-3.5 h-3.5" />
-                      <span>Class Settings</span>
-                    </button>
-                  )}
-                </div>
-
-                {/* Scroll Right Button (desktop/touch affordance) */}
-                <button
-                  type="button"
-                  onClick={() => scrollTabs('right')}
-                  className="p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-[#1a1c22] transition shrink-0 hidden sm:flex items-center justify-center ml-1"
-                  title="Scroll tabs right"
-                  aria-label="Scroll tabs right"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-
-                {/* Direct Live Class Launch Button */}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await requestBrowserFullscreen();
-                    } catch {}
-                    router.push(`/classroom/${selectedClassroom?.id}/live/session_main`);
-                  }}
-                  className="h-7.5 px-3 rounded-lg text-xs font-heading font-bold bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 hover:bg-[#FF9100] hover:text-black transition flex items-center space-x-1.5 shrink-0 ml-2 shadow-sm"
-                  title="Launch Live Class (Interactive Whiteboard, Slides & Media)"
-                >
-                  <Radio className="w-3.5 h-3.5 animate-pulse text-[#FF9100]" />
-                  <span className="hidden sm:inline">Live Class</span>
-                </button>
-              </div>
+              {/* Top Navigation Bar */}
+              <ClassroomNav
+                tabs={classroomTabs}
+                activeTab={activeTab}
+                onTabChange={(tabId) => setActiveTab(tabId as typeof activeTab)}
+                onLiveClassClick={async () => {
+                  try {
+                    await requestBrowserFullscreen();
+                  } catch {}
+                  router.push(`/classroom/${selectedClassroom?.id}/live/session_main`);
+                }}
+              />
 
             {/* TAB 1: Stream & Announcements Feed */}
             {activeTab === 'stream' && (
