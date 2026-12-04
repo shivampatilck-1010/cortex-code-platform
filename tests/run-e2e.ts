@@ -6,6 +6,7 @@ import { runTier3CrossFeature } from './tier3-cross-feature';
 import { runTier4GovernanceWorkload } from './tier4-governance-workload';
 import { runTier5AdversarialHardening } from './tier5-adversarial-hardening';
 import { runLocalAiAssistantSuite } from './local-ai-assistant.test';
+import { runQwen35MigrationSuite } from './qwen35-migration.test';
 import { TierExecutionResult } from './test-utils';
 
 interface RunnerOptions {
@@ -40,6 +41,7 @@ export async function runAllE2ETests(
     { tierNumber: 4, name: 'Tier 4 - Governance and Workload Simulation', fn: runTier4GovernanceWorkload },
     { tierNumber: 5, name: 'Tier 5 - Adversarial Hardening', fn: runTier5AdversarialHardening },
     { tierNumber: 6, name: 'Tier 6 - Local AI Assistant', fn: runLocalAiAssistantSuite },
+    { tierNumber: 7, name: 'Tier 7 - Qwen3.5 Migration', fn: runQwen35MigrationSuite },
   ];
 
   for (const runner of tierRunners) {

@@ -499,12 +499,12 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                             : 'bg-zinc-400 dark:bg-zinc-600';
                     const titleText =
                       effectiveAiStatus === 'loading'
-                        ? `AI Complete: Loading local 0.5B model (${roundedProgress}%)`
+                        ? `AI Complete: Loading Qwen3.5-0.8B (${roundedProgress}%)`
                         : effectiveAiStatus === 'ready'
-                          ? `AI Complete: Ready (${aiCompleteBackend === 'webgpu' ? 'WebGPU' : 'CPU WASM'} - Tab to accept)`
+                          ? `AI Complete: Qwen3.5-0.8B Ready (${aiCompleteBackend === 'webgpu' ? 'WebGPU' : 'CPU WASM'} - Tab to accept)`
                           : effectiveAiStatus === 'error'
-                            ? 'AI Complete: Failed to load local model (click to retry)'
-                            : 'AI Complete: OFF (Click to enable local 0.5B inline suggestions)';
+                            ? 'AI Complete: Failed to load Qwen3.5-0.8B (click to retry)'
+                            : 'AI Complete: OFF (Click to enable Qwen3.5-0.8B inline suggestions)';
 
                     return (
                       <button

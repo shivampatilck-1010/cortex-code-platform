@@ -6,8 +6,10 @@ import { X, Plus, FileCode, Sparkles, Play, ChevronDown, Bug } from 'lucide-reac
 import { ProjectFile, DiagnosticError } from '@/lib/execution/types';
 import { AIFixResult } from '@/lib/ai/assistant';
 import { localInlineClient } from '@/lib/ai/local-inline-client';
+import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { sliceFimContext } from '@/lib/ai/fim-helpers';
 import { registerMonacoSnippets } from '@/lib/editor/snippets';
+import { formatCodeForLanguage } from '@/lib/editor/code-formatter';
 import { InlineQuickFixWidget } from './InlineQuickFixWidget';
 
 export interface MonacoCodeEditorProps {
@@ -243,6 +245,26 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
 
     if (onFormatReady) {
       onFormatReady(() => {
+        const model = editor.getModel();
+        if (!model) {
+          editor.getAction('editor.action.formatDocument')?.run();
+          return;
+        }
+        const currentText = model.getValue();
+        const activeLang = model.getLanguageId?.() || language;
+        const formatted = formatCodeForLanguage(currentText, activeLang, tabSize);
+        if (formatted !== currentText) {
+          editor.pushUndoStop();
+          editor.executeEdits('cortex-format', [
+            {
+              range: model.getFullModelRange(),
+              text: formatted,
+              forceMoveMarkers: true,
+            },
+          ]);
+          editor.pushUndoStop();
+          return;
+        }
         editor.getAction('editor.action.formatDocument')?.run();
       });
     }
@@ -469,10 +491,13 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
             });
 
             const sliced = sliceFimContext(textBefore, textAfter, 50, 20);
-            const suggestion = await localInlineClient.requestCompletion(
+            const suggestion = await modelCoordinator.requestInlineCompletion(
               sliced.prefix,
               sliced.suffix,
-              () => Boolean(token.isCancellationRequested)
+              {
+                language: languageRef.current,
+                isCancelled: () => Boolean(token.isCancellationRequested),
+              }
             );
 
             if (!suggestion || token.isCancellationRequested) {
@@ -555,7 +580,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
     });
   }, []);
 
-  // Sync inline suggestion state with Monaco editor and auto-trigger when 0.5B becomes ready
+  // Sync inline suggestion state with Monaco editor and auto-trigger when Qwen3.5-0.8B becomes ready
   useEffect(() => {
     if (!editorRef.current) {
       return;
@@ -729,6 +754,18 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
 
     decorationsRef.current = editor.deltaDecorations(decorationsRef.current, newDecorations);
   }, [breakpoints, activeLine, diagnostics]);
+
+  // Reveal active execution line and sync cursor during Visualize / debugging
+  useEffect(() => {
+    if (activeLine && activeLine > 0 && editorRef.current) {
+      if (typeof editorRef.current.revealLineInCenterIfOutsideViewport === 'function') {
+        editorRef.current.revealLineInCenterIfOutsideViewport(activeLine);
+      } else if (typeof editorRef.current.revealLineInCenter === 'function') {
+        editorRef.current.revealLineInCenter(activeLine);
+      }
+      editorRef.current.setPosition?.({ lineNumber: activeLine, column: 1 });
+    }
+  }, [activeLine]);
 
   const suppressTopChrome = Boolean(practiceMode || hideChrome);
 

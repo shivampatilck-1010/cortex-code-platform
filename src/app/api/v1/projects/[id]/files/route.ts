@@ -17,7 +17,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (project.ownerId !== user.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
     const body = await req.json();
-    const { name, path, content, isFolder } = body;
+    const { name, path, content, isFolder, parentId } = body;
     
     if (!name || !path) {
       return NextResponse.json({ error: 'Missing name or path' }, { status: 400 });
@@ -36,6 +36,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       path: safePath,
       content: content || '',
       isFolder: Boolean(isFolder),
+      ...(typeof parentId === 'string' && parentId.trim() ? { parentId: parentId.trim() } : {}),
       createdAt: Date.now(),
       updatedAt: Date.now()
     };

@@ -1,28 +1,47 @@
 /// <reference lib="webworker" />
 
 import { env, pipeline } from '@huggingface/transformers';
-import { buildFimPrompt, sliceFimContext, stripControlTokens } from '../fim-helpers';
 import {
+  buildPrefixSuffixMessages,
+  buildPrefixSuffixPrompt,
+  sliceFimContext,
+  stripControlTokens,
+} from '../fim-helpers';
+import { INLINE_DEFAULT_MODEL_ID } from '../model-registry';
+import {
+  classifyLocalAiError,
   configureHuggingFaceFetch,
   configureOnnxWasmCdn,
   createProgressTracker,
   detectInferenceBackend,
   type InferenceDevice,
   type InferenceDtype,
+  type LocalAiErrorCategory,
 } from './hardware';
 
-export const INLINE_MODEL_ID = 'onnx-community/Qwen2.5-Coder-0.5B-Instruct';
+export const INLINE_MODEL_ID = INLINE_DEFAULT_MODEL_ID;
 
 export type InlineWorkerRequest =
   | { type: 'init' }
-  | { type: 'complete'; prefix: string; suffix: string; requestId: number };
+  | { type: 'complete'; prefix: string; suffix: string; requestId: number; language?: string }
+  | { type: 'unload' }
+  | { type: 'cancel_download' };
+
+export interface InlineCompletionMetrics {
+  ttftMs: number;
+  totalMs: number;
+  tokensPerSec: number;
+  generatedTokens: number;
+}
 
 export type InlineWorkerResponse =
-  | { type: 'progress'; progress: number; status: string }
-  | { type: 'ready'; backend: InferenceDevice }
-  | { type: 'result'; requestId: number; text: string }
+  | { type: 'progress'; progress: number; status: string; modelId?: string }
+  | { type: 'ready'; backend: InferenceDevice; modelId?: string; loadTimeMs?: number }
+  | { type: 'result'; requestId: number; text: string; metrics?: InlineCompletionMetrics }
   | { type: 'cancelled'; requestId: number }
-  | { type: 'error'; requestId?: number; error: string };
+  | { type: 'unloaded' }
+  | { type: 'download_cancelled' }
+  | { type: 'error'; requestId?: number; error: string; category?: LocalAiErrorCategory };
 
 export interface InlinePipelineLike {
   (
@@ -33,6 +52,13 @@ export interface InlinePipelineLike {
       return_full_text: boolean;
     }
   ): Promise<Array<{ generated_text?: unknown }> | { generated_text?: unknown }>;
+  tokenizer?: {
+    apply_chat_template?: (
+      conversation: Array<{ role: string; content: string }>,
+      options?: Record<string, unknown>
+    ) => unknown;
+  };
+  dispose?: () => Promise<void> | void;
 }
 
 export interface InlineWorkerControllerDeps {
@@ -48,6 +74,7 @@ export interface InlineWorkerControllerDeps {
   ) => Promise<InlinePipelineLike>;
   detectBackend?: typeof detectInferenceBackend;
   configureWasmCdn?: () => void;
+  now?: () => number;
 }
 
 export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
@@ -56,41 +83,119 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
   let activeBackend: InferenceDevice = 'wasm';
   let latestRequestId = 0;
 
+  let loadEpoch = 0;
+  let cancelledEpoch: number | null = null;
+  let cancelNotifiedEpoch: number | null = null;
+  let disposingPromise: Promise<void> | null = null;
+  let activeAbortController: AbortController | null = null;
+
   const post = deps.postMessage;
+  const now = deps.now ?? (() => Date.now());
   const detectBackend = deps.detectBackend ?? detectInferenceBackend;
   const configureWasmCdn =
     deps.configureWasmCdn ??
     (() => {
       configureOnnxWasmCdn(env);
-      configureHuggingFaceFetch(env);
+      configureHuggingFaceFetch(env, () => activeAbortController?.signal);
     });
   const createPipe =
     deps.createPipeline ??
     ((task, model, options) =>
       pipeline(task, model, options) as unknown as Promise<InlinePipelineLike>);
 
+  async function disposeCurrentPipeline(): Promise<void> {
+    if (disposingPromise) {
+      await disposingPromise;
+      return;
+    }
+
+    const instance = generatorInstance;
+    generatorInstance = null;
+    activeBackend = 'wasm';
+
+    if (!instance || typeof instance.dispose !== 'function') {
+      return;
+    }
+
+    const p = (async () => {
+      try {
+        await instance.dispose?.();
+      } catch {
+        // Ignore disposal errors
+      }
+    })();
+
+    disposingPromise = p;
+    try {
+      await p;
+    } finally {
+      if (disposingPromise === p) {
+        disposingPromise = null;
+      }
+    }
+  }
+
   async function ensurePipeline(): Promise<InlinePipelineLike> {
+    if (disposingPromise) {
+      await disposingPromise;
+    }
     if (generatorInstance) return generatorInstance;
     if (generatorPromise) return generatorPromise;
 
+    const myEpoch = loadEpoch;
+    const abortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeAbortController = abortController;
     const tracker = createProgressTracker();
-    generatorPromise = (async () => {
+    const loadStartMs = now();
+
+    const isEpochCancelled = () =>
+      loadEpoch !== myEpoch ||
+      cancelledEpoch === myEpoch ||
+      Boolean(abortController?.signal.aborted);
+
+    const notifyCancelledOnce = () => {
+      if (cancelNotifiedEpoch !== myEpoch) {
+        cancelNotifiedEpoch = myEpoch;
+        post({ type: 'download_cancelled' });
+      }
+    };
+
+    let myPromise: Promise<InlinePipelineLike> | null = null;
+    myPromise = (async () => {
       try {
         configureWasmCdn();
         const detected = await detectBackend();
+        if (isEpochCancelled()) {
+          notifyCancelledOnce();
+          throw new Error('download_cancelled');
+        }
 
         const loadAttempt = async (device: InferenceDevice, dtype: InferenceDtype) => {
+          if (isEpochCancelled()) {
+            throw new Error('download_cancelled');
+          }
           tracker.reset();
           activeBackend = device;
-          post({ type: 'progress', progress: 0, status: 'initializing' });
+          post({
+            type: 'progress',
+            progress: 0,
+            status: 'initializing',
+            modelId: INLINE_MODEL_ID,
+          });
 
           return createPipe('text-generation', INLINE_MODEL_ID, {
             device,
             dtype,
             progress_callback: (info: Record<string, unknown>) => {
+              if (isEpochCancelled()) return;
               const update = tracker.update(info);
               if (update) {
-                post({ type: 'progress', progress: update.progress, status: update.status });
+                post({
+                  type: 'progress',
+                  progress: update.progress,
+                  status: update.status,
+                  modelId: INLINE_MODEL_ID,
+                });
               }
             },
           });
@@ -100,6 +205,10 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
         try {
           pipe = await loadAttempt(detected.device, detected.dtype);
         } catch (err) {
+          if (isEpochCancelled()) {
+            notifyCancelledOnce();
+            throw err;
+          }
           if (detected.device === 'webgpu') {
             pipe = await loadAttempt('wasm', 'q4');
           } else {
@@ -107,37 +216,106 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
           }
         }
 
+        if (isEpochCancelled()) {
+          try {
+            await pipe.dispose?.();
+          } catch {
+            // Ignore disposal errors on cancelled load
+          }
+          notifyCancelledOnce();
+          throw new Error('download_cancelled');
+        }
+
+        const loadTimeMs = Math.max(0, now() - loadStartMs);
         generatorInstance = pipe;
-        post({ type: 'progress', progress: 100, status: 'ready' });
-        post({ type: 'ready', backend: activeBackend });
+        post({
+          type: 'progress',
+          progress: 100,
+          status: 'ready',
+          modelId: INLINE_MODEL_ID,
+        });
+        post({
+          type: 'ready',
+          backend: activeBackend,
+          modelId: INLINE_MODEL_ID,
+          loadTimeMs,
+        });
         return pipe;
       } catch (err) {
-        generatorPromise = null;
-        generatorInstance = null;
+        if (isEpochCancelled()) {
+          notifyCancelledOnce();
+        }
+        if (generatorPromise === myPromise) {
+          generatorPromise = null;
+          generatorInstance = null;
+        }
         throw err;
+      } finally {
+        if (generatorPromise === myPromise) {
+          generatorPromise = null;
+        }
+        if (activeAbortController === abortController) {
+          activeAbortController = null;
+        }
       }
     })();
 
-    return generatorPromise;
+    generatorPromise = myPromise;
+    return myPromise;
   }
 
   async function handleMessage(data: InlineWorkerRequest | null | undefined): Promise<void> {
     if (!data) return;
 
+    if (data.type === 'unload') {
+      const prevEpoch = loadEpoch;
+      cancelledEpoch = prevEpoch;
+      cancelNotifiedEpoch = prevEpoch;
+      loadEpoch += 1;
+      latestRequestId += 1;
+      activeAbortController?.abort();
+      generatorPromise = null;
+      await disposeCurrentPipeline();
+      generatorInstance = null;
+      generatorPromise = null;
+      activeBackend = 'wasm';
+      post({ type: 'unloaded' });
+      return;
+    }
+
+    if (data.type === 'cancel_download') {
+      if (generatorPromise !== null) {
+        const prevEpoch = loadEpoch;
+        cancelledEpoch = prevEpoch;
+        loadEpoch += 1;
+        activeAbortController?.abort();
+        generatorPromise = null;
+        if (cancelNotifiedEpoch !== prevEpoch) {
+          cancelNotifiedEpoch = prevEpoch;
+          post({ type: 'download_cancelled' });
+        }
+      }
+      return;
+    }
+
     if (data.type === 'init') {
       try {
         await ensurePipeline();
       } catch (err) {
-        post({
-          type: 'error',
-          error: err instanceof Error ? err.message : 'Failed to initialize inline model',
-        });
+        const classified = classifyLocalAiError(err);
+        if (classified.category !== 'cancelled') {
+          post({
+            type: 'error',
+            error: classified.userMessage || classified.message,
+            category: classified.category,
+          });
+        }
       }
       return;
     }
 
     if (data.type === 'complete') {
-      const { prefix, suffix, requestId } = data;
+      const { prefix, suffix, requestId, language } = data;
       latestRequestId = Math.max(latestRequestId, requestId);
 
       try {
@@ -149,13 +327,30 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
         }
 
         const sliced = sliceFimContext(prefix, suffix);
-        const prompt = buildFimPrompt(sliced.prefix, sliced.suffix);
+        const messages = buildPrefixSuffixMessages(sliced.prefix, sliced.suffix, language);
 
+        let prompt: string;
+        if (typeof pipe.tokenizer?.apply_chat_template === 'function') {
+          const templated = pipe.tokenizer.apply_chat_template(messages, {
+            tokenize: false,
+            add_generation_prompt: true,
+            enable_thinking: false,
+          });
+          prompt =
+            typeof templated === 'string'
+              ? templated
+              : buildPrefixSuffixPrompt(sliced.prefix, sliced.suffix, language);
+        } else {
+          prompt = buildPrefixSuffixPrompt(sliced.prefix, sliced.suffix, language);
+        }
+
+        const inferStartMs = now();
         const output = await pipe(prompt, {
           max_new_tokens: 48,
           do_sample: false,
           return_full_text: false,
         });
+        const inferEndMs = now();
 
         if (requestId < latestRequestId) {
           post({ type: 'cancelled', requestId });
@@ -167,13 +362,34 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
           : (output as { generated_text?: unknown })?.generated_text;
 
         const text = typeof rawText === 'string' ? stripControlTokens(rawText) : '';
-        post({ type: 'result', requestId, text });
-      } catch (err) {
+        const totalMs = Math.max(0, inferEndMs - inferStartMs);
+        const generatedTokens = text.length > 0 ? Math.max(1, Math.ceil(text.length / 4)) : 0;
+        const tokensPerSec =
+          generatedTokens > 0 && totalMs > 0 ? (generatedTokens / totalMs) * 1000 : 0;
+
         post({
-          type: 'error',
+          type: 'result',
           requestId,
-          error: err instanceof Error ? err.message : 'Inline completion failed',
+          text,
+          metrics: {
+            ttftMs: totalMs,
+            totalMs,
+            tokensPerSec,
+            generatedTokens,
+          },
         });
+      } catch (err) {
+        const classified = classifyLocalAiError(err);
+        if (classified.category === 'cancelled' || requestId < latestRequestId) {
+          post({ type: 'cancelled', requestId });
+        } else {
+          post({
+            type: 'error',
+            requestId,
+            error: classified.userMessage || classified.message,
+            category: classified.category,
+          });
+        }
       }
     }
   }
@@ -183,6 +399,7 @@ export function createInlineWorkerController(deps: InlineWorkerControllerDeps) {
     getState: () => ({
       loaded: Boolean(generatorInstance),
       backend: activeBackend,
+      modelId: INLINE_MODEL_ID,
       latestRequestId,
     }),
   };

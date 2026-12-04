@@ -19,9 +19,10 @@ import {
   X,
   ArrowRight
 } from 'lucide-react';
-import { TraceSession, ExecutionStateSnapshot } from '@/lib/visualization/types';
+import { TraceSession, ExecutionStateSnapshot, StructureHint, TraceEvent, VariableRecord } from '@/lib/visualization/types';
 import { reconstructState } from '@/lib/visualization/state-engine';
 import { hasTracingSupport, LANGUAGE_SUPPORT_MATRIX } from '@/lib/visualization/registry';
+import '@/lib/visualization/adapters';
 import { VariableInspector } from './VariableInspector';
 import { CallStackInspector } from './CallStackInspector';
 import { StructureRenderer, SelectedElementInfo } from './StructureRenderer';
@@ -50,6 +51,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const [activeTab, setActiveTab] = useState<'canvas' | 'state' | 'callstack' | 'output'>('canvas');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [selectedElement, setSelectedElement] = useState<SelectedElementInfo | null>(null);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
   
   // Optional Restrained Gamification: Prediction Challenge Mode
   const [isPredictionMode, setIsPredictionMode] = useState<boolean>(false);
@@ -59,19 +61,404 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const events = traceSession?.events || [];
   const totalSteps = events.length;
 
-  // Reset step index and selection when a new trace session arrives
+  // Reset step index, playback, and selection when a new trace session arrives
   useEffect(() => {
     if (traceSession && traceSession.events.length > 0) {
       setCurrentStepIndex(0);
+      setIsPlaying(false);
       setSelectedElement(null);
       setPredictionAnswered(false);
       setIsPredictionCorrect(null);
     }
   }, [traceSession?.sessionId]);
 
-  // Reconstruct deterministic execution state at currentStepIndex
+  // Reconstruct deterministic execution state at currentStepIndex + merge event structureHints & enhanced Python/JS/TS extractors
   const snapshot: ExecutionStateSnapshot = useMemo(() => {
-    return reconstructState(events, currentStepIndex);
+    const base = reconstructState(events, currentStepIndex);
+    if (!events || events.length === 0) return base;
+
+    const slicedEvents = events.slice(0, currentStepIndex + 1);
+
+    // 1. Collect latest structureHint emitted directly on TraceEvents (e.g. cpp-tracer, sql-visualizer)
+    const eventHintsByKey = new Map<string, StructureHint>();
+    for (const ev of slicedEvents) {
+      if (ev.structureHint) {
+        const nameKey =
+          ev.structureHint.data?.name ||
+          ev.structureHint.data?.functionName ||
+          ev.structureHint.category;
+        const key = `${ev.structureHint.category}:${nameKey}`;
+        eventHintsByKey.set(key, ev.structureHint);
+      }
+    }
+
+    // 2. Build interactive recursion call-tree from function_call / function_return events (Python/JS/TS/C++)
+    const hasEventRecursionNodes = Array.from(eventHintsByKey.values()).some(
+      (h) => h.category === 'recursion' && Array.isArray(h.data?.nodes) && h.data.nodes.length > 0
+    );
+
+    let extractedRecursionHint: StructureHint | null = null;
+    if (!hasEventRecursionNodes) {
+      const recNodes: Array<{
+        id: string;
+        label: string;
+        functionName: string;
+        args: Record<string, any>;
+        returnValue?: any;
+        depth: number;
+        parentId?: string;
+        status: 'active' | 'returned';
+        line: number;
+      }> = [];
+      const activeStack: Array<{ id: string; functionName: string }> = [];
+      const nestedCounts: Record<string, number> = {};
+      const totalCounts: Record<string, number> = {};
+
+      for (let i = 0; i < slicedEvents.length; i++) {
+        const ev = slicedEvents[i];
+        if (ev.type === 'function_call' && ev.call) {
+          const fn = ev.call.functionName;
+          totalCounts[fn] = (totalCounts[fn] || 0) + 1;
+          if (activeStack.some((s) => s.functionName === fn)) {
+            nestedCounts[fn] = (nestedCounts[fn] || 0) + 1;
+          }
+          const id = `call_${i}_${fn}`;
+          const parentId = activeStack.length > 0 ? activeStack[activeStack.length - 1].id : undefined;
+          const args = ev.call.arguments || {};
+          const argsStr = Object.entries(args)
+            .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+            .join(', ');
+          recNodes.push({
+            id,
+            label: `${fn}(${argsStr})`,
+            functionName: fn,
+            args,
+            depth: activeStack.length,
+            parentId,
+            status: 'active',
+            line: ev.call.line || ev.line || 1,
+          });
+          activeStack.push({ id, functionName: fn });
+        } else if (ev.type === 'function_return' && ev.return) {
+          const fn = ev.return.functionName;
+          for (let s = activeStack.length - 1; s >= 0; s--) {
+            if (activeStack[s].functionName === fn) {
+              const popped = activeStack.splice(s, 1)[0];
+              const node = recNodes.find((n) => n.id === popped.id);
+              if (node) {
+                node.status = 'returned';
+                node.returnValue = ev.return.returnValue;
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      const recursiveEntry =
+        Object.entries(nestedCounts).find(([, c]) => c >= 1) ||
+        Object.entries(totalCounts).find(([, c]) => c >= 2);
+      if (recursiveEntry) {
+        const targetFn = recursiveEntry[0];
+        const fnNodes = recNodes.filter((n) => n.functionName === targetFn);
+        if (fnNodes.length >= 2) {
+          const activeNode = [...fnNodes].reverse().find((n) => n.status === 'active');
+          extractedRecursionHint = {
+            category: 'recursion',
+            label: `Recursion Call Tree: ${targetFn} (${fnNodes.length} calls)`,
+            data: {
+              functionName: targetFn,
+              nodes: fnNodes,
+              activeNodeId: activeNode?.id,
+            },
+          };
+        }
+      }
+    }
+
+    // 3. Merge base structures + event hints + enhanced Python/JS/TS tree & graph extraction
+    const merged: StructureHint[] = [];
+    const seenKeys = new Set<string>();
+
+    // Prefer event-emitted hints first (cpp-tracer, sql-visualizer)
+    for (const [k, h] of eventHintsByKey.entries()) {
+      merged.push(h);
+      seenKeys.add(k);
+    }
+
+    // Add interactive recursion tree if built
+    if (extractedRecursionHint) {
+      merged.push(extractedRecursionHint);
+      seenKeys.add(`recursion:${extractedRecursionHint.data.functionName}`);
+    }
+
+    // Add base structures from state-engine.ts (skipping basic frames-only recursion if we built a richer tree)
+    for (const h of base.structureVisualizations || []) {
+      if (h.category === 'recursion' && (extractedRecursionHint || hasEventRecursionNodes)) {
+        continue;
+      }
+      const nameKey = h.data?.name || h.data?.functionName || h.category;
+      const key = `${h.category}:${nameKey}`;
+      if (!seenKeys.has(key)) {
+        merged.push(h);
+        seenKeys.add(key);
+      }
+    }
+
+    // 4. Enhanced Tree & Graph extraction from variables (for Python/JS/TS objects missed by name heuristics)
+    for (const [varName, varRec] of Object.entries(base.variables || {})) {
+      const val = varRec?.value;
+      if (!val || typeof val !== 'object') continue;
+
+      // Enhanced N-ary or key/item binary tree detection
+      if (!Array.isArray(val) && !seenKeys.has(`tree:${varName}`)) {
+        const hasTreeVal = 'val' in val || 'value' in val || 'data' in val || 'key' in val || 'item' in val;
+        const hasLeftRight = 'left' in val || 'right' in val;
+        const hasChildren = Array.isArray((val as any).children);
+
+        if (hasTreeVal && (hasLeftRight || hasChildren)) {
+          const treeNodes: any[] = [];
+          const treeLinks: any[] = [];
+          const visited = new Set<any>();
+
+          const layoutTree = (
+            node: any,
+            depth: number,
+            xMin: number,
+            xMax: number,
+            pathStr: string,
+            parentId?: string,
+            linkLabel?: string
+          ): string | undefined => {
+            if (!node || typeof node !== 'object' || depth > 6 || visited.has(node)) return undefined;
+            visited.add(node);
+            const nodeId = `ext_tree_${pathStr || 'root'}`;
+            const x = (xMin + xMax) / 2;
+            const y = 30 + depth * 45;
+            const nodeVal = node.val ?? node.value ?? node.data ?? node.key ?? node.item ?? '?';
+            let leftId: string | undefined;
+            let rightId: string | undefined;
+
+            if (Array.isArray(node.children) && node.children.length > 0) {
+              const span = (xMax - xMin) / node.children.length;
+              node.children.forEach((child: any, cIdx: number) => {
+                layoutTree(
+                  child,
+                  depth + 1,
+                  xMin + cIdx * span,
+                  xMin + (cIdx + 1) * span,
+                  pathStr ? `${pathStr}.${cIdx}` : `${cIdx}`,
+                  nodeId,
+                  String(cIdx)
+                );
+              });
+            } else {
+              if (node.left) {
+                leftId = layoutTree(node.left, depth + 1, xMin, x, pathStr ? `${pathStr}.L` : 'L', nodeId, 'L');
+              }
+              if (node.right) {
+                rightId = layoutTree(node.right, depth + 1, x, xMax, pathStr ? `${pathStr}.R` : 'R', nodeId, 'R');
+              }
+            }
+
+            treeNodes.push({
+              id: nodeId,
+              value: nodeVal,
+              leftId,
+              rightId,
+              depth,
+              x,
+              y,
+              path: pathStr || 'root',
+            });
+            if (parentId && linkLabel) {
+              treeLinks.push({ from: parentId, to: nodeId, label: linkLabel });
+            }
+            return nodeId;
+          };
+
+          layoutTree(val, 0, 10, 90, '');
+          if (treeNodes.length > 0) {
+            merged.push({
+              category: 'tree',
+              label: `Tree: ${varName}`,
+              data: {
+                name: varName,
+                nodes: treeNodes,
+                links: treeLinks,
+                totalNodes: treeNodes.length,
+              },
+            });
+            seenKeys.add(`tree:${varName}`);
+          }
+        }
+      }
+
+      // Enhanced Graph detection (adjacency dict regardless of varName, or edge list [[u, v], ...])
+      if (!seenKeys.has(`graph:${varName}`)) {
+        if (!Array.isArray(val)) {
+          const entries = Object.entries(val).filter(([k]) => !k.startsWith('_'));
+          if (
+            entries.length >= 2 &&
+            entries.every(([, neighbors]) => Array.isArray(neighbors) && neighbors.every((n) => typeof n === 'string' || typeof n === 'number')) &&
+            entries.some(([, neighbors]) => (neighbors as any[]).length > 0)
+          ) {
+            const vertSet = new Set<string>(entries.map(([k]) => String(k)));
+            const edges: Array<{ from: string; to: string }> = [];
+            for (const [u, neighbors] of entries) {
+              for (const v of neighbors as any[]) {
+                const sv = String(v);
+                vertSet.add(sv);
+                edges.push({ from: String(u), to: sv });
+              }
+            }
+            merged.push({
+              category: 'graph',
+              label: `Graph: ${varName} (${vertSet.size} vertices)`,
+              data: {
+                name: varName,
+                vertices: Array.from(vertSet),
+                edges,
+                visited: [],
+              },
+            });
+            seenKeys.add(`graph:${varName}`);
+          }
+        } else if (
+          val.length >= 2 &&
+          val.every((item) => Array.isArray(item) && (item.length === 2 || item.length === 3)) &&
+          (varName.toLowerCase().includes('edge') || varName.toLowerCase().includes('graph'))
+        ) {
+          const vertSet = new Set<string>();
+          const edges: Array<{ from: string; to: string; weight?: number }> = [];
+          for (const item of val) {
+            const u = String(item[0]);
+            const v = String(item[1]);
+            vertSet.add(u);
+            vertSet.add(v);
+            edges.push(item.length === 3 ? { from: u, to: v, weight: Number(item[2]) } : { from: u, to: v });
+          }
+          merged.push({
+            category: 'graph',
+            label: `Graph: ${varName} (${vertSet.size} vertices)`,
+            data: {
+              name: varName,
+              vertices: Array.from(vertSet),
+              edges,
+              visited: [],
+            },
+          });
+          seenKeys.add(`graph:${varName}`);
+        }
+      }
+    }
+
+    // 5. Synthesize Stack/Heap Memory diagram for Python/JS/TS when no pointer_memory hint was emitted
+    const hasPointerMemory = merged.some((h) => h.category === 'pointer_memory');
+    const varEntries = Object.entries(base.variables || {});
+    if (!hasPointerMemory && varEntries.length > 0) {
+      const topFrame =
+        base.callStack && base.callStack.length > 0
+          ? base.callStack[base.callStack.length - 1]
+          : { name: 'main', scopeId: 'global' };
+      const stackSlots: Array<{
+        name: string;
+        type: string;
+        address: string;
+        value: any;
+        isPointer: boolean;
+        isReference: boolean;
+        pointsTo?: string | null;
+        pointerState?: 'valid' | 'null' | 'uninitialized' | 'dangling';
+      }> = [];
+      const heapBlocks: Array<{
+        address: string;
+        type: string;
+        size: number;
+        value: any;
+        freed: boolean;
+        allocatedAtLine: number;
+      }> = [];
+      const edges: Array<{
+        fromName: string;
+        fromAddress: string;
+        toAddress: string | null;
+        kind: 'pointer' | 'reference' | 'field_pointer';
+        state: 'valid' | 'null' | 'uninitialized' | 'dangling';
+      }> = [];
+
+      let stackAddr = 0x1000;
+      let heapAddr = 0x2000;
+
+      for (const [vName, vRec] of varEntries) {
+        const sAddr = `0x${stackAddr.toString(16)}`;
+        stackAddr += 4;
+        const val = vRec?.value;
+        const isObjRef = typeof val === 'object' && val !== null;
+
+        if (isObjRef) {
+          const hAddr = `0x${heapAddr.toString(16)}`;
+          heapAddr += 16;
+          const size = Array.isArray(val) ? Math.max(8, val.length * 8) : Math.max(16, Object.keys(val).length * 16);
+          heapBlocks.push({
+            address: hAddr,
+            type: vRec?.type || (Array.isArray(val) ? 'list/array' : 'object'),
+            size,
+            value: val,
+            freed: false,
+            allocatedAtLine: base.currentLine || 1,
+          });
+          stackSlots.push({
+            name: vName,
+            type: vRec?.type || 'ref',
+            address: sAddr,
+            value: hAddr,
+            isPointer: true,
+            isReference: true,
+            pointsTo: hAddr,
+            pointerState: 'valid',
+          });
+          edges.push({
+            fromName: vName,
+            fromAddress: sAddr,
+            toAddress: hAddr,
+            kind: 'reference',
+            state: 'valid',
+          });
+        } else {
+          stackSlots.push({
+            name: vName,
+            type: vRec?.type || typeof val,
+            address: sAddr,
+            value: val,
+            isPointer: false,
+            isReference: false,
+          });
+        }
+      }
+
+      merged.unshift({
+        category: 'pointer_memory',
+        label: 'Stack & Heap Memory',
+        data: {
+          stackFrames: [
+            {
+              frameName: topFrame.name || 'main',
+              scopeId: topFrame.scopeId || 'global',
+              slots: stackSlots,
+            },
+          ],
+          heapBlocks,
+          edges,
+          warnings: [],
+        },
+      });
+    }
+
+    return {
+      ...base,
+      structureVisualizations: merged,
+    };
   }, [events, currentStepIndex]);
 
   // Next step state for prediction challenge
@@ -108,26 +495,54 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const currentVal = targetPredictionVar ? snapshot?.variables?.[targetPredictionVar]?.value : undefined;
   const nextVal = nextTargetRecord?.value;
 
+  const isPredictionChallengeActive =
+    isPredictionMode &&
+    Boolean(targetPredictionVar) &&
+    !predictionAnswered &&
+    currentStepIndex < totalSteps - 1;
+
+  // Pause playback *after* advancing onto a step > 0 that has an unanswered prediction challenge
+  useEffect(() => {
+    if (currentStepIndex > 0 && isPredictionChallengeActive) {
+      setIsPlaying(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStepIndex]);
+
   const predictionChoices = useMemo(() => {
     if (!targetPredictionVar || nextVal === undefined) return [];
     const correct = typeof nextVal === 'object' ? JSON.stringify(nextVal) : String(nextVal);
-    const prev = currentVal !== undefined ? (typeof currentVal === 'object' ? JSON.stringify(currentVal) : String(currentVal)) : '0';
-    
-    // Generate 3 plausible alternatives
-    const options = [correct];
+    const prev =
+      currentVal !== undefined
+        ? typeof currentVal === 'object'
+          ? JSON.stringify(currentVal)
+          : String(currentVal)
+        : undefined;
+
+    const options: string[] = [correct];
     if (typeof nextVal === 'number') {
       options.push(String(nextVal + 1));
-      options.push(String(Math.max(0, nextVal - 1)));
+      options.push(String(nextVal === 0 ? 2 : nextVal - 1));
+    } else if (typeof nextVal === 'boolean') {
+      options.push(String(!nextVal));
     } else if (typeof nextVal === 'string') {
-      options.push(`"${nextVal}!"`);
-      options.push(`""`);
+      if (prev && prev !== correct) options.push(prev);
+      options.push(nextVal.length > 0 ? 'undefined' : 'null');
+      options.push('0');
     } else {
-      options.push(prev);
+      if (prev && prev !== correct) options.push(prev);
       options.push('null');
+      options.push('{}');
     }
-    // Deduplicate and sort
-    return Array.from(new Set(options)).slice(0, 3);
-  }, [targetPredictionVar, nextVal, currentVal]);
+
+    const deduped = Array.from(new Set(options.filter((opt) => opt.length > 0))).slice(0, 3);
+    // Deterministically rotate options so the correct answer is not always first
+    if (deduped.length > 1) {
+      const shift = (currentStepIndex + targetPredictionVar.length) % deduped.length;
+      return [...deduped.slice(shift), ...deduped.slice(0, shift)];
+    }
+    return deduped;
+  }, [targetPredictionVar, nextVal, currentVal, currentStepIndex]);
 
   // If language does not support tracing, display honest status message
   if (!isTraceSupported && (!traceSession || traceSession.events.length === 0)) {
@@ -191,37 +606,37 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   return (
     <div className="h-full flex flex-col bg-[#0E0F12] text-[#E6EDF3] overflow-hidden select-text">
       {/* 1. Header Toolbar */}
-      <div className="flex items-center justify-between px-3 py-2 bg-[#121318] border-b border-[#1F2024] text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 bg-[#121318] border-b border-[#1F2024] text-xs shrink-0">
         {/* Left: Status & Re-trace */}
-        <div className="flex items-center space-x-2 truncate">
-          <span className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#06B6D4]/10 text-[#06B6D4] font-mono text-[10px] font-bold border border-[#06B6D4]/30">
+        <div className="flex items-center space-x-1.5 min-w-0">
+          <span className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#06B6D4]/10 text-[#06B6D4] font-mono text-[10px] font-bold border border-[#06B6D4]/30 whitespace-nowrap shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-[#06B6D4]" />
             <span>Trace Active</span>
           </span>
           <button
             onClick={onRunTrace}
             disabled={isLoading}
-            className="flex items-center space-x-1 px-2 py-0.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-[11px] disabled:opacity-40 transition"
+            className="flex items-center space-x-1 px-2 py-0.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-[11px] disabled:opacity-40 transition whitespace-nowrap shrink-0"
             title="Re-run and trace execution"
           >
             <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">Re-trace</span>
+            <span className="hidden xl:inline">Re-trace</span>
           </button>
-          <span className="text-[#A1A1AA] text-xs font-mono hidden lg:inline truncate">
+          <span className="text-[#A1A1AA] text-xs font-mono hidden 2xl:inline truncate">
             {traceSession?.metadata?.adapterName || 'Runtime Tracer'}
           </span>
           {traceSession?.metadata?.truncated && (
-            <span className="px-1.5 py-0.5 rounded bg-[#EAB308]/10 text-[#EAB308] border border-[#EAB308]/30 font-mono text-[10px]">
-              Truncated (Limit Reached)
+            <span className="px-1.5 py-0.5 rounded bg-[#EAB308]/10 text-[#EAB308] border border-[#EAB308]/30 font-mono text-[10px] whitespace-nowrap shrink-0">
+              Truncated
             </span>
           )}
         </div>
 
         {/* Center: Primary View Tabs */}
-        <div className="flex items-center space-x-1 bg-[#181920] p-0.5 rounded border border-[#2B2D38] text-[11px] font-mono">
+        <div className="flex items-center space-x-1 bg-[#181920] p-0.5 rounded border border-[#2B2D38] text-[11px] font-mono overflow-x-auto max-w-full">
           <button
             onClick={() => setActiveTab('canvas')}
-            className={`px-2.5 py-1 rounded transition ${
+            className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'canvas'
                 ? 'bg-[#22242D] text-white font-semibold'
                 : 'text-[#71717A] hover:text-[#E4E4E7]'
@@ -231,7 +646,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
           </button>
           <button
             onClick={() => setActiveTab('state')}
-            className={`px-2.5 py-1 rounded transition ${
+            className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'state'
                 ? 'bg-[#22242D] text-white font-semibold'
                 : 'text-[#71717A] hover:text-[#E4E4E7]'
@@ -241,7 +656,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
           </button>
           <button
             onClick={() => setActiveTab('callstack')}
-            className={`px-2.5 py-1 rounded transition ${
+            className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'callstack'
                 ? 'bg-[#22242D] text-white font-semibold'
                 : 'text-[#71717A] hover:text-[#E4E4E7]'
@@ -251,7 +666,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
           </button>
           <button
             onClick={() => setActiveTab('output')}
-            className={`px-2.5 py-1 rounded transition ${
+            className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'output'
                 ? 'bg-[#22242D] text-white font-semibold'
                 : 'text-[#71717A] hover:text-[#E4E4E7]'
@@ -262,9 +677,9 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         </div>
 
         {/* Right: Zoom & Prediction Mode Toggle */}
-        <div className="flex items-center space-x-1.5">
+        <div className="flex items-center space-x-1.5 shrink-0">
           {/* Zoom controls */}
-          <div className="hidden sm:flex items-center space-x-1 bg-[#181920] p-0.5 rounded border border-[#2B2D38] text-[10px] font-mono">
+          <div className="hidden md:flex items-center space-x-1 bg-[#181920] p-0.5 rounded border border-[#2B2D38] text-[10px] font-mono">
             <button
               onClick={handleZoomOut}
               className="p-1 hover:text-white text-[#71717A] transition"
@@ -291,8 +706,14 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
 
           {/* Prediction Challenge Toggle */}
           <button
-            onClick={() => setIsPredictionMode((prev) => !prev)}
-            className={`flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono border transition ${
+            onClick={() => {
+              setIsPredictionMode((prev) => {
+                const next = !prev;
+                if (next) setIsPlaying(false);
+                return next;
+              });
+            }}
+            className={`flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono border transition whitespace-nowrap shrink-0 ${
               isPredictionMode
                 ? 'bg-[#06B6D4]/15 border-[#06B6D4] text-[#06B6D4] font-bold'
                 : 'bg-[#181920] border-[#2B2D38] text-[#71717A] hover:text-[#E4E4E7]'
@@ -300,33 +721,33 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             title="Toggle interactive prediction challenges before stepping forward"
           >
             <Target className="w-3 h-3" />
-            <span className="hidden md:inline">Prediction</span>
+            <span>Prediction</span>
           </button>
         </div>
       </div>
 
       {/* 2. Execution Explanation Banner */}
-      <div className="px-3.5 py-2.5 bg-[#101116] border-b border-[#1E2028] flex items-center justify-between text-xs font-mono">
-        <div className="flex items-center space-x-2.5 min-w-0">
-          <span className="px-2 py-0.5 rounded bg-[#FF9100]/15 text-[#FF9100] border border-[#FF9100]/30 font-bold text-[10px] uppercase flex-shrink-0">
+      <div className="px-3 py-2 bg-[#101116] border-b border-[#1E2028] flex flex-wrap items-start justify-between gap-1.5 text-xs font-mono shrink-0">
+        <div className="flex items-start space-x-2 min-w-0 flex-1">
+          <span className="px-2 py-0.5 rounded bg-[#FF9100]/15 text-[#FF9100] border border-[#FF9100]/30 font-bold text-[10px] uppercase flex-shrink-0 whitespace-nowrap mt-0.5">
             {snapshot.explanation?.category || 'Execution'}
           </span>
-          <div className="truncate">
+          <div className="min-w-0 flex-1 whitespace-normal break-words leading-relaxed">
             <span className="text-white font-semibold mr-2">
               {snapshot.explanation?.headline}
             </span>
-            <span className="text-[#A1A1AA] text-[11px] hidden sm:inline">
+            <span className="text-[#A1A1AA] text-[11px]">
               {snapshot.explanation?.detail}
             </span>
           </div>
         </div>
-        <div className="flex items-center space-x-2 flex-shrink-0 pl-2">
+        <div className="flex items-center space-x-2 flex-shrink-0">
           {snapshot.explanation?.observedOperation && (
-            <span className="px-2 py-0.5 rounded bg-[#181920] border border-[#262832] text-[#06B6D4] text-[10px] font-mono">
+            <span className="px-2 py-0.5 rounded bg-[#181920] border border-[#262832] text-[#06B6D4] text-[10px] font-mono max-w-[220px] truncate">
               {snapshot.explanation.observedOperation}
             </span>
           )}
-          <span className="text-[#71717A] text-[11px]">
+          <span className="text-[#71717A] text-[11px] whitespace-nowrap">
             Line {snapshot.currentLine}
           </span>
         </div>
@@ -381,10 +802,10 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
       )}
 
       {/* 4. Main Content Area */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left: Code with Active Line Highlighting (when in full visualize mode) */}
         {showSourcePane && (
-          <div className="w-1/2 border-r border-[#1F2024] bg-[#0A0B0E] flex flex-col overflow-hidden">
+          <div className="w-1/2 min-w-0 min-h-0 border-r border-[#1F2024] bg-[#0A0B0E] flex flex-col overflow-hidden">
             <div className="px-3 py-1.5 bg-[#121318] border-b border-[#1F2024] text-[11px] font-mono text-[#71717A] flex items-center justify-between">
               <span>{snapshot.currentFile}</span>
               <span className="text-[#06B6D4] font-semibold">Line {snapshot.currentLine}</span>
@@ -414,7 +835,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         )}
 
         {/* Right / Center Area */}
-        <div className={`${showSourcePane ? 'w-1/2' : 'w-full'} flex flex-col overflow-hidden`}>
+        <div className={`${showSourcePane ? 'w-1/2' : 'w-full'} min-w-0 min-h-0 flex flex-col overflow-hidden`}>
           {/* Active Exception Banner */}
           {snapshot.activeException && (
             <div className="m-3 p-3 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs font-mono text-[#EF4444] flex items-start space-x-2 shadow-sm">
@@ -428,9 +849,9 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
 
           {/* TAB 1: VISUAL CANVAS */}
           {activeTab === 'canvas' && (
-            <div className="flex-1 flex flex-col overflow-hidden p-3.5 space-y-3">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-3 space-y-2.5">
               {/* Canvas Viewport with Zoom Scaling */}
-              <div className="flex-1 overflow-auto rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-4 transition-transform">
+              <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3.5 transition-transform">
                 <div 
                   className="transition-transform duration-150 origin-top-left"
                   style={{ transform: `scale(${zoomLevel})` }}
@@ -467,9 +888,11 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                     {Object.entries(selectedElement.details).map(([k, v]) => (
-                      <div key={k} className="p-1.5 rounded bg-[#181A22] border border-[#242632]">
-                        <span className="text-[#71717A] block text-[10px]">{k}</span>
-                        <span className="text-white font-semibold">{String(v)}</span>
+                      <div key={k} className="p-1.5 rounded bg-[#181A22] border border-[#242632] min-w-0 overflow-hidden">
+                        <span className="text-[#71717A] block text-[10px] truncate">{k}</span>
+                        <span className="text-white font-semibold block break-all whitespace-pre-wrap max-h-24 overflow-y-auto">
+                          {String(v)}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -539,6 +962,8 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         totalSteps={totalSteps}
         currentEvent={snapshot.currentEvent}
         onStepChange={(step) => setCurrentStepIndex(step)}
+        isPlaying={isPlaying}
+        onPlayingChange={(next) => setIsPlaying(next)}
       />
     </div>
   );

@@ -1,4 +1,15 @@
-import type { InferenceDevice } from './workers/hardware';
+import {
+  CHAT_DEFAULT_MODEL_ID,
+  isSupportedQwen35ModelId,
+  resolveQwen35ModelId,
+  type Qwen35ModelId,
+  type Qwen35ModelKey,
+} from './model-registry';
+import {
+  classifyLocalAiError,
+  type InferenceDevice,
+  type LocalAiErrorCategory,
+} from './workers/hardware';
 import type {
   ChatWorkerMessageInput,
   ChatWorkerRequest,
@@ -12,21 +23,37 @@ export interface ChatClientSnapshot {
   progress: number;
   backend: InferenceDevice | null;
   modelId: string | null;
+  selectedModelId: Qwen35ModelId;
   isGenerating: boolean;
+  loadTimeMs: number | null;
+  ttftMs: number | null;
+  tokensPerSec: number | null;
   error: string | null;
+  errorCategory: LocalAiErrorCategory | null;
 }
 
 export interface ChatWorkerLike {
   postMessage: (msg: ChatWorkerRequest) => void;
-  addEventListener: (type: 'message', listener: (ev: MessageEvent<ChatWorkerResponse>) => void) => void;
+  addEventListener: (
+    type: 'message',
+    listener: (ev: MessageEvent<ChatWorkerResponse>) => void
+  ) => void;
   terminate?: () => void;
 }
 
 interface ActiveGeneration {
-  onToken: (token: string) => void;
-  resolve: () => void;
-  reject: (err: Error) => void;
+  requestId: number;
+  startedAtMs: number;
+  firstTokenAtMs: number | null;
+  tokenCount: number;
+  handlers: {
+    onToken: (token: string) => void;
+    resolve: () => void;
+    reject: (err: Error) => void;
+  };
 }
+
+const UNLOAD_ACK_TIMEOUT_MS = 2000;
 
 export class LocalChatClient {
   private worker: ChatWorkerLike | null = null;
@@ -36,11 +63,20 @@ export class LocalChatClient {
   private progress = 0;
   private backend: InferenceDevice | null = null;
   private modelId: string | null = null;
+  private selectedModelId: Qwen35ModelId = CHAT_DEFAULT_MODEL_ID;
   private isGenerating = false;
+  private loadTimeMs: number | null = null;
+  private ttftMs: number | null = null;
+  private tokensPerSec: number | null = null;
   private error: string | null = null;
+  private errorCategory: LocalAiErrorCategory | null = null;
 
   private nextRequestId = 0;
-  private activeGeneration: { requestId: number; handlers: ActiveGeneration } | null = null;
+  private operationEpoch = 0;
+  private activeUnloadEpoch: number | null = null;
+  private activeUnloadPromise: Promise<void> | null = null;
+  private activeGeneration: ActiveGeneration | null = null;
+  private pendingUnloadResolvers: Array<() => void> = [];
   private listeners = new Set<(snapshot: ChatClientSnapshot) => void>();
 
   constructor(options?: { workerFactory?: () => ChatWorkerLike }) {
@@ -53,8 +89,13 @@ export class LocalChatClient {
       progress: this.progress,
       backend: this.backend,
       modelId: this.modelId,
+      selectedModelId: this.selectedModelId,
       isGenerating: this.isGenerating,
+      loadTimeMs: this.loadTimeMs,
+      ttftMs: this.ttftMs,
+      tokensPerSec: this.tokensPerSec,
       error: this.error,
+      errorCategory: this.errorCategory,
     };
   }
 
@@ -70,6 +111,14 @@ export class LocalChatClient {
     const snap = this.getSnapshot();
     for (const listener of this.listeners) {
       listener(snap);
+    }
+  }
+
+  private resolvePendingUnloads() {
+    if (this.pendingUnloadResolvers.length === 0) return;
+    const resolvers = this.pendingUnloadResolvers.splice(0);
+    for (const resolve of resolvers) {
+      resolve();
     }
   }
 
@@ -98,6 +147,9 @@ export class LocalChatClient {
         this.progress = msg.progress;
         if (msg.modelId) {
           this.modelId = msg.modelId;
+          if (isSupportedQwen35ModelId(msg.modelId)) {
+            this.selectedModelId = msg.modelId;
+          }
         }
         if (this.status !== 'ready') {
           this.status = 'loading';
@@ -110,8 +162,15 @@ export class LocalChatClient {
         this.status = 'ready';
         this.progress = 100;
         this.backend = msg.backend;
-        this.modelId = msg.modelId ?? null;
+        this.modelId = msg.modelId ?? this.selectedModelId;
+        if (isSupportedQwen35ModelId(this.modelId)) {
+          this.selectedModelId = this.modelId;
+        }
+        if (typeof msg.loadTimeMs === 'number' && Number.isFinite(msg.loadTimeMs)) {
+          this.loadTimeMs = msg.loadTimeMs;
+        }
         this.error = null;
+        this.errorCategory = null;
         this.emit();
         return;
       }
@@ -125,8 +184,52 @@ export class LocalChatClient {
         return;
       }
 
+      if (msg.type === 'unloaded') {
+        const isCurrentUnload =
+          this.activeUnloadEpoch === null || this.activeUnloadEpoch === this.operationEpoch;
+        this.resolvePendingUnloads();
+        if (isCurrentUnload) {
+          this.status = 'idle';
+          this.progress = 0;
+          this.modelId = null;
+          this.backend = null;
+          this.loadTimeMs = null;
+          this.isGenerating = false;
+          this.error = null;
+          this.errorCategory = null;
+          this.emit();
+        }
+        return;
+      }
+
+      if (msg.type === 'download_cancelled') {
+        if (this.activeGeneration) {
+          const handlers = this.activeGeneration.handlers;
+          this.activeGeneration = null;
+          this.isGenerating = false;
+          handlers.reject(new Error('Model download or generation was cancelled.'));
+        }
+        if (this.status === 'loading') {
+          this.status = 'idle';
+          this.progress = 0;
+          this.modelId = null;
+          this.backend = null;
+          this.isGenerating = false;
+          this.error = null;
+          this.errorCategory = null;
+          this.emit();
+        }
+        return;
+      }
+
       if (msg.type === 'token') {
         if (this.activeGeneration && this.activeGeneration.requestId === msg.requestId) {
+          if (this.activeGeneration.firstTokenAtMs === null) {
+            const nowMs = Date.now();
+            this.activeGeneration.firstTokenAtMs = nowMs;
+            this.ttftMs = Math.max(0, nowMs - this.activeGeneration.startedAtMs);
+          }
+          this.activeGeneration.tokenCount += 1;
           this.activeGeneration.handlers.onToken(msg.token);
         }
         return;
@@ -134,44 +237,60 @@ export class LocalChatClient {
 
       if (msg.type === 'done') {
         if (this.activeGeneration && this.activeGeneration.requestId === msg.requestId) {
-          const handlers = this.activeGeneration.handlers;
+          const active = this.activeGeneration;
+          if (msg.metrics) {
+            this.ttftMs = msg.metrics.ttftMs;
+            this.tokensPerSec = msg.metrics.tokensPerSec;
+          } else {
+            const elapsedMs = Math.max(0, Date.now() - active.startedAtMs);
+            if (active.firstTokenAtMs !== null) {
+              this.ttftMs = Math.max(0, active.firstTokenAtMs - active.startedAtMs);
+            } else {
+              this.ttftMs = elapsedMs;
+            }
+            this.tokensPerSec =
+              active.tokenCount > 0 && elapsedMs > 0
+                ? (active.tokenCount / elapsedMs) * 1000
+                : 0;
+          }
           this.activeGeneration = null;
           this.isGenerating = false;
           this.emit();
-          handlers.resolve();
+          active.handlers.resolve();
         }
         return;
       }
 
       if (msg.type === 'error') {
-        if (
-          typeof msg.requestId === 'number' &&
-          this.activeGeneration &&
-          this.activeGeneration.requestId === msg.requestId
-        ) {
-          this.error = msg.error;
-          const handlers = this.activeGeneration.handlers;
-          this.activeGeneration = null;
-          this.isGenerating = false;
-          if (this.status === 'loading') {
-            this.status = 'error';
-            this.modelId = null;
-            this.backend = null;
-          }
-          this.emit();
-          handlers.reject(new Error(msg.error));
-        } else {
-          if (!this.activeGeneration) {
+        const category = msg.category ?? classifyLocalAiError(msg.error).category;
+        if (typeof msg.requestId === 'number') {
+          if (this.activeGeneration && this.activeGeneration.requestId === msg.requestId) {
             this.error = msg.error;
+            this.errorCategory = category;
+            const handlers = this.activeGeneration.handlers;
+            this.activeGeneration = null;
             this.isGenerating = false;
             if (this.status === 'loading') {
               this.status = 'error';
               this.modelId = null;
               this.backend = null;
             }
+            this.emit();
+            handlers.reject(new Error(msg.error));
           }
-          this.emit();
+          return;
         }
+        if (!this.activeGeneration) {
+          this.error = msg.error;
+          this.errorCategory = category;
+          this.isGenerating = false;
+          if (this.status === 'loading') {
+            this.status = 'error';
+            this.modelId = null;
+            this.backend = null;
+          }
+        }
+        this.emit();
       }
     });
 
@@ -203,8 +322,10 @@ export class LocalChatClient {
       this.isGenerating = false;
       this.status = 'error';
       this.error = errorMessage;
+      this.errorCategory = classifyLocalAiError(errorMessage).category;
       this.modelId = null;
       this.backend = null;
+      this.resolvePendingUnloads();
       worker.terminate?.();
       this.worker = null;
       this.emit();
@@ -229,44 +350,101 @@ export class LocalChatClient {
   }
 
   /**
-   * Lazily initializes the 1.5B chat/codegen worker when the Assistant tab is opened
-   * or when a prompt is submitted after idle disposal.
+   * Lazily initializes the Qwen3.5 chat/codegen worker (defaults to Qwen3.5-2B)
+   * or delegates to switchModel if already active on a different model.
    */
-  init(): void {
-    if (this.status === 'ready' || this.status === 'loading') return;
+  init(modelOrKey?: string): void {
+    const targetId = modelOrKey ? resolveQwen35ModelId(modelOrKey) : null;
 
+    if (this.status === 'ready' || this.status === 'loading') {
+      if (!targetId || targetId === (this.modelId ?? this.selectedModelId)) {
+        return;
+      }
+      void this.switchModel(targetId);
+      return;
+    }
+
+    if (targetId) {
+      this.selectedModelId = targetId;
+    }
+
+    this.operationEpoch += 1;
     const w = this.ensureWorker();
     if (!w) {
       this.status = 'error';
       this.modelId = null;
       this.backend = null;
       this.error = 'Web Workers are unavailable in this environment.';
+      this.errorCategory = 'unknown';
       this.emit();
       return;
     }
 
     this.error = null;
+    this.errorCategory = null;
     this.status = 'loading';
     this.progress = 0;
     this.modelId = null;
     this.backend = null;
     this.emit();
-    w.postMessage({ type: 'init' });
+    w.postMessage({ type: 'init', modelId: this.selectedModelId });
+  }
+
+  async switchModel(modelOrKey: Qwen35ModelKey | Qwen35ModelId): Promise<void> {
+    const targetId = resolveQwen35ModelId(modelOrKey);
+    const currentTarget = this.modelId ?? this.selectedModelId;
+    this.selectedModelId = targetId;
+
+    if (this.status === 'ready' && this.modelId === targetId) {
+      this.emit();
+      return;
+    }
+
+    if (this.status === 'loading' && this.worker && currentTarget === targetId) {
+      return;
+    }
+
+    if ((this.status === 'ready' || this.status === 'loading') && this.worker) {
+      this.operationEpoch += 1;
+      this.status = 'loading';
+      this.progress = 0;
+      this.modelId = null;
+      this.backend = null;
+      this.error = null;
+      this.errorCategory = null;
+      this.emit();
+      this.worker.postMessage({ type: 'switch_model', modelId: targetId });
+      return;
+    }
+
+    this.init(targetId);
   }
 
   generate(
     messages: ChatWorkerMessageInput[],
-    onToken: (token: string) => void
+    onToken: (token: string) => void,
+    modelOrKey?: string
   ): Promise<void> {
+    if (modelOrKey !== undefined) {
+      this.selectedModelId = resolveQwen35ModelId(modelOrKey);
+    }
+
+    this.operationEpoch += 1;
     const w = this.ensureWorker();
     if (!w) {
       return Promise.reject(new Error('Web Workers are unavailable in this environment.'));
     }
 
-    if (this.status === 'idle' || this.status === 'disposed' || this.status === 'error') {
+    if (
+      this.status === 'idle' ||
+      this.status === 'disposed' ||
+      this.status === 'error' ||
+      (this.modelId && this.modelId !== this.selectedModelId)
+    ) {
       this.status = 'loading';
       this.progress = 0;
       this.error = null;
+      this.errorCategory = null;
       this.modelId = null;
       this.backend = null;
     }
@@ -284,12 +462,16 @@ export class LocalChatClient {
     return new Promise<void>((resolve, reject) => {
       this.activeGeneration = {
         requestId,
+        startedAtMs: Date.now(),
+        firstTokenAtMs: null,
+        tokenCount: 0,
         handlers: { onToken, resolve, reject },
       };
       w.postMessage({
         type: 'generate',
         requestId,
         messages,
+        modelId: this.selectedModelId,
       });
     });
   }
@@ -297,6 +479,132 @@ export class LocalChatClient {
   stop(): void {
     if (!this.worker || !this.isGenerating) return;
     this.worker.postMessage({ type: 'stop' });
+  }
+
+  async unload(): Promise<void> {
+    if (this.activeUnloadPromise && this.activeUnloadEpoch === this.operationEpoch) {
+      return this.activeUnloadPromise;
+    }
+
+    const myEpoch = ++this.operationEpoch;
+    this.activeUnloadEpoch = myEpoch;
+    const wasLoading = this.status === 'loading';
+
+    if (this.activeGeneration) {
+      try {
+        this.worker?.postMessage({ type: 'stop' });
+      } catch {
+        // Ignore postMessage failure on stop
+      }
+      const handlers = this.activeGeneration.handlers;
+      this.activeGeneration = null;
+      handlers.resolve();
+    }
+
+    this.status = 'idle';
+    this.progress = 0;
+    this.modelId = null;
+    this.backend = null;
+    this.loadTimeMs = null;
+    this.isGenerating = false;
+    this.error = null;
+    this.errorCategory = null;
+    this.emit();
+
+    const run = (async () => {
+      const w = this.worker;
+      if (w) {
+        if (wasLoading) {
+          w.terminate?.();
+          if (this.worker === w) {
+            this.worker = null;
+          }
+          this.resolvePendingUnloads();
+        } else {
+          await new Promise<void>((resolve) => {
+            let settled = false;
+            let timer: ReturnType<typeof setTimeout> | null = null;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+              }
+              resolve();
+            };
+            this.pendingUnloadResolvers.push(finish);
+            timer = setTimeout(finish, UNLOAD_ACK_TIMEOUT_MS);
+            try {
+              w.postMessage({ type: 'unload' });
+            } catch {
+              finish();
+            }
+          });
+        }
+      }
+
+      if (this.operationEpoch === myEpoch) {
+        this.status = 'idle';
+        this.progress = 0;
+        this.modelId = null;
+        this.backend = null;
+        this.loadTimeMs = null;
+        this.isGenerating = false;
+        this.error = null;
+        this.errorCategory = null;
+        this.emit();
+      }
+      if (this.activeUnloadEpoch === myEpoch) {
+        this.activeUnloadEpoch = null;
+        this.activeUnloadPromise = null;
+      }
+    })();
+
+    this.activeUnloadPromise = run;
+    return run;
+  }
+
+  cancelLoad(): void {
+    if (this.status !== 'loading') {
+      return;
+    }
+
+    this.operationEpoch += 1;
+    const w = this.worker;
+    if (w) {
+      try {
+        w.postMessage({ type: 'cancel_download' });
+      } catch {
+        // Ignore postMessage failure on cancel
+      }
+      w.terminate?.();
+      if (this.worker === w) {
+        this.worker = null;
+      }
+      this.resolvePendingUnloads();
+    }
+
+    if (this.activeGeneration) {
+      const handlers = this.activeGeneration.handlers;
+      this.activeGeneration = null;
+      handlers.reject(new Error('Model download or generation was cancelled.'));
+    }
+
+    this.status = 'idle';
+    this.progress = 0;
+    this.modelId = null;
+    this.backend = null;
+    this.isGenerating = false;
+    this.error = null;
+    this.errorCategory = null;
+    this.emit();
+  }
+
+  retry(): void {
+    this.error = null;
+    this.errorCategory = null;
+    this.init(this.selectedModelId);
   }
 }
 

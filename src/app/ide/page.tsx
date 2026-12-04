@@ -22,6 +22,9 @@ import { Navbar } from '@/components/layout/Navbar';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { CodeVisualizationWorkspace } from '@/components/visualization/CodeVisualizationWorkspace';
 import { TraceSession } from '@/lib/visualization/types';
+import { traceCppProgram } from '@/lib/visualization/cpp-tracer';
+import { traceSqlProgramSync } from '@/lib/visualization/sql-visualizer';
+import { getAdapter } from '@/lib/visualization/registry';
 import { FileExplorer } from '@/components/sidebar/FileExplorer';
 import { SearchSidebar } from '@/components/sidebar/SearchSidebar';
 import { BenchmarkSidebar } from '@/components/sidebar/BenchmarkSidebar';
@@ -48,7 +51,11 @@ import { getChallengeLanguages, getChallengeStarterTemplate } from '@/lib/challe
 import { OutputPanel } from '@/components/panels/OutputPanel';
 import { TerminalPanel } from '@/components/panels/TerminalPanel';
 import { TestCasesPanel } from '@/components/panels/TestCasesPanel';
-import { AIAssistantPanel } from '@/components/panels/AIAssistantPanel';
+import {
+  AIAssistantPanel,
+  ASSISTANT_QUICK_FIX_EVENT,
+  type AssistantQuickFixDetail,
+} from '@/components/panels/AIAssistantPanel';
 import { DebuggerPanel } from '@/components/panels/DebuggerPanel';
 import { WebPreviewPanel } from '@/components/panels/WebPreviewPanel';
 import { DiffModal } from '@/components/modals/DiffModal';
@@ -70,6 +77,7 @@ import {
   AIAnalysisResult 
 } from '@/lib/ai/assistant';
 import { localInlineClient, type InlineClientSnapshot } from '@/lib/ai/local-inline-client';
+import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { CollaborationBroker, Collaborator } from '@/lib/collaboration/broker';
 import { detectLanguage, detectLanguageFromFilename, getMonacoLanguage } from '@/lib/editor/language-detector';
 import { zipSync, strToU8 } from 'fflate';
@@ -429,6 +437,8 @@ function CloudIDEPageInner() {
 
   const [traceSession, setTraceSession] = useState<TraceSession | null>(null);
   const [isTracing, setIsTracing] = useState<boolean>(false);
+  const [vizSplitPercent, setVizSplitPercent] = useState<number>(50);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
 
   const activeDebugTargetFile = files.find((f) => f.id === activeFileId && !f.isFolder);
   const {
@@ -471,7 +481,17 @@ function CloudIDEPageInner() {
     });
   }, []);
 
-  // Load saved Gemini API Key from browser storage (never auto-load local 0.5B model on startup)
+  // Synchronize mutual-exclusion unloading of Qwen3.5-0.8B back to UI toggles without stale closures
+  useEffect(() => {
+    if (!inlineAiState.enabled) {
+      setEnableInlineSuggestions(false);
+      setAiSettings((prev) =>
+        prev.enableInlineSuggestions ? { ...prev, enableInlineSuggestions: false } : prev
+      );
+    }
+  }, [inlineAiState.enabled]);
+
+  // Load saved Gemini API Key from browser storage (never auto-load local Qwen3.5-0.8B model on startup)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedKey = localStorage.getItem('cortex_gemini_api_key');
@@ -483,16 +503,16 @@ function CloudIDEPageInner() {
 
   const handleToggleInlineSuggestions = () => {
     if (enableInlineSuggestions && inlineAiState.status === 'error') {
-      localInlineClient.init();
+      void modelCoordinator.activateInline();
       return;
     }
     const next = !enableInlineSuggestions;
     setEnableInlineSuggestions(next);
     setAiSettings((s) => ({ ...s, enableInlineSuggestions: next }));
     if (next) {
-      localInlineClient.init();
+      void modelCoordinator.activateInline();
     } else {
-      localInlineClient.pause();
+      modelCoordinator.pauseInline();
     }
   };
 
@@ -556,6 +576,16 @@ function CloudIDEPageInner() {
       return () => clearTimeout(timer);
     }
   }, [editorLayoutMode, sidebarWidth, isBottomCollapsed, isSidebarOpen, activeSidebarTab, isProblemPanelOpen]);
+
+  // Keep Visualize and Bottom Workbench mutually exclusive
+  const prevBottomCollapsedRef = useRef(isBottomCollapsed);
+  useEffect(() => {
+    const wasCollapsed = prevBottomCollapsedRef.current;
+    prevBottomCollapsedRef.current = isBottomCollapsed;
+    if (wasCollapsed && !isBottomCollapsed) {
+      setEditorLayoutMode((prev) => (prev !== 'code' ? 'code' : prev));
+    }
+  }, [isBottomCollapsed]);
 
   // Fullscreen Keyboard Listeners (F11 / Esc)
   useEffect(() => {
@@ -2246,7 +2276,35 @@ function CloudIDEPageInner() {
       setEditorLayoutMode('split');
     }
     try {
-      const activeContent = activeFile?.content || '';
+      const currentActive = files.find((f) => f.id === activeFileId && !f.isFolder) || activeFile;
+      const activeContent = currentActive?.content || '';
+      const resolvedLangId = currentActive
+        ? detectLanguage(
+            currentActive.name,
+            activeContent,
+            fileLanguageOverrides[currentActive.id],
+            currentLang.id
+          )
+        : currentLang.id;
+      const executionLang = getLanguageConfig(resolvedLangId) || currentLang;
+      if (executionLang.id !== currentLang.id) {
+        setCurrentLang(executionLang);
+      }
+
+      const normalizedLang = executionLang.id.toLowerCase();
+
+      // Deterministic browser-safe tracers for C, C++, and SQL
+      if (normalizedLang === 'c' || normalizedLang === 'cpp') {
+        const session = traceCppProgram(activeContent, normalizedLang, customStdin);
+        setTraceSession(session);
+        return;
+      }
+      if (normalizedLang === 'sql') {
+        const session = traceSqlProgramSync(activeContent, { file: currentActive?.name || 'query.sql' });
+        setTraceSession(session);
+        return;
+      }
+
       const currentFiles = files.map((f) =>
         f.id === activeFileId ? { ...f, content: activeContent } : f
       );
@@ -2254,18 +2312,86 @@ function CloudIDEPageInner() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          language: currentLang.id,
+          language: normalizedLang,
           files: currentFiles,
-          entrypoint: activeFile?.name,
+          entrypoint: currentActive?.name,
           stdin: customStdin,
         }),
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.session) {
+        if (data.session && Array.isArray(data.session.events) && data.session.events.length > 0) {
           setTraceSession(data.session);
+          return;
         }
       }
+
+      // Client-side fallback when cloud tracing is unavailable or returns empty
+      const adapter = getAdapter(normalizedLang);
+      const lines = activeContent.split('\n');
+      const now = Date.now();
+      const sessionId = `client_fallback_${now}`;
+      const fileName = currentActive?.name || executionLang.defaultFileName || 'main';
+      const fallbackEvents = lines
+        .map((lineText, idx) => ({ lineText: lineText.trim(), line: idx + 1 }))
+        .filter((item) => item.lineText.length > 0 && !item.lineText.startsWith('#') && !item.lineText.startsWith('//'))
+        .slice(0, 80)
+        .map((item, seqIdx) => ({
+          id: `fb_${seqIdx}`,
+          seq: seqIdx,
+          sessionId,
+          timestamp: now + seqIdx,
+          type: (seqIdx === 0 ? 'program_start' : 'line_executed') as any,
+          file: fileName,
+          line: item.line,
+          rawDetails: item.lineText,
+        }));
+
+      if (fallbackEvents.length > 0) {
+        fallbackEvents.push({
+          id: `fb_end`,
+          seq: fallbackEvents.length,
+          sessionId,
+          timestamp: now + fallbackEvents.length,
+          type: 'program_end' as any,
+          file: fileName,
+          line: fallbackEvents[fallbackEvents.length - 1].line,
+          rawDetails: 'Fallback trace complete',
+        });
+      }
+
+      setTraceSession({
+        sessionId,
+        status: 'success',
+        events: fallbackEvents,
+        metadata: {
+          language: normalizedLang,
+          runtimeVersion: executionLang.version || 'client',
+          adapterName: adapter?.name ? `${adapter.name} (Client Fallback)` : `${executionLang.name} (Client Fallback)`,
+          totalEvents: fallbackEvents.length,
+          truncated: false,
+          maxEventsLimit: 80,
+          executionTimeMs: 0,
+          capabilities: adapter?.capabilities || {
+            sourceLineTracing: true,
+            variableInspection: false,
+            callStackTracing: false,
+            objectCollectionInspection: false,
+            exceptionTracing: false,
+            stepNavigation: true,
+            reverseNavigation: true,
+            asyncTaskTracing: false,
+            concurrencyTracing: false,
+            knownLimitations: ['Cloud sandbox unavailable; showing client-side line trace fallback.'],
+            verificationStatus: 'preview',
+          },
+          completeness: 'partial',
+          warnings: ['Cloud tracing unavailable; using client-side line-by-line fallback.'],
+        },
+        exitCode: 0,
+        stdout: '',
+        stderr: '',
+      });
     } catch (err) {
       console.error('Visualization error:', err);
     } finally {
@@ -2878,7 +3004,12 @@ function CloudIDEPageInner() {
               onDebug={handleStartDebug}
               onFormatCode={() => ideFormatFnRef.current?.()}
               editorLayoutMode={editorLayoutMode}
-              onChangeEditorLayoutMode={setEditorLayoutMode}
+              onChangeEditorLayoutMode={(mode) => {
+                setEditorLayoutMode(mode);
+                if (mode !== 'code') {
+                  setIsBottomCollapsed(true);
+                }
+              }}
               onClearOutput={() => setExecutionResult(null)}
               executionResult={executionResult}
               saveStatus={saveStatus}
@@ -2895,11 +3026,13 @@ function CloudIDEPageInner() {
               onChangeBottomTab={setActiveBottomTab}
               isBottomOpen={!isBottomCollapsed}
               onToggleBottomOpen={(open) => {
-                if (typeof open === 'boolean') {
-                  setIsBottomCollapsed(!open);
-                } else {
-                  setIsBottomCollapsed((prev) => !prev);
-                }
+                setIsBottomCollapsed((prev) => {
+                  const nextCollapsed = typeof open === 'boolean' ? !open : !prev;
+                  if (!nextCollapsed) {
+                    setEditorLayoutMode('code');
+                  }
+                  return nextCollapsed;
+                });
               }}
               bottomHeight={dockHeight}
               onResizeBottom={setDockHeight}
@@ -2940,15 +3073,24 @@ function CloudIDEPageInner() {
                             const res = await fetch(`/api/v1/projects/${projectId}/files`, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ name, path, content: initialContent, isFolder })
+                              body: JSON.stringify({
+                                name,
+                                path,
+                                content: initialContent,
+                                isFolder,
+                                ...(parentFolderId ? { parentId: parentFolderId } : {}),
+                              })
                             });
                             if (res.ok) {
                               const data = await res.json();
-                              const newF = data.file;
+                              const newF: ProjectFile = {
+                                ...data.file,
+                                ...(parentFolderId && !data.file?.parentId ? { parentId: parentFolderId } : {}),
+                              };
                               setFiles((prev) => [...prev, newF]);
-                              if (newF.updatedAt) lastFetchTimestampRef.current[newF.id] = newF.updatedAt;
+                              if (data.file?.updatedAt) lastFetchTimestampRef.current[newF.id] = data.file.updatedAt;
                               if (!isFolder) {
-                                setOpenFileIds((prev) => [...prev, newF.id]);
+                                setOpenFileIds((prev) => (prev.includes(newF.id) ? prev : [...prev, newF.id]));
                                 setActiveFileId(newF.id);
                                 setCurrentLang(detectedLang);
                               }
@@ -3219,19 +3361,24 @@ function CloudIDEPageInner() {
                 </>
               )}
               renderEditor={() => (
-                <div className="flex h-full w-full overflow-hidden relative">
+                <div ref={splitContainerRef} className="flex h-full w-full overflow-hidden relative">
                   <div
                     className={`${editorLayoutMode === 'visualize' ? 'hidden ' : ''}${
                       editorLayoutMode === 'split'
                         ? isDarkMode
-                          ? 'w-1/2 border-r border-white/[0.07]'
-                          : 'w-1/2 border-r border-black/[0.08]'
+                          ? 'min-w-0 border-r border-white/[0.07]'
+                          : 'min-w-0 border-r border-black/[0.08]'
                         : 'w-full'
                     } h-full overflow-hidden relative select-text`}
-                    style={{ userSelect: 'text' }}
+                    style={
+                      editorLayoutMode === 'split'
+                        ? { width: `${100 - vizSplitPercent}%`, userSelect: 'text' }
+                        : { userSelect: 'text' }
+                    }
                   >
                     <MonacoCodeEditor
                       hideChrome
+                      wordWrap="on"
                       showMinimap={showMinimap}
                       jumpToLine={searchJumpTarget}
                       onFormatReady={(fn) => {
@@ -3287,8 +3434,52 @@ function CloudIDEPageInner() {
                     />
                   </div>
 
+                  {editorLayoutMode === 'split' && (
+                    <div
+                      data-testid="ide-viz-resizer"
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize code editor and visualization pane"
+                      title="Drag to resize Visualization width (double-click to reset 50%)"
+                      onDoubleClick={() => {
+                        setVizSplitPercent(50);
+                        window.dispatchEvent(new Event('resize'));
+                      }}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        const container = splitContainerRef.current;
+                        if (!container) return;
+                        const handleMove = (moveEv: MouseEvent) => {
+                          const rect = container.getBoundingClientRect();
+                          if (rect.width <= 0) return;
+                          const rawVizPercent = ((rect.right - moveEv.clientX) / rect.width) * 100;
+                          const clamped = Math.max(25, Math.min(75, Math.round(rawVizPercent * 10) / 10));
+                          setVizSplitPercent(clamped);
+                          window.dispatchEvent(new Event('resize'));
+                        };
+                        const handleUp = () => {
+                          window.removeEventListener('mousemove', handleMove);
+                          window.removeEventListener('mouseup', handleUp);
+                          window.dispatchEvent(new Event('resize'));
+                        };
+                        window.addEventListener('mousemove', handleMove);
+                        window.addEventListener('mouseup', handleUp);
+                      }}
+                      className={`w-1.5 flex-shrink-0 cursor-col-resize transition-colors flex items-center justify-center group ${
+                        isDarkMode
+                          ? 'bg-[#181920] hover:bg-[#06B6D4]/40 border-x border-white/[0.06]'
+                          : 'bg-gray-200 hover:bg-cyan-500/40 border-x border-black/[0.08]'
+                      }`}
+                    >
+                      <div className="w-0.5 h-8 rounded-full bg-[#52525B] group-hover:bg-[#06B6D4]" />
+                    </div>
+                  )}
+
                   {(editorLayoutMode === 'visualize' || editorLayoutMode === 'split') && (
-                    <div className={`${editorLayoutMode === 'split' ? 'w-1/2' : 'w-full'} h-full overflow-hidden relative`}>
+                    <div
+                      className={`${editorLayoutMode === 'split' ? '' : 'w-full'} min-w-0 min-h-0 h-full overflow-hidden relative`}
+                      style={editorLayoutMode === 'split' ? { width: `${vizSplitPercent}%` } : undefined}
+                    >
                       <CodeVisualizationWorkspace
                         traceSession={traceSession}
                         isLoading={isTracing}
@@ -3314,11 +3505,23 @@ function CloudIDEPageInner() {
                   onRun={handleRun}
                   onTriggerAutoFix={() => {
                     if (!activeFile) return;
-                    processAutoFix(
-                      activeFile.content,
-                      executionResult?.stderr || '',
-                      executionResult?.diagnostics || []
-                    );
+                    setEditorLayoutMode('code');
+                    setIsBottomCollapsed(false);
+                    setActiveBottomTab('ai');
+                    const detail: AssistantQuickFixDetail = {
+                      code: activeFile.content,
+                      language: currentLang.id,
+                      fileName: activeFile.name,
+                      stderr: executionResult?.stderr || '',
+                      diagnostics: executionResult?.diagnostics || [],
+                    };
+                    setTimeout(() => {
+                      window.dispatchEvent(
+                        new CustomEvent<AssistantQuickFixDetail>(ASSISTANT_QUICK_FIX_EVENT, {
+                          detail,
+                        })
+                      );
+                    }, 80);
                   }}
                 />
               )}
@@ -3410,11 +3613,23 @@ function CloudIDEPageInner() {
                   }}
                   onTriggerAutoFix={() => {
                     if (!activeFile) return;
-                    processAutoFix(
-                      activeFile.content,
-                      executionResult?.stderr || '',
-                      executionResult?.diagnostics || []
-                    );
+                    setEditorLayoutMode('code');
+                    setIsBottomCollapsed(false);
+                    setActiveBottomTab('ai');
+                    const detail: AssistantQuickFixDetail = {
+                      code: activeFile.content,
+                      language: currentLang.id,
+                      fileName: activeFile.name,
+                      stderr: executionResult?.stderr || '',
+                      diagnostics: executionResult?.diagnostics || [],
+                    };
+                    setTimeout(() => {
+                      window.dispatchEvent(
+                        new CustomEvent<AssistantQuickFixDetail>(ASSISTANT_QUICK_FIX_EVENT, {
+                          detail,
+                        })
+                      );
+                    }, 80);
                   }}
                   analysisResult={aiAnalysis}
                   isAnalyzing={isAnalyzingAI}
@@ -3467,9 +3682,9 @@ function CloudIDEPageInner() {
             if (s.enableInlineSuggestions !== undefined) {
               setEnableInlineSuggestions(s.enableInlineSuggestions);
               if (s.enableInlineSuggestions) {
-                localInlineClient.init();
+                void modelCoordinator.activateInline();
               } else {
-                localInlineClient.pause();
+                modelCoordinator.pauseInline();
               }
             }
           }}

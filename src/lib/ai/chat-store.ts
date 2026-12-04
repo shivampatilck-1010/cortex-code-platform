@@ -9,7 +9,7 @@ export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
   {
     id: 'welcome',
     sender: 'ai',
-    text: 'Cortex Local Assistant (Qwen2.5-Coder-1.5B) runs 100% in your browser. Ask to generate, explain, debug, or refactor code.',
+    text: 'Cortex Local Assistant (Qwen3.5-2B & Qwen3.5-0.8B) runs 100% in your browser. Ask to generate, explain, debug, or refactor code.',
   },
 ];
 

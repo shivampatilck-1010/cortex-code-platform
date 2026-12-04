@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { 
   Folder, 
   FolderOpen,
@@ -40,6 +40,69 @@ interface FileExplorerProps {
   hasActiveError?: boolean;
 }
 
+function normalizeWorkspacePath(p: string): string {
+  return (p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+}
+
+export function resolveCreatedFileName(rawInput: string): string {
+  return rawInput.trim();
+}
+
+export function buildFileTree(files: ProjectFile[]): {
+  rootFiles: ProjectFile[];
+  childrenByParent: Record<string, ProjectFile[]>;
+  allFoldersMap: Record<string, ProjectFile>;
+} {
+  const root: ProjectFile[] = [];
+  const childrenMap: Record<string, ProjectFile[]> = {};
+  const foldersMap: Record<string, ProjectFile> = {};
+  const folderByPath: Record<string, ProjectFile> = {};
+
+  for (const f of files) {
+    if (f.isFolder) {
+      foldersMap[f.id] = f;
+      const normFolder = normalizeWorkspacePath(f.path || f.name);
+      if (normFolder) {
+        folderByPath[normFolder] = f;
+      }
+    }
+  }
+
+  for (const f of files) {
+    let pId = f.parentId && f.parentId !== f.id && foldersMap[f.parentId] ? f.parentId : undefined;
+    if (!pId && f.path) {
+      const norm = normalizeWorkspacePath(f.path);
+      const lastSlash = norm.lastIndexOf('/');
+      if (lastSlash > 0) {
+        const candidate = folderByPath[norm.slice(0, lastSlash)];
+        if (candidate && candidate.id !== f.id) {
+          pId = candidate.id;
+        }
+      }
+    }
+
+    if (!pId) {
+      root.push(f);
+    } else {
+      if (!childrenMap[pId]) childrenMap[pId] = [];
+      childrenMap[pId].push(f);
+    }
+  }
+
+  const sortFn = (a: ProjectFile, b: ProjectFile) => {
+    if (a.isFolder && !b.isFolder) return -1;
+    if (!a.isFolder && b.isFolder) return 1;
+    return a.name.localeCompare(b.name);
+  };
+
+  root.sort(sortFn);
+  Object.keys(childrenMap).forEach((key) => {
+    childrenMap[key].sort(sortFn);
+  });
+
+  return { rootFiles: root, childrenByParent: childrenMap, allFoldersMap: foldersMap };
+}
+
 export const FileExplorer: React.FC<FileExplorerProps> = ({
   files,
   activeFileId,
@@ -68,39 +131,10 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   const [createInput, setCreateInput] = useState('');
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const isFinishingCreateRef = useRef(false);
 
-  // Group files by parentId
-  const { rootFiles, childrenByParent, allFoldersMap } = useMemo(() => {
-    const root: ProjectFile[] = [];
-    const childrenMap: Record<string, ProjectFile[]> = {};
-    const foldersMap: Record<string, ProjectFile> = {};
-
-    files.forEach((f) => {
-      if (f.isFolder) {
-        foldersMap[f.id] = f;
-      }
-      const pId = f.parentId;
-      if (!pId) {
-        root.push(f);
-      } else {
-        if (!childrenMap[pId]) childrenMap[pId] = [];
-        childrenMap[pId].push(f);
-      }
-    });
-
-    const sortFn = (a: ProjectFile, b: ProjectFile) => {
-      if (a.isFolder && !b.isFolder) return -1;
-      if (!a.isFolder && b.isFolder) return 1;
-      return a.name.localeCompare(b.name);
-    };
-
-    root.sort(sortFn);
-    Object.keys(childrenMap).forEach((key) => {
-      childrenMap[key].sort(sortFn);
-    });
-
-    return { rootFiles: root, childrenByParent: childrenMap, allFoldersMap: foldersMap };
-  }, [files]);
+  // Group files by parentId or path fallback
+  const { rootFiles, childrenByParent, allFoldersMap } = useMemo(() => buildFileTree(files), [files]);
 
   const toggleFolder = (folderId: string) => {
     setExpandedFolders((prev) => ({
@@ -111,32 +145,34 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   };
 
   const handleStartCreate = (type: 'file' | 'folder', parentFolderId?: string) => {
-    if (parentFolderId) {
-      setExpandedFolders((prev) => ({ ...prev, [parentFolderId]: true }));
-      setSelectedFolderId(parentFolderId);
+    const validParentId = parentFolderId && allFoldersMap[parentFolderId] ? parentFolderId : undefined;
+    if (validParentId) {
+      setExpandedFolders((prev) => ({ ...prev, [validParentId]: true }));
+      setSelectedFolderId(validParentId);
+    } else if (parentFolderId || (selectedFolderId && !allFoldersMap[selectedFolderId])) {
+      setSelectedFolderId(null);
     }
-    setIsCreating({ type, parentFolderId });
+    isFinishingCreateRef.current = false;
+    setIsCreating({ type, parentFolderId: validParentId });
     if (type === 'folder') {
       setCreateInput('new_folder');
     } else {
-      const ext = currentLanguage?.fileExtension || '.py';
-      let count = 1;
-      let candidate = `file_${count}${ext}`;
-      while (files.some((f) => f.name.toLowerCase() === candidate.toLowerCase())) {
-        count++;
-        candidate = `file_${count}${ext}`;
-      }
-      setCreateInput(candidate);
+      setCreateInput('');
     }
   };
 
+  const handleCancelCreate = () => {
+    isFinishingCreateRef.current = true;
+    setIsCreating(null);
+    setCreateInput('');
+  };
+
   const handleFinishCreate = () => {
-    if (createInput.trim() && isCreating) {
-      let finalName = createInput.trim();
-      if (isCreating.type === 'file' && !finalName.includes('.')) {
-        const ext = currentLanguage?.fileExtension || '.py';
-        finalName = `${finalName}${ext}`;
-      }
+    if (isFinishingCreateRef.current || !isCreating) return;
+    isFinishingCreateRef.current = true;
+
+    const finalName = resolveCreatedFileName(createInput);
+    if (finalName) {
       onCreateFile(finalName, isCreating.type === 'folder', isCreating.parentFolderId);
       if (isCreating.parentFolderId) {
         setExpandedFolders((prev) => ({
@@ -170,7 +206,11 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   };
 
   // Recursive Item Renderer
-  const renderItem = (file: ProjectFile, depth = 0): React.ReactNode => {
+  const renderItem = (file: ProjectFile, depth = 0, visited: Set<string> = new Set()): React.ReactNode => {
+    if (visited.has(file.id)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(file.id);
+
     const isActive = file.id === activeFileId;
     const isFolder = !!file.isFolder;
     const isExpanded = isFolder ? !!expandedFolders[file.id] : false;
@@ -182,9 +222,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
       const matchesSelf = file.name.toLowerCase().includes(term);
+      const seen = new Set<string>([file.id]);
       const matchesChild = isFolder && (function checkChildren(pid: string): boolean {
         const sub = childrenByParent[pid] || [];
-        return sub.some((c) => c.name.toLowerCase().includes(term) || (c.isFolder && checkChildren(c.id)));
+        return sub.some((c) => {
+          if (seen.has(c.id)) return false;
+          seen.add(c.id);
+          return c.name.toLowerCase().includes(term) || (c.isFolder && checkChildren(c.id));
+        });
       })(file.id);
 
       if (!matchesSelf && !matchesChild) return null;
@@ -344,11 +389,18 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 <input
                   type="text"
                   autoFocus
+                  placeholder={isCreating.type === 'folder' ? 'folder_name' : 'filename.ext'}
                   value={createInput}
                   onChange={(e) => setCreateInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleFinishCreate();
-                    if (e.key === 'Escape') setIsCreating(null);
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleFinishCreate();
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      handleCancelCreate();
+                    }
                   }}
                   onBlur={handleFinishCreate}
                   className={`w-full px-1.5 py-0.5 rounded text-xs border border-[#ff9100] focus:outline-none font-mono ${
@@ -359,7 +411,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             )}
 
             {/* Child items */}
-            {children.map((child) => renderItem(child, depth + 1))}
+            {children.map((child) => renderItem(child, depth + 1, nextVisited))}
 
             {/* Empty Folder Placeholder / Quick Create Button */}
             {children.length === 0 && !isCreatingInside && (
@@ -550,11 +602,18 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             <input
               type="text"
               autoFocus
+              placeholder={isCreating.type === 'folder' ? 'folder_name' : 'filename.ext'}
               value={createInput}
               onChange={(e) => setCreateInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleFinishCreate();
-                if (e.key === 'Escape') setIsCreating(null);
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleFinishCreate();
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  handleCancelCreate();
+                }
               }}
               onBlur={handleFinishCreate}
               className={`w-full px-1.5 py-0.5 rounded text-xs border border-[#ff9100] focus:outline-none font-mono ${
