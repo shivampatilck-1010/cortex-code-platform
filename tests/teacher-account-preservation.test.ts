@@ -132,6 +132,25 @@ async function run() {
       .get(classroomId, teacherId);
     assert.strictEqual(rawRouteMember.user_email, teacherEmail, 'Raw classroom_members.user_email must remain real email after route join');
 
+    // 5. Stale is_online=1 flags older than 2 minutes must report isOnline=false
+    const staleStudentId = `usr_stale_${suffix}`;
+    const staleTs = Date.now() - 10 * 60 * 1000;
+    await classroomDb.addMember({
+      id: `mem_${classroomId}_${staleStudentId}`,
+      classroomId,
+      userId: staleStudentId,
+      userName: 'Stale Student',
+      userEmail: `stale.${suffix}@student.cortex.edu`,
+      role: 'student',
+      status: 'active',
+      joinedAt: staleTs,
+      lastActiveAt: staleTs,
+      isOnline: true,
+    });
+    const staleMember = await classroomDb.getMember(classroomId, staleStudentId);
+    assert(staleMember, 'Stale student membership must exist');
+    assert.strictEqual(staleMember.isOnline, false, 'Member with stale lastActiveAt (>2m) must not report false Online now');
+
     console.log('TEACHER_ACCOUNT_PRESERVATION_PASS');
   } finally {
     await db.prepare('DELETE FROM classroom_members WHERE classroom_id = ?').run(classroomId);

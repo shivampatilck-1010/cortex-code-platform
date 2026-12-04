@@ -733,10 +733,15 @@ export class ClassroomRoomDO {
       }
     }
 
+    const activeUserIds = Array.from(
+      new Set(this.getActiveParticipants().map((p) => p.id).filter(Boolean))
+    );
+
     return new Response(
       JSON.stringify({
         status: 'ok',
         connections: this.getActiveSockets().length,
+        activeUserIds,
         currentSequence: this.currentSequence,
       }),
       { headers: { 'Content-Type': 'application/json' } }
@@ -882,6 +887,30 @@ export class ClassroomRoomDO {
       this.broadcastRaw(leaveMsg);
     } catch (err) {
       console.warn('[ClassroomRoomDO] Failed to broadcast participant leave message:', err);
+    }
+
+    const userStillConnected = this.getActiveSockets().some(
+      (s) => s !== ws && this.getSessionMeta(s)?.participantId === meta.participantId
+    );
+    if (!userStillConnected) {
+      const presenceSeq = this.getNextSequence();
+      const presenceEvent: ClassroomRealtimeEvent = {
+        id: `evt_presence_${Date.now()}_${presenceSeq}`,
+        classroomId,
+        sequence: presenceSeq,
+        type: 'student.presence.updated',
+        actorId: meta.participantId,
+        actorName: meta.name,
+        timestamp: Date.now(),
+        payload: {
+          userId: meta.participantId,
+          userName: meta.name,
+          isOnline: false,
+          onlineCount: remainingCount,
+        },
+      };
+      this.recordAndStoreEvent(presenceEvent);
+      this.broadcastEvent(presenceEvent);
     }
 
     if (remainingCount === 0) {
@@ -1511,6 +1540,8 @@ export class ClassroomRoomDO {
       }
 
       case 'ping': {
+        meta.lastActive = Date.now();
+        this.updateSessionMeta(senderWs, meta);
         senderWs.send(
           serializeRealtimeMessage({
             type: 'pong',

@@ -886,7 +886,17 @@ export default function ClassroomHubPage() {
             const { userId, isOnline } = payload;
             if (userId) {
               setMembers((prev) =>
-                prev.map((m) => (m.userId === userId ? { ...m, isOnline } : m))
+                prev.map((m) => (m.userId === userId ? { ...m, isOnline: Boolean(isOnline) } : m))
+              );
+            }
+            break;
+          }
+
+          case 'student.left': {
+            const leftUserId = payload.userId || event.actorId;
+            if (leftUserId && leftUserId !== currentUserId) {
+              setMembers((prev) =>
+                prev.map((m) => (m.userId === leftUserId ? { ...m, isOnline: false } : m))
               );
             }
             break;
@@ -2444,7 +2454,7 @@ export default function ClassroomHubPage() {
                             <div className="flex items-center space-x-4">
                               {/* Presence Badge */}
                               <div className="flex items-center space-x-1.5">
-                                <div className={`w-2 h-2 rounded-full ${member.isOnline ? 'bg-emerald-400 animate-pulse' : 'bg-gray-600'}`} />
+                                <div className={`w-2 h-2 rounded-full ${member.isOnline ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
                                 <span className="text-xs text-[#E5E5E5]">{member.isOnline ? 'Online now' : 'Offline'} {member.status === 'suspended' && <span className="text-[#FFFFFF] font-bold ml-2">(SUSPENDED)</span>}</span>
                               </div>
 

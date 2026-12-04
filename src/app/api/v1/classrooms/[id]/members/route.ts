@@ -18,7 +18,32 @@ export async function GET(
       return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
     }
 
-    let members = await classroomDb.listMembers(id);
+    if (auth.user?.id) {
+      await classroomDb.updateMemberPresence(classroom.id, auth.user.id, true).catch(() => {});
+    }
+
+    let members = await classroomDb.listMembers(classroom.id);
+
+    // Query authoritative live WebSocket state from Durable Object when running on Cloudflare Workers
+    const classroomDo = (process.env as unknown as { CLASSROOM_ROOM_DO?: DurableObjectNamespace }).CLASSROOM_ROOM_DO;
+    if (classroomDo) {
+      try {
+        const stub = classroomDo.get(classroomDo.idFromName(id));
+        const res = await stub.fetch(new Request('https://do.internal/presence', { method: 'GET' }));
+        if (res.ok) {
+          const doData = (await res.json()) as { activeUserIds?: string[] };
+          if (Array.isArray(doData?.activeUserIds)) {
+            const liveUserIds = new Set(doData.activeUserIds);
+            members = members.map((m) => ({
+              ...m,
+              isOnline: liveUserIds.has(m.userId) || m.userId === auth.user?.id,
+            }));
+          }
+        }
+      } catch {
+        // Fallback to DB freshness-bounded isOnline values if DO lookup fails
+      }
+    }
 
     // If student and member visibility is restricted, show instructors only
     if (!auth.context?.isTeacher && classroom.settings?.memberVisibility === false) {

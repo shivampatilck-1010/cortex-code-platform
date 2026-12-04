@@ -1571,6 +1571,14 @@ class ClassroomDatabase {
   }
 
   private mapMember(row: any): ClassroomMember {
+    const PRESENCE_TTL_MS = 2 * 60 * 1000;
+    const lastActiveMs =
+      typeof row.last_active_at === 'number'
+        ? row.last_active_at
+        : Number(row.last_active_at || 0);
+    const isFreshPresence =
+      lastActiveMs > 0 && Date.now() - lastActiveMs <= PRESENCE_TTL_MS;
+
     const member: any = {
       id: row.id,
       classroomId: row.classroom_id,
@@ -1583,7 +1591,7 @@ class ClassroomDatabase {
       status: row.status as any,
       joinedAt: row.joined_at,
       lastActiveAt: row.last_active_at,
-      isOnline: Boolean(row.is_online),
+      isOnline: Boolean(row.is_online) && isFreshPresence,
     };
     if (row.suspended_at) member.suspendedAt = row.suspended_at;
     if (row.suspension_expires_at) member.suspensionExpiresAt = row.suspension_expires_at;
