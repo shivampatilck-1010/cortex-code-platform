@@ -15,7 +15,6 @@ import {
   Plus, 
   Copy, 
   Check, 
-  Sparkles, 
   Shield, 
   Clock, 
   Send, 
@@ -88,6 +87,7 @@ import {
   ClassroomAnalytics,
   Notification
 } from '@/lib/classroom/models';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
 
 export default function ClassroomHubPage() {
   const router = useRouter();
@@ -298,6 +298,8 @@ export default function ClassroomHubPage() {
   const [asgSearchQuery, setAsgSearchQuery] = useState('');
   const [asgDifficultyFilter, setAsgDifficultyFilter] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
   const [asgStatusFilter, setAsgStatusFilter] = useState<'all' | 'solved' | 'unsolved'>('all');
+  const [classSummary, setClassSummary] = useState<{ headline: string; bullets: string[] } | null>(null);
+  const [isLoadingClassSummary, setIsLoadingClassSummary] = useState(false);
 
   // Classroom Archive Confirmation
   const [isConfirmArchiveOpen, setIsConfirmArchiveOpen] = useState(false);
@@ -345,6 +347,7 @@ export default function ClassroomHubPage() {
     allowStudentMessaging: true,
     presenceVisibility: true,
     memberVisibility: true,
+    defaultAIPolicy: 'hints_only' as 'full' | 'hints_only' | 'explain_only' | 'disabled',
   });
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
@@ -356,6 +359,7 @@ export default function ClassroomHubPage() {
     startercode: '# Write code here\n',
     difficulty: 'Intermediate',
     maxMarks: 100,
+    aiPolicy: 'hints_only',
     testInput1: '4\n2 7 11 15\n9',
     testOutput1: '0 1',
     testInput2: '5\n-1 -2 -3 -4 -5\n-8',
@@ -695,6 +699,7 @@ export default function ClassroomHubPage() {
         allowStudentMessaging: (selectedClassroom.settings as any)?.allowStudentMessaging ?? true,
         presenceVisibility: (selectedClassroom.settings as any)?.presenceVisibility ?? true,
         memberVisibility: (selectedClassroom.settings as any)?.memberVisibility ?? true,
+        defaultAIPolicy: ((selectedClassroom.settings as any)?.defaultAIPolicy || 'hints_only') as 'full' | 'hints_only' | 'explain_only' | 'disabled',
       });
     }
   }, [selectedClassroom?.id, currentUserRole, currentUserId]);
@@ -1297,6 +1302,32 @@ export default function ClassroomHubPage() {
     document.body.removeChild(link);
   };
 
+  const handleGenerateClassSummary = async () => {
+    if (!selectedClassroom || isLoadingClassSummary) return;
+    setIsLoadingClassSummary(true);
+    try {
+      const apiKey = getClientGeminiKey();
+      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/ai/insights`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          scope: 'class_summary',
+          apiKey: apiKey || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.headline && Array.isArray(data.bullets)) {
+        setClassSummary({ headline: data.headline, bullets: data.bullets });
+      } else {
+        showToast(data.error || 'Could not generate class summary');
+      }
+    } catch {
+      showToast('Failed to generate class summary');
+    } finally {
+      setIsLoadingClassSummary(false);
+    }
+  };
+
   // Handler: Remove Member
   const handleRemoveMember = async () => {
     if (!selectedClassroom || !memberToRemove) return;
@@ -1340,6 +1371,7 @@ export default function ClassroomHubPage() {
             allowStudentMessaging: settingsForm.allowStudentMessaging,
             presenceVisibility: settingsForm.presenceVisibility,
             memberVisibility: settingsForm.memberVisibility,
+            defaultAIPolicy: settingsForm.defaultAIPolicy,
           },
         }),
       });
@@ -1421,6 +1453,7 @@ export default function ClassroomHubPage() {
           startercode: createAsgForm.startercode,
           difficulty: createAsgForm.difficulty,
           maxMarks: createAsgForm.maxMarks,
+          aiPolicy: createAsgForm.aiPolicy,
           testCases: [
             {
               input: createAsgForm.testInput1,
@@ -1589,36 +1622,35 @@ export default function ClassroomHubPage() {
   }
 
   return (
-    <div className={`h-screen w-screen bg-[#000000] bg-monochrome-dotted text-[#FFFFFF] flex flex-col font-sans select-none overflow-hidden relative ${isImmersive ? 'cortex-classroom-immersive-container' : ''}`}>
-      <div className="absolute inset-0 bg-[#000000]/60 pointer-events-none z-0"></div>
+    <div className={`h-screen w-screen bg-[#090A0C] text-zinc-100 flex flex-col font-sans select-none overflow-hidden relative ${isImmersive ? 'cortex-classroom-immersive-container' : ''}`}>
       <div className="relative z-10 flex flex-col h-full w-full min-h-0 min-w-0 overflow-hidden">
 
       {/* Create Resource Modal */}
       {isCreateResourceModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 w-full max-w-md shadow-2xl">
-            <h2 className="text-xl font-bold text-white mb-2">Add Resource</h2>
-            <p className="text-[#FFFFFF] text-sm mb-6">Upload a link, PDF, or reference guide for students.</p>
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 w-full max-w-md shadow-2xl">
+            <h2 className="text-base font-semibold text-white mb-1">Add Resource</h2>
+            <p className="text-zinc-400 text-xs mb-5">Share a link, PDF, repository, or reference guide with your class.</p>
             
             <form onSubmit={handleCreateResource} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#FFFFFF] mb-1">Resource Name</label>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">Resource Name</label>
                 <input
                   type="text"
                   required
                   value={newResourceForm.name}
                   onChange={e => setNewResourceForm({...newResourceForm, name: e.target.value})}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#A3A3A3]"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                   placeholder="e.g. Chapter 1 Slides"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#FFFFFF] mb-1">Type</label>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">Type</label>
                   <select
                     value={newResourceForm.type}
                     onChange={e => setNewResourceForm({...newResourceForm, type: e.target.value as any})}
-                    className="w-full bg-[#0A0A0A] border border-[#525252] rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#A3A3A3]"
+                    className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                   >
                     <option value="pdf">PDF</option>
                     <option value="link">Link</option>
@@ -1628,38 +1660,38 @@ export default function ClassroomHubPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#FFFFFF] mb-1">URL / Link</label>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">URL / Link</label>
                   <input
                     type="url"
                     required
                     value={newResourceForm.url}
                     onChange={e => setNewResourceForm({...newResourceForm, url: e.target.value})}
-                    className="w-full bg-[#0A0A0A] border border-[#525252] rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#A3A3A3]"
+                    className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                     placeholder="https://..."
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#FFFFFF] mb-1">Description (Optional)</label>
+                <label className="block text-xs font-medium text-zinc-300 mb-1.5">Description (Optional)</label>
                 <textarea
                   rows={2}
                   value={newResourceForm.description}
                   onChange={e => setNewResourceForm({...newResourceForm, description: e.target.value})}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#A3A3A3]"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#FF9100]/60 transition-colors resize-none"
                 />
               </div>
 
-              <div className="flex justify-end space-x-3 mt-8 pt-4">
+              <div className="flex justify-end space-x-2.5 pt-3 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setIsCreateResourceModalOpen(false)}
-                  className="px-6 py-2.5 rounded-xl font-bold text-sm text-[#E5E5E5] hover:text-white transition hover:bg-white/5"
+                  className="px-4 py-2 rounded-lg font-medium text-xs text-zinc-400 hover:text-white hover:bg-white/[0.06] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl font-bold text-sm  bg-[#000000] border border-[#525252] hover:border-[#FFFFFF] text-white hover:opacity-90 transition shadow-[0_0_15px_rgba(255,255,255,0.1)]"
+                  className="px-4 py-2 rounded-lg font-semibold text-xs bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] transition"
                 >
                   Add Resource
                 </button>
@@ -1800,19 +1832,19 @@ export default function ClassroomHubPage() {
       {needsRecovery && !isExiting && (
         <div
           data-testid="fullscreen-recovery-banner"
-          className="bg-[#15161c] border-b border-[#FF9100]/40 px-3 sm:px-5 py-2 flex items-center justify-between z-30 shrink-0 text-xs shadow-md"
+          className="bg-[#121317] border-b border-white/[0.08] px-3 sm:px-5 py-2 flex items-center justify-between z-30 shrink-0 text-xs"
         >
-          <div className="flex items-center space-x-2 text-gray-300">
-            <span className="w-2 h-2 rounded-full bg-[#FF9100] animate-ping shrink-0" />
-            <span className="text-gray-200">
-              Classroom is optimized for Fullscreen mode. Your window is currently in standard view.
+          <div className="flex items-center space-x-2.5 text-zinc-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#FF9100] shrink-0" />
+            <span>
+              Classroom works best in fullscreen mode.
             </span>
           </div>
           <div className="flex items-center space-x-2 shrink-0">
             <button
               data-testid="banner-return-fullscreen-btn"
               onClick={retryFullscreen}
-              className="px-3 py-1 rounded bg-[#FF9100] hover:bg-[#FF9100]/90 text-black font-bold text-xs transition flex items-center space-x-1 shadow-sm"
+              className="px-2.5 py-1 rounded-md bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold text-xs transition flex items-center space-x-1"
               title="Return to Fullscreen"
             >
               <Maximize2 className="w-3 h-3" />
@@ -1821,7 +1853,7 @@ export default function ClassroomHubPage() {
             <button
               data-testid="dismiss-recovery-btn"
               onClick={dismissRecovery}
-              className="text-gray-400 hover:text-white px-2 py-1 text-xs transition"
+              className="text-zinc-400 hover:text-white px-2 py-1 text-xs transition"
               title="Dismiss notice"
             >
               Dismiss
@@ -1833,41 +1865,38 @@ export default function ClassroomHubPage() {
       <div className="flex-1 flex overflow-hidden min-h-0 min-w-0">
         {/* Left Sidebar */}
         {isSidebarOpen && (
-        <aside className="w-64 bg-cyber-grid border-r border-[#525252] flex flex-col shrink-0 relative overflow-hidden shadow-2xl">
-          <div className="absolute inset-0 bg-gradient-to-b from-[#161616]/40 via-[#161616]/70 to-[#161616] pointer-events-none z-0"></div>
-          <div className="relative z-10 p-4 border-b border-[#525252] flex flex-col gap-2">
+        <aside className="w-64 bg-[#0C0D10] border-r border-white/[0.08] flex flex-col shrink-0 overflow-hidden">
+          <div className="p-3.5 border-b border-white/[0.08] flex flex-col gap-2">
             {(currentUserRole === 'teacher' || currentUserRole === 'admin') && (
               <button
                 onClick={() => setIsCreateClassModalOpen(true)}
-                className="w-full silver-motion-ring rounded-lg text-[#FFFFFF] text-xs font-bold transition"
+                className="w-full py-2 px-3 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] text-xs font-semibold transition flex items-center justify-center gap-1.5"
               >
-                <div className="silver-motion-inner py-2 w-full">
-                  + Create Classroom
-                </div>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Classroom</span>
               </button>
             )}
             <button
               onClick={() => setIsJoinClassModalOpen(true)}
-              className="w-full silver-motion-ring rounded-lg text-[#E5E5E5] hover:text-[#FFFFFF] text-xs font-bold transition"
+              className="w-full py-2 px-3 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-200 hover:text-white text-xs font-medium transition flex items-center justify-center gap-1.5"
             >
-              <div className="silver-motion-inner py-2 w-full">
-                + Join Classroom
-              </div>
+              <Plus className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Join Classroom</span>
             </button>
           </div>
-          <div className="relative z-10 flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
             {classrooms.map((c) => (
               <button
                 key={c.id}
                 onClick={() => setSelectedClassroom(c)}
-                className={`w-full text-left px-3 py-2 rounded-lg text-sm transition flex flex-col ${
+                className={`w-full text-left px-3 py-2 rounded-lg text-sm transition flex flex-col border ${
                   selectedClassroom?.id === c.id
-                    ? 'bg-[#000000] border border-[#525252] shadow-[0_0_15px_rgba(255,255,255,0.05)] text-white font-semibold'
-                    : 'text-[#E5E5E5] hover:bg-[#212121] hover:text-[#FFFFFF]'
+                    ? 'bg-white/[0.07] border-white/[0.1] text-white font-medium'
+                    : 'border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
                 }`}
               >
-                <span>{c.name}</span>
-                <span className="text-[10px] text-[#E5E5E5]">{c.subject}</span>
+                <span className="truncate">{c.name}</span>
+                <span className="text-[11px] text-zinc-500 truncate mt-0.5">{c.subject}</span>
               </button>
             ))}
           </div>
@@ -1900,41 +1929,41 @@ export default function ClassroomHubPage() {
                 <div className="flex-1 min-w-0 flex flex-col space-y-4 overflow-y-auto p-4 sm:p-6">
                   {/* Create Announcement Box */}
                   {!isArchived && currentUserRole === 'teacher' && (
-                    <div className="bg-[#0A0A0A] border border-[#525252] rounded-xl p-5 shadow-sm space-y-3 min-w-0">
-                      <span className="text-[13px] font-semibold text-[#E5E5E5] flex items-center space-x-2">
-                        <Sparkles className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                    <div className="bg-[#101114] border border-white/[0.08] rounded-xl p-5 space-y-3 min-w-0">
+                      <span className="text-[13px] font-medium text-zinc-200 flex items-center space-x-2">
+                        <MessageSquare className="w-3.5 h-3.5 text-zinc-400" />
                         <span>Post Class Announcement</span>
                       </span>
                       <form onSubmit={handlePostAnnouncement} className="space-y-3">
                         <input
                           type="text"
-                          placeholder="Announcement Title..."
+                          placeholder="Announcement title..."
                           value={newAnnTitle}
                           onChange={(e) => setNewAnnTitle(e.target.value)}
-                          className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-3.5 py-2.5 text-[13px] text-white placeholder-gray-500 focus:outline-none focus:border-[#525252]"
+                          className="w-full min-w-0 bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3.5 py-2 text-[13px] text-white placeholder-zinc-500 focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                         />
                         <textarea
                           rows={3}
                           placeholder="Share course updates, lecture notes, test case hints, or lab reminders..."
                           value={newAnnContent}
                           onChange={(e) => setNewAnnContent(e.target.value)}
-                          className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-3.5 py-2.5 text-[13px] text-white placeholder-gray-500 focus:outline-none focus:border-[#525252] resize-none"
+                          className="w-full min-w-0 bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3.5 py-2 text-[13px] text-white placeholder-zinc-500 focus:outline-none focus:border-[#FF9100]/60 transition-colors resize-none"
                         />
                         <div className="flex items-center justify-between">
                           {currentUserRole === 'teacher' ? (
-                            <label className="flex items-center space-x-2 text-[13px] text-[#E5E5E5] cursor-pointer">
+                            <label className="flex items-center space-x-2 text-xs text-zinc-400 cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={newAnnPinned}
                                 onChange={(e) => setNewAnnPinned(e.target.checked)}
-                                className="w-3.5 h-3.5 rounded bg-[#0A0A0A] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                                className="w-3.5 h-3.5 rounded bg-[#0B0C0E] border-white/[0.2] text-[#FF9100] focus:ring-0"
                               />
                               <span>Pin to top of stream</span>
                             </label>
                           ) : <div />}
                           <button
                             type="submit"
-                            className="px-4 py-2 rounded-lg bg-[#0A0A0A] hover:bg-[#212121] text-[#FFFFFF] font-semibold text-[13px] transition"
+                            className="px-4 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-medium text-xs transition"
                           >
                             Post Update
                           </button>
@@ -1944,9 +1973,9 @@ export default function ClassroomHubPage() {
                   )}
 
                   {/* Announcements List */}
-                  <div className="space-y-4 min-w-0">
+                  <div className="space-y-3 min-w-0">
                     {(sortedAnnouncements?.length ?? 0) === 0 ? (
-                      <div className="text-center text-[13px] text-[#E5E5E5] py-14 bg-[#000000] border border-[#525252] rounded-xl p-9">
+                      <div className="text-center text-[13px] text-zinc-400 py-14 bg-[#101114] border border-white/[0.08] rounded-xl p-9">
                         No announcements posted yet.
                       </div>
                     ) : (
@@ -1955,16 +1984,16 @@ export default function ClassroomHubPage() {
                           key={ann.id}
                           className={`p-5 rounded-xl border transition space-y-3 min-w-0 ${
                             ann.pinned
-                              ? 'bg-[#0A0A0A] border-[#525252]/40 shadow-sm'
-                              : 'bg-[#000000] border-[#525252]'
+                              ? 'bg-[#121317] border-[#FF9100]/25'
+                              : 'bg-[#101114] border-white/[0.08]'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2.5">
                             <div className="flex items-center space-x-2 min-w-0">
                               {ann.pinned && (
-                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#0A0A0A]/20 text-[#FFFFFF] border border-[#525252]/40 flex items-center space-x-1 shrink-0">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#FF9100]/10 text-[#FF9100] shrink-0">
                                   <Pin className="w-3 h-3" />
-                                  <span>PINNED</span>
+                                  <span>Pinned</span>
                                 </span>
                               )}
                               <h4 className="text-[15px] sm:text-base font-semibold text-white truncate">{ann.title}</h4>
@@ -1972,14 +2001,14 @@ export default function ClassroomHubPage() {
 
                             {/* Actions for Instructor */}
                             <div className="flex items-center space-x-2 shrink-0">
-                              <span className="text-xs text-[#E5E5E5]">
+                              <span className="text-xs text-zinc-500">
                                 {new Date(ann.createdAt).toLocaleDateString()}
                               </span>
                               {currentUserRole === 'teacher' && !isArchived && (
-                                <div className="flex items-center space-x-1 pl-2 border-l border-[#525252]">
+                                <div className="flex items-center space-x-1 pl-2 border-l border-white/[0.08]">
                                   <button
                                     onClick={() => handleTogglePin(ann)}
-                                    className={`p-1 rounded hover:bg-[#212121] text-xs transition ${ann.pinned ? 'text-[#FFFFFF]' : 'text-[#E5E5E5] hover:text-[#E5E5E5]'}`}
+                                    className={`p-1 rounded hover:bg-white/[0.06] text-xs transition ${ann.pinned ? 'text-[#FF9100]' : 'text-zinc-400 hover:text-white'}`}
                                     title={ann.pinned ? 'Unpin' : 'Pin to top'}
                                   >
                                     <Pin className="w-3.5 h-3.5" />
@@ -1991,14 +2020,14 @@ export default function ClassroomHubPage() {
                                       setEditAnnContent(ann.content);
                                       setEditAnnPinned(ann.pinned);
                                     }}
-                                    className="p-1 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-white transition"
+                                    className="p-1 rounded hover:bg-white/[0.06] text-zinc-400 hover:text-white transition"
                                     title="Edit announcement"
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     onClick={() => setAnnToDelete(ann)}
-                                    className="p-1 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-[#FFFFFF] transition"
+                                    className="p-1 rounded hover:bg-rose-500/10 text-zinc-400 hover:text-rose-400 transition"
                                     title="Delete announcement"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -2008,21 +2037,21 @@ export default function ClassroomHubPage() {
                             </div>
                           </div>
 
-                          <p className="text-[13px] sm:text-sm text-[#E5E5E5] leading-relaxed whitespace-pre-line break-words">
+                          <p className="text-[13px] sm:text-sm text-zinc-300 leading-relaxed whitespace-pre-line break-words">
                             {ann.content}
                           </p>
-                          <div className="text-[11px] text-[#E5E5E5] pt-2.5 border-t border-[#525252] flex items-center justify-between">
+                          <div className="text-[11px] text-zinc-500 pt-2.5 border-t border-white/[0.06] flex items-center justify-between">
                             <span>Posted by {ann.authorName} ({ann.authorRole})</span>
                           </div>
 
                           {/* Comments Section */}
-                          <div className="pt-3 space-y-2.5 mt-2.5 border-t border-[#525252]/50 min-w-0">
+                          <div className="pt-3 space-y-2 mt-2 border-t border-white/[0.06] min-w-0">
                             {messages
                               .filter((m) => m.recipientType === 'announcement' && m.recipientId === ann.id)
                               .map((c) => (
-                                <div key={c.id} className="flex flex-col bg-[#0A0A0A] p-2.5 rounded-lg border border-[#525252]/50 min-w-0">
-                                  <span className="text-[11px] font-bold text-white mb-0.5">{c.senderName}</span>
-                                  <span className="text-[13px] text-[#E5E5E5] break-words">{c.content}</span>
+                                <div key={c.id} className="flex flex-col bg-[#0B0C0E] px-3 py-2 rounded-lg border border-white/[0.06] min-w-0">
+                                  <span className="text-[11px] font-medium text-zinc-200 mb-0.5">{c.senderName}</span>
+                                  <span className="text-[13px] text-zinc-400 break-words">{c.content}</span>
                                 </div>
                               ))}
                             
@@ -2034,12 +2063,12 @@ export default function ClassroomHubPage() {
                                   placeholder="Add class comment..."
                                   value={annCommentInputs[ann.id] || ''}
                                   onChange={(e) => setAnnCommentInputs((prev) => ({ ...prev, [ann.id]: e.target.value }))}
-                                  className="flex-1 min-w-0 bg-[#000000] border border-[#525252] rounded-lg px-3.5 py-2 text-[13px] text-white focus:outline-none focus:border-[#525252]"
+                                  className="flex-1 min-w-0 bg-[#0B0C0E] border border-white/[0.08] rounded-lg px-3.5 py-2 text-[13px] text-white placeholder-zinc-500 focus:outline-none focus:border-[#FF9100]/50 transition-colors"
                                 />
                                 <button
                                   type="submit"
                                   disabled={!annCommentInputs[ann.id]?.trim()}
-                                  className="p-2 rounded-lg bg-[#212121] text-[#E5E5E5] hover:text-white hover:bg-[#525252] disabled:opacity-50 transition shrink-0"
+                                  className="p-2 rounded-lg bg-white/[0.06] text-zinc-300 hover:text-white hover:bg-white/[0.1] disabled:opacity-40 transition shrink-0"
                                 >
                                   <Send className="w-3.5 h-3.5" />
                                 </button>
@@ -2065,40 +2094,36 @@ export default function ClassroomHubPage() {
 
                   if (!isChatExpanded) {
                     return (
-                      <div 
-                        className="w-[74px] h-full flex flex-col shrink-0 border-l border-neutral-800 bg-[#030303] cursor-pointer hover:border-neutral-500 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] select-none group relative z-10 p-1"
+                      <div
+                        className="w-11 h-full flex flex-col items-center justify-between py-4 shrink-0 border-l border-white/[0.08] bg-[#0C0D10] hover:bg-[#121318] cursor-pointer transition-colors select-none group relative z-10"
                         onClick={() => { setIsChatExpanded(true); setIsChatPinned(true); }}
-                        title="Click to open Cortex Chat System"
+                        title="Open class chat"
                       >
-                        <div className="cyber-silver-motion-ring cyber-shape-vertical-ring w-full h-full">
-                          <div className="cyber-silver-motion-inner cyber-shape-vertical-inner bg-gaming-grid flex flex-col items-center justify-between py-6 relative h-full">
-                            {/* Top Cyber Status Tag */}
-                            <div className="pt-2 flex flex-col items-center opacity-70 group-hover:opacity-100 transition-opacity">
-                              <div className="w-4 h-1 rounded-full bg-white/60 shadow-[0_0_6px_rgba(255,255,255,0.8)]" />
-                              <span className="font-mono text-[7px] text-neutral-400 tracking-widest mt-1">SYS // CX</span>
-                            </div>
+                        <div className="flex flex-col items-center gap-2">
+                          <ChevronLeft className="w-4 h-4 text-zinc-400 group-hover:text-white transition-colors" />
+                          {unreadChatCount > 0 && (
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9100] text-[#0B0C0E] text-[10px] font-semibold flex items-center justify-center">
+                              {unreadChatCount}
+                            </span>
+                          )}
+                        </div>
 
-                            {/* Center: Prominent Draco Racing Typography Lockup (74px width, 40% clean brightness) */}
-                            <div className="flex-1 flex items-center justify-center my-auto py-2 group-hover:scale-105 transition-transform select-none">
-                              <div className="draco-lockup-container" style={{ transform: 'rotate(-90deg)', width: '330px' }}>
-                                {/* Parallel Fiery Red-Orange Sub-Tag */}
-                                <div className="racing-sub-tag text-[9.5px]">
-                                  CHAT SYSTEM
-                                </div>
-                                
-                                {/* Bold Speed-Italic Metallic Chrome Main Title */}
-                                <div className="racing-main-title text-[32px]">
-                                  CORTEX
-                                </div>
-                              </div>
-                            </div>
+                        <span className="-rotate-90 whitespace-nowrap text-xs font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors">
+                          Class chat
+                        </span>
 
-                            {/* Bottom Cyber Click Indicator */}
-                            <div className="pb-2 flex flex-col items-center opacity-60 group-hover:opacity-100 transition-opacity">
-                              <ChevronLeft className="w-3.5 h-3.5 text-white animate-pulse" />
-                              <span className="font-mono text-[7.5px] text-neutral-400 uppercase tracking-widest mt-0.5">CLICK</span>
-                            </div>
-                          </div>
+                        <div className="flex flex-col items-center gap-2">
+                          <MessageSquare className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors" />
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              connectionState === 'CONNECTED'
+                                ? 'bg-emerald-400'
+                                : connectionState === 'DISCONNECTED'
+                                  ? 'bg-rose-400'
+                                  : 'bg-amber-400'
+                            }`}
+                            title={`Connection: ${connectionState.toLowerCase()}`}
+                          />
                         </div>
                       </div>
                     );
@@ -2108,58 +2133,57 @@ export default function ClassroomHubPage() {
                     <>
                       {/* Responsive Backdrop on small/tablet/laptop viewports (< xl) */}
                       <div 
-                        className="xl:hidden absolute inset-0 bg-black/60 backdrop-blur-xs z-20 transition-opacity"
+                        className="xl:hidden absolute inset-0 bg-black/60 z-20 transition-opacity"
                         onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
                       />
 
                       <div 
-                        className="absolute right-0 top-0 bottom-0 h-full z-30 w-full sm:w-[390px] xl:w-96 xl:relative xl:z-20 xl:shrink-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] flex border-l border-neutral-800 bg-[#09090b] shadow-2xl p-2 max-w-full min-w-0"
+                        className="absolute right-0 top-0 bottom-0 h-full z-30 w-full sm:w-[380px] xl:w-96 xl:relative xl:z-20 xl:shrink-0 transition-all duration-300 flex border-l border-white/[0.08] bg-[#0C0D10] max-w-full min-w-0"
                       >
-                        <div className="silver-moving-border w-full h-full shadow-2xl flex flex-col min-w-0">
-                          <div className="silver-inner-content flex flex-col overflow-hidden h-full min-w-0">
+                        <div className="w-full h-full flex flex-col min-w-0">
+                          <div className="flex flex-col overflow-hidden h-full min-w-0">
                           
                           {/* Chat Header */}
-                          <div className="p-3 border-b border-neutral-800 flex items-center justify-between bg-[#0E0E0E] shrink-0 z-10">
+                          <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between bg-[#0B0C0E] shrink-0 z-10">
                             {currentUserRole === 'teacher' && activeChatUserId !== null ? (
-                              <div className="flex items-center space-x-2 min-w-0">
+                              <div className="flex items-center space-x-2.5 min-w-0">
                                 <button 
                                   onClick={() => setActiveChatUserId(null)} 
-                                  className="p-1 rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white transition-all active:scale-90 shrink-0"
+                                  className="p-1 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-white transition shrink-0"
                                 >
                                   <ArrowLeft className="w-4 h-4" />
                                 </button>
                                 <div className="flex flex-col min-w-0">
-                                  <span className="text-xs font-semibold text-white truncate max-w-[140px]">
+                                  <span className="text-xs font-semibold text-white truncate max-w-[160px]">
                                     {activeChatUserId === 'class' ? 'Class Announcements' : `${members.find(m => m.userId === activeChatUserId)?.userName || 'Student'}`}
                                   </span>
-                                  <span className="text-[9px] text-cyan-400 flex items-center space-x-1 truncate">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
-                                    <span className="truncate">{activeChatUserId === 'class' ? 'Broadcast' : 'Direct Message'}</span>
+                                  <span className="text-[11px] text-zinc-400 truncate">
+                                    {activeChatUserId === 'class' ? 'Class thread' : 'Direct message'}
                                   </span>
                                 </div>
                               </div>
                             ) : (
                               <div className="flex items-center space-x-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-lg bg-[#141416] border border-neutral-700/80 flex items-center justify-center shrink-0 p-1 shadow-inner">
-                                  <CortexLogo variant="icon" size="sm" />
+                                <div className="w-7 h-7 rounded-lg bg-white/[0.05] border border-white/[0.08] flex items-center justify-center shrink-0">
+                                  <MessageSquare className="w-3.5 h-3.5 text-zinc-300" />
                                 </div>
                                 <div className="flex flex-col min-w-0">
                                   <div className="flex items-center space-x-2 min-w-0">
-                                    <h3 className="text-sm font-semibold text-white tracking-tight truncate">
-                                      Cortex Chat System
+                                    <h3 className="text-sm font-semibold text-white truncate">
+                                      Class Chat
                                     </h3>
                                     <span
-                                      className={`w-2 h-2 rounded-full shrink-0 ${
+                                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                         connectionState === 'CONNECTED'
-                                          ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                                          ? 'bg-emerald-400'
                                           : connectionState === 'DISCONNECTED'
                                             ? 'bg-rose-400'
-                                            : 'bg-amber-400 animate-pulse'
+                                            : 'bg-amber-400'
                                       }`}
                                     />
                                   </div>
-                                  <span className="text-[11px] text-neutral-400 truncate">
-                                    {currentUserRole === 'teacher' ? 'Prioritized Student Messages' : 'Live Realtime Classroom'}
+                                  <span className="text-[11px] text-zinc-500 truncate">
+                                    {currentUserRole === 'teacher' ? 'Student messages' : 'Course messages'}
                                   </span>
                                 </div>
                               </div>
@@ -2168,27 +2192,27 @@ export default function ClassroomHubPage() {
                             {/* Header Action Buttons (Status + Collapse) */}
                             <div className="flex items-center space-x-1.5 shrink-0 ml-2">
                               {connectionState === 'CONNECTED' ? (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-emerald-400 border border-emerald-500/30 font-medium whitespace-nowrap">
-                                  Live
+                                <span className="text-[11px] px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-400 font-medium whitespace-nowrap">
+                                  Connected
                                 </span>
                               ) : connectionState === 'DISCONNECTED' ? (
                                 <button
                                   type="button"
                                   onClick={() => realtimeClientRef.current?.connect()}
-                                  className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-rose-300 hover:text-white border border-rose-500/40 hover:border-rose-400 font-medium whitespace-nowrap transition cursor-pointer"
+                                  className="text-[11px] px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-300 hover:text-white border border-rose-500/25 font-medium whitespace-nowrap transition cursor-pointer"
                                   title="Reconnect live WebSocket"
                                 >
                                   Reconnect
                                 </button>
                               ) : (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-amber-300 border border-amber-500/30 font-medium whitespace-nowrap">
-                                  Syncing
+                                <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-300 font-medium whitespace-nowrap">
+                                  Connecting
                                 </span>
                               )}
                               <button
                                 onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
-                                title="Slide close chat"
-                                className="p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-white transition active:scale-90 border border-neutral-800 shrink-0"
+                                title="Collapse chat"
+                                className="p-1.5 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-white transition border border-white/[0.08] shrink-0"
                               >
                                 <ChevronRight className="w-4 h-4" />
                               </button>
@@ -2196,27 +2220,26 @@ export default function ClassroomHubPage() {
                           </div>
 
                           {currentUserRole === 'teacher' && activeChatUserId === null ? (
-                            // Chats List View with Smooth Slide Animation
-                            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 animate-chat-slide-right custom-scrollbar">
+                            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 custom-scrollbar">
                               <div
                                 onClick={() => setActiveChatUserId('class')}
-                                className="flex items-center space-x-3 p-2.5 rounded-xl hover:bg-neutral-900 cursor-pointer transition border border-transparent hover:border-neutral-800 group"
+                                className="flex items-center space-x-3 p-2.5 rounded-lg hover:bg-white/[0.05] cursor-pointer transition border border-transparent hover:border-white/[0.08]"
                               >
-                                <div className="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0 group-hover:scale-105 transition-transform">
+                                <div className="w-8 h-8 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/25 flex items-center justify-center text-[#FF9100] shrink-0">
                                   <MessageSquare className="w-4 h-4" />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <div className="flex justify-between items-baseline">
-                                    <span className="text-xs font-semibold text-white">Class Broadcast</span>
-                                    <span className="text-[9px] text-neutral-500">Live</span>
+                                    <span className="text-xs font-medium text-white">Class Thread</span>
+                                    <span className="text-[10px] text-zinc-500">All</span>
                                   </div>
-                                  <div className="text-[10px] text-neutral-400 truncate">Broadcast message to all students</div>
+                                  <div className="text-[11px] text-zinc-400 truncate">Message the entire class</div>
                                 </div>
                               </div>
 
-                              <div className="pt-2 pb-1 px-2 text-[10px] font-semibold text-neutral-500 uppercase tracking-wider flex justify-between items-center">
+                              <div className="pt-2.5 pb-1 px-2 text-[11px] font-medium text-zinc-500 flex justify-between items-center">
                                 <span>Students</span>
-                                <span className="text-[9px] text-cyan-400 font-normal">Sorted by latest</span>
+                                <span className="text-[10px] text-zinc-500">Recent</span>
                               </div>
 
                               {filteredMembers
@@ -2228,7 +2251,6 @@ export default function ClassroomHubPage() {
                                   );
                                   const latestMsg = studentMsgs[studentMsgs.length - 1];
                                   const latestTs = latestMsg?.createdAt || 0;
-                                  // Unread = latest message is FROM the student (not from teacher)
                                   const hasUnread = latestMsg && latestMsg.senderId === student.userId;
                                   return { student, studentMsgs, latestMsg, latestTs, hasUnread };
                                 })
@@ -2237,26 +2259,26 @@ export default function ClassroomHubPage() {
                                   <div
                                     key={student.userId}
                                     onClick={() => setActiveChatUserId(student.userId)}
-                                    className="flex items-center space-x-3 p-2.5 rounded-xl hover:bg-neutral-900 cursor-pointer transition border border-transparent hover:border-neutral-800 group"
+                                    className="flex items-center space-x-3 p-2.5 rounded-lg hover:bg-white/[0.05] cursor-pointer transition border border-transparent hover:border-white/[0.08]"
                                   >
                                     <div className="relative shrink-0">
-                                      <div className="w-9 h-9 rounded-full bg-[#0A0A0A] border border-neutral-700 flex items-center justify-center font-bold text-white text-xs group-hover:scale-105 transition-transform">
+                                      <div className="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.08] flex items-center justify-center font-medium text-zinc-200 text-xs">
                                         {student.userName.charAt(0) || '?'}
                                       </div>
                                       {hasUnread && (
-                                        <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-cyan-400 rounded-full border-2 border-[#0A0A0A] shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
+                                        <div className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-[#FF9100] rounded-full border-2 border-[#0C0D10]" />
                                       )}
                                     </div>
                                     <div className="flex-1 min-w-0">
                                       <div className="flex justify-between items-baseline">
-                                        <span className={`text-xs truncate ${hasUnread ? 'font-bold text-white' : 'font-semibold text-neutral-200'}`}>{student.userName || 'Student'}</span>
+                                        <span className={`text-xs truncate ${hasUnread ? 'font-semibold text-white' : 'font-medium text-zinc-200'}`}>{student.userName || 'Student'}</span>
                                         {latestMsg && (
-                                          <span className={`text-[9px] ${hasUnread ? 'text-cyan-400 font-semibold' : 'text-neutral-500'} shrink-0 ml-1`}>
+                                          <span className={`text-[10px] ${hasUnread ? 'text-[#FF9100]' : 'text-zinc-500'} shrink-0 ml-1`}>
                                             {new Date(latestMsg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                           </span>
                                         )}
                                       </div>
-                                      <div className={`text-[11px] truncate ${hasUnread ? 'text-cyan-300 font-medium' : 'text-neutral-400'}`}>
+                                      <div className={`text-[11px] truncate ${hasUnread ? 'text-zinc-200 font-medium' : 'text-zinc-500'}`}>
                                         {latestMsg ? latestMsg.content : 'No messages yet'}
                                       </div>
                                     </div>
@@ -2264,10 +2286,9 @@ export default function ClassroomHubPage() {
                                 ))}
                             </div>
                           ) : (
-                            // Messages Feed View with Slide and Pop-in Animations
                             <div 
                               ref={chatMessagesContainerRef} 
-                              className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 animate-chat-slide-left custom-scrollbar"
+                              className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 custom-scrollbar"
                             >
                               {(() => {
                                 const effectiveChatId = activeChatUserId || 'class';
@@ -2277,24 +2298,20 @@ export default function ClassroomHubPage() {
                                     return (m.senderId === effectiveChatId && (m.recipientType === 'teacher' || m.recipientType === 'direct')) ||
                                            (m.senderId === currentUserId && m.recipientId === effectiveChatId);
                                   }
-                                  // Class broadcast feed OR student unified feed
                                   if (m.recipientType === 'class') return true;
-                                  // Student sees their own outgoing messages to teacher
                                   if (m.recipientType === 'teacher' && m.senderId === currentUserId) return true;
-                                  // Student sees DMs addressed to them (from teacher)
                                   if (m.recipientType === 'direct' && m.recipientId === currentUserId) return true;
-                                  // Student sees their own sent DMs (shown as outgoing)
                                   if (m.recipientType === 'direct' && m.senderId === currentUserId) return true;
                                   return false;
                                 });
 
                                 if ((displayedMessages?.length ?? 0) === 0) {
                                   return (
-                                    <div className="text-center text-xs text-neutral-400 py-16 flex flex-col items-center justify-center space-y-2">
-                                      <div className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-neutral-500">
-                                        <MessageSquare className="w-5 h-5" />
+                                    <div className="text-center text-xs text-zinc-500 py-16 flex flex-col items-center justify-center space-y-2">
+                                      <div className="w-9 h-9 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-500">
+                                        <MessageSquare className="w-4 h-4" />
                                       </div>
-                                      <span>No messages yet. Start the discussion!</span>
+                                      <span>No messages yet.</span>
                                     </div>
                                   );
                                 }
@@ -2304,25 +2321,24 @@ export default function ClassroomHubPage() {
                                   return (
                                     <div
                                       key={m.id}
-                                      className={`flex flex-col space-y-1 ${isMe ? 'items-end' : 'items-start'} animate-chat-pop-in max-w-full`}
+                                      className={`flex flex-col space-y-1 ${isMe ? 'items-end' : 'items-start'} max-w-full`}
                                     >
-                                      <div className="flex items-center space-x-1.5 text-[10px] text-neutral-400 max-w-full">
-                                        <span className="font-medium text-neutral-300 truncate max-w-[140px]">{m.senderName || (m.senderRole === 'student' ? 'Student' : 'Instructor')}</span>
-                                        <span className="px-1.5 py-0.2 rounded text-[9px] bg-neutral-900 text-neutral-400 border border-neutral-800 shrink-0">
-                                          {m.senderRole}
-                                        </span>
+                                      <div className="flex items-center space-x-1.5 text-[10px] text-zinc-500 max-w-full">
+                                        <span className="font-medium text-zinc-400 truncate max-w-[140px]">{m.senderName || (m.senderRole === 'student' ? 'Student' : 'Instructor')}</span>
+                                        <span className="text-zinc-600">-</span>
+                                        <span className="capitalize shrink-0">{m.senderRole}</span>
                                       </div>
                                       <div
-                                        className={`px-3.5 py-2 text-xs max-w-[85%] leading-relaxed shadow-sm break-words ${
+                                        className={`px-3 py-2 text-xs max-w-[85%] leading-relaxed break-words ${
                                           isMe
-                                            ? 'bg-[#005c4b]/85 text-white rounded-2xl rounded-tr-xs border border-[#00a884]/40'
-                                            : 'bg-[#202c33] text-white rounded-2xl rounded-tl-xs border border-neutral-700/60'
+                                            ? 'bg-[#1D1F27] text-zinc-100 rounded-xl rounded-br-sm border border-white/[0.1]'
+                                            : 'bg-[#131419] text-zinc-200 rounded-xl rounded-bl-sm border border-white/[0.07]'
                                         }`}
                                       >
                                         <div className="break-words">{m.content}</div>
-                                        <div className="text-[9px] text-right mt-1 opacity-75 flex items-center justify-end space-x-1 shrink-0">
+                                        <div className="text-[10px] text-zinc-500 text-right mt-1 flex items-center justify-end space-x-1 shrink-0">
                                           <span>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                          {isMe && <CheckCheck className="w-3 h-3 text-cyan-300 ml-1 inline" />}
+                                          {isMe && <CheckCheck className="w-3 h-3 text-zinc-400 ml-0.5 inline" />}
                                         </div>
                                       </div>
                                     </div>
@@ -2335,7 +2351,7 @@ export default function ClassroomHubPage() {
                           {/* Chat Input Bar */}
                           {!(currentUserRole === 'teacher' && activeChatUserId === null) && (
                             !isArchived ? (
-                              <form onSubmit={handleSendMessage} className="p-2.5 border-t border-neutral-800 bg-[#0E0E0E] flex space-x-2 items-center shrink-0 min-w-0">
+                              <form onSubmit={handleSendMessage} className="p-2.5 border-t border-white/[0.08] bg-[#0B0C0E] flex space-x-2 items-center shrink-0 min-w-0">
                                 <input
                                   type="text"
                                   placeholder={
@@ -2346,17 +2362,17 @@ export default function ClassroomHubPage() {
                                   value={newChatText}
                                   onChange={(e) => setNewChatText(e.target.value)}
                                   onFocus={() => setIsChatPinned(true)}
-                                  className="flex-1 min-w-0 bg-neutral-900 border border-neutral-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-400 transition-colors shadow-inner"
+                                  className="flex-1 min-w-0 bg-[#121317] border border-white/[0.09] rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                                 />
                                 <button
                                   type="submit"
-                                  className="w-8 h-8 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-black font-semibold flex items-center justify-center transition-all shadow-md shrink-0"
+                                  className="w-8 h-8 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold flex items-center justify-center transition shrink-0"
                                 >
-                                  <Send className="w-3.5 h-3.5 ml-0.5" />
+                                  <Send className="w-3.5 h-3.5" />
                                 </button>
                               </form>
                             ) : (
-                              <div className="p-3 border-t border-[#525252] bg-[#0A0A0A] text-center text-xs text-[#E5E5E5] shrink-0">
+                              <div className="p-3 border-t border-white/[0.08] bg-[#0B0C0E] text-center text-xs text-zinc-500 shrink-0">
                                 Chat is disabled for archived classrooms
                               </div>
                             )
@@ -2374,69 +2390,69 @@ export default function ClassroomHubPage() {
             {activeTab === 'people' && (
               <div className="flex-1 p-6 overflow-y-auto space-y-6">
                 {/* Header with Search & Count */}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4 flex-wrap">
                   <div>
-                    <h3 className="text-base font-bold text-white">Course Members & Roster</h3>
-                    <p className="text-xs text-[#E5E5E5]">
-                      Manage enrolled students, verify attendance presence, and maintain class permissions.
+                    <h3 className="text-base font-semibold text-white">Course Members & Roster</h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Manage enrolled students, check attendance presence, and adjust class permissions.
                     </p>
                   </div>
                   <div className="flex items-center space-x-3">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-[#E5E5E5] absolute left-3 top-2.5" />
+                      <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-2.5" />
                       <input
                         type="text"
                         placeholder="Search student or email..."
                         value={searchMemberQuery}
                         onChange={(e) => setSearchMemberQuery(e.target.value)}
-                        className="bg-[#0A0A0A] border border-[#525252] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#525252]"
+                        className="bg-[#101114] border border-white/[0.1] rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                       />
                     </div>
-                    <span className="px-3 py-1.5 rounded-xl bg-[#0A0A0A] border border-[#525252] text-xs font-mono text-[#E5E5E5]">
+                    <span className="px-3 py-1.5 rounded-lg bg-[#101114] border border-white/[0.08] text-xs font-mono text-zinc-300">
                       {new Set(members.map(m => m.userEmail || m.userId)).size} Enrolled
                     </span>
                   </div>
                 </div>
 
                 {/* Instructors Section */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-semibold text-[#E5E5E5] uppercase tracking-wider">Instructors</h4>
-                  <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden divide-y divide-[#1e202b]">
-                    <div className="p-4 flex items-center justify-between hover:bg-[#212121] transition">
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-medium text-zinc-400">Instructors</h4>
+                  <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.06]">
+                    <div className="p-4 flex items-center justify-between hover:bg-white/[0.02] transition">
                       <div className="flex items-center space-x-3">
-                        <div className="w-9 h-9 rounded-full bg-[#0A0A0A]/20 border border-[#525252]/40 flex items-center justify-center font-bold text-[#FFFFFF] text-sm">
+                        <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center font-medium text-zinc-200 text-sm">
                           {selectedClassroom.teacherName?.charAt(0) || 'T'}
                         </div>
                         <div>
-                          <div className="text-sm font-semibold text-white flex items-center space-x-2">
+                          <div className="text-sm font-medium text-white flex items-center space-x-2">
                             <span>{selectedClassroom.teacherName || 'Course Instructor'}</span>
-                            <span className="px-2 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                              COURSE INSTRUCTOR
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#FF9100]/10 text-[#FF9100]">
+                              Instructor
                             </span>
                           </div>
-                          <div className="text-xs text-[#E5E5E5]">{selectedClassroom.teacherEmail || (currentUserRole === 'teacher' ? currentUserEmail : 'instructor@cortex.edu')}</div>
+                          <div className="text-xs text-zinc-400">{selectedClassroom.teacherEmail || (currentUserRole === 'teacher' ? currentUserEmail : 'instructor@cortex.edu')}</div>
                         </div>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                        <span className="text-xs text-[#E5E5E5]">Instructor Available</span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        <span className="text-xs text-zinc-400">Available</span>
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Students Section */}
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-semibold text-[#E5E5E5] uppercase tracking-wider">
+                    <h4 className="text-xs font-medium text-zinc-400">
                       Students ({(filteredMembers || []).filter((m) => m.role !== 'teacher').length})
                     </h4>
                   </div>
 
-                  <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden divide-y divide-[#1e202b]">
+                  <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden divide-y divide-white/[0.06]">
                     {(filteredMembers || []).filter((m) => m.role !== 'teacher').length === 0 ? (
-                      <div className="p-8 text-center text-xs text-[#E5E5E5]">
-                        No students enrolled yet or matching search filter. Share the join code with your students!
+                      <div className="p-8 text-center text-xs text-zinc-500">
+                        No students enrolled yet or matching search filter. Share the join code with your students.
                       </div>
                     ) : (
                       filteredMembers
@@ -2444,15 +2460,15 @@ export default function ClassroomHubPage() {
                         .map((member) => (
                           <div
                             key={member.id}
-                            className="p-3.5 flex items-center justify-between hover:bg-[#212121] transition"
+                            className="p-3.5 flex items-center justify-between hover:bg-white/[0.02] transition"
                           >
                             <div className="flex items-center space-x-3">
-                              <div className="w-8 h-8 rounded-full bg-[#0A0A0A] border border-[#525252] flex items-center justify-center font-bold text-[#FFFFFF] text-xs">
+                              <div className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/[0.08] flex items-center justify-center font-medium text-zinc-200 text-xs">
                                 {member.userName.charAt(0)}
                               </div>
                               <div>
-                                <div className="text-xs font-semibold text-white">{member.userName}</div>
-                                <div className="text-[11px] text-[#E5E5E5]">
+                                <div className="text-xs font-medium text-white">{member.userName}</div>
+                                <div className="text-[11px] text-zinc-500">
                                   {member.userEmail || `${member.userId}@student.cortex.edu`}
                                 </div>
                               </div>
@@ -2461,17 +2477,17 @@ export default function ClassroomHubPage() {
                             <div className="flex items-center space-x-4">
                               {/* Presence Badge */}
                               <div className="flex items-center space-x-1.5">
-                                <div className={`w-2 h-2 rounded-full ${member.isOnline ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
-                                <span className="text-xs text-[#E5E5E5]">{member.isOnline ? 'Online now' : 'Offline'} {member.status === 'suspended' && <span className="text-[#FFFFFF] font-bold ml-2">(SUSPENDED)</span>}</span>
+                                <div className={`w-1.5 h-1.5 rounded-full ${member.isOnline ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
+                                <span className="text-xs text-zinc-400">{member.isOnline ? 'Online now' : 'Offline'} {member.status === 'suspended' && <span className="text-rose-400 font-medium ml-1.5">(Suspended)</span>}</span>
                               </div>
 
-                              <span className="text-[11px] text-[#E5E5E5] font-mono">
+                              <span className="text-[11px] text-zinc-500 font-mono hidden md:inline">
                                 Joined {new Date(member.joinedAt).toLocaleDateString()}
                               </span>
 
                               {/* Actions for Instructor */}
                               {currentUserRole === 'teacher' && !isArchived && (
-                                <div className="flex items-center space-x-2 mt-2">
+                                <div className="flex items-center space-x-1.5 pl-2 border-l border-white/[0.06]">
                                   <button
                                     onClick={() => {
                                       setActiveChatUserId(member.userId);
@@ -2479,29 +2495,30 @@ export default function ClassroomHubPage() {
                                       setIsChatExpanded(true);
                                       setIsChatPinned(true);
                                     }}
-                                    className="px-2 py-1 rounded-lg text-xs font-medium bg-[#212121] text-[#E5E5E5] hover:text-[#FFFFFF] transition"
+                                    className="px-2.5 py-1 rounded-md text-xs font-medium bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-300 hover:text-white transition"
                                     title="Direct Message"
                                   >
                                     Message
                                   </button>
                                   <button
                                     onClick={() => handleSuspendMember(member, member.status === 'suspended' ? 'restore' : 'suspend')}
-                                    className={`px-2 py-1 rounded-lg text-xs font-medium transition ${member.status === 'suspended' ? 'bg-amber-500/10 text-[#FFFFFF] hover:bg-amber-500/20' : 'bg-gray-800 text-[#E5E5E5] hover:text-[#FFFFFF]'}`}
-                                    title={member.status === 'suspended' ? "Restore Access" : "Suspend student (Block for some days)"}
+                                    className={`px-2.5 py-1 rounded-md text-xs font-medium border transition ${
+                                      member.status === 'suspended'
+                                        ? 'bg-amber-500/10 border-amber-500/25 text-amber-300 hover:bg-amber-500/20'
+                                        : 'bg-white/[0.05] border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.09]'
+                                    }`}
+                                    title={member.status === 'suspended' ? "Restore Access" : "Suspend student"}
                                   >
                                     {member.status === 'suspended' ? 'Restore' : 'Suspend'}
                                   </button>
                                   <button
                                     onClick={() => setMemberToRemove(member)}
-                                    className="p-1.5 rounded-lg hover:bg-rose-950/40 text-[#E5E5E5] hover:text-[#FFFFFF] border border-transparent hover:border-rose-800/40 transition flex items-center space-x-1 text-xs"
-                                    title="Remove student completely"
+                                    className="p-1.5 rounded-md hover:bg-rose-500/10 text-zinc-400 hover:text-rose-400 border border-transparent hover:border-rose-500/25 transition flex items-center text-xs"
+                                    title="Remove student"
                                   >
-                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                    </svg>
+                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
-
                               )}
                             </div>
                           </div>
@@ -2516,25 +2533,25 @@ export default function ClassroomHubPage() {
             {activeTab === 'assignments' && (
               <div className="flex-1 flex flex-col overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
                 {/* Header & Controls Bar */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#262626] pb-5">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
                   <div className="space-y-1">
                     <div className="flex items-center space-x-3">
-                      <h3 className="text-xl font-extrabold text-white tracking-tight flex items-center space-x-2">
-                        <Code2 className="w-5 h-5 text-emerald-400" />
+                      <h3 className="text-lg font-semibold text-white flex items-center space-x-2">
+                        <Code2 className="w-4 h-4 text-[#FF9100]" />
                         <span>Problem Sets & Challenges</span>
                       </h3>
-                      <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-[#171717] border border-[#262626] text-zinc-300">
+                      <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] text-zinc-300">
                         {(assignments?.length ?? 0)} {(assignments?.length ?? 0) === 1 ? 'Problem' : 'Problems'}
                       </span>
                       {currentUserRole === 'student' && (assignments?.length ?? 0) > 0 && (
-                        <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center space-x-1">
+                        <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center space-x-1">
                           <CheckCircle2 className="w-3 h-3" />
                           <span>Solved: {solvedCount} / {(assignments?.length ?? 0)}</span>
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-zinc-400">
-                      Explore coding challenges, test your solutions against unit benchmarks, and submit for instant autograding.
+                      Explore coding challenges, test your solutions against unit benchmarks, and submit for autograding.
                     </p>
                   </div>
 
@@ -2542,28 +2559,26 @@ export default function ClassroomHubPage() {
                     {currentUserRole === 'teacher' && !isArchived && (
                       <button
                         onClick={() => router.push(`/classroom/${selectedClassroom?.id}/assignments/builder/new`)}
-                        className="cyber-btn-ring cyber-btn-silver text-xs font-bold transition active:scale-95 cursor-pointer"
+                        className="px-3.5 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] text-xs font-semibold transition flex items-center space-x-1.5 cursor-pointer"
                       >
-                        <div className="cyber-btn-inner px-3.5 py-1.5 flex items-center space-x-1.5 font-mono">
-                          <Plus className="w-3.5 h-3.5 text-white" />
-                          <span className="tracking-wide">New Problem</span>
-                        </div>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>New Problem</span>
                       </button>
                     )}
                   </div>
                 </div>
 
                 {/* Filter and Search Bar */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#0A0A0A]/90 backdrop-blur border border-[#262626] p-3 rounded-xl">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#101114] border border-white/[0.08] p-3 rounded-xl">
                   {/* Search Input */}
                   <div className="relative flex-1 max-w-md">
-                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Search questions by title, language, or keyword..."
                       value={asgSearchQuery}
                       onChange={(e) => setAsgSearchQuery(e.target.value)}
-                      className="w-full bg-[#121212] border border-[#262626] rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500/50"
+                      className="w-full bg-[#0B0C0E] border border-white/[0.09] rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                     />
                     {asgSearchQuery && (
                       <button 
@@ -2581,25 +2596,25 @@ export default function ClassroomHubPage() {
                       <button
                         key={diff}
                         onClick={() => setAsgDifficultyFilter(diff)}
-                        className={`px-3 py-1 rounded-lg font-medium capitalize text-[11px] transition ${
+                        className={`px-3 py-1 rounded-lg font-medium capitalize text-xs transition ${
                           asgDifficultyFilter === diff
-                            ? 'bg-zinc-800 text-white font-semibold border border-zinc-700'
-                            : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
+                            ? 'bg-white/[0.09] text-white border border-white/[0.12]'
+                            : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
                         }`}
                       >
                         {diff}
                       </button>
                     ))}
                     {currentUserRole === 'student' && (
-                      <div className="border-l border-zinc-800 pl-2 ml-1 flex space-x-1">
+                      <div className="border-l border-white/[0.08] pl-2 ml-1 flex space-x-1">
                         {(['all', 'solved', 'unsolved'] as const).map((st) => (
                           <button
                             key={st}
                             onClick={() => setAsgStatusFilter(st)}
-                            className={`px-2.5 py-1 rounded-lg font-medium capitalize text-[11px] transition ${
+                            className={`px-2.5 py-1 rounded-lg font-medium capitalize text-xs transition ${
                               asgStatusFilter === st
-                                ? 'bg-zinc-800 text-white font-semibold border border-zinc-700'
-                                : 'text-zinc-400 hover:text-white hover:bg-zinc-900'
+                                ? 'bg-white/[0.09] text-white border border-white/[0.12]'
+                                : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
                             }`}
                           >
                             {st}
@@ -2610,10 +2625,9 @@ export default function ClassroomHubPage() {
                   </div>
                 </div>
 
-                {/* Problem Table / List (LeetCode Style with Seamless Swap) */}
-                <div className="bg-[#0A0A0A]/90 backdrop-blur border border-[#262626] rounded-xl overflow-hidden shadow-sm">
-                  {/* Table Column Headers */}
-                  <div className="flex items-center justify-between px-5 py-3 border-b border-[#262626] text-[11px] font-bold text-zinc-400 uppercase tracking-wider bg-[#0f0f11]">
+                {/* Problem Table */}
+                <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden">
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.08] text-xs font-medium text-zinc-400 bg-[#0B0C0E]">
                     <div className="flex items-center space-x-4">
                       <span className="w-6 text-center">Status</span>
                       <span>Question & Description</span>
@@ -2624,11 +2638,10 @@ export default function ClassroomHubPage() {
                     </div>
                   </div>
 
-                  {/* Empty State */}
                   {(filteredAssignments?.length ?? 0) === 0 ? (
-                    <div className="py-16 text-center space-y-3">
-                      <Code2 className="w-10 h-10 text-zinc-600 mx-auto" />
-                      <p className="text-sm font-semibold text-zinc-300">No questions found</p>
+                    <div className="py-16 text-center space-y-2.5">
+                      <Code2 className="w-8 h-8 text-zinc-600 mx-auto" />
+                      <p className="text-sm font-medium text-zinc-300">No questions found</p>
                       <p className="text-xs text-zinc-500 max-w-sm mx-auto">
                         {(assignments?.length ?? 0) === 0
                           ? 'No assignments have been published in this classroom yet.'
@@ -2636,7 +2649,7 @@ export default function ClassroomHubPage() {
                       </p>
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#1e1e1e]">
+                    <div className="divide-y divide-white/[0.06]">
                       {filteredAssignments.map((asg, idx) => {
                         const mySub = submissions.find(
                           (s) => s.assignmentId === asg.id && s.studentId === currentUserId
@@ -2647,10 +2660,10 @@ export default function ClassroomHubPage() {
                         const diffLower = asg.difficulty?.toLowerCase();
                         const diffBadgeClass =
                           diffLower === 'easy'
-                            ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25'
+                            ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
                             : diffLower === 'hard'
-                            ? 'text-rose-400 bg-rose-500/10 border-rose-500/25'
-                            : 'text-amber-400 bg-amber-500/10 border-amber-500/25';
+                            ? 'text-rose-400 bg-rose-500/10 border-rose-500/20'
+                            : 'text-amber-400 bg-amber-500/10 border-amber-500/20';
 
                         const daysLeft = Math.round((asg.dueAt - Date.now()) / 86400000);
 
@@ -2658,15 +2671,13 @@ export default function ClassroomHubPage() {
                           <div
                             key={asg.id}
                             onClick={() => router.push(`/classroom/${selectedClassroom?.id}/assignments/${asg.id}/solve`)}
-                            className="group flex items-center justify-between px-5 py-3.5 border-b border-[#1e1e1e] last:border-b-0 hover:bg-[#121316] transition-colors duration-150 cursor-pointer hover:border-l-4 hover:border-l-emerald-500"
+                            className="group flex items-center justify-between px-5 py-3.5 hover:bg-white/[0.03] transition-colors duration-150 cursor-pointer"
                           >
-                            {/* Left: Status + Title & Description */}
                             <div className="flex items-center space-x-4 min-w-0 pr-4 flex-1">
-                              {/* Status Icon */}
                               <div className="w-6 flex items-center justify-center shrink-0">
                                 {isSolved ? (
                                   <span title="Solved">
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 fill-emerald-500/20" />
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                                   </span>
                                 ) : isAttempted ? (
                                   <span title={`Attempted (${mySub?.score} pts)`}>
@@ -2677,60 +2688,52 @@ export default function ClassroomHubPage() {
                                 )}
                               </div>
 
-                              {/* Title & Description preview */}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center space-x-2">
-                                  <span className="text-zinc-500 font-mono text-xs font-semibold">
+                                  <span className="text-zinc-500 font-mono text-xs">
                                     {idx + 1}.
                                   </span>
-                                  <h4 className="text-sm font-bold text-white group-hover:text-emerald-400 transition truncate">
+                                  <h4 className="text-sm font-medium text-white group-hover:text-[#FF9100] transition truncate">
                                     {asg.title}
                                   </h4>
                                 </div>
-                                <p className="text-[11px] text-zinc-400 truncate mt-0.5 max-w-xl">
+                                <p className="text-xs text-zinc-400 truncate mt-0.5 max-w-xl">
                                   {asg.description || asg.instructions}
                                 </p>
                               </div>
                             </div>
 
-                            {/* Right: Difficulty + Swap Container */}
                             <div className="flex items-center space-x-6 shrink-0">
-                              {/* Difficulty */}
                               <span
-                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border capitalize ${diffBadgeClass}`}
+                                className={`text-[11px] font-medium px-2.5 py-0.5 rounded-md border capitalize ${diffBadgeClass}`}
                               >
                                 {asg.difficulty || 'Medium'}
                               </span>
 
-                              {/* Swap Container: Metadata when idle -> Buttons when hovering */}
                               <div className="relative w-64 h-8 flex items-center justify-end">
-                                {/* Default State: Language, Points, Due Date */}
-                                <div className="flex items-center space-x-3 transition-opacity duration-200 group-hover:opacity-0 group-hover:pointer-events-none">
-                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 border border-zinc-700">
+                                <div className="flex items-center space-x-3 transition-opacity duration-150 group-hover:opacity-0 group-hover:pointer-events-none">
+                                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-zinc-300 border border-white/[0.08]">
                                     {asg.language.toUpperCase()}
                                   </span>
-                                  <span className="text-xs font-mono font-bold text-zinc-300">
+                                  <span className="text-xs font-mono text-zinc-300">
                                     {asg.maxMarks} pts
                                   </span>
-                                  <span className="text-[10px] text-zinc-500 whitespace-nowrap">
+                                  <span className="text-xs text-zinc-500 whitespace-nowrap">
                                     {daysLeft >= 0 ? `Due in ${daysLeft}d` : 'Past due'}
                                   </span>
                                 </div>
 
-                                {/* Hover State: Action Buttons (Cortex Cyber Chamfer Style) */}
-                                <div className="absolute inset-y-0 right-0 flex items-center space-x-2 opacity-0 group-hover:opacity-100 transition-all duration-200 transform translate-x-2 group-hover:translate-x-0 pointer-events-none group-hover:pointer-events-auto">
+                                <div className="absolute inset-y-0 right-0 flex items-center space-x-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none group-hover:pointer-events-auto">
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       router.push(`/classroom/${selectedClassroom?.id}/assignments/${asg.id}/solve`);
                                     }}
-                                    className="cyber-btn-ring cyber-btn-emerald cursor-pointer shrink-0 active:scale-95"
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-medium flex items-center space-x-1.5 cursor-pointer transition"
                                     title="Solve Challenge in Cortex IDE"
                                   >
-                                    <div className="cyber-btn-inner px-3 py-1 text-xs font-mono font-bold flex items-center space-x-1">
-                                      <Play className="w-3 h-3 fill-current" />
-                                      <span className="tracking-wider">SOLVE</span>
-                                    </div>
+                                    <Play className="w-3 h-3 fill-current" />
+                                    <span>Solve</span>
                                   </button>
 
                                   {currentUserRole === 'teacher' && (
@@ -2740,24 +2743,20 @@ export default function ClassroomHubPage() {
                                           e.stopPropagation();
                                           router.push(`/classroom/${selectedClassroom?.id}/submissions`);
                                         }}
-                                        className="cyber-btn-ring cyber-btn-silver cursor-pointer shrink-0"
+                                        className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-200 text-xs font-medium cursor-pointer transition"
                                         title="Review Submissions"
                                       >
-                                        <div className="cyber-btn-inner px-2.5 py-1 text-xs font-mono font-medium">
-                                          Submissions
-                                        </div>
+                                        Submissions
                                       </button>
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           router.push(`/classroom/${selectedClassroom?.id}/assignments/builder/${asg.id}`);
                                         }}
-                                        className="cyber-btn-ring cyber-btn-silver cursor-pointer shrink-0"
+                                        className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-zinc-300 hover:text-white cursor-pointer transition"
                                         title="Edit Assignment"
                                       >
-                                        <div className="cyber-btn-inner px-2 py-1 text-xs font-mono">
-                                          <Edit3 className="w-3 h-3 text-zinc-300" />
-                                        </div>
+                                        <Edit3 className="w-3.5 h-3.5" />
                                       </button>
                                     </>
                                   )}
@@ -2807,59 +2806,59 @@ export default function ClassroomHubPage() {
             {/* TAB 5: Grades & Feedback */}
             {activeTab === 'grades' && (
               <div className="flex-1 p-6 overflow-y-auto space-y-6">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4 flex-wrap">
                   <div>
-                    <h3 className="text-base font-bold text-white">Submissions & Gradebook</h3>
-                    <p className="text-xs text-[#E5E5E5]">
-                      Review automated test scores, adjust marks, write detailed student feedback, and release grades.
+                    <h3 className="text-base font-semibold text-white">Submissions & Gradebook</h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Review automated test scores, adjust marks, write feedback, and release grades.
                     </p>
                   </div>
-                  <div className="flex space-x-3">
+                  <div className="flex space-x-2.5">
                     <button 
                       onClick={() => router.push(`/classroom/${selectedClassroom?.id}/submissions`)}
-                      className="px-4 py-2 bg-[#0A0A0A] hover:bg-[#212121] text-white text-xs font-semibold rounded transition"
+                      className="px-3.5 py-2 bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-200 text-xs font-medium rounded-lg transition"
                     >
                       View All Submissions
                     </button>
                     <button 
                       onClick={() => router.push(`/classroom/${selectedClassroom?.id}/grades`)}
-                      className="px-4 py-2 bg-[#0A0A0A]/10 hover:bg-[#212121]/20 text-[#FFFFFF] text-xs font-bold rounded transition border border-[#525252]/30"
+                      className="px-3.5 py-2 bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] text-xs font-semibold rounded-lg transition"
                     >
                       Open Gradebook Grid
                     </button>
                   </div>
                 </div>
 
-                <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden">
+                <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px]">
+                    <thead className="bg-[#0B0C0E] border-b border-white/[0.08] text-zinc-400 text-xs font-medium">
                       <tr>
-                        <th className="px-4 py-3">Student</th>
-                        <th className="px-4 py-3">Assignment</th>
-                        <th className="px-4 py-3">Language</th>
-                        <th className="px-4 py-3">Auto Score</th>
-                        <th className="px-4 py-3">Final Grade</th>
-                        <th className="px-4 py-3">Action</th>
+                        <th className="px-4 py-3 font-medium">Student</th>
+                        <th className="px-4 py-3 font-medium">Assignment</th>
+                        <th className="px-4 py-3 font-medium">Language</th>
+                        <th className="px-4 py-3 font-medium">Auto Score</th>
+                        <th className="px-4 py-3 font-medium">Final Grade</th>
+                        <th className="px-4 py-3 font-medium">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
+                    <tbody className="divide-y divide-white/[0.06] text-zinc-300">
                       {submissions.map((sub) => (
-                        <tr key={sub.id} className="hover:bg-[#212121] transition">
-                          <td className="px-4 py-3 font-semibold text-white">{sub.studentName}</td>
-                          <td className="px-4 py-3 text-[#E5E5E5]">{sub.assignmentTitle}</td>
-                          <td className="px-4 py-3 font-mono text-[#FFFFFF] text-[11px]">{sub.language}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-[#FFFFFF]">{sub.score} / {sub.maxScore}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-white">{sub.grade ? `${sub.grade.finalScore} / ${sub.maxScore}` : 'Pending'}</td>
+                        <tr key={sub.id} className="hover:bg-white/[0.03] transition">
+                          <td className="px-4 py-3 font-medium text-white">{sub.studentName}</td>
+                          <td className="px-4 py-3 text-zinc-300">{sub.assignmentTitle}</td>
+                          <td className="px-4 py-3 font-mono text-zinc-400 text-[11px]">{sub.language}</td>
+                          <td className="px-4 py-3 font-mono text-zinc-200">{sub.score} / {sub.maxScore}</td>
+                          <td className="px-4 py-3 font-mono font-medium text-white">{sub.grade ? `${sub.grade.finalScore} / ${sub.maxScore}` : 'Pending'}</td>
                           <td className="px-4 py-3">
                             {currentUserRole === 'teacher' ? (
                               <button
                                 onClick={() => router.push(`/classroom/${selectedClassroom?.id}/submissions/${sub.id}`)}
-                                className="px-3 py-1 rounded bg-[#0A0A0A]/20 hover:bg-[#212121] text-[#FFFFFF] hover:text-[#FFFFFF] font-semibold text-xs transition"
+                                className="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs transition"
                               >
                                 Review & Grade
                               </button>
                             ) : (
-                              <span className="text-xs text-[#E5E5E5]">Submitted</span>
+                              <span className="text-xs text-zinc-400">Submitted</span>
                             )}
                           </td>
                         </tr>
@@ -2876,26 +2875,26 @@ export default function ClassroomHubPage() {
                 
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-base font-bold text-white">Course Materials & Handouts</h3>
-                      <p className="text-xs text-[#E5E5E5]">
+                      <h3 className="text-base font-semibold text-white">Course Materials & Handouts</h3>
+                      <p className="text-xs text-zinc-400 mt-0.5">
                         Syllabus, starter code repositories, lecture slide decks, and reference guides.
                       </p>
                     </div>
                     {currentUserRole === 'teacher' && !isArchived && (
                       <button
                         onClick={() => setIsCreateResourceModalOpen(true)}
-                        className="px-4 py-2 rounded-xl bg-[#0A0A0A] text-[#FFFFFF] font-bold text-xs hover:bg-[#212121] transition flex items-center space-x-1"
+                        className="px-3.5 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold text-xs transition flex items-center space-x-1.5"
                       >
-                        <Plus className="w-4 h-4" />
+                        <Plus className="w-3.5 h-3.5" />
                         <span>Add Resource</span>
                       </button>
                     )}
                   </div>
 
 
-                <div className="flex flex-col space-y-4 max-w-2xl pb-24">
+                <div className="flex flex-col space-y-3 max-w-2xl pb-24">
                   {(resources?.length ?? 0) === 0 ? (
-                    <div className="p-8 text-center bg-[#0A0A0A] border border-[#525252] rounded-xl text-zinc-400 text-xs font-mono">
+                    <div className="p-8 text-center bg-[#101114] border border-white/[0.08] rounded-xl text-zinc-400 text-xs">
                       No course resources uploaded yet.
                     </div>
                   ) : (
@@ -2915,30 +2914,30 @@ export default function ClassroomHubPage() {
             {/* TAB 7: Leaderboard */}
             {activeTab === 'leaderboard' && (
               <div className="flex-1 p-6 overflow-y-auto space-y-6">
-                <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden">
-                  <div className="p-4 border-b border-[#525252] bg-[#0A0A0A] flex items-center justify-between">
+                <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden">
+                  <div className="px-4 py-3.5 border-b border-white/[0.08] bg-[#0B0C0E] flex items-center justify-between">
                     <div className="flex items-center space-x-2">
-                      <Award className="w-4 h-4 text-[#FFFFFF]" />
-                      <span className="text-xs font-bold text-white">Algorithm Mastery Leaderboard</span>
+                      <Award className="w-4 h-4 text-[#FF9100]" />
+                      <span className="text-xs font-semibold text-white">Algorithm Mastery Leaderboard</span>
                     </div>
                   </div>
 
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px]">
+                    <thead className="bg-[#0B0C0E] border-b border-white/[0.08] text-zinc-400 text-xs font-medium">
                       <tr>
-                        <th className="px-4 py-3">Rank</th>
-                        <th className="px-4 py-3">Student</th>
-                        <th className="px-4 py-3">Total Points</th>
-                        <th className="px-4 py-3">Accuracy</th>
+                        <th className="px-4 py-3 font-medium">Rank</th>
+                        <th className="px-4 py-3 font-medium">Student</th>
+                        <th className="px-4 py-3 font-medium">Total Points</th>
+                        <th className="px-4 py-3 font-medium">Accuracy</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
+                    <tbody className="divide-y divide-white/[0.06] text-zinc-300">
                       {leaderboard.map((entry) => (
-                        <tr key={entry.studentId} className="hover:bg-[#212121] transition">
-                          <td className="px-4 py-3 font-bold font-mono">#{entry.rank}</td>
-                          <td className="px-4 py-3 font-semibold text-white">{entry.studentName}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-[#FFFFFF]">{entry.points} pts</td>
-                          <td className="px-4 py-3 font-mono text-[#FFFFFF]">{entry.accuracy}%</td>
+                        <tr key={entry.studentId} className="hover:bg-white/[0.03] transition">
+                          <td className="px-4 py-3 font-medium font-mono text-zinc-400">#{entry.rank}</td>
+                          <td className="px-4 py-3 font-medium text-white">{entry.studentName}</td>
+                          <td className="px-4 py-3 font-mono font-medium text-white">{entry.points} pts</td>
+                          <td className="px-4 py-3 font-mono text-zinc-300">{entry.accuracy}%</td>
                         </tr>
                       ))}
                     </tbody>
@@ -2951,117 +2950,129 @@ export default function ClassroomHubPage() {
             {/* TAB 9: Teacher Analytics */}
             {activeTab === 'analytics' && currentUserRole === 'teacher' && (
               <div className="flex-1 p-6 overflow-y-auto space-y-6">
-                <div className="flex items-center justify-between border-b border-[#525252] pb-4">
+                <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
                   <div>
-                    <h3 className="text-lg font-bold text-white tracking-tight">Classroom Analytics Overview</h3>
-                    <p className="text-xs text-[#E5E5E5] mt-1">High-level view of student engagement and performance</p>
+                    <h3 className="text-base font-semibold text-white">Classroom Analytics Overview</h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">Student engagement and grading summary</p>
                   </div>
-                  <button 
-                    onClick={handleExportAnalyticsCSV}
-                    className="px-3 py-1.5 bg-[#0A0A0A] hover:bg-[#212121] text-[#E5E5E5] text-xs font-medium rounded-md border border-[#525252] transition shadow-sm"
-                  >
-                    Export CSV Report
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleGenerateClassSummary}
+                      disabled={isLoadingClassSummary}
+                      className="px-3 py-1.5 bg-[#0A0A0A] hover:bg-[#212121] text-[#E5E5E5] text-xs font-medium rounded-md border border-[#525252] transition shadow-sm disabled:opacity-50"
+                    >
+                      {isLoadingClassSummary ? 'Summarizing...' : classSummary ? 'Refresh summary' : 'Class summary'}
+                    </button>
+                    <button 
+                      onClick={handleExportAnalyticsCSV}
+                      className="px-3 py-1.5 bg-[#0A0A0A] hover:bg-[#212121] text-[#E5E5E5] text-xs font-medium rounded-md border border-[#525252] transition shadow-sm"
+                    >
+                      Export CSV Report
+                    </button>
+                  </div>
                 </div>
+
+                {classSummary && (
+                  <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-xl p-4 space-y-2">
+                    <div className="text-xs font-medium text-zinc-100">{classSummary.headline}</div>
+                    <ul className="space-y-1 text-xs text-zinc-400 list-disc list-inside">
+                      {classSummary.bullets.map((b, i) => (
+                        <li key={i}>{b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {analytics ? (
                   <div className="space-y-6">
                     {/* Top Level KPIs */}
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                      <div className="bg-[#000000] border border-[#525252] p-5 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-[#525252] transition">
-                        <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition">
-                          <Users className="w-12 h-12 text-[#FFFFFF]" />
+                      <div className="bg-[#101114] border border-white/[0.08] p-5 rounded-xl flex flex-col justify-between space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-zinc-400">Active Students</span>
+                          <Users className="w-4 h-4 text-zinc-500" />
                         </div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#E5E5E5] mb-1 z-10">Active Students</span>
-                        <div className="flex items-end space-x-2 z-10">
-                          <span className="text-3xl font-extrabold text-white tracking-tighter">{analytics.totalStudents}</span>
-                        </div>
+                        <span className="text-2xl font-semibold text-white tabular-nums">{analytics.totalStudents}</span>
                       </div>
                       
-                      <div className="bg-[#000000] border border-[#525252] p-5 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-[#525252] transition">
-                        <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition">
-                          <CheckCircle2 className="w-12 h-12 text-[#FFFFFF]" />
+                      <div className="bg-[#101114] border border-white/[0.08] p-5 rounded-xl flex flex-col justify-between space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-zinc-400">Average Score</span>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                         </div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#E5E5E5] mb-1 z-10">Average Score</span>
-                        <div className="flex items-end space-x-2 z-10">
-                          <span className="text-3xl font-extrabold text-white tracking-tighter">{analytics.averageScore}%</span>
-                        </div>
+                        <span className="text-2xl font-semibold text-white tabular-nums">{analytics.averageScore}%</span>
                       </div>
 
-                      <div className="bg-[#000000] border border-[#525252] p-5 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-[#525252] transition">
-                        <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition">
-                          <Activity className="w-12 h-12 text-blue-500" />
+                      <div className="bg-[#101114] border border-white/[0.08] p-5 rounded-xl flex flex-col justify-between space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-zinc-400">Completion Rate</span>
+                          <Activity className="w-4 h-4 text-[#FF9100]" />
                         </div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#E5E5E5] mb-1 z-10">Completion Rate</span>
-                        <div className="flex items-end space-x-2 z-10">
-                          <span className="text-3xl font-extrabold text-white tracking-tighter">{analytics.completionRate}%</span>
-                        </div>
+                        <span className="text-2xl font-semibold text-white tabular-nums">{analytics.completionRate}%</span>
                       </div>
 
-                      <div className="bg-[#000000] border border-[#525252] p-5 rounded-xl flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-[#525252] transition">
-                        <div className="absolute top-0 right-0 p-3 opacity-10 group-hover:opacity-20 transition">
-                          <AlertTriangle className="w-12 h-12 text-[#FFFFFF]" />
+                      <div className="bg-[#101114] border border-white/[0.08] p-5 rounded-xl flex flex-col justify-between space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium text-zinc-400">Students At Risk</span>
+                          <AlertTriangle className="w-4 h-4 text-rose-400" />
                         </div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#E5E5E5] mb-1 z-10">Students At Risk</span>
-                        <div className="flex items-end space-x-2 z-10">
-                          <span className="text-3xl font-extrabold text-[#FFFFFF] tracking-tighter">{analytics.atRiskCount}</span>
-                        </div>
+                        <span className="text-2xl font-semibold text-white tabular-nums">{analytics.atRiskCount}</span>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       {/* Submissions Trend */}
-                      <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden flex flex-col shadow-sm">
-                        <div className="p-4 border-b border-[#525252] bg-[#0A0A0A]">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">Recent Submissions Trend</h4>
+                      <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col">
+                        <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0B0C0E]">
+                          <h4 className="text-xs font-semibold text-white">Recent Submissions Trend</h4>
                         </div>
-                        <div className="p-6 flex-1 flex flex-col items-center justify-center min-h-[250px]">
-                          {/* Submissions Histogram Trend Chart */}
+                        <div className="p-6 flex-1 flex flex-col items-center justify-center min-h-[240px]">
                           <div className="w-full flex items-end justify-between h-40 gap-2">
                             {(analytics.recentTrend || []).map((val, i) => (
-                              <div key={i} className="w-full bg-[#0A0A0A] rounded-t-sm relative group transition-all duration-300 hover:bg-[#212121]" style={{ height: '100%' }}>
+                              <div key={i} className="w-full bg-white/[0.04] rounded-t-sm relative group transition-colors" style={{ height: '100%' }}>
                                 <div 
-                                  className="absolute bottom-0 w-full bg-[#0A0A0A] rounded-t-sm opacity-80 group-hover:opacity-100 transition-all duration-300"
+                                  className="absolute bottom-0 w-full bg-[#FF9100]/75 group-hover:bg-[#FF9100] rounded-t-sm transition-all duration-200"
                                   style={{ height: `${val}%` }}
                                 ></div>
                               </div>
                             ))}
                           </div>
-                          <div className="w-full flex justify-between text-[10px] text-[#E5E5E5] font-mono mt-3 uppercase tracking-widest">
-                            <span>2W Ago</span>
+                          <div className="w-full flex justify-between text-[11px] text-zinc-500 font-mono mt-3">
+                            <span>2w ago</span>
                             <span>Today</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Active Submissions List */}
-                      <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden flex flex-col shadow-sm">
-                        <div className="p-4 border-b border-[#525252] bg-[#0A0A0A]">
-                          <h4 className="text-xs font-bold text-white uppercase tracking-wider">Top Performing Students</h4>
+                      <div className="bg-[#101114] border border-white/[0.08] rounded-xl overflow-hidden flex flex-col">
+                        <div className="px-4 py-3 border-b border-white/[0.08] bg-[#0B0C0E]">
+                          <h4 className="text-xs font-semibold text-white">Top Performing Students</h4>
                         </div>
                         <div className="p-0 overflow-y-auto max-h-[300px]">
                           <table className="w-full text-left text-xs">
-                            <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px] sticky top-0">
+                            <thead className="bg-[#0B0C0E] border-b border-white/[0.08] text-zinc-400 text-xs sticky top-0">
                               <tr>
-                                <th className="px-5 py-3 font-semibold">Student Name</th>
-                                <th className="px-5 py-3 font-semibold text-right">Avg Score</th>
+                                <th className="px-5 py-3 font-medium">Student Name</th>
+                                <th className="px-5 py-3 font-medium text-right">Avg Score</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
+                            <tbody className="divide-y divide-white/[0.06] text-zinc-300">
                               {leaderboard.slice(0, 5).map((l, i) => (
-                                <tr key={l.studentId} className="hover:bg-[#212121] transition group">
+                                <tr key={l.studentId} className="hover:bg-white/[0.03] transition group">
                                   <td className="px-5 py-3 font-medium flex items-center space-x-3">
-                                    <span className="w-5 h-5 rounded-full bg-[#0A0A0A] flex items-center justify-center text-[9px] font-bold text-[#E5E5E5] group-hover:text-[#FFFFFF] transition">
+                                    <span className="w-5 h-5 rounded-full bg-white/[0.06] flex items-center justify-center text-[10px] font-medium text-zinc-400">
                                       {i + 1}
                                     </span>
-                                    <span>{l.studentName}</span>
+                                    <span className="text-white">{l.studentName}</span>
                                   </td>
-                                  <td className="px-5 py-3 font-mono font-bold text-[#FFFFFF] text-right">{l.accuracy}%</td>
+                                  <td className="px-5 py-3 font-mono font-medium text-white text-right">{l.accuracy}%</td>
                                 </tr>
                               ))}
                               {(leaderboard?.length ?? 0) === 0 && (
                                 <tr>
-                                  <td colSpan={2} className="px-5 py-8 text-center text-[#E5E5E5] italic">No student performance data available yet.</td>
+                                  <td colSpan={2} className="px-5 py-8 text-center text-zinc-500">No student performance data available yet.</td>
                                 </tr>
                               )}
                             </tbody>
@@ -3071,9 +3082,9 @@ export default function ClassroomHubPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center h-64 text-[#E5E5E5]">
-                    <BarChart2 className="w-12 h-12 mb-4 opacity-20" />
-                    <p>Analytics data is not yet available for this classroom.</p>
+                  <div className="flex flex-col items-center justify-center h-64 text-zinc-400">
+                    <BarChart2 className="w-10 h-10 mb-3 opacity-30" />
+                    <p className="text-xs">Analytics data is not yet available for this classroom.</p>
                   </div>
                 )}
               </div>
@@ -3082,93 +3093,93 @@ export default function ClassroomHubPage() {
             {/* TAB 8: Settings (Teacher only) */}
             {activeTab === 'settings' && currentUserRole === 'teacher' && (
               <div className="flex-1 p-6 overflow-y-auto space-y-6 max-w-4xl">
-                <div className="border-b border-[#525252] pb-4">
-                  <h3 className="text-base font-bold text-white">Classroom Settings & Governance</h3>
-                  <p className="text-xs text-[#E5E5E5]">
-                    Configure classroom details, manage join codes, configure student interaction privileges, and manage lifecycle.
+                <div className="border-b border-white/[0.08] pb-4">
+                  <h3 className="text-base font-semibold text-white">Classroom Settings & Governance</h3>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    Configure classroom details, manage join codes, student permissions, and lifecycle.
                   </p>
                 </div>
 
-                <form onSubmit={handleSaveSettings} className="space-y-6">
+                <form onSubmit={handleSaveSettings} className="space-y-5">
                   {/* General Configuration */}
-                  <div className="neon-glass rounded-2xl p-5 space-y-4">
-                    <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <div className="bg-[#101114] border border-white/[0.08] rounded-xl p-5 space-y-4">
+                    <h4 className="text-xs font-semibold text-zinc-200 flex items-center space-x-2">
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-400" />
                       <span>General Information</span>
                     </h4>
 
                     <div className="grid grid-cols-2 gap-4 text-xs">
-                      <div className="space-y-1">
-                        <label className="text-[#E5E5E5] font-medium">Classroom Name:</label>
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-400 font-medium">Classroom Name</label>
                         <input
                           type="text"
                           required
                           value={settingsForm.name}
                           onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
-                          className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                          className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[#E5E5E5] font-medium">Course Code:</label>
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-400 font-medium">Course Code</label>
                         <input
                           type="text"
                           required
                           value={settingsForm.coursecode}
                           onChange={(e) => setSettingsForm({ ...settingsForm, coursecode: e.target.value })}
-                          className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white font-mono"
+                          className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[#E5E5E5] font-medium">Section:</label>
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-400 font-medium">Section</label>
                         <input
                           type="text"
                           value={settingsForm.section}
                           onChange={(e) => setSettingsForm({ ...settingsForm, section: e.target.value })}
-                          className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                          className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                         />
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[#E5E5E5] font-medium">Subject / Department:</label>
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-400 font-medium">Subject / Department</label>
                         <input
                           type="text"
                           value={settingsForm.subject}
                           onChange={(e) => setSettingsForm({ ...settingsForm, subject: e.target.value })}
-                          className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                          className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                         />
                       </div>
                     </div>
 
-                    <div className="space-y-1 text-xs">
-                      <label className="text-[#E5E5E5] font-medium">Description:</label>
+                    <div className="space-y-1.5 text-xs">
+                      <label className="text-zinc-400 font-medium">Description</label>
                       <textarea
                         rows={2}
                         value={settingsForm.description}
                         onChange={(e) => setSettingsForm({ ...settingsForm, description: e.target.value })}
-                        className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white resize-none"
+                        className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white resize-none focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                       />
                     </div>
                   </div>
 
                   {/* Enrollment & Code Controls */}
-                  <div className="neon-glass rounded-2xl p-5 space-y-4">
-                    <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-                      <Users className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <div className="bg-[#101114] border border-white/[0.08] rounded-xl p-5 space-y-4">
+                    <h4 className="text-xs font-semibold text-zinc-200 flex items-center space-x-2">
+                      <Users className="w-3.5 h-3.5 text-zinc-400" />
                       <span>Joining & Enrollment</span>
                     </h4>
 
-                    <div className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl text-xs">
+                    <div className="flex items-center justify-between p-3.5 bg-[#0B0C0E] border border-white/[0.06] rounded-lg text-xs">
                       <div>
-                        <div className="font-semibold text-white">Active Join Code</div>
-                        <div className="text-[#E5E5E5] text-[11px]">Students use this code to enroll in your class</div>
+                        <div className="font-medium text-white">Active Join Code</div>
+                        <div className="text-zinc-500 text-[11px] mt-0.5">Students use this code to enroll in your class</div>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <span className="font-mono text-base font-bold text-[#FFFFFF] px-3 py-1 bg-[#000000] border border-[#525252] rounded-lg">
+                        <span className="font-mono text-sm font-semibold text-white px-3 py-1 bg-[#121317] border border-white/[0.1] rounded-md">
                           {selectedClassroom?.joincode || ''}
                         </span>
                         <button
                           type="button"
                           onClick={handleRegenerateCode}
-                          className="px-3 py-1.5 rounded-lg bg-[#0A0A0A] hover:bg-[#212121] text-[#FFFFFF] text-xs transition flex items-center space-x-1"
+                          className="px-3 py-1.5 rounded-md bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-200 text-xs transition flex items-center space-x-1.5"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
                           <span>Regenerate Code</span>
@@ -3176,79 +3187,96 @@ export default function ClassroomHubPage() {
                       </div>
                     </div>
 
-                    <label className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl text-xs cursor-pointer">
+                    <label className="flex items-center justify-between p-3.5 bg-[#0B0C0E] border border-white/[0.06] rounded-lg text-xs cursor-pointer">
                       <div>
-                        <div className="font-semibold text-white">Enable Student Self-Joining</div>
-                        <div className="text-[#E5E5E5] text-[11px]">When disabled, new students cannot join even with the code</div>
+                        <div className="font-medium text-white">Enable Student Self-Joining</div>
+                        <div className="text-zinc-500 text-[11px] mt-0.5">When disabled, new students cannot join even with the code</div>
                       </div>
                       <input
                         type="checkbox"
                         checked={settingsForm.joinEnabled}
                         onChange={(e) => setSettingsForm({ ...settingsForm, joinEnabled: e.target.checked })}
-                        className="w-4 h-4 rounded bg-[#000000] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                        className="w-4 h-4 rounded bg-[#121317] border-white/[0.2] text-[#FF9100] focus:ring-0"
                       />
                     </label>
                   </div>
 
                   {/* Permissions & Communication Policy */}
-                  <div className="neon-glass rounded-2xl p-5 space-y-4">
-                    <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-2">
-                      <Shield className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <div className="bg-[#101114] border border-white/[0.08] rounded-xl p-5 space-y-4">
+                    <h4 className="text-xs font-semibold text-zinc-200 flex items-center space-x-2">
+                      <Shield className="w-3.5 h-3.5 text-zinc-400" />
                       <span>Communication & Privacy Controls</span>
                     </h4>
 
                     <div className="space-y-2 text-xs">
-                      <label className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl cursor-pointer">
+                      <label className="flex items-center justify-between p-3.5 bg-[#0B0C0E] border border-white/[0.06] rounded-lg cursor-pointer">
                         <div>
-                          <div className="font-semibold text-white">Allow Student Announcements / Posting</div>
-                          <div className="text-[#E5E5E5] text-[11px]">Allow students to publish posts to the class stream</div>
+                          <div className="font-medium text-white">Allow Student Announcements / Posting</div>
+                          <div className="text-zinc-500 text-[11px] mt-0.5">Allow students to publish posts to the class stream</div>
                         </div>
                         <input
                           type="checkbox"
                           checked={settingsForm.allowStudentPosting}
                           onChange={(e) => setSettingsForm({ ...settingsForm, allowStudentPosting: e.target.checked })}
-                          className="w-4 h-4 rounded bg-[#000000] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                          className="w-4 h-4 rounded bg-[#121317] border-white/[0.2] text-[#FF9100] focus:ring-0"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl cursor-pointer">
+                      <label className="flex items-center justify-between p-3.5 bg-[#0B0C0E] border border-white/[0.06] rounded-lg cursor-pointer">
                         <div>
-                          <div className="font-semibold text-white">Allow Student-to-Student Direct Messaging</div>
-                          <div className="text-[#E5E5E5] text-[11px]">Enforce DM privacy while preserving teacher oversight</div>
+                          <div className="font-medium text-white">Allow Student-to-Student Direct Messaging</div>
+                          <div className="text-zinc-500 text-[11px] mt-0.5">Enforce DM privacy while preserving teacher oversight</div>
                         </div>
                         <input
                           type="checkbox"
                           checked={settingsForm.allowStudentMessaging}
                           onChange={(e) => setSettingsForm({ ...settingsForm, allowStudentMessaging: e.target.checked })}
-                          className="w-4 h-4 rounded bg-[#000000] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                          className="w-4 h-4 rounded bg-[#121317] border-white/[0.2] text-[#FF9100] focus:ring-0"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl cursor-pointer">
+                      <label className="flex items-center justify-between p-3.5 bg-[#0B0C0E] border border-white/[0.06] rounded-lg cursor-pointer">
                         <div>
-                          <div className="font-semibold text-white">Broadcast Real-time Presence Indicators</div>
-                          <div className="text-[#E5E5E5] text-[11px]">Show green active dots next to online classmates</div>
+                          <div className="font-medium text-white">Broadcast Real-time Presence Indicators</div>
+                          <div className="text-zinc-500 text-[11px] mt-0.5">Show green active dots next to online classmates</div>
                         </div>
                         <input
                           type="checkbox"
                           checked={settingsForm.presenceVisibility}
                           onChange={(e) => setSettingsForm({ ...settingsForm, presenceVisibility: e.target.checked })}
-                          className="w-4 h-4 rounded bg-[#000000] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                          className="w-4 h-4 rounded bg-[#121317] border-white/[0.2] text-[#FF9100] focus:ring-0"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl cursor-pointer">
+                      <label className="flex items-center justify-between p-3.5 bg-[#0B0C0E] border border-white/[0.06] rounded-lg cursor-pointer">
                         <div>
-                          <div className="font-semibold text-white">Show Full Student Roster to Class</div>
-                          <div className="text-[#E5E5E5] text-[11px]">Students can browse other members in the People tab</div>
+                          <div className="font-medium text-white">Show Full Student Roster to Class</div>
+                          <div className="text-zinc-500 text-[11px] mt-0.5">Students can browse other members in the People tab</div>
                         </div>
                         <input
                           type="checkbox"
                           checked={settingsForm.memberVisibility}
                           onChange={(e) => setSettingsForm({ ...settingsForm, memberVisibility: e.target.checked })}
-                          className="w-4 h-4 rounded bg-[#000000] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                          className="w-4 h-4 rounded bg-[#121317] border-white/[0.2] text-[#FF9100] focus:ring-0"
                         />
                       </label>
+
+                      <div className="flex items-center justify-between p-3.5 bg-[#0A0A0A] rounded-xl gap-4">
+                        <div>
+                          <div className="font-semibold text-white">Default Student Help Rule</div>
+                          <div className="text-[#E5E5E5] text-[11px]">Controls how much help new assignments can give students</div>
+                        </div>
+                        <select
+                          value={settingsForm.defaultAIPolicy}
+                          onChange={(e) => setSettingsForm({ ...settingsForm, defaultAIPolicy: e.target.value as any })}
+                          className="bg-[#141519] border border-white/[0.12] rounded-lg px-3 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-[#FF9100]"
+                        >
+                          <option value="hints_only">Hints only</option>
+                          <option value="explain_only">Explain errors only</option>
+                          <option value="full">Full help</option>
+                          <option value="disabled">Off (no help)</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
 
@@ -3256,46 +3284,42 @@ export default function ClassroomHubPage() {
                     <button
                       type="submit"
                       disabled={isSavingSettings}
-                      className="px-6 py-2.5 rounded-xl bg-[#0A0A0A] hover:bg-[#212121] text-[#FFFFFF] font-bold text-xs shadow-lg transition"
+                      className="px-5 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold text-xs transition disabled:opacity-50"
                     >
-                      {isSavingSettings ? 'Broadcasting Settings...' : 'Save & Broadcast Changes'}
+                      {isSavingSettings ? 'Saving Settings...' : 'Save & Apply Changes'}
                     </button>
                   </div>
                 </form>
 
                 {/* Danger Zone: Archive Classroom */}
-                <div className="neon-glass rounded-2xl p-5 space-y-3">
-                  <div className="flex items-center justify-between">
+                <div className="bg-[#101114] border border-white/[0.08] rounded-xl p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-4">
                     <div>
-                      <h4 className="text-xs font-bold text-[#FFFFFF] uppercase tracking-wider">Classroom Lifecycle & Archive</h4>
-                      <p className="text-xs text-[#E5E5E5]">
-                        Archiving freezes all student postings, messaging, and joins while keeping historical submissions and grades safe.
+                      <h4 className="text-xs font-semibold text-white">Classroom Lifecycle & Archive</h4>
+                      <p className="text-xs text-zinc-400 mt-0.5">
+                        Archiving freezes student postings, messaging, and joins while keeping submissions and grades safe.
                       </p>
                     </div>
                     {!isArchived ? (
                       <button
                         onClick={() => setIsConfirmArchiveOpen(true)}
-                        className="silver-motion-ring rounded-xl text-rose-400 hover:text-white font-bold text-xs transition"
+                        className="px-3.5 py-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-400 font-medium text-xs transition flex items-center space-x-1.5 shrink-0"
                       >
-                        <div className="silver-motion-inner px-4 py-2 space-x-2 flex items-center">
-                          <Archive className="w-3.5 h-3.5" />
-                          <span>Archive Classroom</span>
-                        </div>
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>Archive Classroom</span>
                       </button>
                     ) : (
-                      <div className="flex items-center space-x-3">
-                        <span className="px-3 py-1.5 rounded-xl bg-gray-800 text-[#E5E5E5] text-xs font-semibold">
-                          Already Archived
+                      <div className="flex items-center space-x-2.5 shrink-0">
+                        <span className="px-3 py-1.5 rounded-lg bg-white/[0.05] text-zinc-400 text-xs font-medium">
+                          Archived
                         </span>
                         {currentUserRole === 'teacher' && (
                           <button
                             onClick={() => setIsConfirmDeleteOpen(true)}
-                            className="silver-motion-ring rounded-xl text-rose-400 hover:text-white font-bold text-xs transition"
+                            className="px-3.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 font-medium text-xs transition flex items-center space-x-1.5"
                           >
-                            <div className="silver-motion-inner px-4 py-2 space-x-2 flex items-center bg-rose-900/50">
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Delete Classroom</span>
-                            </div>
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Classroom</span>
                           </button>
                         )}
                       </div>
@@ -3306,11 +3330,11 @@ export default function ClassroomHubPage() {
             )}
           </main>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-[#E5E5E5] p-8 text-center space-y-4">
-            <Users className="w-12 h-12 text-[#FFFFFF]" />
-            <h3 className="text-lg font-bold text-white">No Classroom Selected</h3>
-            <p className="text-xs max-w-sm text-[#E5E5E5] leading-relaxed">
-              Select an existing classroom on the left sidebar, or create/join a new one to access assignments, real-time chats, and automated test grading.
+          <div className="flex-1 flex flex-col items-center justify-center text-zinc-400 p-8 text-center space-y-3">
+            <Users className="w-10 h-10 text-zinc-600" />
+            <h3 className="text-base font-semibold text-white">No Classroom Selected</h3>
+            <p className="text-xs max-w-sm text-zinc-400 leading-relaxed">
+              Select an existing classroom on the left sidebar, or create/join a new one to access assignments, real-time chats, and automated grading.
             </p>
           </div>
         )}
@@ -3320,68 +3344,66 @@ export default function ClassroomHubPage() {
       {/* Modal: Create Classroom */}
       {isCreateClassModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#525252] pb-3">
-              <h4 className="text-sm font-bold text-white">Create New Classroom</h4>
-              <button onClick={() => setIsCreateClassModalOpen(false)} className="text-[#E5E5E5] hover:text-white p-0.5 rounded" aria-label="Close modal"><X className="w-4 h-4" /></button>
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h4 className="text-sm font-semibold text-white">Create New Classroom</h4>
+              <button onClick={() => setIsCreateClassModalOpen(false)} className="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-white/[0.06] transition" aria-label="Close modal"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleCreateClassroom} className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="text-[#E5E5E5] font-medium">Classroom Name:</label>
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium">Classroom Name</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Distributed Systems & Concurrency"
                   value={createClassForm.name}
                   onChange={(e) => setCreateClassForm({ ...createClassForm, name: e.target.value })}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[#E5E5E5] font-medium">Course Code:</label>
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-medium">Course Code</label>
                   <input
                     type="text"
                     value={createClassForm.coursecode}
                     onChange={(e) => setCreateClassForm({ ...createClassForm, coursecode: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white font-mono"
+                    className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white font-mono focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[#E5E5E5] font-medium">Section:</label>
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-medium">Section</label>
                   <input
                     type="text"
                     value={createClassForm.section}
                     onChange={(e) => setCreateClassForm({ ...createClassForm, section: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                    className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                   />
                 </div>
               </div>
-              <div className="space-y-1">
-                <label className="text-[#E5E5E5] font-medium">Description:</label>
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium">Description</label>
                 <textarea
                   rows={2}
                   value={createClassForm.description}
                   onChange={(e) => setCreateClassForm({ ...createClassForm, description: e.target.value })}
                   placeholder="Overview of syllabus, prerequisites, and goals..."
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white resize-none"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white resize-none focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
-              <div className="flex justify-end space-x-2 pt-2">
+              <div className="flex justify-end space-x-2 pt-3 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setIsCreateClassModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121]"
+                  className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="silver-motion-ring rounded-lg text-white font-bold transition"
+                  className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold transition"
                 >
-                  <div className="silver-motion-inner px-5 py-2">
-                    Create Classroom
-                  </div>
+                  Create Classroom
                 </button>
               </div>
             </form>
@@ -3392,41 +3414,39 @@ export default function ClassroomHubPage() {
       {/* Modal: Join Classroom with Code */}
       {isJoinClassModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#525252] pb-3">
-              <h4 className="text-sm font-bold text-white">Join Classroom with Code</h4>
-              <button onClick={() => setIsJoinClassModalOpen(false)} className="text-[#E5E5E5] hover:text-white p-0.5 rounded" aria-label="Close modal"><X className="w-4 h-4" /></button>
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h4 className="text-sm font-semibold text-white">Join Classroom with Code</h4>
+              <button onClick={() => setIsJoinClassModalOpen(false)} className="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-white/[0.06] transition" aria-label="Close modal"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleJoinClassroom} className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="text-[#E5E5E5] font-medium">Enter 6-8 digit Classroom Code:</label>
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium">Enter 6-8 digit Classroom Code</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. CS201-LIVE"
                   value={joincodeInput}
                   onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white font-mono text-center tracking-widest uppercase text-sm"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2.5 text-white font-mono text-center tracking-widest uppercase text-sm focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
-              <p className="text-[11px] text-[#E5E5E5]">
-                Ask your instructor for the classroom join code or link.
+              <p className="text-[11px] text-zinc-400">
+                Ask your instructor for the classroom join code or invite link.
               </p>
-              <div className="flex justify-end space-x-2 pt-2">
+              <div className="flex justify-end space-x-2 pt-3 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setIsJoinClassModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121]"
+                  className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="silver-motion-ring rounded-lg text-cyan-300 hover:text-white font-bold transition"
+                  className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold transition"
                 >
-                  <div className="silver-motion-inner px-5 py-2">
-                    Join Class
-                  </div>
+                  Join Class
                 </button>
               </div>
             </form>
@@ -3437,52 +3457,52 @@ export default function ClassroomHubPage() {
       {/* Modal: Edit Announcement */}
       {editingAnnouncement && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#525252] pb-3">
-              <h4 className="text-sm font-bold text-white">Edit Announcement</h4>
-              <button onClick={() => setEditingAnnouncement(null)} className="text-[#E5E5E5] hover:text-white p-0.5 rounded" aria-label="Close modal"><X className="w-4 h-4" /></button>
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h4 className="text-sm font-semibold text-white">Edit Announcement</h4>
+              <button onClick={() => setEditingAnnouncement(null)} className="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-white/[0.06] transition" aria-label="Close modal"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleSaveEditAnnouncement} className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="text-[#E5E5E5] font-medium">Title:</label>
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium">Title</label>
                 <input
                   type="text"
                   required
                   value={editAnnTitle}
                   onChange={(e) => setEditAnnTitle(e.target.value)}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-[#E5E5E5] font-medium">Content:</label>
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium">Content</label>
                 <textarea
                   rows={4}
                   required
                   value={editAnnContent}
                   onChange={(e) => setEditAnnContent(e.target.value)}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white resize-none"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white resize-none focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
-              <label className="flex items-center space-x-2 text-xs text-[#E5E5E5] cursor-pointer">
+              <label className="flex items-center space-x-2 text-xs text-zinc-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editAnnPinned}
                   onChange={(e) => setEditAnnPinned(e.target.checked)}
-                  className="rounded bg-[#0A0A0A] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                  className="rounded bg-[#0B0C0E] border-white/[0.2] text-[#FF9100] focus:ring-0"
                 />
                 <span>Pin to top of stream</span>
               </label>
-              <div className="flex justify-end space-x-2 pt-2">
+              <div className="flex justify-end space-x-2 pt-3 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setEditingAnnouncement(null)}
-                  className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121]"
+                  className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-[#0A0A0A] text-[#FFFFFF] font-bold hover:bg-[#212121]"
+                  className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold transition"
                 >
                   Save Changes
                 </button>
@@ -3495,28 +3515,26 @@ export default function ClassroomHubPage() {
       {/* Confirmation Modal: Delete Announcement */}
       {annToDelete && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center space-x-3 text-[#FFFFFF]">
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center space-x-2.5 text-rose-400">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h4 className="text-sm font-bold text-white">Delete Announcement?</h4>
+              <h4 className="text-sm font-semibold text-white">Delete Announcement?</h4>
             </div>
-            <p className="text-xs text-[#E5E5E5]">
+            <p className="text-xs text-zinc-400 leading-relaxed">
               Are you sure you want to delete &ldquo;{annToDelete.title}&rdquo;? This will be removed from all student streams immediately.
             </p>
             <div className="flex justify-end space-x-2 pt-2">
               <button
                 onClick={() => setAnnToDelete(null)}
-                className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121] text-xs"
+                className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteAnnouncement}
-                className="danger-motion-ring rounded-lg text-rose-400 hover:text-rose-200 font-bold text-xs"
+                className="px-4 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 font-semibold text-xs transition"
               >
-                <div className="silver-motion-inner px-5 py-2">
-                  Delete
-                </div>
+                Delete
               </button>
             </div>
           </div>
@@ -3526,28 +3544,26 @@ export default function ClassroomHubPage() {
       {/* Confirmation Modal: Remove Student */}
       {memberToRemove && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center space-x-3 text-[#FFFFFF]">
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-sm w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center space-x-2.5 text-rose-400">
               <UserMinus className="w-5 h-5 shrink-0" />
-              <h4 className="text-sm font-bold text-white">Remove Student?</h4>
+              <h4 className="text-sm font-semibold text-white">Remove Student?</h4>
             </div>
-            <p className="text-xs text-[#E5E5E5] leading-relaxed">
+            <p className="text-xs text-zinc-400 leading-relaxed">
               Are you sure you want to remove <strong className="text-white">{memberToRemove.userName}</strong> from {selectedClassroom?.name}? Their access will be revoked immediately.
             </p>
             <div className="flex justify-end space-x-2 pt-2">
               <button
                 onClick={() => setMemberToRemove(null)}
-                className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121] text-xs"
+                className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition"
               >
                 Cancel
               </button>
               <button
                 onClick={handleRemoveMember}
-                className="danger-motion-ring rounded-lg text-rose-400 hover:text-rose-200 font-bold text-xs"
+                className="px-4 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 font-semibold text-xs transition"
               >
-                <div className="silver-motion-inner px-5 py-2">
-                  Confirm Removal
-                </div>
+                Confirm Removal
               </button>
             </div>
           </div>
@@ -3557,28 +3573,26 @@ export default function ClassroomHubPage() {
       {/* Confirmation Modal: Archive Classroom */}
       {isConfirmArchiveOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center space-x-3 text-[#FFFFFF]">
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center space-x-2.5 text-amber-400">
               <Archive className="w-5 h-5 shrink-0" />
-              <h4 className="text-sm font-bold text-white">Archive &ldquo;{selectedClassroom?.name}&rdquo;?</h4>
+              <h4 className="text-sm font-semibold text-white">Archive &ldquo;{selectedClassroom?.name}&rdquo;?</h4>
             </div>
-            <p className="text-xs text-[#E5E5E5] leading-relaxed">
+            <p className="text-xs text-zinc-400 leading-relaxed">
               Archiving locks the classroom into permanent read-only mode. Students can view historical grades and assignments, but no new posts, messages, or enrollments will be accepted.
             </p>
             <div className="flex justify-end space-x-2 pt-2">
               <button
                 onClick={() => setIsConfirmArchiveOpen(false)}
-                className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121] text-xs"
+                className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition"
               >
                 Cancel
               </button>
               <button
                 onClick={handleArchiveClassroom}
-                className="danger-motion-ring rounded-lg text-rose-400 hover:text-rose-200 font-bold text-xs"
+                className="px-4 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 font-semibold text-xs transition"
               >
-                <div className="silver-motion-inner px-5 py-2">
-                  Confirm Archive
-                </div>
+                Confirm Archive
               </button>
             </div>
           </div>
@@ -3588,28 +3602,26 @@ export default function ClassroomHubPage() {
       {/* Confirmation Modal: Delete Classroom */}
       {isConfirmDeleteOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center space-x-3 text-rose-500">
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-md w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center space-x-2.5 text-rose-400">
               <Trash2 className="w-5 h-5 shrink-0" />
-              <h4 className="text-sm font-bold">Permanently Delete &ldquo;{selectedClassroom?.name}&rdquo;?</h4>
+              <h4 className="text-sm font-semibold text-white">Permanently Delete &ldquo;{selectedClassroom?.name}&rdquo;?</h4>
             </div>
-            <p className="text-xs text-[#E5E5E5] leading-relaxed">
-              This action is <span className="font-bold text-rose-400">irreversible</span>. It will permanently delete this classroom, all its assignments, student submissions, grades, and resources. You cannot undo this.
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              This action is <span className="font-semibold text-rose-400">irreversible</span>. It will permanently delete this classroom, all its assignments, student submissions, grades, and resources. You cannot undo this.
             </p>
             <div className="flex justify-end space-x-2 pt-2">
               <button
                 onClick={() => setIsConfirmDeleteOpen(false)}
-                className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121] text-xs"
+                className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] text-xs transition"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteClassroom}
-                className="danger-motion-ring rounded-lg text-rose-500 hover:text-white font-bold text-xs"
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition"
               >
-                <div className="silver-motion-inner px-5 py-2 bg-rose-900/50">
-                  Delete Permanently
-                </div>
+                Delete Permanently
               </button>
             </div>
           </div>
@@ -3619,42 +3631,42 @@ export default function ClassroomHubPage() {
       {/* Modal: Publish Assignment */}
       {isCreateAsgModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="neon-glass rounded-2xl p-6 max-w-xl w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#525252] pb-3">
-              <h4 className="text-sm font-bold text-white">Publish New Assignment</h4>
-              <button onClick={() => setIsCreateAsgModalOpen(false)} className="text-[#E5E5E5] hover:text-white p-0.5 rounded" aria-label="Close modal"><X className="w-4 h-4" /></button>
+          <div className="bg-[#121317] border border-white/[0.09] rounded-xl p-6 max-w-xl w-full space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <h4 className="text-sm font-semibold text-white">Publish New Assignment</h4>
+              <button onClick={() => setIsCreateAsgModalOpen(false)} className="text-zinc-400 hover:text-white p-1 rounded-md hover:bg-white/[0.06] transition" aria-label="Close modal"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleCreateAssignment} className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="text-[#E5E5E5] font-medium">Assignment Title:</label>
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium">Assignment Title</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Dynamic Programming: Coin Change Problem"
                   value={createAsgForm.title}
                   onChange={(e) => setCreateAsgForm({ ...createAsgForm, title: e.target.value })}
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[#E5E5E5] font-medium">Language:</label>
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-medium">Language</label>
                   <select
                     value={createAsgForm.language}
                     onChange={(e) => setCreateAsgForm({ ...createAsgForm, language: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                    className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                   >
                     <option value="python">Python 3.12</option>
                     <option value="cpp">C++ 20</option>
                     <option value="typescript">TypeScript</option>
                   </select>
                 </div>
-                <div className="space-y-1">
-                  <label className="text-[#E5E5E5] font-medium">Difficulty:</label>
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-medium">Difficulty</label>
                   <select
                     value={createAsgForm.difficulty}
                     onChange={(e) => setCreateAsgForm({ ...createAsgForm, difficulty: e.target.value })}
-                    className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                    className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                   >
                     <option value="Beginner">Beginner</option>
                     <option value="Intermediate">Intermediate</option>
@@ -3663,26 +3675,39 @@ export default function ClassroomHubPage() {
                 </div>
               </div>
               <div className="space-y-1">
+                <label className="text-[#E5E5E5] font-medium">Student Help Rule:</label>
+                <select
+                  value={createAsgForm.aiPolicy}
+                  onChange={(e) => setCreateAsgForm({ ...createAsgForm, aiPolicy: e.target.value })}
+                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white"
+                >
+                  <option value="hints_only">Hints only (clues without solution)</option>
+                  <option value="explain_only">Explain errors only</option>
+                  <option value="full">Full help</option>
+                  <option value="disabled">Off (no help)</option>
+                </select>
+              </div>
+              <div className="space-y-1">
                 <label className="text-[#E5E5E5] font-medium">Instructions & Constraints:</label>
                 <textarea
                   rows={3}
                   value={createAsgForm.instructions}
                   onChange={(e) => setCreateAsgForm({ ...createAsgForm, instructions: e.target.value })}
                   placeholder="Explain requirements, time complexity O(N), etc..."
-                  className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white resize-none"
+                  className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-3 py-2 text-white resize-none focus:outline-none focus:border-[#FF9100]/60 transition-colors"
                 />
               </div>
-              <div className="flex justify-end space-x-2 pt-3">
+              <div className="flex justify-end space-x-2 pt-3 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setIsCreateAsgModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-[#0A0A0A] text-[#E5E5E5] hover:bg-[#212121]"
+                  className="px-4 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg bg-[#0A0A0A] text-[#FFFFFF] font-bold hover:bg-[#212121]"
+                  className="px-4 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-[#0B0C0E] font-semibold transition"
                 >
                   Publish Assignment
                 </button>
@@ -3694,8 +3719,8 @@ export default function ClassroomHubPage() {
 
       {/* Global Toast */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-xl bg-[#0A0A0A] border border-[#525252]/50 text-white text-xs shadow-2xl flex items-center space-x-2 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          <Sparkles className="w-3.5 h-3.5 text-[#FFFFFF]" />
+        <div className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-lg bg-[#14151A] border border-white/[0.1] text-zinc-100 text-xs shadow-xl flex items-center space-x-2">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}

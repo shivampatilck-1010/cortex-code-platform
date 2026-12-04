@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { QuestionBankItem, QuestionBankDifficulty, ExamQuestionType, ExamOption, ExamQuestionTestCase } from '@/lib/classroom/models';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
 
 interface QuestionBankModalProps {
   onClose: () => void;
@@ -79,6 +80,8 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   // Importing state for picker mode
   const [importingId, setImportingId] = useState<string | null>(null);
   const [pointsOverrides, setPointsOverrides] = useState<Record<string, number>>({});
+  const [draftPrompt, setDraftPrompt] = useState('');
+  const [isDraftingQuestion, setIsDraftingQuestion] = useState(false);
 
   const fetchQuestions = async () => {
     try {
@@ -303,6 +306,94 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
     }
   };
 
+  const handleGenerateDraft = async () => {
+    if (isDraftingQuestion) return;
+    try {
+      setIsDraftingQuestion(true);
+      setError(null);
+      const res = await fetch('/api/v1/classrooms/ai/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'question_bank',
+          subject: formSubject,
+          topic: formTopic,
+          difficulty: formDifficulty,
+          questionType: formType,
+          language: codeLanguage,
+          promptHint: draftPrompt,
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.draft) {
+        throw new Error(data.error || 'Could not generate draft');
+      }
+      const d = data.draft;
+      if (d.promptText) setFormPrompt(d.promptText);
+      if (Array.isArray(d.tags) && d.tags.length > 0) setFormTags(d.tags.join(', '));
+      if (Array.isArray(d.options) && d.options.length > 0) setMcqOptions(d.options);
+      if (d.correctAnswer?.correctOptionId) setSingleCorrect(d.correctAnswer.correctOptionId);
+      if (Array.isArray(d.correctAnswer?.correctOptionIds)) setMultipleCorrect(d.correctAnswer.correctOptionIds);
+      if (typeof d.correctAnswer?.correctAnswer === 'boolean') setTfAnswer(d.correctAnswer.correctAnswer);
+      if (Array.isArray(d.correctAnswer?.acceptedAnswers)) setShortAnswerStr(d.correctAnswer.acceptedAnswers.join(', '));
+      if (d.initialCode) setStarterCode(d.initialCode);
+      if (Array.isArray(d.testCases)) {
+        const pub = d.testCases.find((t: any) => !t.isHidden);
+        const hid = d.testCases.find((t: any) => t.isHidden);
+        if (pub) {
+          setSampleInput(pub.input || '');
+          setSampleOutput(pub.expectedOutput || '');
+        }
+        if (hid) {
+          setHiddenInput(hid.input || '');
+          setHiddenOutput(hid.expectedOutput || '');
+        }
+      }
+      setSuccessMessage('Draft filled in—review and adjust before saving.');
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err: any) {
+      setError(err?.message || 'Error generating question draft');
+    } finally {
+      setIsDraftingQuestion(false);
+    }
+  };
+
+  const handleCreateVariant = async (item: QuestionBankItem) => {
+    try {
+      setError(null);
+      setIsDraftingQuestion(true);
+      const res = await fetch('/api/v1/classrooms/ai/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'question_variant',
+          question: item,
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.variant) {
+        throw new Error(data.error || 'Could not create variant');
+      }
+      openEditForm(item);
+      setEditingId(null);
+      if (data.variant.promptText) setFormPrompt(data.variant.promptText);
+      if (Array.isArray(data.variant.options)) setMcqOptions(data.variant.options);
+      if (data.variant.correctOptionId) setSingleCorrect(data.variant.correctOptionId);
+      if (data.variant.sampleInput !== undefined) setSampleInput(String(data.variant.sampleInput));
+      if (data.variant.sampleOutput !== undefined) setSampleOutput(String(data.variant.sampleOutput));
+      if (data.variant.hiddenInput !== undefined) setHiddenInput(String(data.variant.hiddenInput));
+      if (data.variant.hiddenOutput !== undefined) setHiddenOutput(String(data.variant.hiddenOutput));
+      setSuccessMessage('Variant draft loaded—review and save as a new question.');
+      setTimeout(() => setSuccessMessage(null), 3500);
+    } catch (err: any) {
+      setError(err?.message || 'Error creating variant');
+    } finally {
+      setIsDraftingQuestion(false);
+    }
+  };
+
   const handleArchive = async (id: string) => {
     try {
       setError(null);
@@ -437,6 +528,25 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
                   className="text-xs text-gray-400 hover:text-white"
                 >
                   Cancel
+                </button>
+              </div>
+
+              {/* Draft from description bar */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-lg bg-[#0f1014] border border-white/[0.08]">
+                <input
+                  type="text"
+                  value={draftPrompt}
+                  onChange={(e) => setDraftPrompt(e.target.value)}
+                  placeholder="Optional: describe what to test (e.g. find duplicate numbers in an array)..."
+                  className="flex-1 bg-[#18191f] border border-white/[0.08] rounded-md px-2.5 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateDraft}
+                  disabled={isDraftingQuestion}
+                  className="h-7 px-3 rounded-md bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.1] text-zinc-200 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50"
+                >
+                  {isDraftingQuestion ? 'Drafting...' : 'Generate draft'}
                 </button>
               </div>
 
@@ -891,6 +1001,15 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
                           title="Duplicate"
                         >
                           <Copy className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCreateVariant(item)}
+                          disabled={isDraftingQuestion}
+                          className="px-2 py-1 rounded-lg hover:bg-white/[0.08] text-[11px] font-medium text-zinc-400 hover:text-zinc-100 transition-colors disabled:opacity-50"
+                          title="Create an alternative exam variant"
+                        >
+                          Variant
                         </button>
                         <button
                           type="button"

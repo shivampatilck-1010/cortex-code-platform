@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Save, Send, AlertTriangle } from 'lucide-react
 import { Submission } from '@/lib/classroom/models';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
 
 export default function SubmissionReviewPage() {
   const params = useParams();
@@ -21,6 +22,8 @@ export default function SubmissionReviewPage() {
   const [feedback, setFeedback] = useState('');
   const [privateNotes, setPrivateNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [isDraftingFeedback, setIsDraftingFeedback] = useState(false);
+  const [suggestedScoreHint, setSuggestedScoreHint] = useState<number | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -47,6 +50,41 @@ export default function SubmissionReviewPage() {
     };
     fetchSubmission();
   }, [roomId, submissionId]);
+
+  const handleDraftFeedback = async () => {
+    if (!submission || isDraftingFeedback) return;
+    setIsDraftingFeedback(true);
+    try {
+      const res = await fetch(`/api/v1/classrooms/${roomId}/ai/draft-grade`, {
+        method: 'POST',
+        headers: getClassroomAuthHeaders(),
+        body: JSON.stringify({
+          target: 'assignment_submission',
+          promptText: submission.assignmentTitle,
+          studentCode: submission.code || '',
+          language: submission.language,
+          maxScore: submission.maxScore,
+          autoScore: submission.score,
+          testResults: submission.testResults || [],
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.feedbackDraft) {
+        showToast(data.error || 'Could not draft feedback.', 'error');
+        return;
+      }
+      setFeedback(data.feedbackDraft);
+      if (typeof data.suggestedScore === 'number') {
+        setSuggestedScoreHint(data.suggestedScore);
+      }
+      showToast('Feedback draft ready—review before saving or releasing.', 'success');
+    } catch {
+      showToast('Connection error while drafting feedback.', 'error');
+    } finally {
+      setIsDraftingFeedback(false);
+    }
+  };
 
   const saveGrade = async (isDraft: boolean) => {
     if (!submission) return;
@@ -167,6 +205,21 @@ export default function SubmissionReviewPage() {
                 <div className="flex-1">
                   <div className="text-xs text-[#737373] mb-1">Auto-grader Score</div>
                   <div className="font-mono text-emerald-400 font-bold">{submission.score}</div>
+                  {suggestedScoreHint !== null && (
+                    <div className="mt-1.5 flex items-center gap-2 text-[11px] text-zinc-400">
+                      <span>Suggested: {suggestedScoreHint}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFinalScore(suggestedScoreHint);
+                          setSuggestedScoreHint(null);
+                        }}
+                        className="text-[#ff9100] hover:underline font-medium"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center space-x-2">
                   <span className="text-xl text-gray-600">→</span>
@@ -183,7 +236,17 @@ export default function SubmissionReviewPage() {
             </div>
 
             <div>
-              <h2 className="text-sm font-bold text-white mb-3">Student Feedback</h2>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-bold text-white">Student Feedback</h2>
+                <button
+                  type="button"
+                  onClick={handleDraftFeedback}
+                  disabled={isDraftingFeedback}
+                  className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 text-xs font-medium transition disabled:opacity-50"
+                >
+                  {isDraftingFeedback ? 'Drafting...' : 'Draft feedback'}
+                </button>
+              </div>
               <textarea 
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}

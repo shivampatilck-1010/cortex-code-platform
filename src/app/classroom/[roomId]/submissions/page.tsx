@@ -3,9 +3,25 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Search, Filter, CheckCircle2, Clock, XCircle, Award } from 'lucide-react';
+import { ArrowLeft, Search, Filter, CheckCircle2, Clock, XCircle, Award, X } from 'lucide-react';
 import { Submission } from '@/lib/classroom/models';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
+
+interface SimilarityPairResult {
+  assignmentId: string;
+  assignmentTitle: string;
+  submissionAId: string;
+  submissionBId: string;
+  studentAName: string;
+  studentBName: string;
+  codeA: string;
+  codeB: string;
+  language: string;
+  similarityPercent: number;
+  severity: 'high' | 'moderate';
+  reason?: string;
+}
 
 export default function SubmissionsDashboard() {
   const params = useParams();
@@ -19,6 +35,12 @@ export default function SubmissionsDashboard() {
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+
+  // Similarity check state
+  const [similarityPairs, setSimilarityPairs] = useState<SimilarityPairResult[] | null>(null);
+  const [checkedCount, setCheckedCount] = useState<number>(0);
+  const [isCheckingSimilarity, setIsCheckingSimilarity] = useState(false);
+  const [activePair, setActivePair] = useState<SimilarityPairResult | null>(null);
 
   useEffect(() => {
     const fetchSubmissions = async () => {
@@ -39,6 +61,28 @@ export default function SubmissionsDashboard() {
     };
     fetchSubmissions();
   }, [roomId, router]);
+
+  const handleCheckSimilarity = async () => {
+    if (isCheckingSimilarity) return;
+    setIsCheckingSimilarity(true);
+    try {
+      const res = await fetch(`/api/v1/classrooms/${roomId}/ai/insights`, {
+        method: 'POST',
+        headers: getClassroomAuthHeaders(),
+        body: JSON.stringify({
+          scope: 'similarity',
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.pairs)) {
+        setSimilarityPairs(data.pairs);
+        setCheckedCount(Number(data.totalChecked || 0));
+      }
+    } finally {
+      setIsCheckingSimilarity(false);
+    }
+  };
 
   const filteredSubmissions = submissions.filter(sub => {
     const matchesSearch = sub.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -65,7 +109,63 @@ export default function SubmissionsDashboard() {
               <p className="text-sm text-[#737373]">Review and grade all student submissions for this classroom</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={handleCheckSimilarity}
+            disabled={isCheckingSimilarity || submissions.length < 2}
+            className="px-3.5 py-2 rounded-lg bg-[#13141a] hover:bg-[#1b1d26] border border-[#272a38] text-xs font-medium text-zinc-200 transition disabled:opacity-40"
+          >
+            {isCheckingSimilarity ? 'Checking...' : 'Check for similar code'}
+          </button>
         </div>
+
+        {similarityPairs !== null && (
+          <div className="bg-[#13141a] border border-[#272a38] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Code Similarity Check</h2>
+                <p className="text-xs text-[#737373]">
+                  {similarityPairs.length === 0
+                    ? `No pairs matched above 72% across ${checkedCount} submissions.`
+                    : `Found ${similarityPairs.length} pair${similarityPairs.length === 1 ? '' : 's'} with high structural overlap (${checkedCount} submissions scanned).`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSimilarityPairs(null)}
+                className="p-1 text-zinc-500 hover:text-white"
+                aria-label="Close similarity panel"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {similarityPairs.length > 0 && (
+              <div className="divide-y divide-[#1e202b] border border-[#222430] rounded-lg overflow-hidden">
+                {similarityPairs.map((pair, idx) => (
+                  <div key={`${pair.submissionAId}_${pair.submissionBId}_${idx}`} className="p-3 bg-[#0f1016] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-medium text-white">
+                        {pair.studentAName} <span className="text-zinc-500">and</span> {pair.studentBName}
+                        <span className="ml-2 text-zinc-400 font-mono">({pair.similarityPercent}% match)</span>
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        {pair.assignmentTitle}{pair.reason ? ` — ${pair.reason}` : ''}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActivePair(pair)}
+                      className="px-3 py-1.5 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-medium text-zinc-200 whitespace-nowrap transition"
+                    >
+                      Compare side-by-side
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="bg-[#13141a] p-4 rounded-xl border border-[#272a38] flex items-center space-x-4">
           <div className="flex-1 relative">
@@ -153,6 +253,66 @@ export default function SubmissionsDashboard() {
           </table>
         </div>
       </div>
+
+      {activePair && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActivePair(null);
+          }}
+        >
+          <div className="bg-[#111216] border border-white/[0.1] rounded-xl w-full max-w-5xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  {activePair.studentAName} vs {activePair.studentBName} ({activePair.similarityPercent}% structural match)
+                </h3>
+                <p className="text-xs text-zinc-400">{activePair.assignmentTitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePair(null)}
+                className="p-1 text-zinc-400 hover:text-white"
+                aria-label="Close comparison"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-white/[0.08] flex-1 overflow-auto">
+              <div className="p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-zinc-200">{activePair.studentAName}</span>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/classroom/${roomId}/submissions/${activePair.submissionAId}`)}
+                    className="text-[#ff9100] hover:underline"
+                  >
+                    Open submission
+                  </button>
+                </div>
+                <pre className="p-3 rounded-lg bg-[#0a0b0e] border border-white/[0.06] text-xs font-mono text-zinc-300 overflow-x-auto whitespace-pre-wrap">
+                  {activePair.codeA}
+                </pre>
+              </div>
+              <div className="p-4 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-zinc-200">{activePair.studentBName}</span>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/classroom/${roomId}/submissions/${activePair.submissionBId}`)}
+                    className="text-[#ff9100] hover:underline"
+                  >
+                    Open submission
+                  </button>
+                </div>
+                <pre className="p-3 rounded-lg bg-[#0a0b0e] border border-white/[0.06] text-xs font-mono text-zinc-300 overflow-x-auto whitespace-pre-wrap">
+                  {activePair.codeB}
+                </pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

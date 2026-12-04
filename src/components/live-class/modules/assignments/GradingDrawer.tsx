@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Assignment, AssignmentSubmission } from '@/types/assignments';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
 import {
   X,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
 interface GradingDrawerProps {
   isOpen: boolean;
   onClose: () => void;
+  classroomId?: string;
   assignment: Assignment;
   submissions: AssignmentSubmission[];
   onSaveGrade: (
@@ -29,6 +31,7 @@ interface GradingDrawerProps {
 export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   isOpen,
   onClose,
+  classroomId,
   assignment,
   submissions,
   onSaveGrade,
@@ -45,6 +48,7 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   const [rubricScores, setRubricScores] = useState<Record<string, number>>({});
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+  const [isDrafting, setIsDrafting] = useState<boolean>(false);
 
   useEffect(() => {
     if (selectedSubmission) {
@@ -113,6 +117,52 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
     setTimeout(() => {
       setSavedSuccess(false);
     }, 2500);
+  };
+
+  const handleDraftFeedback = async () => {
+    if (!selectedSubmission || isDrafting) return;
+    setIsDrafting(true);
+    try {
+      const results = selectedSubmission.testResults || [];
+      if (classroomId) {
+        const key = getClientGeminiKey();
+        const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(classroomId)}/ai/draft-grade`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            target: 'assignment_submission',
+            promptText: assignment.description || assignment.title,
+            studentCode: selectedSubmission.code || '',
+            language: selectedSubmission.language || assignment.starterLanguage || 'python',
+            maxScore: assignment.points,
+            autoScore: selectedSubmission.score,
+            testResults: results.map((r) => ({ status: r.passed ? 'passed' : 'failed' })),
+            rubric: assignment.rubricCriteria || [],
+            apiKey: key || undefined,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.feedbackDraft) {
+          setFeedback(data.feedbackDraft);
+          if (data.rubricScores && typeof data.rubricScores === 'object') {
+            setRubricScores(data.rubricScores);
+            const sum = Object.values(data.rubricScores as Record<string, number>).reduce((a, b) => a + Number(b || 0), 0);
+            if (sum > 0) setScore(Math.min(assignment.points, sum));
+          } else if (typeof data.suggestedScore === 'number') {
+            setScore(data.suggestedScore);
+          }
+          return;
+        }
+      }
+      const passedCount = results.filter((r) => r.passed).length;
+      setFeedback(
+        results.length > 0
+          ? `Passed ${passedCount} of ${results.length} test cases. Review failing boundary cases and time complexity.`
+          : 'Submission reviewed. Verify edge-case handling and code clarity.'
+      );
+    } finally {
+      setIsDrafting(false);
+    }
   };
 
   return (
@@ -369,10 +419,20 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#A1A1AA] mb-1.5 flex items-center space-x-1.5">
-                      <MessageSquare className="w-3.5 h-3.5 text-[#06B6D4]" />
-                      <span>Instructor Qualitative Feedback</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-[#A1A1AA] flex items-center space-x-1.5">
+                        <MessageSquare className="w-3.5 h-3.5 text-[#06B6D4]" />
+                        <span>Instructor Qualitative Feedback</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleDraftFeedback}
+                        disabled={isDrafting}
+                        className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 text-xs font-medium transition-colors disabled:opacity-50"
+                      >
+                        {isDrafting ? 'Drafting...' : 'Draft feedback'}
+                      </button>
+                    </div>
                     <textarea
                       value={feedback}
                       onChange={(e) => setFeedback(e.target.value)}

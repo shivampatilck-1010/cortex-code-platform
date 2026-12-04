@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { CortexLogo } from '@/components/brand/CortexLogo';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
 
 // Pre-built DSA Templates for Instant 1-Click Setup
 const DSA_TEMPLATES = [
@@ -307,6 +308,9 @@ export default function AssignmentBuilderPage({
   const [importJsonText, setImportJsonText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [draftPrompt, setDraftPrompt] = useState('');
+  const [isDraftingAssignment, setIsDraftingAssignment] = useState(false);
+  const [isGeneratingTests, setIsGeneratingTests] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showNotice = (message: string, type: 'success' | 'error' = 'success', duration = 4000) => {
@@ -537,6 +541,73 @@ export default function AssignmentBuilderPage({
     setTestCases(newCases);
   };
 
+  const handleGenerateAssignmentDraft = async () => {
+    if (!draftPrompt.trim() || isDraftingAssignment) return;
+    setIsDraftingAssignment(true);
+    try {
+      const res = await fetch('/api/v1/classrooms/ai/generate', {
+        method: 'POST',
+        headers: getClassroomAuthHeaders(),
+        body: JSON.stringify({
+          mode: 'assignment_draft',
+          classroomId: roomId,
+          prompt: draftPrompt,
+          language,
+          difficulty,
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.draft) {
+        showNotice(data.error || 'Could not generate assignment draft', 'error');
+        return;
+      }
+      if (data.draft.title) setTitle(data.draft.title);
+      if (data.draft.description) setDescription(data.draft.description);
+      if (data.draft.instructions) setInstructions(data.draft.instructions);
+      if (data.draft.starterCode) setStarterCode(data.draft.starterCode);
+      if (Array.isArray(data.draft.testCases) && data.draft.testCases.length > 0) {
+        setTestCases(data.draft.testCases);
+      }
+      showNotice('Assignment draft populated—review details and test cases before publishing.', 'success');
+    } catch {
+      showNotice('Connection error while drafting assignment', 'error');
+    } finally {
+      setIsDraftingAssignment(false);
+    }
+  };
+
+  const handleSuggestEdgeTests = async () => {
+    if (isGeneratingTests) return;
+    setIsGeneratingTests(true);
+    try {
+      const res = await fetch('/api/v1/classrooms/ai/generate', {
+        method: 'POST',
+        headers: getClassroomAuthHeaders(),
+        body: JSON.stringify({
+          mode: 'edge_tests',
+          classroomId: roomId,
+          title: title || draftPrompt,
+          instructions: instructions || description,
+          language,
+          existingTestCases: testCases,
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !Array.isArray(data.testCases)) {
+        showNotice(data.error || 'Could not generate edge test cases', 'error');
+        return;
+      }
+      setTestCases((prev) => [...prev, ...data.testCases]);
+      showNotice(`Added ${data.testCases.length} hidden edge-case tests for review.`, 'success');
+    } catch {
+      showNotice('Connection error while suggesting tests', 'error');
+    } finally {
+      setIsGeneratingTests(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#000000] bg-monochrome-dotted text-white font-sans select-none relative">
       <div className="absolute inset-0 bg-[#000000]/60 pointer-events-none z-0"></div>
@@ -675,6 +746,25 @@ export default function AssignmentBuilderPage({
             </div>
 
             <div className="space-y-4">
+              {/* Quiet Prompt-to-Assignment Bar */}
+              <div className="p-3 bg-[#16171f] border border-white/[0.08] rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <input
+                  type="text"
+                  value={draftPrompt}
+                  onChange={(e) => setDraftPrompt(e.target.value)}
+                  placeholder="Describe the problem you want to give (e.g. find missing number in array with 4 test cases)..."
+                  className="flex-1 bg-[#0e0f14] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-white/[0.2]"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateAssignmentDraft}
+                  disabled={isDraftingAssignment || !draftPrompt.trim()}
+                  className="px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.1] text-zinc-100 text-xs font-medium whitespace-nowrap transition disabled:opacity-40"
+                >
+                  {isDraftingAssignment ? 'Drafting...' : 'Generate draft'}
+                </button>
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-zinc-400 mb-1.5">Assignment Title</label>
                 <input 
@@ -884,6 +974,14 @@ export default function AssignmentBuilderPage({
 
               {/* Add Case Buttons */}
               <div className="flex items-center space-x-2">
+                <button 
+                  type="button"
+                  onClick={handleSuggestEdgeTests}
+                  disabled={isGeneratingTests}
+                  className="px-3 py-1.5 bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 border border-white/[0.1] rounded-lg text-xs font-medium flex items-center space-x-1.5 transition disabled:opacity-50"
+                >
+                  <span>{isGeneratingTests ? 'Adding cases...' : 'Suggest edge tests'}</span>
+                </button>
                 <button 
                   type="button"
                   onClick={() => addTestCase('public')}

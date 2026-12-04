@@ -1,11 +1,12 @@
-﻿'use client';
+'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { 
   Play, Send, CheckCircle, AlertTriangle, RefreshCw, ArrowLeft, 
-  Terminal, Lock, Shield, ChevronUp, ChevronDown, Copy, Check, FileCode, Award, X, Download
+  Terminal, Lock, Shield, ChevronUp, ChevronDown, Copy, Check, FileCode, Award, X, Download, HelpCircle
 } from 'lucide-react';
+import { getClientGeminiKey } from '@/lib/classroom/ai-client';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { ProjectFile, ExecutionResult } from '@/lib/execution/types';
 import { Assignment, SubmissionTestCaseResult } from '@/lib/classroom/models';
@@ -40,11 +41,14 @@ export default function SolveAssignmentPage({
   const [testResults, setTestResults] = useState<SubmissionTestCaseResult[] | null>(null);
   const [submissionScore, setSubmissionScore] = useState<{score: number, max: number} | null>(null);
   
-  const [activeTab, setActiveTab] = useState<'problem' | 'testcases' | 'results'>('problem');
+  const [activeTab, setActiveTab] = useState<'problem' | 'testcases' | 'results' | 'hint'>('problem');
   const [consoleTab, setConsoleTab] = useState<'testcases' | 'terminal'>('testcases');
   const [selectedCaseIdx, setSelectedCaseIdx] = useState(0);
   const [isConsoleOpen, setIsConsoleOpen] = useState(true);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [hintInput, setHintInput] = useState('');
+  const [isHintLoading, setIsHintLoading] = useState(false);
+  const [hintMessages, setHintMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>([]);
 
   // Safe Exam Browser (SEB) Security State
   const [launchToken, setLaunchToken] = useState<string | null>(null);
@@ -145,6 +149,63 @@ export default function SolveAssignmentPage({
   useEffect(() => {
     fetchAsg();
   }, [fetchAsg]);
+
+  const handleAskHint = async (questionOverride?: string) => {
+    if (!assignment || assignment.aiPolicy === 'disabled' || isHintLoading) return;
+    const question = (questionOverride ?? hintInput).trim();
+    if (!question) return;
+
+    setHintMessages((prev) => [
+      ...prev,
+      { id: `u_${Date.now()}`, role: 'user', text: question },
+    ]);
+    if (!questionOverride) setHintInput('');
+    setIsHintLoading(true);
+
+    try {
+      const currentCode = codeRef.current || files[0]?.content || '';
+      const failedTests = (testResults || [])
+        .filter((tr) => tr.status !== 'passed')
+        .map((tr, i) => `Case ${i + 1}: ${tr.status}${tr.error ? ` (${tr.error.slice(0, 120)})` : ''}`)
+        .join('; ');
+      const stderrText =
+        execResult?.stderr ||
+        (testResults || []).find((tr) => tr.error)?.error ||
+        '';
+
+      const res = await fetch('/api/v1/ai/chat', {
+        method: 'POST',
+        headers: getClassroomAuthHeaders(),
+        body: JSON.stringify({
+          userMessage: question,
+          code: currentCode,
+          language: assignment.language,
+          classroomId: roomId,
+          assignmentId: asgId,
+          stderr: stderrText,
+          failedTestSummary: failedTests,
+          problemTitle: assignment.title,
+          apiKey: getClientGeminiKey() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const reply = res.ok
+        ? data.reply || 'No hint available right now.'
+        : data.error || 'Help is unavailable for this assignment.';
+
+      setHintMessages((prev) => [
+        ...prev,
+        { id: `a_${Date.now()}`, role: 'assistant', text: reply },
+      ]);
+    } catch {
+      setHintMessages((prev) => [
+        ...prev,
+        { id: `a_${Date.now()}`, role: 'assistant', text: 'Could not reach the help service. Please try again.' },
+      ]);
+    } finally {
+      setIsHintLoading(false);
+    }
+  };
 
   const handleCopy = (text: string, idx: number) => {
     navigator.clipboard.writeText(text);
@@ -539,6 +600,25 @@ export default function SolveAssignmentPage({
                 <span className="w-2 h-2 rounded-full bg-emerald-400 ml-1"></span>
               )}
             </button>
+            {assignment.aiPolicy !== 'disabled' && (
+              <button
+                onClick={() => setActiveTab('hint')}
+                className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition flex items-center space-x-1.5 ${
+                  activeTab === 'hint'
+                    ? 'border-[#FF9100] text-zinc-100'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>
+                  {assignment.aiPolicy === 'explain_only'
+                    ? 'Explain Error'
+                    : assignment.aiPolicy === 'full'
+                      ? 'Assistant'
+                      : 'Hints'}
+                </span>
+              </button>
+            )}
           </div>
           
           {/* Tab Content Body */}
@@ -881,6 +961,89 @@ export default function SolveAssignmentPage({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Tab 4: Policy-Enforced Student Hints */}
+            {activeTab === 'hint' && assignment.aiPolicy !== 'disabled' && (
+              <div className="flex flex-col h-full min-h-[420px] justify-between space-y-4">
+                <div className="space-y-4">
+                  <div className="px-3.5 py-2.5 rounded-lg bg-[#141519] border border-white/[0.08] text-xs text-zinc-400">
+                    {assignment.aiPolicy === 'explain_only'
+                      ? 'Instructor rule: Explains error messages and test mismatches without writing code.'
+                      : assignment.aiPolicy === 'full'
+                        ? 'Instructor rule: Full help enabled for this practice assignment.'
+                        : 'Instructor rule: Hints only — gives guiding clues without revealing the full solution.'}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      'Why is my code failing?',
+                      'Which edge case might I be missing?',
+                      'Explain the last error output',
+                    ].map((quickQ) => (
+                      <button
+                        key={quickQ}
+                        type="button"
+                        onClick={() => handleAskHint(quickQ)}
+                        disabled={isHintLoading}
+                        className="px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-colors disabled:opacity-50"
+                      >
+                        {quickQ}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3">
+                    {hintMessages.length === 0 ? (
+                      <p className="text-xs text-zinc-500 leading-relaxed pt-2">
+                        Run your code or public tests first, then ask a question below to get feedback matched to this assignment.
+                      </p>
+                    ) : (
+                      hintMessages.map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={`p-3 rounded-lg text-xs leading-relaxed whitespace-pre-wrap border ${
+                            msg.role === 'user'
+                              ? 'bg-[#1a1c23] border-white/[0.08] text-zinc-100 ml-6'
+                              : 'bg-[#121318] border-white/[0.08] text-zinc-300 mr-4'
+                          }`}
+                        >
+                          <div className="text-[11px] font-medium text-zinc-500 mb-1">
+                            {msg.role === 'user' ? 'You' : 'Tutor'}
+                          </div>
+                          {msg.text}
+                        </div>
+                      ))
+                    )}
+                    {isHintLoading && (
+                      <div className="text-xs text-zinc-500 px-1">Thinking...</div>
+                    )}
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleAskHint();
+                  }}
+                  className="flex items-center gap-2 pt-3 border-t border-white/[0.08]"
+                >
+                  <input
+                    type="text"
+                    value={hintInput}
+                    onChange={(e) => setHintInput(e.target.value)}
+                    placeholder="Ask about your code or a failing test..."
+                    className="flex-1 bg-[#141519] border border-white/[0.08] rounded-lg px-3 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isHintLoading || !hintInput.trim()}
+                    className="px-3.5 py-2 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 text-black text-xs font-medium transition-colors disabled:opacity-50"
+                  >
+                    Ask
+                  </button>
+                </form>
               </div>
             )}
           </div>
