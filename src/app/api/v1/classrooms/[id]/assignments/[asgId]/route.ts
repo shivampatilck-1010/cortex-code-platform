@@ -142,7 +142,6 @@ export async function PATCH(
       'title', 'description', 'instructions', 'starterCode', 'dueAt',
       'maxMarks', 'maxScore', 'attemptsAllowed', 'allowLateSubmission',
       'latePenaltyPercent', 'status', 'testCases', 'rubric', 'type', 'difficulty', 'language',
-      'aiPolicy', 'plagiarismPolicy',
       'securityLevel', 'sebConfigKey', 'sebBrowserExamKey', 'sebQuitPassword',
       'sebQuitPasswordHash', 'sebAllowReload', 'sebShowReloadWarning',
       'durationMinutes', 'brandingTheme'
