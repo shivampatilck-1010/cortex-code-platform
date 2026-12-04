@@ -1723,19 +1723,23 @@ class ClassroomDatabase {
     let rows: any[] = [];
     if (isTeacher || !requestingUserId) {
       rows = await (await this.getDb()).prepare(`
-        SELECT * FROM messages
-        WHERE classroom_id = ? AND deleted_at IS NULL
-        ORDER BY created_at ASC
-        LIMIT ?
+        SELECT * FROM (
+          SELECT * FROM messages
+          WHERE classroom_id = ? AND deleted_at IS NULL
+          ORDER BY created_at DESC
+          LIMIT ?
+        ) ORDER BY created_at ASC
       `).all(classroomId, actualLimit) as any[];
     } else {
       // Direct message privacy filter for students
       rows = await (await this.getDb()).prepare(`
-        SELECT * FROM messages
-        WHERE classroom_id = ? AND deleted_at IS NULL
-          AND (recipient_type = 'class' OR recipient_type = 'announcement' OR sender_id = ? OR recipient_id = ?)
-        ORDER BY created_at ASC
-        LIMIT ?
+        SELECT * FROM (
+          SELECT * FROM messages
+          WHERE classroom_id = ? AND deleted_at IS NULL
+            AND (recipient_type = 'class' OR recipient_type = 'announcement' OR sender_id = ? OR recipient_id = ?)
+          ORDER BY created_at DESC
+          LIMIT ?
+        ) ORDER BY created_at ASC
       `).all(classroomId, requestingUserId, requestingUserId, actualLimit) as any[];
     }
     return rows.map((r) => ({

@@ -310,16 +310,52 @@ export default function ClassroomHubPage() {
   const chatMessagesContainerRef = useRef<HTMLDivElement | null>(null);
   const [isChatExpanded, setIsChatExpanded] = useState(false);
   const [isChatPinned, setIsChatPinned] = useState(false);
+  const [studentChatChannel, setStudentChatChannel] = useState<'class' | 'teacher'>('class');
+  const [chatReadAt, setChatReadAt] = useState<Record<string, number>>({});
   useEffect(() => {
     activeChatUserIdRef.current = activeChatUserId;
   }, [activeChatUserId]);
+
+  useEffect(() => {
+    if (!selectedClassroom?.id || !currentUserId || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(`cortex_chat_read_${selectedClassroom.id}_${currentUserId}`);
+      setChatReadAt(raw ? JSON.parse(raw) : {});
+    } catch {
+      setChatReadAt({});
+    }
+  }, [selectedClassroom?.id, currentUserId]);
+
+  useEffect(() => {
+    if (!isChatExpanded || !selectedClassroom?.id || !currentUserId) return;
+    const activeThreadKey =
+      currentUserRole === 'teacher'
+        ? activeChatUserId
+        : studentChatChannel;
+    if (!activeThreadKey) return;
+
+    const nowTs = Date.now();
+    setChatReadAt((prev) => {
+      const latestInMessages = messages.reduce((max, m) => Math.max(max, m.createdAt || 0), 0);
+      const nextTs = Math.max(nowTs, latestInMessages);
+      if ((prev[activeThreadKey] || 0) >= nextTs) return prev;
+      const updated = { ...prev, [activeThreadKey]: nextTs };
+      try {
+        window.localStorage.setItem(
+          `cortex_chat_read_${selectedClassroom.id}_${currentUserId}`,
+          JSON.stringify(updated)
+        );
+      } catch {}
+      return updated;
+    });
+  }, [isChatExpanded, activeChatUserId, studentChatChannel, currentUserRole, selectedClassroom?.id, currentUserId, messages]);
 
   // Auto-scroll chat to bottom strictly within its own scroll container
   useEffect(() => {
     if (chatMessagesContainerRef.current) {
       chatMessagesContainerRef.current.scrollTop = chatMessagesContainerRef.current.scrollHeight;
     }
-  }, [messages, activeChatUserId, isChatExpanded]);
+  }, [messages, activeChatUserId, studentChatChannel, isChatExpanded]);
   const [newAnnTitle, setNewAnnTitle] = useState('');
   const [newAnnContent, setNewAnnContent] = useState('');
   const [newAnnPinned, setNewAnnPinned] = useState(false);
@@ -735,10 +771,18 @@ export default function ClassroomHubPage() {
           }
           case 'message.created': {
             if (payload.message) {
-              const msg = payload.message;
+              const msg: ClassroomMessage = payload.message;
+              const isVisibleToUser =
+                currentUserRole === 'teacher' ||
+                msg.recipientType === 'class' ||
+                msg.recipientType === 'announcement' ||
+                msg.senderId === currentUserId ||
+                msg.recipientId === currentUserId;
+              if (!isVisibleToUser) break;
+
               setMessages((prev) => {
                 if (prev.some((m) => m.id === msg.id)) return prev;
-                return [...prev, msg];
+                return [...prev, msg].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
               });
               
               // Show notification for incoming messages if not in active view
@@ -1100,7 +1144,12 @@ export default function ClassroomHubPage() {
     const text = newChatText.trim();
     setNewChatText('');
 
-    let targetRecipientType: 'class' | 'teacher' | 'direct' | 'announcement' = currentUserRole === 'teacher' ? 'class' : 'teacher';
+    let targetRecipientType: 'class' | 'teacher' | 'direct' | 'announcement' =
+      currentUserRole === 'teacher'
+        ? 'class'
+        : studentChatChannel === 'teacher'
+          ? 'teacher'
+          : 'class';
     let targetRecipientId: string | undefined = undefined;
 
     if (currentUserRole === 'teacher' && activeChatUserId && activeChatUserId !== 'class') {
@@ -1123,7 +1172,7 @@ export default function ClassroomHubPage() {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
-    setMessages((prev) => [...prev, optimisticMsg]);
+    setMessages((prev) => [...prev, optimisticMsg].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)));
 
     // Persist to D1 and broadcast live via Durable Object / RealtimeCoordinator
     try {
@@ -1140,10 +1189,21 @@ export default function ClassroomHubPage() {
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         setMessages((prev) => prev.filter((m) => m.id !== msgId));
+        setNewChatText(text);
         showToast(errData.error || 'Failed to send message');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (data?.message) {
+          setMessages((prev) =>
+            prev
+              .map((m) => (m.id === msgId ? data.message : m))
+              .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+          );
+        }
       }
     } catch {
       setMessages((prev) => prev.filter((m) => m.id !== msgId));
+      setNewChatText(text);
       showToast('Failed to send message');
     }
   };
@@ -2052,321 +2112,362 @@ export default function ClassroomHubPage() {
                   </div>
                 </div>
 
-                {/* Right Column: Classroom Realtime Chat with Moving Silver Border & Slide Drawer */}
+                {/* Right Column: Classroom Chat Panel */}
                 {(() => {
-                  const unreadChatCount = currentUserRole === 'teacher' 
-                    ? (members || []).filter(m => {
+                  const classReadTs = chatReadAt['class'] || 0;
+                  const teacherDmReadTs = chatReadAt['teacher'] || 0;
+                  const unreadClassCount = (messages || []).filter(
+                    (m) => m.recipientType === 'class' && m.senderId !== currentUserId && (m.createdAt || 0) > classReadTs
+                  ).length;
+
+                  const unreadChatCount = currentUserRole === 'teacher'
+                    ? unreadClassCount + (members || []).filter((m) => {
                         if (m.role === 'teacher') return false;
-                        const studentMsgs = (messages || []).filter(msg => (msg.senderId === m.userId && (msg.recipientType === 'teacher' || msg.recipientType === 'direct')));
-                        const latestMsg = studentMsgs[studentMsgs.length - 1];
-                        return Boolean(latestMsg && latestMsg.senderId === m.userId);
+                        const lastRead = chatReadAt[m.userId] || 0;
+                        return (messages || []).some(
+                          (msg) =>
+                            msg.senderId === m.userId &&
+                            (msg.recipientType === 'teacher' || msg.recipientType === 'direct') &&
+                            (msg.createdAt || 0) > lastRead
+                        );
                       }).length
-                    : (messages || []).filter(m => m.recipientType === 'direct' && m.recipientId === currentUserId).length;
+                    : unreadClassCount + (messages || []).filter(
+                        (m) =>
+                          m.recipientType === 'direct' &&
+                          m.recipientId === currentUserId &&
+                          m.senderId !== currentUserId &&
+                          (m.createdAt || 0) > teacherDmReadTs
+                      ).length;
 
                   if (!isChatExpanded) {
                     return (
-                      <div 
-                        className="w-[74px] h-full flex flex-col shrink-0 border-l border-neutral-800 bg-[#030303] cursor-pointer hover:border-neutral-500 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] select-none group relative z-10 p-1"
+                      <button
+                        type="button"
                         onClick={() => { setIsChatExpanded(true); setIsChatPinned(true); }}
-                        title="Click to open Cortex Chat System"
+                        title="Open Class Chat"
+                        className="w-10 h-full flex flex-col items-center justify-between py-4 shrink-0 border-l border-white/[0.08] bg-[#0C0D10] hover:bg-white/[0.03] transition-colors select-none cursor-pointer z-10"
                       >
-                        <div className="cyber-silver-motion-ring cyber-shape-vertical-ring w-full h-full">
-                          <div className="cyber-silver-motion-inner cyber-shape-vertical-inner bg-gaming-grid flex flex-col items-center justify-between py-6 relative h-full">
-                            {/* Top Cyber Status Tag */}
-                            <div className="pt-2 flex flex-col items-center opacity-70 group-hover:opacity-100 transition-opacity">
-                              <div className="w-4 h-1 rounded-full bg-white/60 shadow-[0_0_6px_rgba(255,255,255,0.8)]" />
-                              <span className="font-mono text-[7px] text-neutral-400 tracking-widest mt-1">SYS // CX</span>
-                            </div>
-
-                            {/* Center: Prominent Draco Racing Typography Lockup (74px width, 40% clean brightness) */}
-                            <div className="flex-1 flex items-center justify-center my-auto py-2 group-hover:scale-105 transition-transform select-none">
-                              <div className="draco-lockup-container" style={{ transform: 'rotate(-90deg)', width: '330px' }}>
-                                {/* Parallel Fiery Red-Orange Sub-Tag */}
-                                <div className="racing-sub-tag text-[9.5px]">
-                                  CHAT SYSTEM
-                                </div>
-                                
-                                {/* Bold Speed-Italic Metallic Chrome Main Title */}
-                                <div className="racing-main-title text-[32px]">
-                                  CORTEX
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Bottom Cyber Click Indicator */}
-                            <div className="pb-2 flex flex-col items-center opacity-60 group-hover:opacity-100 transition-opacity">
-                              <ChevronLeft className="w-3.5 h-3.5 text-white animate-pulse" />
-                              <span className="font-mono text-[7.5px] text-neutral-400 uppercase tracking-widest mt-0.5">CLICK</span>
-                            </div>
-                          </div>
+                        <div className="flex flex-col items-center gap-2">
+                          <ChevronLeft className="w-3.5 h-3.5 text-zinc-400" />
+                          {unreadChatCount > 0 && (
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9100] text-black text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                              {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                            </span>
+                          )}
                         </div>
-                      </div>
+                        <span
+                          className="text-[11px] font-medium text-zinc-400 tracking-wide whitespace-nowrap"
+                          style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
+                        >
+                          Class chat
+                        </span>
+                        <MessageSquare className="w-3.5 h-3.5 text-zinc-500" />
+                      </button>
                     );
                   }
+
+                  const activeStudentName =
+                    activeChatUserId && activeChatUserId !== 'class'
+                      ? members.find((m) => m.userId === activeChatUserId)?.userName || 'Student'
+                      : null;
 
                   return (
                     <>
                       {/* Responsive Backdrop on small/tablet/laptop viewports (< xl) */}
-                      <div 
+                      <div
                         className="xl:hidden absolute inset-0 bg-black/60 backdrop-blur-xs z-20 transition-opacity"
                         onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
                       />
 
-                      <div 
-                        className="absolute right-0 top-0 bottom-0 h-full z-30 w-full sm:w-[390px] xl:w-96 xl:relative xl:z-20 xl:shrink-0 transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] flex border-l border-neutral-800 bg-[#09090b] shadow-2xl p-2 max-w-full min-w-0"
-                      >
-                        <div className="silver-moving-border w-full h-full shadow-2xl flex flex-col min-w-0">
-                          <div className="silver-inner-content flex flex-col overflow-hidden h-full min-w-0">
-                          
-                          {/* Chat Header */}
-                          <div className="p-3 border-b border-neutral-800 flex items-center justify-between bg-[#0E0E0E] shrink-0 z-10">
-                            {currentUserRole === 'teacher' && activeChatUserId !== null ? (
-                              <div className="flex items-center space-x-2 min-w-0">
-                                <button 
-                                  onClick={() => setActiveChatUserId(null)} 
-                                  className="p-1 rounded-lg hover:bg-neutral-800 text-neutral-300 hover:text-white transition-all active:scale-90 shrink-0"
-                                >
-                                  <ArrowLeft className="w-4 h-4" />
-                                </button>
-                                <div className="flex flex-col min-w-0">
-                                  <span className="text-xs font-semibold text-white truncate max-w-[140px]">
-                                    {activeChatUserId === 'class' ? 'Class Announcements' : `${members.find(m => m.userId === activeChatUserId)?.userName || 'Student'}`}
-                                  </span>
-                                  <span className="text-[9px] text-cyan-400 flex items-center space-x-1 truncate">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
-                                    <span className="truncate">{activeChatUserId === 'class' ? 'Broadcast' : 'Direct Message'}</span>
-                                  </span>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex items-center space-x-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-lg bg-[#141416] border border-neutral-700/80 flex items-center justify-center shrink-0 p-1 shadow-inner">
-                                  <CortexLogo variant="icon" size="sm" />
-                                </div>
-                                <div className="flex flex-col min-w-0">
-                                  <div className="flex items-center space-x-2 min-w-0">
-                                    <h3 className="text-sm font-semibold text-white tracking-tight truncate">
-                                      Cortex Chat System
-                                    </h3>
-                                    <span
-                                      className={`w-2 h-2 rounded-full shrink-0 ${
-                                        connectionState === 'CONNECTED'
-                                          ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
-                                          : connectionState === 'DISCONNECTED'
-                                            ? 'bg-rose-400'
-                                            : 'bg-amber-400 animate-pulse'
-                                      }`}
-                                    />
-                                  </div>
-                                  <span className="text-[11px] text-neutral-400 truncate">
-                                    {currentUserRole === 'teacher' ? 'Prioritized Student Messages' : 'Live Realtime Classroom'}
-                                  </span>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Header Action Buttons (Status + Collapse) */}
-                            <div className="flex items-center space-x-1.5 shrink-0 ml-2">
-                              {connectionState === 'CONNECTED' ? (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-emerald-400 border border-emerald-500/30 font-medium whitespace-nowrap">
-                                  Live
-                                </span>
-                              ) : connectionState === 'DISCONNECTED' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => realtimeClientRef.current?.connect()}
-                                  className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-rose-300 hover:text-white border border-rose-500/40 hover:border-rose-400 font-medium whitespace-nowrap transition cursor-pointer"
-                                  title="Reconnect live WebSocket"
-                                >
-                                  Reconnect
-                                </button>
-                              ) : (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/60 text-amber-300 border border-amber-500/30 font-medium whitespace-nowrap">
-                                  Syncing
-                                </span>
-                              )}
+                      <div className="absolute right-0 top-0 bottom-0 h-full z-30 w-full sm:w-[376px] xl:w-96 xl:relative xl:z-20 xl:shrink-0 flex flex-col border-l border-white/[0.08] bg-[#0e0f12] shadow-2xl max-w-full min-w-0">
+                        {/* Chat Header */}
+                        <div className="h-12 px-3.5 border-b border-white/[0.08] flex items-center justify-between bg-[#111216] shrink-0 z-10">
+                          {currentUserRole === 'teacher' && activeChatUserId !== null ? (
+                            <div className="flex items-center gap-2 min-w-0">
                               <button
-                                onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
-                                title="Slide close chat"
-                                className="p-1.5 rounded-lg hover:bg-neutral-800 text-neutral-400 hover:text-white transition active:scale-90 border border-neutral-800 shrink-0"
+                                type="button"
+                                onClick={() => setActiveChatUserId(null)}
+                                className="p-1 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+                                title="Back to threads"
                               >
-                                <ChevronRight className="w-4 h-4" />
+                                <ArrowLeft className="w-4 h-4" />
                               </button>
-                            </div>
-                          </div>
-
-                          {currentUserRole === 'teacher' && activeChatUserId === null ? (
-                            // Chats List View with Smooth Slide Animation
-                            <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 animate-chat-slide-right custom-scrollbar">
-                              <div
-                                onClick={() => setActiveChatUserId('class')}
-                                className="flex items-center space-x-3 p-2.5 rounded-xl hover:bg-neutral-900 cursor-pointer transition border border-transparent hover:border-neutral-800 group"
-                              >
-                                <div className="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-cyan-400 shrink-0 group-hover:scale-105 transition-transform">
-                                  <MessageSquare className="w-4 h-4" />
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-zinc-100 truncate max-w-[160px]">
+                                  {activeChatUserId === 'class' ? 'Class Broadcast' : activeStudentName}
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="flex justify-between items-baseline">
-                                    <span className="text-xs font-semibold text-white">Class Broadcast</span>
-                                    <span className="text-[9px] text-neutral-500">Live</span>
-                                  </div>
-                                  <div className="text-[10px] text-neutral-400 truncate">Broadcast message to all students</div>
+                                <div className="text-[11px] text-zinc-400 truncate">
+                                  {activeChatUserId === 'class' ? 'Visible to everyone' : 'Direct message'}
                                 </div>
                               </div>
-
-                              <div className="pt-2 pb-1 px-2 text-[10px] font-semibold text-neutral-500 uppercase tracking-wider flex justify-between items-center">
-                                <span>Students</span>
-                                <span className="text-[9px] text-cyan-400 font-normal">Sorted by latest</span>
-                              </div>
-
-                              {filteredMembers
-                                .filter((m) => m.role !== 'teacher')
-                                .map((student) => {
-                                  const studentMsgs = (messages || []).filter(m => 
-                                    (m.senderId === student.userId && (m.recipientType === 'teacher' || m.recipientType === 'direct')) ||
-                                    (m.senderId === currentUserId && m.recipientId === student.userId)
-                                  );
-                                  const latestMsg = studentMsgs[studentMsgs.length - 1];
-                                  const latestTs = latestMsg?.createdAt || 0;
-                                  // Unread = latest message is FROM the student (not from teacher)
-                                  const hasUnread = latestMsg && latestMsg.senderId === student.userId;
-                                  return { student, studentMsgs, latestMsg, latestTs, hasUnread };
-                                })
-                                .sort((a, b) => b.latestTs - a.latestTs)
-                                .map(({ student, latestMsg, hasUnread }) => (
-                                  <div
-                                    key={student.userId}
-                                    onClick={() => setActiveChatUserId(student.userId)}
-                                    className="flex items-center space-x-3 p-2.5 rounded-xl hover:bg-neutral-900 cursor-pointer transition border border-transparent hover:border-neutral-800 group"
-                                  >
-                                    <div className="relative shrink-0">
-                                      <div className="w-9 h-9 rounded-full bg-[#0A0A0A] border border-neutral-700 flex items-center justify-center font-bold text-white text-xs group-hover:scale-105 transition-transform">
-                                        {student.userName.charAt(0) || '?'}
-                                      </div>
-                                      {hasUnread && (
-                                        <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-cyan-400 rounded-full border-2 border-[#0A0A0A] shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
-                                      )}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <div className="flex justify-between items-baseline">
-                                        <span className={`text-xs truncate ${hasUnread ? 'font-bold text-white' : 'font-semibold text-neutral-200'}`}>{student.userName || 'Student'}</span>
-                                        {latestMsg && (
-                                          <span className={`text-[9px] ${hasUnread ? 'text-cyan-400 font-semibold' : 'text-neutral-500'} shrink-0 ml-1`}>
-                                            {new Date(latestMsg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className={`text-[11px] truncate ${hasUnread ? 'text-cyan-300 font-medium' : 'text-neutral-400'}`}>
-                                        {latestMsg ? latestMsg.content : 'No messages yet'}
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
                             </div>
                           ) : (
-                            // Messages Feed View with Slide and Pop-in Animations
-                            <div 
-                              ref={chatMessagesContainerRef} 
-                              className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 animate-chat-slide-left custom-scrollbar"
-                            >
-                              {(() => {
-                                const effectiveChatId = activeChatUserId || 'class';
-                                const displayedMessages = messages.filter(m => {
-                                  if (m.recipientType === 'announcement') return false;
-                                  if (currentUserRole === 'teacher' && effectiveChatId !== 'class') {
-                                    return (m.senderId === effectiveChatId && (m.recipientType === 'teacher' || m.recipientType === 'direct')) ||
-                                           (m.senderId === currentUserId && m.recipientId === effectiveChatId);
-                                  }
-                                  // Class broadcast feed OR student unified feed
-                                  if (m.recipientType === 'class') return true;
-                                  // Student sees their own outgoing messages to teacher
-                                  if (m.recipientType === 'teacher' && m.senderId === currentUserId) return true;
-                                  // Student sees DMs addressed to them (from teacher)
-                                  if (m.recipientType === 'direct' && m.recipientId === currentUserId) return true;
-                                  // Student sees their own sent DMs (shown as outgoing)
-                                  if (m.recipientType === 'direct' && m.senderId === currentUserId) return true;
-                                  return false;
-                                });
-
-                                if ((displayedMessages?.length ?? 0) === 0) {
-                                  return (
-                                    <div className="text-center text-xs text-neutral-400 py-16 flex flex-col items-center justify-center space-y-2">
-                                      <div className="w-10 h-10 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-neutral-500">
-                                        <MessageSquare className="w-5 h-5" />
-                                      </div>
-                                      <span>No messages yet. Start the discussion!</span>
-                                    </div>
-                                  );
-                                }
-
-                                return displayedMessages.map((m) => {
-                                  const isMe = m.senderId === currentUserId;
-                                  return (
-                                    <div
-                                      key={m.id}
-                                      className={`flex flex-col space-y-1 ${isMe ? 'items-end' : 'items-start'} animate-chat-pop-in max-w-full`}
-                                    >
-                                      <div className="flex items-center space-x-1.5 text-[10px] text-neutral-400 max-w-full">
-                                        <span className="font-medium text-neutral-300 truncate max-w-[140px]">{m.senderName || (m.senderRole === 'student' ? 'Student' : 'Instructor')}</span>
-                                        <span className="px-1.5 py-0.2 rounded text-[9px] bg-neutral-900 text-neutral-400 border border-neutral-800 shrink-0">
-                                          {m.senderRole}
-                                        </span>
-                                      </div>
-                                      <div
-                                        className={`px-3.5 py-2 text-xs max-w-[85%] leading-relaxed shadow-sm break-words ${
-                                          isMe
-                                            ? 'bg-[#005c4b]/85 text-white rounded-2xl rounded-tr-xs border border-[#00a884]/40'
-                                            : 'bg-[#202c33] text-white rounded-2xl rounded-tl-xs border border-neutral-700/60'
-                                        }`}
-                                      >
-                                        <div className="break-words">{m.content}</div>
-                                        <div className="text-[9px] text-right mt-1 opacity-75 flex items-center justify-end space-x-1 shrink-0">
-                                          <span>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                          {isMe && <CheckCheck className="w-3 h-3 text-cyan-300 ml-1 inline" />}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  );
-                                });
-                              })()}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <MessageSquare className="w-4 h-4 text-zinc-400 shrink-0" />
+                              <span className="text-xs font-semibold text-zinc-100 truncate">
+                                Class chat
+                              </span>
                             </div>
                           )}
 
-                          {/* Chat Input Bar */}
-                          {!(currentUserRole === 'teacher' && activeChatUserId === null) && (
-                            !isArchived ? (
-                              <form onSubmit={handleSendMessage} className="p-2.5 border-t border-neutral-800 bg-[#0E0E0E] flex space-x-2 items-center shrink-0 min-w-0">
-                                <input
-                                  type="text"
-                                  placeholder={
-                                    currentUserRole === 'teacher' 
-                                      ? (activeChatUserId === 'class' ? "Type a message to class..." : "Message student...") 
-                                      : "Message teachers..."
-                                  }
-                                  value={newChatText}
-                                  onChange={(e) => setNewChatText(e.target.value)}
-                                  onFocus={() => setIsChatPinned(true)}
-                                  className="flex-1 min-w-0 bg-neutral-900 border border-neutral-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-cyan-400 transition-colors shadow-inner"
-                                />
-                                <button
-                                  type="submit"
-                                  className="w-8 h-8 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-black font-semibold flex items-center justify-center transition-all shadow-md shrink-0"
-                                >
-                                  <Send className="w-3.5 h-3.5 ml-0.5" />
-                                </button>
-                              </form>
+                          {/* Status + Collapse */}
+                          <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                            {connectionState === 'CONNECTED' ? (
+                              <span className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-white/[0.04] text-zinc-300 border border-white/[0.08]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                Live
+                              </span>
+                            ) : connectionState === 'DISCONNECTED' ? (
+                              <button
+                                type="button"
+                                onClick={() => realtimeClientRef.current?.connect()}
+                                className="text-[11px] px-2 py-0.5 rounded-md bg-white/[0.04] text-rose-300 hover:text-white border border-rose-500/30 transition-colors cursor-pointer"
+                                title="Reconnect live WebSocket"
+                              >
+                                Reconnect
+                              </button>
                             ) : (
-                              <div className="p-3 border-t border-[#525252] bg-[#0A0A0A] text-center text-xs text-[#E5E5E5] shrink-0">
-                                Chat is disabled for archived classrooms
-                              </div>
-                            )
-                          )}
+                              <span className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-white/[0.04] text-zinc-400 border border-white/[0.08]">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                                Syncing
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => { setIsChatExpanded(false); setIsChatPinned(false); }}
+                              title="Close chat"
+                              className="p-1.5 rounded-md hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Student Channel Switcher: Class vs Instructor DM */}
+                        {currentUserRole !== 'teacher' && (
+                          <div className="px-3 py-2 border-b border-white/[0.06] bg-[#111216] flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setStudentChatChannel('class')}
+                              className={`flex-1 h-7 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
+                                studentChatChannel === 'class'
+                                  ? 'bg-white/[0.08] text-zinc-100 border border-white/[0.1]'
+                                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                              }`}
+                            >
+                              <span>Class</span>
+                              {unreadClassCount > 0 && studentChatChannel !== 'class' && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#FF9100]" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setStudentChatChannel('teacher')}
+                              className={`flex-1 h-7 rounded-md text-xs font-medium transition-colors flex items-center justify-center gap-1.5 ${
+                                studentChatChannel === 'teacher'
+                                  ? 'bg-white/[0.08] text-zinc-100 border border-white/[0.1]'
+                                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                              }`}
+                            >
+                              <span>Instructor</span>
+                              {unreadChatCount - unreadClassCount > 0 && studentChatChannel !== 'teacher' && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#FF9100]" />
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        {currentUserRole === 'teacher' && activeChatUserId === null ? (
+                          <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                            <button
+                              type="button"
+                              onClick={() => setActiveChatUserId('class')}
+                              className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/[0.04] cursor-pointer transition-colors"
+                            >
+                              <div className="w-8 h-8 rounded-full bg-[#FF9100]/15 border border-[#FF9100]/30 flex items-center justify-center text-[#FF9100] shrink-0">
+                                <MessageSquare className="w-4 h-4" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex justify-between items-center gap-2">
+                                  <span className="text-xs font-semibold text-zinc-100">Class Broadcast</span>
+                                  {unreadClassCount > 0 && (
+                                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF9100] text-black text-[10px] font-semibold flex items-center justify-center tabular-nums">
+                                      {unreadClassCount}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-zinc-400 truncate">Message all students in class</div>
+                              </div>
+                            </button>
+
+                            <div className="pt-2 pb-1 px-2.5 text-[11px] font-medium text-zinc-500 flex justify-between items-center">
+                              <span>Students</span>
+                              <span>{(filteredMembers || []).filter((m) => m.role !== 'teacher').length}</span>
+                            </div>
+
+                            {filteredMembers
+                              .filter((m) => m.role !== 'teacher')
+                              .map((student) => {
+                                const studentMsgs = (messages || []).filter(
+                                  (m) =>
+                                    (m.senderId === student.userId && (m.recipientType === 'teacher' || m.recipientType === 'direct')) ||
+                                    (m.senderId === currentUserId && m.recipientId === student.userId)
+                                );
+                                const latestMsg = studentMsgs[studentMsgs.length - 1];
+                                const latestTs = latestMsg?.createdAt || 0;
+                                const lastRead = chatReadAt[student.userId] || 0;
+                                const unreadCount = studentMsgs.filter(
+                                  (m) => m.senderId === student.userId && (m.createdAt || 0) > lastRead
+                                ).length;
+                                return { student, latestMsg, latestTs, unreadCount };
+                              })
+                              .sort((a, b) => b.latestTs - a.latestTs)
+                              .map(({ student, latestMsg, unreadCount }) => (
+                                <button
+                                  type="button"
+                                  key={student.userId}
+                                  onClick={() => setActiveChatUserId(student.userId)}
+                                  className="w-full text-left flex items-center gap-3 p-2.5 rounded-lg hover:bg-white/[0.04] cursor-pointer transition-colors"
+                                >
+                                  <div className="relative shrink-0">
+                                    <div className="w-8 h-8 rounded-full bg-[#181a20] border border-white/[0.1] flex items-center justify-center font-medium text-zinc-200 text-xs">
+                                      {student.userName.charAt(0) || '?'}
+                                    </div>
+                                    {unreadCount > 0 && (
+                                      <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-[#FF9100] rounded-full border-2 border-[#0e0f12]" />
+                                    )}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex justify-between items-baseline gap-2">
+                                      <span className={`text-xs truncate ${unreadCount > 0 ? 'font-semibold text-white' : 'font-medium text-zinc-200'}`}>
+                                        {student.userName || 'Student'}
+                                      </span>
+                                      {latestMsg && (
+                                        <span className={`text-[10px] tabular-nums shrink-0 ${unreadCount > 0 ? 'text-[#FF9100] font-medium' : 'text-zinc-500'}`}>
+                                          {new Date(latestMsg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className={`text-[11px] truncate ${unreadCount > 0 ? 'text-zinc-200' : 'text-zinc-500'}`}>
+                                      {latestMsg ? latestMsg.content : 'No messages yet'}
+                                    </div>
+                                  </div>
+                                </button>
+                              ))}
+                          </div>
+                        ) : (
+                          /* Messages Feed View */
+                          <div
+                            ref={chatMessagesContainerRef}
+                            className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 custom-scrollbar"
+                          >
+                            {(() => {
+                              const effectiveChatId = activeChatUserId || 'class';
+                              const displayedMessages = messages
+                                .filter((m) => {
+                                  if (m.recipientType === 'announcement') return false;
+                                  if (currentUserRole === 'teacher') {
+                                    if (effectiveChatId === 'class') return m.recipientType === 'class';
+                                    return (
+                                      (m.senderId === effectiveChatId && (m.recipientType === 'teacher' || m.recipientType === 'direct')) ||
+                                      (m.senderId === currentUserId && m.recipientId === effectiveChatId)
+                                    );
+                                  }
+                                  // Student feed separated cleanly by channel
+                                  if (studentChatChannel === 'class') {
+                                    return m.recipientType === 'class';
+                                  }
+                                  return (
+                                    (m.recipientType === 'teacher' && m.senderId === currentUserId) ||
+                                    (m.recipientType === 'direct' && (m.recipientId === currentUserId || m.senderId === currentUserId))
+                                  );
+                                })
+                                .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+                              if (displayedMessages.length === 0) {
+                                return (
+                                  <div className="h-full flex flex-col items-center justify-center text-center py-14 space-y-2 text-zinc-500">
+                                    <MessageSquare className="w-6 h-6 text-zinc-600" />
+                                    <span className="text-xs text-zinc-400">
+                                      {currentUserRole !== 'teacher' && studentChatChannel === 'teacher'
+                                        ? 'Send a private message to your instructor.'
+                                        : 'No messages yet. Start the discussion.'}
+                                    </span>
+                                  </div>
+                                );
+                              }
+
+                              return displayedMessages.map((m) => {
+                                const isMe = m.senderId === currentUserId;
+                                return (
+                                  <div
+                                    key={m.id}
+                                    className={`flex flex-col space-y-1 ${isMe ? 'items-end' : 'items-start'} max-w-full`}
+                                  >
+                                    <div className="flex items-center gap-1.5 text-[11px] text-zinc-400 max-w-full">
+                                      <span className="font-medium text-zinc-300 truncate max-w-[150px]">
+                                        {isMe ? 'You' : (m.senderName || (m.senderRole === 'student' ? 'Student' : 'Instructor'))}
+                                      </span>
+                                      {!isMe && m.senderRole === 'teacher' && (
+                                        <span className="px-1.5 py-0.2 rounded text-[10px] bg-white/[0.05] text-zinc-300 border border-white/[0.08] shrink-0">
+                                          Teacher
+                                        </span>
+                                      )}
+                                      <span className="text-[10px] text-zinc-500 tabular-nums shrink-0">
+                                        {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                      </span>
+                                    </div>
+                                    <div
+                                      className={`px-3 py-2 text-xs max-w-[85%] leading-relaxed break-words rounded-xl border ${
+                                        isMe
+                                          ? 'bg-[#FF9100]/15 border-[#FF9100]/25 text-zinc-100 rounded-tr-xs'
+                                          : 'bg-[#16181f] border-white/[0.08] text-zinc-200 rounded-tl-xs'
+                                      }`}
+                                    >
+                                      <div className="whitespace-pre-wrap break-words">{m.content}</div>
+                                    </div>
+                                  </div>
+                                );
+                              });
+                            })()}
+                          </div>
+                        )}
+
+                        {/* Chat Input Bar */}
+                        {!(currentUserRole === 'teacher' && activeChatUserId === null) && (
+                          !isArchived ? (
+                            <form onSubmit={handleSendMessage} className="p-2.5 border-t border-white/[0.08] bg-[#111216] flex gap-2 items-center shrink-0 min-w-0">
+                              <input
+                                type="text"
+                                placeholder={
+                                  currentUserRole === 'teacher'
+                                    ? (activeChatUserId === 'class' ? 'Message class...' : `Message ${activeStudentName || 'student'}...`)
+                                    : (studentChatChannel === 'teacher' ? 'Message instructor privately...' : 'Message class...')
+                                }
+                                value={newChatText}
+                                onChange={(e) => setNewChatText(e.target.value)}
+                                onFocus={() => setIsChatPinned(true)}
+                                className="flex-1 min-w-0 h-9 bg-[#141519] border border-white/[0.08] rounded-lg px-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2] transition-colors"
+                              />
+                              <button
+                                type="submit"
+                                disabled={!newChatText.trim()}
+                                className="h-9 w-9 rounded-lg bg-[#FF9100] hover:bg-[#FF9100]/90 disabled:opacity-40 text-black flex items-center justify-center transition-colors shrink-0"
+                                aria-label="Send message"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="p-3 border-t border-white/[0.08] bg-[#111216] text-center text-xs text-zinc-400 shrink-0">
+                              Chat is disabled for archived classrooms
+                            </div>
+                          )
+                        )}
                       </div>
-                    </div>
-                  </>
-                );
-              })()}
+                    </>
+                  );
+                })()}
             </div>
           )}
 
