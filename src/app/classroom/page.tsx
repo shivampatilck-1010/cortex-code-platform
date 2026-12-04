@@ -1781,44 +1781,44 @@ export default function ClassroomHubPage() {
             {activeTab === 'stream' && (
               <div className="flex-1 flex overflow-hidden relative">
                 {/* Left Column: Announcements Feed */}
-                <div className="flex-1 min-w-0 flex flex-col space-y-5 overflow-y-auto p-5 sm:p-8">
+                <div className="flex-1 min-w-0 flex flex-col space-y-4 overflow-y-auto p-4 sm:p-6">
                   {/* Create Announcement Box */}
                   {!isArchived && currentUserRole === 'teacher' && (
-                    <div className="bg-[#0A0A0A] border border-[#525252] rounded-xl p-6 shadow-sm space-y-4 min-w-0">
-                      <span className="text-sm font-semibold text-[#E5E5E5] flex items-center space-x-2">
-                        <Sparkles className="w-4 h-4 text-[#FFFFFF]" />
+                    <div className="bg-[#0A0A0A] border border-[#525252] rounded-xl p-5 shadow-sm space-y-3 min-w-0">
+                      <span className="text-[13px] font-semibold text-[#E5E5E5] flex items-center space-x-2">
+                        <Sparkles className="w-3.5 h-3.5 text-[#FFFFFF]" />
                         <span>Post Class Announcement</span>
                       </span>
-                      <form onSubmit={handlePostAnnouncement} className="space-y-4">
+                      <form onSubmit={handlePostAnnouncement} className="space-y-3">
                         <input
                           type="text"
                           placeholder="Announcement Title..."
                           value={newAnnTitle}
                           onChange={(e) => setNewAnnTitle(e.target.value)}
-                          className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-4 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#525252]"
+                          className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-3.5 py-2.5 text-[13px] text-white placeholder-gray-500 focus:outline-none focus:border-[#525252]"
                         />
                         <textarea
-                          rows={4}
+                          rows={3}
                           placeholder="Share course updates, lecture notes, test case hints, or lab reminders..."
                           value={newAnnContent}
                           onChange={(e) => setNewAnnContent(e.target.value)}
-                          className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-4 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#525252] resize-none"
+                          className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-3.5 py-2.5 text-[13px] text-white placeholder-gray-500 focus:outline-none focus:border-[#525252] resize-none"
                         />
                         <div className="flex items-center justify-between">
                           {currentUserRole === 'teacher' ? (
-                            <label className="flex items-center space-x-2.5 text-sm text-[#E5E5E5] cursor-pointer">
+                            <label className="flex items-center space-x-2 text-[13px] text-[#E5E5E5] cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={newAnnPinned}
                                 onChange={(e) => setNewAnnPinned(e.target.checked)}
-                                className="w-4 h-4 rounded bg-[#0A0A0A] border-[#525252] text-[#FFFFFF] focus:ring-0"
+                                className="w-3.5 h-3.5 rounded bg-[#0A0A0A] border-[#525252] text-[#FFFFFF] focus:ring-0"
                               />
                               <span>Pin to top of stream</span>
                             </label>
                           ) : <div />}
                           <button
                             type="submit"
-                            className="px-5 py-2.5 rounded-lg bg-[#0A0A0A] hover:bg-[#212121] text-[#FFFFFF] font-semibold text-sm transition"
+                            className="px-4 py-2 rounded-lg bg-[#0A0A0A] hover:bg-[#212121] text-[#FFFFFF] font-semibold text-[13px] transition"
                           >
                             Post Update
                           </button>
@@ -1828,45 +1828,45 @@ export default function ClassroomHubPage() {
                   )}
 
                   {/* Announcements List */}
-                  <div className="space-y-5 min-w-0">
+                  <div className="space-y-4 min-w-0">
                     {(sortedAnnouncements?.length ?? 0) === 0 ? (
-                      <div className="text-center text-sm text-[#E5E5E5] py-16 bg-[#000000] border border-[#525252] rounded-xl p-10">
+                      <div className="text-center text-[13px] text-[#E5E5E5] py-14 bg-[#000000] border border-[#525252] rounded-xl p-9">
                         No announcements posted yet.
                       </div>
                     ) : (
                       sortedAnnouncements.map((ann) => (
                         <div
                           key={ann.id}
-                          className={`p-6 sm:p-7 rounded-xl border transition space-y-4 min-w-0 ${
+                          className={`p-5 rounded-xl border transition space-y-3 min-w-0 ${
                             ann.pinned
                               ? 'bg-[#0A0A0A] border-[#525252]/40 shadow-sm'
                               : 'bg-[#000000] border-[#525252]'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center space-x-2.5 min-w-0">
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex items-center space-x-2 min-w-0">
                               {ann.pinned && (
-                                <span className="px-2.5 py-1 rounded text-xs font-bold bg-[#0A0A0A]/20 text-[#FFFFFF] border border-[#525252]/40 flex items-center space-x-1.5 shrink-0">
-                                  <Pin className="w-3.5 h-3.5" />
+                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#0A0A0A]/20 text-[#FFFFFF] border border-[#525252]/40 flex items-center space-x-1 shrink-0">
+                                  <Pin className="w-3 h-3" />
                                   <span>PINNED</span>
                                 </span>
                               )}
-                              <h4 className="text-base sm:text-lg font-semibold text-white truncate">{ann.title}</h4>
+                              <h4 className="text-[15px] sm:text-base font-semibold text-white truncate">{ann.title}</h4>
                             </div>
 
                             {/* Actions for Instructor */}
-                            <div className="flex items-center space-x-2.5 shrink-0">
+                            <div className="flex items-center space-x-2 shrink-0">
                               <span className="text-xs text-[#E5E5E5]">
                                 {new Date(ann.createdAt).toLocaleDateString()}
                               </span>
                               {currentUserRole === 'teacher' && !isArchived && (
-                                <div className="flex items-center space-x-1.5 pl-2.5 border-l border-[#525252]">
+                                <div className="flex items-center space-x-1 pl-2 border-l border-[#525252]">
                                   <button
                                     onClick={() => handleTogglePin(ann)}
-                                    className={`p-1.5 rounded hover:bg-[#212121] text-sm transition ${ann.pinned ? 'text-[#FFFFFF]' : 'text-[#E5E5E5] hover:text-[#E5E5E5]'}`}
+                                    className={`p-1 rounded hover:bg-[#212121] text-xs transition ${ann.pinned ? 'text-[#FFFFFF]' : 'text-[#E5E5E5] hover:text-[#E5E5E5]'}`}
                                     title={ann.pinned ? 'Unpin' : 'Pin to top'}
                                   >
-                                    <Pin className="w-4 h-4" />
+                                    <Pin className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     onClick={() => {
@@ -1875,57 +1875,57 @@ export default function ClassroomHubPage() {
                                       setEditAnnContent(ann.content);
                                       setEditAnnPinned(ann.pinned);
                                     }}
-                                    className="p-1.5 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-white transition"
+                                    className="p-1 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-white transition"
                                     title="Edit announcement"
                                   >
-                                    <Edit3 className="w-4 h-4" />
+                                    <Edit3 className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     onClick={() => setAnnToDelete(ann)}
-                                    className="p-1.5 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-[#FFFFFF] transition"
+                                    className="p-1 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-[#FFFFFF] transition"
                                     title="Delete announcement"
                                   >
-                                    <Trash2 className="w-4 h-4" />
+                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
                               )}
                             </div>
                           </div>
 
-                          <p className="text-sm sm:text-[15px] text-[#E5E5E5] leading-relaxed whitespace-pre-line break-words">
+                          <p className="text-[13px] sm:text-sm text-[#E5E5E5] leading-relaxed whitespace-pre-line break-words">
                             {ann.content}
                           </p>
-                          <div className="text-xs text-[#E5E5E5] pt-3 border-t border-[#525252] flex items-center justify-between">
+                          <div className="text-[11px] text-[#E5E5E5] pt-2.5 border-t border-[#525252] flex items-center justify-between">
                             <span>Posted by {ann.authorName} ({ann.authorRole})</span>
                           </div>
 
                           {/* Comments Section */}
-                          <div className="pt-4 space-y-3 mt-3 border-t border-[#525252]/50 min-w-0">
+                          <div className="pt-3 space-y-2.5 mt-2.5 border-t border-[#525252]/50 min-w-0">
                             {messages
                               .filter((m) => m.recipientType === 'announcement' && m.recipientId === ann.id)
                               .map((c) => (
-                                <div key={c.id} className="flex flex-col bg-[#0A0A0A] p-3.5 rounded-lg border border-[#525252]/50 min-w-0">
-                                  <span className="text-xs font-bold text-white mb-1">{c.senderName}</span>
-                                  <span className="text-sm text-[#E5E5E5] break-words">{c.content}</span>
+                                <div key={c.id} className="flex flex-col bg-[#0A0A0A] p-2.5 rounded-lg border border-[#525252]/50 min-w-0">
+                                  <span className="text-[11px] font-bold text-white mb-0.5">{c.senderName}</span>
+                                  <span className="text-[13px] text-[#E5E5E5] break-words">{c.content}</span>
                                 </div>
                               ))}
                             
                             {/* Comment Input */}
                             {!isArchived && (
-                              <form onSubmit={(e) => handlePostAnnComment(e, ann.id)} className="flex items-center space-x-2.5 pt-1.5 min-w-0">
+                              <form onSubmit={(e) => handlePostAnnComment(e, ann.id)} className="flex items-center space-x-2 pt-1 min-w-0">
                                 <input
                                   type="text"
                                   placeholder="Add class comment..."
                                   value={annCommentInputs[ann.id] || ''}
                                   onChange={(e) => setAnnCommentInputs((prev) => ({ ...prev, [ann.id]: e.target.value }))}
-                                  className="flex-1 min-w-0 bg-[#000000] border border-[#525252] rounded-lg px-4 py-2.5 text-sm text-white focus:outline-none focus:border-[#525252]"
+                                  className="flex-1 min-w-0 bg-[#000000] border border-[#525252] rounded-lg px-3.5 py-2 text-[13px] text-white focus:outline-none focus:border-[#525252]"
                                 />
                                 <button
                                   type="submit"
                                   disabled={!annCommentInputs[ann.id]?.trim()}
-                                  className="p-2.5 rounded-lg bg-[#212121] text-[#E5E5E5] hover:text-white hover:bg-[#525252] disabled:opacity-50 transition shrink-0"
+                                  className="p-2 rounded-lg bg-[#212121] text-[#E5E5E5] hover:text-white hover:bg-[#525252] disabled:opacity-50 transition shrink-0"
                                 >
-                                  <Send className="w-4 h-4" />
+                                  <Send className="w-3.5 h-3.5" />
                                 </button>
                               </form>
                             )}
