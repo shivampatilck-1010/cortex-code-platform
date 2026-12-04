@@ -58,6 +58,7 @@ import {
   Minimize2,
   PanelLeftClose,
   PanelLeft,
+  LogOut,
 } from 'lucide-react';
 import { CortexLogo } from '@/components/brand/CortexLogo';
 import { ClassroomRealtimeClient, ConnectionState } from '@/lib/classroom/realtime-client';
@@ -1722,13 +1723,9 @@ export default function ClassroomHubPage() {
           )}
 
           {/* User Persona & Role */}
-          <div className="flex items-center space-x-1.5 pl-1.5 border-l border-[#262832]">
-            <span className="text-xs font-semibold text-[#E5E5E5] hidden md:inline truncate max-w-[120px]">{currentUserName}</span>
-            <span className={`px-2 py-0.5 rounded text-[10px] uppercase tracking-wider font-bold ${
-              currentUserRole === 'teacher' || currentUserRole === 'admin'
-                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-            }`}>
+          <div className="flex items-center gap-2 pl-2.5 border-l border-white/[0.08]">
+            <span className="text-xs font-medium text-zinc-200 hidden md:inline truncate max-w-[120px]">{currentUserName}</span>
+            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium capitalize text-zinc-400 bg-white/[0.04] border border-white/[0.08]">
               {currentUserRole}
             </span>
           </div>
@@ -1738,21 +1735,19 @@ export default function ClassroomHubPage() {
             <button
               type="button"
               onClick={() => setShowNotifications((p) => !p)}
-              className={`p-1.5 rounded-lg transition-colors relative ${
+              className={`h-8 w-8 flex items-center justify-center rounded-lg border transition-colors relative ${
                 showNotifications
-                  ? 'bg-white/[0.08] text-zinc-100'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
+                  ? 'bg-white/[0.08] border-white/[0.12] text-zinc-100'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]'
               }`}
-              title="Notifications"
-              aria-label="Notifications"
+              title={unreadNotifCount > 0 ? `Notifications (${unreadNotifCount} unread)` : 'Notifications'}
+              aria-label={unreadNotifCount > 0 ? `Notifications (${unreadNotifCount} unread)` : 'Notifications'}
               aria-expanded={showNotifications}
               aria-haspopup="dialog"
             >
               <Bell className="w-4 h-4" />
               {unreadNotifCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full text-[10px] font-semibold bg-[#FF9100] text-black leading-none tabular-nums ring-2 ring-[#0a0b0e]">
-                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
-                </span>
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#FF9100] ring-2 ring-[#0b0c0e]" />
               )}
             </button>
 
@@ -1770,13 +1765,16 @@ export default function ClassroomHubPage() {
 
           {/* Logout */}
           <button
+            type="button"
             onClick={async () => {
               await fetch('/api/v1/auth/logout', { method: 'POST' });
               window.location.href = '/login';
             }}
-            className="px-2.5 py-1.5 rounded-lg font-bold text-[10px] uppercase tracking-wider transition bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 border border-rose-500/30"
+            className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] transition-colors"
+            title="Log out"
           >
-            Logout
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Log out</span>
           </button>
         </div>
       </header>
