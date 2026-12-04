@@ -85,7 +85,7 @@ export const PracticeProblemTable: React.FC<PracticeProblemTableProps> = ({
   return (
     <div className="flex-1 min-h-0 overflow-auto">
       <table data-testid="practice-problem-table" className="w-full border-collapse text-left table-fixed">
-        <thead className="sticky top-0 z-10 h-9 bg-white/95 dark:bg-[#09090B]/95 backdrop-blur-sm border-b border-[#E4E4E7] dark:border-white/[0.07]">
+        <thead className="sticky top-0 z-10 h-9 bg-white dark:bg-[#09090B] border-b border-[#E4E4E7] dark:border-white/[0.07]">
           <tr className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
             <th className="w-12 pl-6 pr-3 font-medium" aria-label="Status" />
             <th className="pr-3 font-medium">
@@ -139,6 +139,7 @@ export const PracticeProblemTable: React.FC<PracticeProblemTableProps> = ({
                 key={challenge.id}
                 data-testid={`problem-row-${challenge.id}`}
                 onClick={() => onLaunchProblem(challenge)}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: '48px' }}
                 className={`group h-12 cursor-pointer transition-colors hover:bg-zinc-100/70 dark:hover:bg-white/[0.025] ${
                   isActive ? 'bg-zinc-100/60 dark:bg-white/[0.03]' : ''
                 }`}
