@@ -44,12 +44,14 @@ import {
   type StoppingCriteriaLike,
 } from '../src/lib/ai/workers/chat.worker';
 import {
+  INITIAL_CHAT_MESSAGES,
   getChatStoreMessages,
   resetChatStoreForTesting,
   subscribeChatStore,
   updateChatStore,
   type ChatMessage,
 } from '../src/lib/ai/chat-store';
+import { CHAT_DEFAULT_MODEL_ID, INLINE_DEFAULT_MODEL_ID, QWEN35_MODELS } from '../src/lib/ai/model-registry';
 import { isPreviewableWebFile } from '../src/components/layout/CortexIdeShell';
 import {
   detectEmojisInText,
@@ -1351,8 +1353,31 @@ export async function runLocalAiAssistantSuite(
       );
     }
 
+    harness.assertEquals(
+      INITIAL_CHAT_MESSAGES[0]?.text,
+      'Cortex Local Assistant (Qwen3.5-2B) runs 100% in your browser. Ask to generate, explain, debug, optimize, or refactor code.',
+      'chat-store welcome message is locked to Qwen3.5-2B'
+    );
+    harness.assertEquals(
+      INLINE_DEFAULT_MODEL_ID,
+      'onnx-community/Qwen3.5-0.8B-ONNX',
+      'model-registry retains Qwen3.5-0.8B as inline AI Complete default'
+    );
+    harness.assertEquals(
+      CHAT_DEFAULT_MODEL_ID,
+      'onnx-community/Qwen3.5-2B-ONNX',
+      'model-registry keeps Qwen3.5-2B as Assistant chat default'
+    );
+    harness.assertEquals(
+      QWEN35_MODELS['qwen3.5-2b'].label,
+      'Qwen3.5-2B \u2013 Full Code Assistant',
+      'Qwen3.5-2B spec label matches Assistant badge tooltip'
+    );
+
     const panelSrc = fs.readFileSync(path.join(projectRoot, 'src/components/panels/AIAssistantPanel.tsx'), 'utf8');
     harness.assertIncludes(panelSrc, 'if (isActiveTab && !hasTriggeredLazyInitRef.current)', 'Assistant panel lazily initializes only when active tab');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-model-badge"', 'Assistant panel renders static Qwen3.5-2B badge');
+    harness.assertIncludes(panelSrc, 'title={assistantSpec.label}', 'Assistant model badge sets Qwen3.5-2B tooltip');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-hardware-badge"', 'Assistant panel renders hardware badge');
     harness.assertIncludes(panelSrc, "'WebGPU'", 'Hardware badge supports WebGPU label');
     harness.assertIncludes(panelSrc, "'CPU (WASM)'", 'Hardware badge supports CPU (WASM) label');
@@ -1361,10 +1386,61 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(panelSrc, 'canEditActiveFile && onApplyCode', 'Apply button guarded by activeFileName');
     harness.assertIncludes(panelSrc, "id: 'convert'", 'Convert sub-tab preserved');
     harness.assertIncludes(panelSrc, "id: 'settings'", 'Settings sub-tab preserved');
-    harness.assertIncludes(panelSrc, 'data-testid="assistant-model-selector"', 'Assistant panel renders Qwen3.5 model selector');
-    harness.assertIncludes(panelSrc, 'QWEN35_MODEL_LIST', 'Assistant panel renders exclusive Qwen3.5 model list');
-    harness.assertIncludes(panelSrc, 'data-testid="assistant-unload-btn"', 'Assistant panel renders Unload button');
+    harness.assert(
+      !panelSrc.includes('assistant-model-selector'),
+      'Assistant panel must not render assistant-model-selector'
+    );
+    harness.assert(
+      !panelSrc.includes('assistant-routing-auto-btn'),
+      'Assistant panel must not render assistant-routing-auto-btn'
+    );
+    harness.assert(
+      !panelSrc.includes('assistant-unload-btn'),
+      'Assistant panel must not render assistant-unload-btn'
+    );
+    harness.assert(
+      !panelSrc.includes('QWEN35_MODEL_LIST') && !panelSrc.includes('routeActionToModel'),
+      'Assistant panel must not import QWEN35_MODEL_LIST or routeActionToModel'
+    );
+    harness.assert(
+      !panelSrc.includes('0.8B') && !panelSrc.includes('0.8b'),
+      'Assistant panel must not expose 0.8B in Assistant mode'
+    );
+    harness.assertIncludes(
+      panelSrc,
+      "modelCoordinator.loadModel(CHAT_DEFAULT_MODEL_ID, 'chat')",
+      'Assistant panel locks init/reload/retry to CHAT_DEFAULT_MODEL_ID'
+    );
+    harness.assertIncludes(
+      panelSrc,
+      'modelCoordinator.cancelDownload(CHAT_DEFAULT_MODEL_ID)',
+      'Assistant panel locks cancelDownload to CHAT_DEFAULT_MODEL_ID'
+    );
+    harness.assertIncludes(
+      panelSrc,
+      'manualOverride: CHAT_DEFAULT_MODEL_ID',
+      'Assistant panel locks streamGenerate to CHAT_DEFAULT_MODEL_ID'
+    );
     harness.assertIncludes(panelSrc, 'data-testid="assistant-cancel-load-btn"', 'Assistant panel renders Cancel button');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-explain-btn"', 'Assistant panel renders Explain button');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-optimize-btn"', 'Assistant panel renders Optimize button');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-refactor-btn"', 'Assistant panel renders Refactor button');
+    harness.assertIncludes(panelSrc, "handleCodeAction('explain')", 'Explain button runs live Qwen3.5-2B handleCodeAction');
+    harness.assertIncludes(panelSrc, "handleCodeAction('optimize')", 'Optimize button runs live Qwen3.5-2B handleCodeAction');
+    harness.assertIncludes(panelSrc, "handleCodeAction('refactor')", 'Refactor button runs live Qwen3.5-2B handleCodeAction');
+    harness.assertIncludes(panelSrc, 'export const EMPTY_EDITOR_ACTION_NOTICE', 'Exports EMPTY_EDITOR_ACTION_NOTICE');
+    harness.assertIncludes(panelSrc, 'export function buildCodeActionPrompt', 'Exports buildCodeActionPrompt');
+    harness.assertIncludes(panelSrc, 'text === EMPTY_EDITOR_ACTION_NOTICE', 'Skips EMPTY_EDITOR_ACTION_NOTICE in conversation history');
+    harness.assertIncludes(panelSrc, 'isPendingGenerationRef', 'Guards async pre-generation transitions against rapid double-clicks');
+    harness.assertIncludes(
+      panelSrc,
+      'disabled={chatState.isGenerating || isAnalyzing || isPendingGeneration}',
+      'Disables Explain/Optimize/Refactor while generating, pending, or analyzing'
+    );
+    harness.assert(
+      !panelSrc.includes('{/* Analysis Result */}'),
+      'Legacy static Analysis Result card is removed from AIAssistantPanel'
+    );
     harness.assertIncludes(panelSrc, 'Ask Qwen3.5 about', 'Assistant panel renders Qwen3.5 input placeholder');
     harness.assert(!/\bdark:/.test(panelSrc), 'AIAssistantPanel uses explicit isDarkMode conditionals without dark: utility classes');
     // R2 contracts in AIAssistantPanel.tsx
@@ -1389,11 +1465,11 @@ export async function runLocalAiAssistantSuite(
     );
     const scrollIdx = panelSrc.indexOf('flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5');
     const progressIdx = panelSrc.indexOf('data-testid="assistant-model-progress"');
-    const analysisIdx = panelSrc.indexOf('{/* Analysis Result */}');
+    const chatIdx = panelSrc.indexOf('chatMessages.map');
     const footerIdx = panelSrc.indexOf('{/* Prompt Input & Controls */}');
     harness.assert(
-      scrollIdx > 0 && progressIdx > scrollIdx && analysisIdx > scrollIdx && footerIdx > analysisIdx,
-      'AIAssistantPanel renders progress/notices/analysis inside the scrollable container before the shrink-0 prompt footer (R2)'
+      scrollIdx > 0 && progressIdx > scrollIdx && chatIdx > progressIdx && footerIdx > chatIdx,
+      'AIAssistantPanel renders progress/notices and live chatMessages inside the scrollable container before the shrink-0 prompt footer (R2)'
     );
 
     // R5 contracts in GlobalSidebar.tsx & FileExplorer.tsx
@@ -1432,6 +1508,15 @@ export async function runLocalAiAssistantSuite(
       /activeFile\s*\?\s*\(code\)\s*=>\s*ideEditorActionsRef/,
       'IDE AIAssistantPanel guards onInsertCode on activeFile'
     );
+    harness.assert(!idePageSrc.includes('analyzeCode'), 'ide/page.tsx removes legacy analyzeCode import and calls');
+    harness.assert(!idePageSrc.includes('AIAnalysisResult'), 'ide/page.tsx removes AIAnalysisResult import');
+    harness.assert(!idePageSrc.includes('aiAnalysis'), 'ide/page.tsx removes aiAnalysis state');
+    harness.assert(!idePageSrc.includes('analysisMode'), 'ide/page.tsx removes analysisMode state/props');
+    harness.assert(!idePageSrc.includes('isAnalyzingAI'), 'ide/page.tsx removes isAnalyzingAI state/props');
+    harness.assert(!idePageSrc.includes('analysisResult'), 'ide/page.tsx removes analysisResult prop from AIAssistantPanel');
+    harness.assert(!idePageSrc.includes('onTriggerExplain'), 'ide/page.tsx removes onTriggerExplain prop');
+    harness.assert(!idePageSrc.includes('onTriggerOptimize'), 'ide/page.tsx removes onTriggerOptimize prop');
+    harness.assert(!idePageSrc.includes('onTriggerRefactor'), 'ide/page.tsx removes onTriggerRefactor prop');
 
     const viteConfigSrc = fs.readFileSync(path.join(projectRoot, 'vite.config.ts'), 'utf8');
     harness.assertIncludes(viteConfigSrc, 'worker:', 'vite.config.ts configures worker options');

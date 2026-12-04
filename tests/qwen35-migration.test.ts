@@ -1328,25 +1328,57 @@ export async function runQwen35MigrationSuite(
   // Q35.8: UI & IDE Integration Contracts (Chat Store, Assistant Panel, Shell, Monaco & IDE Page)
   harness.startTest('Q35.8 - UI & IDE Integration Contracts');
   try {
-    // 1. chat-store.ts welcome message
+    // 1. chat-store.ts welcome message (locked to Qwen3.5-2B)
     harness.assertEquals(INITIAL_CHAT_MESSAGES.length, 1, 'INITIAL_CHAT_MESSAGES contains welcome entry');
-    harness.assertIncludes(
-      INITIAL_CHAT_MESSAGES[0]?.text ?? '',
-      'Qwen3.5-2B & Qwen3.5-0.8B',
-      'Welcome message advertises Qwen3.5-2B & Qwen3.5-0.8B'
+    harness.assertEquals(
+      INITIAL_CHAT_MESSAGES[0]?.text,
+      'Cortex Local Assistant (Qwen3.5-2B) runs 100% in your browser. Ask to generate, explain, debug, optimize, or refactor code.',
+      'Welcome message advertises Qwen3.5-2B only'
+    );
+    harness.assert(
+      !(INITIAL_CHAT_MESSAGES[0]?.text ?? '').includes('0.8B'),
+      'Welcome message does not advertise 0.8B in Assistant mode'
     );
 
-    // 2. AIAssistantPanel.tsx contracts
+    // 2. AIAssistantPanel.tsx contracts (Qwen3.5-2B lock + live Explain/Optimize/Refactor)
     const panelSrc = fs.readFileSync(
       path.join(projectRoot, 'src/components/panels/AIAssistantPanel.tsx'),
       'utf8'
     );
     harness.assert(!/\bdark:/.test(panelSrc), 'AIAssistantPanel uses zero dark: Tailwind utility classes');
-    harness.assertIncludes(panelSrc, 'data-testid="assistant-model-selector"', 'Renders Model Selector');
-    harness.assertIncludes(panelSrc, 'QWEN35_MODEL_LIST.map', 'Populates Model Selector exclusively from QWEN35_MODEL_LIST');
-    harness.assertIncludes(panelSrc, 'data-testid="assistant-routing-auto-btn"', 'Renders Auto routing toggle/reset button');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-model-badge"', 'Renders static Qwen3.5-2B model badge');
+    harness.assertIncludes(panelSrc, 'title={assistantSpec.label}', 'Model badge exposes full Qwen3.5-2B tooltip');
+    harness.assertEquals(
+      QWEN35_MODELS['qwen3.5-2b'].shortLabel,
+      'Qwen3.5-2B',
+      'Assistant badge shortLabel is Qwen3.5-2B'
+    );
+    harness.assertEquals(
+      QWEN35_MODELS['qwen3.5-2b'].label,
+      'Qwen3.5-2B \u2013 Full Code Assistant',
+      'Assistant badge tooltip label is Qwen3.5-2B \u2013 Full Code Assistant'
+    );
+    harness.assert(
+      !panelSrc.includes('assistant-model-selector'),
+      'AIAssistantPanel does not render model selector dropdown'
+    );
+    harness.assert(
+      !panelSrc.includes('assistant-routing-auto-btn'),
+      'AIAssistantPanel does not render Auto routing button'
+    );
+    harness.assert(
+      !panelSrc.includes('assistant-unload-btn'),
+      'AIAssistantPanel does not render Unload button'
+    );
+    harness.assert(
+      !panelSrc.includes('QWEN35_MODEL_LIST') && !panelSrc.includes('routeActionToModel'),
+      'AIAssistantPanel removes unused QWEN35_MODEL_LIST and routeActionToModel imports'
+    );
+    harness.assert(
+      !panelSrc.includes('0.8B') && !panelSrc.includes('0.8b'),
+      'AIAssistantPanel does not expose 0.8B anywhere in Assistant mode'
+    );
     harness.assertIncludes(panelSrc, 'data-testid="assistant-hardware-badge"', 'Renders WebGPU/WASM hardware badge');
-    harness.assertIncludes(panelSrc, 'data-testid="assistant-unload-btn"', 'Renders Unload button');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-webgpu-warning"', 'Renders WebGPU unavailable warning');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-perf-metrics"', 'Renders live TTFT/tok/s/load metrics');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-model-progress"', 'Renders download progress bar');
@@ -1354,29 +1386,63 @@ export async function runQwen35MigrationSuite(
     harness.assertIncludes(panelSrc, 'data-testid="assistant-retry-btn"', 'Renders Retry button');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-stop-btn"', 'Renders Stop button');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-send-btn"', 'Renders Send button');
-    harness.assertIncludes(panelSrc, 'modelCoordinator.loadModel(', 'Routes loading through modelCoordinator.loadModel');
-    harness.assertIncludes(panelSrc, 'modelCoordinator.unloadModel(', 'Routes unload through modelCoordinator.unloadModel');
-    harness.assertIncludes(panelSrc, 'modelCoordinator.cancelDownload(', 'Routes cancel through modelCoordinator.cancelDownload');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-explain-btn"', 'Renders Explain button');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-optimize-btn"', 'Renders Optimize button');
+    harness.assertIncludes(panelSrc, 'data-testid="assistant-refactor-btn"', 'Renders Refactor button');
+    harness.assertIncludes(
+      panelSrc,
+      "modelCoordinator.loadModel(CHAT_DEFAULT_MODEL_ID, 'chat')",
+      'Locks loadModel calls to CHAT_DEFAULT_MODEL_ID (Qwen3.5-2B)'
+    );
+    harness.assertIncludes(
+      panelSrc,
+      'modelCoordinator.cancelDownload(CHAT_DEFAULT_MODEL_ID)',
+      'Locks cancelDownload to CHAT_DEFAULT_MODEL_ID'
+    );
     harness.assertIncludes(panelSrc, 'modelCoordinator.streamGenerate(', 'Routes generation through modelCoordinator.streamGenerate');
+    harness.assertIncludes(
+      panelSrc,
+      'manualOverride: CHAT_DEFAULT_MODEL_ID',
+      'Locks streamGenerate manualOverride to CHAT_DEFAULT_MODEL_ID'
+    );
+    harness.assertIncludes(panelSrc, "handleCodeAction('explain')", 'Explain button triggers live handleCodeAction');
+    harness.assertIncludes(panelSrc, "handleCodeAction('optimize')", 'Optimize button triggers live handleCodeAction');
+    harness.assertIncludes(panelSrc, "handleCodeAction('refactor')", 'Refactor button triggers live handleCodeAction');
+    harness.assertIncludes(panelSrc, 'buildCodeActionPrompt(', 'Builds purpose-built prompts for Explain/Optimize/Refactor');
+    harness.assertIncludes(panelSrc, 'EMPTY_EDITOR_ACTION_NOTICE', 'Handles empty active editor notice');
+    harness.assertIncludes(
+      panelSrc,
+      'disabled={chatState.isGenerating || isAnalyzing || isPendingGeneration}',
+      'Disables Explain/Optimize/Refactor while generating, pending, or analyzing'
+    );
+    harness.assert(
+      !panelSrc.includes('{/* Analysis Result */}'),
+      'Legacy static Analysis Result card is removed from AIAssistantPanel'
+    );
     harness.assertIncludes(panelSrc, 'Ask Qwen3.5 about ${activeFileName', 'Input placeholder references Qwen3.5');
 
     const scrollIdx = panelSrc.indexOf('flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5');
     const warnIdx = panelSrc.indexOf('data-testid="assistant-webgpu-warning"');
     const metricsIdx = panelSrc.indexOf('data-testid="assistant-perf-metrics"');
     const progressIdx = panelSrc.indexOf('data-testid="assistant-model-progress"');
-    const analysisIdx = panelSrc.indexOf('{/* Analysis Result */}');
+    const chatIdx = panelSrc.indexOf('chatMessages.map');
     const footerIdx = panelSrc.indexOf('{/* Prompt Input & Controls */}');
     harness.assert(
       scrollIdx > 0 &&
         warnIdx > scrollIdx &&
         metricsIdx > warnIdx &&
         progressIdx > metricsIdx &&
-        analysisIdx > progressIdx &&
-        footerIdx > analysisIdx,
-      'AIAssistantPanel places warnings, metrics, progress, and analysis inside scrollable container before shrink-0 footer'
+        chatIdx > progressIdx &&
+        footerIdx > chatIdx,
+      'AIAssistantPanel places warnings, metrics, progress, and live chatMessages inside scrollable container before shrink-0 footer'
     );
 
-    // 3. CortexIdeShell.tsx tooltips
+    // 3. CortexIdeShell.tsx tooltips & model-registry.ts retain Qwen3.5-0.8B for AI Complete
+    harness.assertEquals(
+      QWEN35_MODELS['qwen3.5-0.8b'].id,
+      'onnx-community/Qwen3.5-0.8B-ONNX',
+      'model-registry retains Qwen3.5-0.8B for inline AI Complete'
+    );
     const shellSrc = fs.readFileSync(
       path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'),
       'utf8'
@@ -1395,7 +1461,7 @@ export async function runQwen35MigrationSuite(
     harness.assertIncludes(monacoSrc, "registerInlineCompletionsProvider('*',", 'Monaco registers single wildcard provider');
     harness.assertIncludes(monacoSrc, 'disposeInlineCompletions:', 'Monaco provides disposeInlineCompletions');
 
-    // 5. src/app/ide/page.tsx startup non-init, coordinator routing & reactive sync
+    // 5. src/app/ide/page.tsx startup non-init, coordinator routing, reactive sync & removal of legacy analyzeCode wiring
     const ideSrc = fs.readFileSync(path.join(projectRoot, 'src/app/ide/page.tsx'), 'utf8');
     harness.assertIncludes(
       ideSrc,
@@ -1409,6 +1475,15 @@ export async function runQwen35MigrationSuite(
       /useEffect\(\(\)\s*=>\s*\{\s*if\s*\(!inlineAiState\.enabled\)\s*\{\s*setEnableInlineSuggestions\(false\);[\s\S]*?\},\s*\[inlineAiState\.enabled\]\)/,
       'IDE page synchronizes mutual-exclusion unload back to enableInlineSuggestions and aiSettings without stale closure'
     );
+    harness.assert(!ideSrc.includes('analyzeCode'), 'ide/page.tsx no longer imports or calls analyzeCode');
+    harness.assert(!ideSrc.includes('AIAnalysisResult'), 'ide/page.tsx no longer imports AIAnalysisResult');
+    harness.assert(!ideSrc.includes('aiAnalysis'), 'ide/page.tsx no longer tracks aiAnalysis state');
+    harness.assert(!ideSrc.includes('analysisMode'), 'ide/page.tsx no longer tracks analysisMode state');
+    harness.assert(!ideSrc.includes('isAnalyzingAI'), 'ide/page.tsx no longer tracks isAnalyzingAI state');
+    harness.assert(!ideSrc.includes('analysisResult'), 'ide/page.tsx no longer passes analysisResult to AIAssistantPanel');
+    harness.assert(!ideSrc.includes('onTriggerExplain'), 'ide/page.tsx no longer passes onTriggerExplain to AIAssistantPanel');
+    harness.assert(!ideSrc.includes('onTriggerOptimize'), 'ide/page.tsx no longer passes onTriggerOptimize to AIAssistantPanel');
+    harness.assert(!ideSrc.includes('onTriggerRefactor'), 'ide/page.tsx no longer passes onTriggerRefactor to AIAssistantPanel');
 
     harness.endTest();
   } catch (err: unknown) {

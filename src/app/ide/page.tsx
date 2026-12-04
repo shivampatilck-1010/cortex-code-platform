@@ -72,9 +72,7 @@ import {
   AIFixResult, 
   analyzeAndFixErrorOffline, 
   autoFixWithGeminiOrOffline,
-  analyzeCode, 
   convertCode,
-  AIAnalysisResult 
 } from '@/lib/ai/assistant';
 import { localInlineClient, type InlineClientSnapshot } from '@/lib/ai/local-inline-client';
 import { modelCoordinator } from '@/lib/ai/model-coordinator';
@@ -462,9 +460,6 @@ function CloudIDEPageInner() {
 
   // 5. AI Assistant & Auto-Fix State
   const [aiSettings, setAiSettings] = useState<AISettings>(DEFAULT_AI_SETTINGS);
-  const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResult | null>(null);
-  const [analysisMode, setAnalysisMode] = useState<'explain' | 'optimize' | 'refactor' | null>(null);
-  const [isAnalyzingAI, setIsAnalyzingAI] = useState(false);
   const [fixResult, setFixResult] = useState<AIFixResult | null>(null);
   const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
   const [isQuickFixOpen, setIsQuickFixOpen] = useState(false);
@@ -2844,30 +2839,6 @@ function CloudIDEPageInner() {
                 }
                 settings={aiSettings}
                 onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
-                onTriggerExplain={async () => {
-                  if (!activeFile) return;
-                  setAnalysisMode('explain');
-                  setIsAnalyzingAI(true);
-                  const res = await analyzeCode(activeFile.content, currentLang.id, aiSettings, 'explain');
-                  setAiAnalysis(res);
-                  setIsAnalyzingAI(false);
-                }}
-                onTriggerOptimize={async () => {
-                  if (!activeFile) return;
-                  setAnalysisMode('optimize');
-                  setIsAnalyzingAI(true);
-                  const res = await analyzeCode(activeFile.content, currentLang.id, aiSettings, 'optimize');
-                  setAiAnalysis(res);
-                  setIsAnalyzingAI(false);
-                }}
-                onTriggerRefactor={async () => {
-                  if (!activeFile) return;
-                  setAnalysisMode('refactor');
-                  setIsAnalyzingAI(true);
-                  const res = await analyzeCode(activeFile.content, currentLang.id, aiSettings, 'refactor');
-                  setAiAnalysis(res);
-                  setIsAnalyzingAI(false);
-                }}
                 onTriggerConvert={async (toLang) => {
                   if (!activeFile) return;
                   const res = await convertCode(activeFile.content, currentLang.id, toLang);
@@ -2883,9 +2854,6 @@ function CloudIDEPageInner() {
                     executionResult?.diagnostics || []
                   );
                 }}
-                analysisResult={aiAnalysis}
-                isAnalyzing={isAnalyzingAI}
-                analysisMode={analysisMode}
               />
             }
             testCases={testCases}
@@ -3580,30 +3548,6 @@ function CloudIDEPageInner() {
                   }
                   settings={aiSettings}
                   onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
-                  onTriggerExplain={async () => {
-                    if (!activeFile) return;
-                    setAnalysisMode('explain');
-                    setIsAnalyzingAI(true);
-                    const res = await analyzeCode(activeFile.content, currentLang.id, aiSettings, 'explain');
-                    setAiAnalysis(res);
-                    setIsAnalyzingAI(false);
-                  }}
-                  onTriggerOptimize={async () => {
-                    if (!activeFile) return;
-                    setAnalysisMode('optimize');
-                    setIsAnalyzingAI(true);
-                    const res = await analyzeCode(activeFile.content, currentLang.id, aiSettings, 'optimize');
-                    setAiAnalysis(res);
-                    setIsAnalyzingAI(false);
-                  }}
-                  onTriggerRefactor={async () => {
-                    if (!activeFile) return;
-                    setAnalysisMode('refactor');
-                    setIsAnalyzingAI(true);
-                    const res = await analyzeCode(activeFile.content, currentLang.id, aiSettings, 'refactor');
-                    setAiAnalysis(res);
-                    setIsAnalyzingAI(false);
-                  }}
                   onTriggerConvert={async (toLang) => {
                     if (!activeFile) return;
                     const res = await convertCode(activeFile.content, currentLang.id, toLang);
@@ -3631,9 +3575,6 @@ function CloudIDEPageInner() {
                       );
                     }, 80);
                   }}
-                  analysisResult={aiAnalysis}
-                  isAnalyzing={isAnalyzingAI}
-                  analysisMode={analysisMode}
                 />
               )}
               renderDebugger={() => (
