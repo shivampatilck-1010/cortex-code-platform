@@ -1,4 +1,4 @@
-import { setEnv } from './lib/env';
+import { setEnv, sanitizeRedirectPath } from './lib/env';
 import { classroomDb } from './lib/classroom/db';
 import { ClassroomRoomDO } from './lib/classroom/durable-object';
 import { ClassroomAuth, AuthenticatedClassroomUser } from './lib/classroom/auth';
@@ -143,7 +143,7 @@ export default {
 
         if (!sessionToken) {
           const redirectUrl = new URL('/login', url.origin);
-          redirectUrl.searchParams.set('redirect', url.pathname + url.search);
+          redirectUrl.searchParams.set('redirect', sanitizeRedirectPath(url.pathname + url.search));
           return Response.redirect(redirectUrl.toString(), 307);
         }
       }

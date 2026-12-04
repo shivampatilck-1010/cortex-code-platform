@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { sanitizeRedirectPath } from '@/lib/env';
 
 const PROTECTED_PREFIXES = ['/classroom', '/dashboard', '/admin'];
 
@@ -29,26 +30,7 @@ export function middleware(request: NextRequest) {
   const sessionCookie = request.cookies.get('cortex_session')?.value;
   if (!sessionCookie || !sessionCookie.trim()) {
     const redirectUrl = new URL('/login', request.url);
-    const cleanParams = new URLSearchParams(search);
-    cleanParams.delete('_rsc');
-
-    let targetPath = pathname;
-    const legacyMatch = pathname.match(/^\/classroom\/([^/]+)\/?$/i);
-    if (legacyMatch && legacyMatch[1]) {
-      const seg = decodeURIComponent(legacyMatch[1]);
-      if (seg.toLowerCase() === 'teams') {
-        targetPath = '/classroom';
-        if (!cleanParams.has('tab')) cleanParams.set('tab', 'teams');
-      } else if (!cleanParams.has('assignmentId') && !cleanParams.has('asgId')) {
-        targetPath = '/classroom';
-        if (!cleanParams.has('classroomId') && !cleanParams.has('roomId')) {
-          cleanParams.set('classroomId', seg);
-        }
-      }
-    }
-
-    const cleanQs = cleanParams.toString();
-    redirectUrl.searchParams.set('redirect', cleanQs ? `${targetPath}?${cleanQs}` : targetPath);
+    redirectUrl.searchParams.set('redirect', sanitizeRedirectPath(pathname + search));
     return NextResponse.redirect(redirectUrl, 307);
   }
 
