@@ -1025,7 +1025,7 @@ function CortexLandingPageInner() {
                   <GlowCtaButton href="/classroom" target="_blank" rel="noopener noreferrer" variant="primary">
                     Enter Classroom Suite
                   </GlowCtaButton>
-                  <GlowCtaButton href="/classroom/teams" target="_blank" rel="noopener noreferrer" variant="secondary">
+                  <GlowCtaButton href="/classroom?tab=teams" target="_blank" rel="noopener noreferrer" variant="secondary">
                     Project Teams Studio
                   </GlowCtaButton>
                 </div>

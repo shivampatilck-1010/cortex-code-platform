@@ -93,5 +93,34 @@ export function sanitizeRedirectPath(
   ) {
     return fallback;
   }
-  return trimmed;
+
+  try {
+    const parsed = new URL(trimmed, 'http://localhost');
+    parsed.searchParams.delete('_rsc');
+
+    // Normalize legacy /classroom/<roomId> landing links to the main Classroom hub
+    const legacyMatch = parsed.pathname.match(/^\/classroom\/([^/]+)\/?$/i);
+    if (legacyMatch && legacyMatch[1]) {
+      const seg = decodeURIComponent(legacyMatch[1]);
+      if (seg.toLowerCase() === 'teams') {
+        parsed.pathname = '/classroom';
+        if (!parsed.searchParams.has('tab')) {
+          parsed.searchParams.set('tab', 'teams');
+        }
+      } else if (
+        !parsed.searchParams.has('assignmentId') &&
+        !parsed.searchParams.has('asgId')
+      ) {
+        parsed.pathname = '/classroom';
+        if (!parsed.searchParams.has('classroomId') && !parsed.searchParams.has('roomId')) {
+          parsed.searchParams.set('classroomId', seg);
+        }
+      }
+    }
+
+    const qs = parsed.searchParams.toString();
+    return qs ? `${parsed.pathname}?${qs}${parsed.hash}` : `${parsed.pathname}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
 }

@@ -586,6 +586,13 @@ export default function ClassroomHubPage() {
       setIsJoinClassModalOpen(true);
       setJoinCodeInput(pendingCode);
     }
+    const mountTab = new URLSearchParams(window.location.search).get('tab');
+    if (
+      mountTab &&
+      ['stream', 'people', 'assignments', 'examinations', 'teams', 'grades', 'resources', 'leaderboard', 'analytics', 'settings'].includes(mountTab)
+    ) {
+      setActiveTab(mountTab as any);
+    }
   }, []);
 
   // Classroom Deep Link Handler (classroomId, examId, assignmentId, launchToken, sebToken)
