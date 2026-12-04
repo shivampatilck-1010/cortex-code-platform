@@ -13,6 +13,7 @@ interface CloudflareTurnstileProps {
   onError?: (err: string) => void;
   onExpire?: () => void;
   className?: string;
+  variant?: 'default' | 'minimal';
 }
 
 // Real Cloudflare Turnstile Sitekey for cortex-code-platform.cortexbuild1.workers.dev
@@ -41,7 +42,7 @@ declare global {
 }
 
 export const CloudflareTurnstile = forwardRef<CloudflareTurnstileRef, CloudflareTurnstileProps>(
-  ({ siteKey, onSuccess, onError, onExpire, className = '' }, ref) => {
+  ({ siteKey, onSuccess, onError, onExpire, className = '', variant = 'default' }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const widgetIdRef = useRef<string | null>(null);
     const [status, setStatus] = useState<'loading' | 'ready' | 'verified' | 'error'>('loading');
@@ -168,6 +169,21 @@ export const CloudflareTurnstile = forwardRef<CloudflareTurnstileRef, Cloudflare
         }
       };
     }, [effectiveSiteKey]);
+
+    if (variant === 'minimal') {
+      return (
+        <div className={`flex flex-col space-y-1.5 ${className}`}>
+          <div className="min-h-[65px] flex items-center justify-center w-full overflow-hidden">
+            <div ref={containerRef} className="cf-turnstile-wrapper" />
+          </div>
+          {status === 'error' && (
+            <p className="text-[11px] text-rose-400 text-center">
+              Verification check failed. Please refresh the page or try again.
+            </p>
+          )}
+        </div>
+      );
+    }
 
     return (
       <div className={`p-3 rounded-xl bg-[#0f1015] border border-[#242732] flex flex-col items-center justify-center space-y-2 text-center ${className}`}>

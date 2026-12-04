@@ -1,16 +1,25 @@
 'use client';
+
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { sanitizeRedirectPath } from '@/lib/env';
+import { Manrope } from 'next/font/google';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { sanitizeRedirectPath } from '@/lib/env';
 import { CortexLogo } from '@/components/brand/CortexLogo';
 import { CloudflareTurnstile, CloudflareTurnstileRef } from '@/components/auth/CloudflareTurnstile';
-import { Mail, Lock, Eye, EyeOff, GraduationCap, LogIn, ArrowRight, Loader2, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
+
+const manrope = Manrope({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+});
 
 function MovingDotsBackground() {
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none bg-black">
-      <style dangerouslySetInnerHTML={{__html: `
+    <div className="fixed inset-0 overflow-hidden pointer-events-none bg-black">
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         .moving-dots-bg {
           position: absolute;
           inset: -50%;
@@ -24,10 +33,10 @@ function MovingDotsBackground() {
           0% { transform: translate(0, 0); }
           100% { transform: translate(-28px, -28px); }
         }
-      `}} />
-      <div className="moving-dots-bg"></div>
-      {/* Subtle ambient lighting */}
-      <div className="absolute inset-0 bg-radial-gradient from-[#FF9100]/5 via-transparent to-transparent pointer-events-none" />
+      `,
+        }}
+      />
+      <div className="moving-dots-bg" />
     </div>
   );
 }
@@ -98,16 +107,15 @@ export default function LoginPage() {
       const res = await fetch('/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          identifier: identifier.trim(), 
+        body: JSON.stringify({
+          identifier: identifier.trim(),
           password,
           cfTurnstileToken: turnstileToken || undefined,
         }),
       });
       const data = await res.json();
-      
+
       if (!res.ok) {
-        // Reset turnstile challenge on auth failure
         turnstileRef.current?.reset();
         setTurnstileToken('');
         throw new Error(data.error || 'Failed to sign in. Please verify your credentials.');
@@ -126,7 +134,9 @@ export default function LoginPage() {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('cortex-auth-changed'));
       }
-      const rawRedirect = redirectParam || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('redirect') : null);
+      const rawRedirect =
+        redirectParam ||
+        (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('redirect') : null);
       const targetUrl = sanitizeRedirectPath(rawRedirect, '/classroom');
       router.push(targetUrl);
     } catch (err: any) {
@@ -152,81 +162,130 @@ export default function LoginPage() {
     }
   };
 
+  const registerHref = redirectParam
+    ? `/register?redirect=${encodeURIComponent(redirectParam)}`
+    : '/register';
+
+  const googleHref = redirectParam
+    ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
+    : '/api/v1/auth/google/login';
+
   return (
-    <div className="min-h-screen overflow-y-auto text-gray-200 flex flex-col items-center justify-center p-4 sm:p-6 relative bg-[#06070a]">
+    <div
+      className={`${manrope.className} min-h-screen w-full relative bg-black text-zinc-100 flex flex-col justify-between p-4 sm:p-6 lg:px-10 lg:py-7 overflow-x-hidden antialiased`}
+    >
       <MovingDotsBackground />
 
-      <div className="max-w-[440px] w-full relative z-10 my-8">
-        {/* Glow backdrop effect */}
-        <div className="absolute -inset-1 rounded-3xl bg-gradient-to-b from-[#FF9100]/15 via-transparent to-transparent blur-xl pointer-events-none -z-10" />
+      {/* Minimal Top Bar */}
+      <header className="relative z-10 w-full max-w-5xl mx-auto flex items-center justify-between h-10 shrink-0">
+        <Link
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            window.location.href = '/';
+          }}
+          className="inline-flex items-center opacity-95 hover:opacity-100 transition-opacity"
+          aria-label="Cortex Home"
+        >
+          <CortexLogo variant="header" size="sm" />
+        </Link>
 
-        {/* Main Card */}
-        <div className="bg-[#0b0c13]/90 backdrop-blur-xl border border-[#222534] rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
-          {/* Logo & Platform Header */}
+        <div className="flex items-center space-x-3 text-xs">
+          <span className="hidden sm:inline text-zinc-500">New to Cortex?</span>
           <Link
-            href="/"
-            onClick={(e) => {
-              e.preventDefault();
-              window.location.href = '/';
-            }}
-            className="group flex flex-col items-center justify-center text-center focus:outline-none transition-transform hover:scale-[1.01] cursor-pointer"
-            aria-label="Cortex Platform Home"
-            title="Return to Cortex Platform Home"
+            href={registerHref}
+            className="inline-flex items-center h-8 px-3.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 font-medium transition-colors"
           >
-            <div className="mb-2 transition-transform duration-200 group-hover:scale-105">
-              <CortexLogo variant="icon" size="xl" />
-            </div>
-            <h1 className="text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
-              <span>Cortex</span>
-            </h1>
-            <p className="text-xs text-gray-400 font-medium tracking-wide mt-1">
-              Next-Gen Universal Learning & Code Workspace
-            </p>
+            Create account
           </Link>
+        </div>
+      </header>
 
-          {/* Mode Tabs: Account Sign In vs. Classroom Code */}
-          <div className="grid grid-cols-2 p-1 bg-[#12141d] border border-[#1f2230] rounded-xl text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => { setActiveTab('signin'); setError(''); }}
-              className={`flex items-center justify-center gap-2 py-2 rounded-lg transition-all ${
-                activeTab === 'signin'
-                  ? 'bg-[#1e2230] text-white shadow-sm font-bold border border-[#2d3146]'
-                  : 'text-gray-400 hover:text-gray-200'
-              }`}
-            >
-              <LogIn className="w-3.5 h-3.5 text-[#FF9100]" />
-              <span>Sign In</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setActiveTab('classroom'); setError(''); }}
-              className={`flex items-center justify-center gap-2 py-2 rounded-lg transition-all ${
-                activeTab === 'classroom'
-                  ? 'bg-[#1e2230] text-white shadow-sm font-bold border border-[#2d3146]'
-                  : 'text-gray-400 hover:text-gray-200'
-              }`}
-            >
-              <GraduationCap className="w-4 h-4 text-cyan-400" />
-              <span>Classroom Code</span>
-            </button>
+      {/* Main Centered Split Auth Container */}
+      <main className="relative z-10 w-full max-w-[840px] mx-auto my-auto py-4">
+        <div className="grid grid-cols-1 md:grid-cols-12 rounded-2xl border border-white/[0.09] bg-[#08080A]/90 backdrop-blur-xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden">
+          {/* Left Context Column */}
+          <div className="md:col-span-5 p-6 sm:p-8 border-b md:border-b-0 md:border-r border-white/[0.07] bg-white/[0.015] flex flex-col justify-between gap-6">
+            <div>
+              <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-400">
+                Cortex Studio
+              </span>
+              <h1 className="text-2xl font-semibold tracking-[-0.025em] text-white leading-tight mt-2.5">
+                Pick up right where you left off.
+              </h1>
+              <p className="text-[13px] text-zinc-400 leading-relaxed mt-3">
+                Sign in to access your multi-language workspaces, live classes, shared whiteboards, and examinations.
+              </p>
+            </div>
+
+            <div className="hidden md:block pt-5 border-t border-white/[0.07] space-y-2.5 text-xs text-zinc-400">
+              <div className="flex items-center space-x-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                <span>16+ compiled &amp; interpreted runtimes</span>
+              </div>
+              <div className="flex items-center space-x-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0" />
+                <span>Synced live classrooms &amp; code broadcast</span>
+              </div>
+              <div className="flex items-center space-x-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-zinc-500 shrink-0" />
+                <span>Isolated examination &amp; lab sandboxes</span>
+              </div>
+            </div>
           </div>
 
-          {error && (
-            <div className="p-3 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-start gap-2.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0 mt-1" />
-              <span className="leading-relaxed">{error}</span>
+          {/* Right Auth Form Column */}
+          <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-center">
+            {/* Minimal Underline Switcher */}
+            <div className="flex items-center space-x-6 border-b border-white/[0.08] mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('signin');
+                  setError('');
+                }}
+                className={`relative pb-2.5 text-[13.5px] font-semibold tracking-[-0.01em] transition-colors cursor-pointer ${
+                  activeTab === 'signin'
+                    ? 'text-white'
+                    : 'text-zinc-500 hover:text-zinc-200'
+                }`}
+              >
+                <span>Sign In</span>
+                {activeTab === 'signin' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-amber-400" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('classroom');
+                  setError('');
+                }}
+                className={`relative pb-2.5 text-[13.5px] font-semibold tracking-[-0.01em] transition-colors cursor-pointer ${
+                  activeTab === 'classroom'
+                    ? 'text-white'
+                    : 'text-zinc-500 hover:text-zinc-200'
+                }`}
+              >
+                <span>Classroom Code</span>
+                {activeTab === 'classroom' && (
+                  <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-amber-400" />
+                )}
+              </button>
             </div>
-          )}
 
-          {activeTab === 'signin' ? (
-            <div className="space-y-5">
-              {/* Google OAuth Login Button */}
-              <div>
+            {error && (
+              <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-start gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0 mt-1" />
+                <span className="leading-relaxed">{error}</span>
+              </div>
+            )}
+
+            {activeTab === 'signin' ? (
+              <div className="space-y-3.5">
                 <a
-                  href={redirectParam ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}` : '/api/v1/auth/google/login'}
-                  className="w-full flex items-center justify-center gap-3 py-2.5 px-4 bg-[#13151f] hover:bg-[#1a1d2c] border border-[#262a3d] hover:border-[#3b415e] rounded-xl text-xs sm:text-sm font-semibold text-white transition-all shadow-md group cursor-pointer"
-                  title="Sign in with your Google account"
+                  href={googleHref}
+                  className="w-full flex items-center justify-center gap-2.5 h-10 px-4 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] rounded-xl text-[13px] font-medium text-zinc-100 transition-colors cursor-pointer"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path
@@ -248,130 +307,117 @@ export default function LoginPage() {
                   </svg>
                   <span>Continue with Google</span>
                 </a>
-              </div>
 
-              {/* Divider */}
-              <div className="relative flex items-center justify-center">
-                <div className="absolute border-b border-[#202332] w-full"></div>
-                <span className="bg-[#0b0c13] px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider relative z-10">
-                  or sign in with credentials
-                </span>
-              </div>
+                <div className="flex items-center gap-3 py-0.5">
+                  <div className="h-px flex-1 bg-white/[0.08]" />
+                  <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider shrink-0">
+                    or
+                  </span>
+                  <div className="h-px flex-1 bg-white/[0.08]" />
+                </div>
 
-              {/* Credentials Form */}
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-gray-300 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-gray-400" />
-                    <span>Email or User ID</span>
+                <form onSubmit={handleLogin} className="space-y-3">
+                  <div>
+                    <label htmlFor="login-identifier" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Email or User ID
+                    </label>
+                    <input
+                      id="login-identifier"
+                      type="text"
+                      required
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      className="w-full h-10 bg-[#0D0E12] border border-white/[0.1] focus:border-amber-400/80 focus:outline-none rounded-xl px-3.5 text-[13.5px] text-white placeholder-zinc-500 transition-colors"
+                      placeholder="name@institution.edu"
+                      autoComplete="username"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="login-password" className="text-xs font-medium text-zinc-300">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          router.push(
+                            redirectParam
+                              ? `/forgot-password?redirect=${encodeURIComponent(redirectParam)}`
+                              : '/forgot-password'
+                          )
+                        }
+                        className="text-[11px] font-medium text-zinc-400 hover:text-amber-300 transition-colors cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full h-10 bg-[#0D0E12] border border-white/[0.1] focus:border-amber-400/80 focus:outline-none rounded-xl pl-3.5 pr-10 text-[13.5px] text-white placeholder-zinc-500 transition-colors font-mono"
+                        placeholder="Enter your password"
+                        autoComplete="current-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200 transition-colors p-1 cursor-pointer"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <CloudflareTurnstile
+                    ref={turnstileRef}
+                    variant="minimal"
+                    onSuccess={handleTurnstileSuccess}
+                    onExpire={handleTurnstileExpire}
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-10 px-4 bg-amber-400 hover:bg-amber-300 text-black font-semibold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-[13.5px] cursor-pointer"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-black" />
+                        <span>Signing in...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Sign in</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <form onSubmit={handleClassroomJoin} className="space-y-4 py-1">
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  Enter the classroom or exam invite code provided by your instructor.
+                </p>
+
+                <div>
+                  <label htmlFor="classroom-join-code" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Classroom Code
                   </label>
                   <input
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    className="w-full bg-[#12141e] border border-[#25283a] focus:border-[#FF9100] focus:ring-1 focus:ring-[#FF9100]/40 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none transition-all"
-                    placeholder="e.g. alex.student@cortex.edu"
-                    autoComplete="username"
-                  />
-                </div>
-                
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <label className="font-medium text-gray-300 flex items-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5 text-gray-400" />
-                      <span>Password</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => router.push(redirectParam ? `/forgot-password?redirect=${encodeURIComponent(redirectParam)}` : '/forgot-password')}
-                      className="text-cyan-400 hover:text-cyan-300 text-[11px] font-medium transition-colors"
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-[#12141e] border border-[#25283a] focus:border-[#FF9100] focus:ring-1 focus:ring-[#FF9100]/40 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none transition-all font-mono"
-                      placeholder="••••••••"
-                      autoComplete="current-password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-200 transition-colors p-1"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Cloudflare Turnstile Verification Box */}
-                <CloudflareTurnstile
-                  ref={turnstileRef}
-                  onSuccess={handleTurnstileSuccess}
-                  onExpire={handleTurnstileExpire}
-                />
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 px-4 bg-gradient-to-r from-[#FF9100] to-[#FFA726] hover:from-[#FF9E1B] hover:to-[#FFB74D] text-black font-bold rounded-xl transition-all shadow-md shadow-[#FF9100]/25 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm cursor-pointer"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-black" />
-                      <span>Authenticating...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Sign In to Cortex</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {/* Register Callout */}
-              <div className="text-center text-xs text-gray-400 pt-1 border-t border-[#1c1f2c]">
-                Don&apos;t have an account?{' '}
-                <button
-                  type="button"
-                  onClick={() => router.push(redirectParam ? `/register?redirect=${encodeURIComponent(redirectParam)}` : '/register')}
-                  className="text-[#FF9100] hover:text-[#FFA726] hover:underline font-semibold transition-colors cursor-pointer"
-                >
-                  Register here
-                </button>
-              </div>
-            </div>
-          ) : (
-            /* Classroom Code Join Mode */
-            <div className="space-y-5">
-              <div className="text-center space-y-1.5 py-1">
-                <div className="w-10 h-10 rounded-xl bg-cyan-950/40 border border-cyan-800/40 text-cyan-400 flex items-center justify-center mx-auto mb-2">
-                  <GraduationCap className="w-5 h-5" />
-                </div>
-                <h2 className="text-base font-bold text-white">Join with Classroom Code</h2>
-                <p className="text-xs text-gray-400 leading-relaxed max-w-xs mx-auto">
-                  Enter your invite code provided by your instructor or institution to join the class session or exam.
-                </p>
-              </div>
-
-              <form onSubmit={handleClassroomJoin} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-gray-300 block">Classroom / Exam Code</label>
-                  <input
+                    id="classroom-join-code"
                     type="text"
                     required
                     value={classroomCode}
                     onChange={(e) => setClassroomCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. CSE-276"
-                    className="w-full bg-[#12141e] border border-[#25283a] focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/40 rounded-xl px-4 py-3 text-base text-white tracking-widest text-center uppercase font-mono font-bold placeholder-gray-500 focus:outline-none transition-all"
+                    placeholder="E.G. CSE-276"
+                    className="w-full h-11 bg-[#0D0E12] border border-white/[0.1] focus:border-amber-400/80 focus:outline-none rounded-xl px-4 text-base text-white tracking-[0.18em] text-center uppercase font-mono font-semibold placeholder-zinc-600 transition-colors"
                     maxLength={16}
                     autoFocus
                   />
@@ -380,27 +426,32 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={!classroomCode.trim()}
-                  className="w-full py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-400 hover:to-blue-400 text-black font-bold rounded-xl transition-all shadow-md shadow-cyan-500/25 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm cursor-pointer"
+                  className="w-full h-10 px-4 bg-amber-400 hover:bg-amber-300 text-black font-semibold rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-[13.5px] cursor-pointer"
                 >
                   <span>Enter Classroom</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
-
-              <div className="text-center text-xs text-gray-400 pt-2 border-t border-[#1c1f2c]">
-                Need to access your instructor dashboard?{' '}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('signin')}
-                  className="text-cyan-400 hover:underline font-semibold transition-colors cursor-pointer"
-                >
-                  Sign in here
-                </button>
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      </main>
+
+      {/* Subtle Bottom Links */}
+      <footer className="relative z-10 w-full max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3 h-8 text-[11px] text-zinc-500 shrink-0">
+        <span>Cortex Cloud Platform</span>
+        <div className="flex items-center space-x-5">
+          <Link href="/privacy" className="hover:text-zinc-300 transition-colors">
+            Privacy
+          </Link>
+          <Link href="/terms" className="hover:text-zinc-300 transition-colors">
+            Terms
+          </Link>
+          <Link href="/security" className="hover:text-zinc-300 transition-colors">
+            Security
+          </Link>
+        </div>
+      </footer>
     </div>
   );
 }
