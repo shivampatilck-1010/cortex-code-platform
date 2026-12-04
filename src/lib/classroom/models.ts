@@ -102,6 +102,17 @@ export interface ClassroomInvite {
   status: 'active' | 'expired' | 'revoked';
 }
 
+export type AnnouncementAttachmentType = 'image' | 'pdf' | 'link';
+
+export interface AnnouncementAttachment {
+  id: string;
+  type: AnnouncementAttachmentType;
+  name: string;
+  url: string;
+  mimeType?: string;
+  sizeBytes?: number;
+}
+
 export interface Announcement {
   id: string;
   classroomId: string;
@@ -111,6 +122,7 @@ export interface Announcement {
   title: string;
   content: string;
   pinned: boolean;
+  attachments?: AnnouncementAttachment[];
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;

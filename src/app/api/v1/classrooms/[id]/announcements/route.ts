@@ -3,6 +3,7 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { Announcement } from '@/lib/classroom/models';
+import { sanitizeAnnouncementAttachments } from '@/lib/classroom/announcements';
 
 export async function GET(
   req: NextRequest,
@@ -37,11 +38,13 @@ export async function POST(
     const user = auth.context!.user;
 
     const body = await req.json();
-    const { title, content, isPinned, pinned } = body;
+    const { title, content, isPinned, pinned, attachments } = body;
 
     if (!title || !title.trim() || !content || !content.trim()) {
       return NextResponse.json({ error: 'Title and content are required' }, { status: 400 });
     }
+
+    const sanitizedAttachments = sanitizeAnnouncementAttachments(attachments);
 
     const announcement: Announcement = {
       id: `ann_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -52,6 +55,7 @@ export async function POST(
       title: title.trim(),
       content: content.trim(),
       pinned: Boolean(isPinned ?? pinned ?? false),
+      attachments: sanitizedAttachments,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };

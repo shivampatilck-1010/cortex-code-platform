@@ -64,6 +64,11 @@ import { CortexLogo } from '@/components/brand/CortexLogo';
 import { ClassroomRealtimeClient, ConnectionState } from '@/lib/classroom/realtime-client';
 import { ClassroomRealtimeEvent } from '@/lib/classroom/protocol';
 import { ResourceBranchingCard } from '@/components/classroom/ResourceBranchingCard';
+import {
+  AnnouncementAttachmentEditor,
+  AnnouncementAttachmentList,
+  LinkifiedText,
+} from '@/components/classroom/AnnouncementAttachments';
 import { TeamsTab } from '@/components/classroom/teams/TeamsTab';
 import { ExaminationsTab } from '@/components/classroom/exams/ExaminationsTab';
 import { NotificationCenter } from '@/components/classroom/NotificationCenter';
@@ -80,6 +85,7 @@ import {
   Assignment, 
   Submission, 
   Announcement, 
+  AnnouncementAttachment,
   ClassroomMessage, 
   ClassroomMember, 
   LiveClassSession, 
@@ -288,6 +294,7 @@ export default function ClassroomHubPage() {
   const [editAnnTitle, setEditAnnTitle] = useState('');
   const [editAnnContent, setEditAnnContent] = useState('');
   const [editAnnPinned, setEditAnnPinned] = useState(false);
+  const [editAnnAttachments, setEditAnnAttachments] = useState<AnnouncementAttachment[]>([]);
   const [annToDelete, setAnnToDelete] = useState<Announcement | null>(null);
 
   // Member Management State
@@ -359,6 +366,7 @@ export default function ClassroomHubPage() {
   const [newAnnTitle, setNewAnnTitle] = useState('');
   const [newAnnContent, setNewAnnContent] = useState('');
   const [newAnnPinned, setNewAnnPinned] = useState(false);
+  const [newAnnAttachments, setNewAnnAttachments] = useState<AnnouncementAttachment[]>([]);
   const [joincodeInput, setJoinCodeInput] = useState('');
   const [createClassForm, setCreateClassForm] = useState({
     name: '',
@@ -1036,6 +1044,7 @@ export default function ClassroomHubPage() {
           title: newAnnTitle,
           content: newAnnContent,
           pinned: newAnnPinned,
+          attachments: newAnnAttachments,
         }),
       });
       const data = await res.json();
@@ -1043,6 +1052,7 @@ export default function ClassroomHubPage() {
         setNewAnnTitle('');
         setNewAnnContent('');
         setNewAnnPinned(false);
+        setNewAnnAttachments([]);
         showToast('Announcement posted successfully');
       } else {
         showToast(data.error || 'Failed to post announcement');
@@ -1064,6 +1074,7 @@ export default function ClassroomHubPage() {
           title: editAnnTitle,
           content: editAnnContent,
           pinned: editAnnPinned,
+          attachments: editAnnAttachments,
         }),
       });
       const data = await res.json();
@@ -1980,6 +1991,14 @@ export default function ClassroomHubPage() {
                           onChange={(e) => setNewAnnContent(e.target.value)}
                           className="w-full min-w-0 bg-[#0A0A0A] border border-[#525252] rounded-lg px-3.5 py-2.5 text-[13px] text-white placeholder-gray-500 focus:outline-none focus:border-[#525252] resize-none"
                         />
+                        {selectedClassroom && (
+                          <AnnouncementAttachmentEditor
+                            classroomId={selectedClassroom.id}
+                            attachments={newAnnAttachments}
+                            onChange={setNewAnnAttachments}
+                            onError={(msg) => showToast(msg)}
+                          />
+                        )}
                         <div className="flex items-center justify-between">
                           {currentUserRole === 'teacher' ? (
                             <label className="flex items-center space-x-2 text-[13px] text-[#E5E5E5] cursor-pointer">
@@ -2050,6 +2069,7 @@ export default function ClassroomHubPage() {
                                       setEditAnnTitle(ann.title);
                                       setEditAnnContent(ann.content);
                                       setEditAnnPinned(ann.pinned);
+                                      setEditAnnAttachments(ann.attachments || []);
                                     }}
                                     className="p-1 rounded hover:bg-[#212121] text-[#E5E5E5] hover:text-white transition"
                                     title="Edit announcement"
@@ -2069,8 +2089,9 @@ export default function ClassroomHubPage() {
                           </div>
 
                           <p className="text-[13px] sm:text-sm text-[#E5E5E5] leading-relaxed whitespace-pre-line break-words">
-                            {ann.content}
+                            <LinkifiedText text={ann.content} />
                           </p>
+                          <AnnouncementAttachmentList attachments={ann.attachments} />
                           <div className="text-[11px] text-[#E5E5E5] pt-2.5 border-t border-[#525252] flex items-center justify-between">
                             <span>Posted by {ann.authorName} ({ann.authorRole})</span>
                           </div>
@@ -3564,6 +3585,14 @@ export default function ClassroomHubPage() {
                   className="w-full bg-[#0A0A0A] border border-[#525252] rounded-lg px-3 py-2 text-white resize-none"
                 />
               </div>
+              {selectedClassroom && (
+                <AnnouncementAttachmentEditor
+                  classroomId={selectedClassroom.id}
+                  attachments={editAnnAttachments}
+                  onChange={setEditAnnAttachments}
+                  onError={(msg) => showToast(msg)}
+                />
+              )}
               <label className="flex items-center space-x-2 text-xs text-[#E5E5E5] cursor-pointer">
                 <input
                   type="checkbox"

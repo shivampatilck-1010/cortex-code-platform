@@ -306,6 +306,7 @@ class ClassroomDatabase {
         title TEXT NOT NULL,
         content TEXT NOT NULL,
         pinned INTEGER NOT NULL DEFAULT 0,
+        attachments_json TEXT NOT NULL DEFAULT '[]',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER,
@@ -896,6 +897,7 @@ class ClassroomDatabase {
     `, 'create seb_consumed_tokens table');
     await safeAlterTable('CREATE INDEX IF NOT EXISTS idx_seb_consumed_tokens_expires ON seb_consumed_tokens(expires_at)', 'create index on seb_consumed_tokens.expires_at');
     await safeAlterTable('CREATE INDEX IF NOT EXISTS idx_seb_consumed_tokens_lookup ON seb_consumed_tokens(assessment_id, user_id)', 'create index on seb_consumed_tokens.lookup');
+    await safeAlterTable("ALTER TABLE announcements ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'", 'add attachments_json to announcements');
 
     // Backfill legacy assignment quit passwords into SHA-256 hashes and clear plaintext
     try {
@@ -1605,13 +1607,39 @@ class ClassroomDatabase {
   }
 
   // --- ANNOUNCEMENTS ---
+  private mapAnnouncement(r: any): Announcement {
+    let attachments: NonNullable<Announcement['attachments']> = [];
+    if (r.attachments_json) {
+      try {
+        const parsed = JSON.parse(r.attachments_json);
+        if (Array.isArray(parsed)) attachments = parsed;
+      } catch {
+        attachments = [];
+      }
+    }
+    return {
+      id: r.id,
+      classroomId: r.classroom_id,
+      authorId: r.author_id,
+      authorName: r.author_name,
+      authorRole: r.author_role as any,
+      title: r.title,
+      content: r.content,
+      pinned: Boolean(r.pinned),
+      attachments,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      deletedAt: r.deleted_at || undefined,
+    };
+  }
+
   async createAnnouncement(ann: Announcement): Promise<Announcement> {
     if (!(await this.getDb())) throw new Error('Database unavailable');
     const stmt = (await this.getDb()).prepare(`
       INSERT OR REPLACE INTO announcements (
         id, classroom_id, author_id, author_name, author_role,
-        title, content, pinned, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        title, content, pinned, attachments_json, created_at, updated_at, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     await stmt.run(
       ann.id,
@@ -1622,6 +1650,7 @@ class ClassroomDatabase {
       ann.title,
       ann.content,
       ann.pinned ? 1 : 0,
+      JSON.stringify(ann.attachments || []),
       ann.createdAt,
       ann.updatedAt,
       ann.deletedAt || null
@@ -1636,39 +1665,14 @@ class ClassroomDatabase {
       WHERE classroom_id = ? AND deleted_at IS NULL
       ORDER BY pinned DESC, created_at DESC
     `).all(classroomId) as any[];
-    return rows.map((r) => ({
-      id: r.id,
-      classroomId: r.classroom_id,
-      authorId: r.author_id,
-      authorName: r.author_name,
-      authorRole: r.author_role as any,
-      title: r.title,
-      content: r.content,
-      pinned: Boolean(r.pinned),
-      createdAt: r.created_at,
-      userId: r.user_id,
-      updatedAt: r.updated_at,
-      deletedAt: r.deleted_at || undefined,
-    }));
+    return rows.map((r) => this.mapAnnouncement(r));
   }
 
   async getAnnouncement(id: string): Promise<Announcement | null> {
     if (!(await this.getDb())) return null;
     const r = await (await this.getDb()).prepare('SELECT * FROM announcements WHERE id = ? AND deleted_at IS NULL').get(id) as any;
     if (!r) return null;
-    return {
-      id: r.id,
-      classroomId: r.classroom_id,
-      authorId: r.author_id,
-      authorName: r.author_name,
-      authorRole: r.author_role as any,
-      title: r.title,
-      content: r.content,
-      pinned: Boolean(r.pinned),
-      createdAt: r.created_at,
-      updatedAt: r.updated_at,
-      deletedAt: r.deleted_at || undefined,
-    };
+    return this.mapAnnouncement(r);
   }
 
   async updateAnnouncement(id: string, updates: Partial<Announcement>): Promise<Announcement | null> {

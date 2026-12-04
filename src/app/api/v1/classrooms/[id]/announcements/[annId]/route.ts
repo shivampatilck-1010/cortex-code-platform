@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
+import { sanitizeAnnouncementAttachments } from '@/lib/classroom/announcements';
 
 export async function PATCH(
   req: NextRequest,
@@ -24,6 +25,9 @@ export async function PATCH(
     if (body.title !== undefined) updates.title = body.title.trim();
     if (body.content !== undefined) updates.content = body.content.trim();
     if (body.pinned !== undefined) updates.pinned = Boolean(body.pinned);
+    if (body.attachments !== undefined) {
+      updates.attachments = sanitizeAnnouncementAttachments(body.attachments);
+    }
 
     const updated = await classroomDb.updateAnnouncement(annId, updates);
     if (!updated) {

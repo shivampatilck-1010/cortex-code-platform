@@ -1,0 +1,48 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { ClassroomAuth } from '@/lib/classroom/auth';
+import { getAssetsBucket } from '@/lib/classroom/storage';
+
+/**
+ * Streams an announcement image or PDF attachment from R2 for authorized classroom members.
+ */
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const auth = await ClassroomAuth.verifyAccess(req, id);
+    if (!auth.authorized) {
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Access denied' }, { status });
+    }
+
+    const searchParams = req.nextUrl.searchParams;
+    const key = searchParams.get('key');
+    if (!key || key.includes('..') || !key.startsWith(`classrooms/${id}/announcements/`)) {
+      return NextResponse.json({ error: 'Invalid or unauthorized attachment key' }, { status: 400 });
+    }
+
+    const bucket = getAssetsBucket();
+    const object = await bucket.get(key);
+    if (!object) {
+      return NextResponse.json({ error: 'Attachment not found' }, { status: 404 });
+    }
+
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set('etag', object.httpEtag);
+    headers.set('cache-control', 'private, max-age=3600');
+
+    const filename = key.split('/').pop() || 'attachment';
+    const disposition = searchParams.get('download') === '1' ? 'attachment' : 'inline';
+    headers.set('content-disposition', `${disposition}; filename="${filename.replace(/"/g, '')}"`);
+
+    return new NextResponse(object.body, { headers });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || 'Failed to fetch announcement attachment' },
+      { status: 500 }
+    );
+  }
+}
