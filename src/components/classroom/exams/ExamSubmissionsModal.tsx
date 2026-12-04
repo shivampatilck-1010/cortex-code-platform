@@ -122,48 +122,53 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-[#0b0c0e] border border-[#262830] rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 cortex-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden cortex-modal-surface">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[#22242b] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            {activeGradingSession ? (
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            {activeGradingSession && (
               <button
+                type="button"
                 onClick={() => { setActiveGradingSession(null); setGradingDetails(null); }}
-                className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition mr-1 flex items-center gap-1 text-xs"
+                className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-300 hover:text-zinc-100 transition-colors flex items-center gap-1.5 text-xs"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back to list</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back</span>
               </button>
-            ) : (
-              <div className="p-2 rounded-lg bg-blue-500/10 border border-blue-500/30 text-blue-400">
-                <Users className="w-5 h-5" />
-              </div>
             )}
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-white">
-                {activeGradingSession ? `Grading: ${activeGradingSession.userName || 'Student'} (Attempt #${activeGradingSession.attemptNumber})` : 'Student Submissions & Integrity Audit'}
+              <h2 className="text-[15px] font-semibold text-zinc-100">
+                {activeGradingSession ? `${activeGradingSession.userName || 'Student'} · Attempt #${activeGradingSession.attemptNumber}` : 'Submissions'}
               </h2>
-              <p className="text-xs text-gray-400">
-                {activeGradingSession ? `Status: ${activeGradingSession.status}` : `Total Attempts Recorded: ${(submissions?.length ?? 0)}`}
+              <p className="text-xs text-zinc-400 tabular-nums mt-0.5">
+                {activeGradingSession ? `Status: ${activeGradingSession.status}` : `${(submissions?.length ?? 0)} ${(submissions?.length ?? 0) === 1 ? 'attempt' : 'attempts'} recorded`}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {!activeGradingSession && (
               <button
+                type="button"
                 onClick={fetchSubmissions}
-                className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition"
+                className="h-8 w-8 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors"
                 title="Refresh submissions"
               >
-                <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               </button>
             )}
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition"
+              aria-label="Close"
+              className="h-8 w-8 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>

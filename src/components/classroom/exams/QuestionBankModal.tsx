@@ -352,79 +352,77 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-[#0b0c0e] border border-[#262830] rounded-2xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 cortex-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden cortex-modal-surface">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[#22242b] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100]">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                {pickerMode ? 'Import from Reusable Question Bank' : 'Cortex Reusable Question Bank'}
-                <span className="text-xs text-gray-400 font-normal">({(questions?.length ?? 0)} items)</span>
-              </h2>
-              <p className="text-xs text-gray-400">
-                {pickerMode
-                  ? 'Select questions to snapshot immutably into your examination'
-                  : 'Independent repository of categorized assessment items with immutable snapshotting'}
-              </p>
-            </div>
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[15px] font-semibold text-zinc-100">
+              {pickerMode ? 'Import from Question Bank' : 'Question Bank'}
+              <span className="text-xs font-normal text-zinc-500 ml-2 tabular-nums">
+                {(questions?.length ?? 0)} items
+              </span>
+            </h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              {pickerMode
+                ? 'Imported questions are copied into this exam independently.'
+                : 'Reusable question library across examinations.'}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={fetchQuestions}
               disabled={isLoading}
-              className="p-1.5 rounded-lg bg-[#16171c] hover:bg-[#20222a] text-gray-400 hover:text-white border border-[#2a2d36] transition"
-              title="Refresh question bank"
+              className="h-8 w-8 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] text-zinc-400 hover:text-zinc-100 border border-white/[0.08] flex items-center justify-center transition-colors"
+              title="Refresh"
             >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             {!isFormOpen && (
               <button
+                type="button"
                 onClick={() => {
                   resetForm();
                   setIsFormOpen(true);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#FF9100] hover:bg-[#e07f00] text-black text-xs font-bold font-heading flex items-center gap-1.5 transition active:scale-95"
+                className="h-8 px-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Create Bank Question</span>
+                <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
+                <span>New Question</span>
               </button>
             )}
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition"
+              aria-label="Close"
+              className="h-8 w-8 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {error && (
-            <div className="p-3 bg-red-950/40 border border-red-800 text-red-200 text-xs rounded-lg flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <div className="px-3.5 py-2.5 bg-rose-950/30 border border-rose-500/30 text-rose-200 text-xs rounded-lg flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{error}</span>
             </div>
           )}
 
           {successMessage && (
-            <div className="p-3 bg-emerald-950/50 border border-emerald-800 text-emerald-200 text-xs rounded-lg flex items-center gap-2">
+            <div className="px-3.5 py-2.5 bg-emerald-950/30 border border-emerald-500/30 text-emerald-200 text-xs rounded-lg flex items-center gap-2">
               <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
               <span>{successMessage}</span>
             </div>
           )}
-
-          {/* Immutability Banner */}
-          <div className="p-3 bg-blue-950/20 border border-blue-900/40 rounded-xl text-xs text-blue-300 flex items-start gap-2.5">
-            <Layers className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="text-white">Immutable Snapshots:</strong> Importing a question into an examination creates a self-contained copy. Modifying or deleting questions in the Question Bank will never mutate active examinations or invalidate historical student submissions.
-            </p>
-          </div>
 
           {/* Authoring Form */}
           {isFormOpen && (
@@ -732,66 +730,58 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
           )}
 
           {/* Filters Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-[#121318] p-3 rounded-xl border border-[#22242c]">
-            <div className="col-span-2 relative">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
+          <div className="flex flex-wrap items-center gap-2 bg-[#101114] p-2.5 rounded-xl border border-white/[0.08]">
+            <div className="flex-1 min-w-[200px] relative">
+              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-2" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search prompt, subject, or topic..."
-                className="w-full bg-[#181a20] border border-[#2c2f3a] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF9100]"
+                placeholder="Search question, subject, or topic..."
+                className="w-full h-8 bg-[#16181e] border border-white/[0.08] rounded-lg pl-8 pr-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]"
               />
             </div>
-            <div>
-              <select
-                value={selectedSubject}
-                onChange={(e) => setSelectedSubject(e.target.value)}
-                className="w-full bg-[#181a20] border border-[#2c2f3a] rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF9100]"
-              >
-                <option value="all">All Subjects</option>
-                {uniqueSubjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <select
-                value={selectedDifficulty}
-                onChange={(e) => setSelectedDifficulty(e.target.value)}
-                className="w-full bg-[#181a20] border border-[#2c2f3a] rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF9100]"
-              >
-                <option value="all">All Difficulties</option>
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
-            </div>
-            <div>
-              <select
-                value={selectedType}
-                onChange={(e) => setSelectedType(e.target.value)}
-                className="w-full bg-[#181a20] border border-[#2c2f3a] rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF9100]"
-              >
-                <option value="all">All Question Types</option>
-                <option value="mcq_single">Single MCQ</option>
-                <option value="mcq_multiple">Multi Response</option>
-                <option value="true_false">True/False</option>
-                <option value="short_answer">Short Answer</option>
-                <option value="programming">Programming</option>
-              </select>
-            </div>
-            <div className="flex items-center justify-end">
-              <label className="flex items-center gap-1.5 text-[11px] text-gray-400 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeArchived}
-                  onChange={(e) => setIncludeArchived(e.target.checked)}
-                  className="accent-[#FF9100]"
-                />
-                <span>Archived</span>
-              </label>
-            </div>
+            <select
+              value={selectedSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              className="h-8 bg-[#16181e] border border-white/[0.08] rounded-lg px-2.5 text-xs text-zinc-200 focus:outline-none focus:border-white/[0.2]"
+            >
+              <option value="all">All Subjects</option>
+              {uniqueSubjects.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              value={selectedDifficulty}
+              onChange={(e) => setSelectedDifficulty(e.target.value)}
+              className="h-8 bg-[#16181e] border border-white/[0.08] rounded-lg px-2.5 text-xs text-zinc-200 focus:outline-none focus:border-white/[0.2]"
+            >
+              <option value="all">All Difficulties</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+            <select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              className="h-8 bg-[#16181e] border border-white/[0.08] rounded-lg px-2.5 text-xs text-zinc-200 focus:outline-none focus:border-white/[0.2]"
+            >
+              <option value="all">All Types</option>
+              <option value="mcq_single">Single choice</option>
+              <option value="mcq_multiple">Multiple select</option>
+              <option value="true_false">True / False</option>
+              <option value="short_answer">Short answer</option>
+              <option value="programming">Coding</option>
+            </select>
+            <label className="flex items-center gap-1.5 px-2 text-xs text-zinc-400 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={includeArchived}
+                onChange={(e) => setIncludeArchived(e.target.checked)}
+                className="accent-amber-400"
+              />
+              <span>Archived</span>
+            </label>
           </div>
 
           {/* Question List */}
@@ -815,123 +805,116 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
             </div>
           )}
 
-          <div className="space-y-3">
-            {questions.map((item) => (
-              <div
-                key={item.id}
-                className={`p-4 bg-[#121318] border rounded-xl transition space-y-2.5 ${
-                  item.isArchived ? 'border-gray-800 opacity-60' : 'border-[#22242c] hover:border-[#353844]'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/40 uppercase tracking-wider">
-                      {item.questionType.replace('_', ' ')}
-                    </span>
-                    <span className="text-[10px] font-semibold text-gray-300 bg-[#1a1c22] px-2 py-0.5 rounded border border-[#2b2d36]">
-                      {item.subject} &bull; {item.topic}
-                    </span>
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded uppercase ${
-                        item.difficulty === 'easy'
-                          ? 'text-emerald-400 bg-emerald-950/40 border border-emerald-800/50'
-                          : item.difficulty === 'medium'
-                          ? 'text-amber-400 bg-amber-950/40 border border-amber-800/50'
-                          : 'text-rose-400 bg-rose-950/40 border border-rose-800/50'
-                      }`}
-                    >
-                      {item.difficulty}
-                    </span>
-                    <span className="text-[10px] text-gray-400 font-semibold">{item.defaultPoints} pts</span>
-                    {item.isArchived && (
-                      <span className="text-[9px] bg-red-950/50 text-red-300 px-1.5 py-0.5 rounded border border-red-800">
-                        Archived
+          {/* Clean Question Bank List */}
+          {questions.length > 0 && (
+            <div className="bg-[#101114] border border-white/[0.08] rounded-xl divide-y divide-white/[0.06] overflow-hidden">
+              {questions.map((item) => (
+                <div
+                  key={item.id}
+                  className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors group ${
+                    item.isArchived ? 'opacity-55' : 'hover:bg-white/[0.02]'
+                  }`}
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <p className="text-[13.5px] font-medium text-zinc-100 leading-snug line-clamp-2">
+                      {item.promptText}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400 tabular-nums">
+                      <span>{item.questionType.replace('_', ' ')}</span>
+                      <span className="text-zinc-600">·</span>
+                      <span>
+                        {item.subject} / {item.topic}
                       </span>
-                    )}
+                      <span className="text-zinc-600">·</span>
+                      <span
+                        className={
+                          item.difficulty === 'easy'
+                            ? 'text-emerald-400'
+                            : item.difficulty === 'medium'
+                              ? 'text-amber-300'
+                              : 'text-rose-400'
+                        }
+                      >
+                        {item.difficulty}
+                      </span>
+                      <span className="text-zinc-600">·</span>
+                      <span>{item.defaultPoints} pts</span>
+                      {item.isArchived && (
+                        <>
+                          <span className="text-zinc-600">·</span>
+                          <span className="text-rose-400">Archived</span>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   {/* Actions */}
                   <div className="flex items-center gap-1.5 shrink-0">
                     {pickerMode ? (
                       <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1">
-                          <label className="text-[10px] text-gray-400">Pts:</label>
-                          <input
-                            type="number"
-                            min="0.5"
-                            step="0.5"
-                            defaultValue={item.defaultPoints}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value) || item.defaultPoints;
-                              setPointsOverrides((prev) => ({ ...prev, [item.id]: val }));
-                            }}
-                            className="w-14 bg-[#181a20] border border-[#2c2f3a] rounded px-1.5 py-1 text-xs text-white text-center"
-                          />
-                        </div>
+                        <input
+                          type="number"
+                          min="0.5"
+                          step="0.5"
+                          aria-label="Points override"
+                          defaultValue={item.defaultPoints}
+                          onChange={(e) => {
+                            const val = parseFloat(e.target.value) || item.defaultPoints;
+                            setPointsOverrides((prev) => ({ ...prev, [item.id]: val }));
+                          }}
+                          className="w-14 h-8 bg-[#16181e] border border-white/[0.08] rounded-lg px-2 text-xs text-zinc-100 text-center tabular-nums focus:outline-none focus:border-white/[0.2]"
+                        />
                         <button
+                          type="button"
                           onClick={() => handleImport(item)}
                           disabled={importingId === item.id}
-                          className="px-3 py-1 rounded-lg bg-[#FF9100] hover:bg-[#e07f00] text-black text-xs font-bold font-heading flex items-center gap-1 transition active:scale-95 disabled:opacity-50"
+                          className="h-8 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold flex items-center gap-1 transition-colors disabled:opacity-50"
                         >
                           <ArrowRight className="w-3.5 h-3.5" />
-                          <span>{importingId === item.id ? 'Importing...' : 'Import to Exam'}</span>
+                          <span>{importingId === item.id ? 'Adding...' : 'Import'}</span>
                         </button>
                       </div>
                     ) : (
-                      <>
+                      <div className="flex items-center gap-1 opacity-65 group-hover:opacity-100 transition-opacity">
                         <button
+                          type="button"
                           onClick={() => openEditForm(item)}
-                          className="p-1.5 rounded-lg hover:bg-[#1f212a] text-gray-400 hover:text-white transition"
-                          title="Edit Question"
+                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                          title="Edit"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDuplicate(item.id)}
-                          className="p-1.5 rounded-lg hover:bg-[#1f212a] text-gray-400 hover:text-white transition"
-                          title="Duplicate Question"
+                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                          title="Duplicate"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleArchive(item.id)}
-                          className="p-1.5 rounded-lg hover:bg-[#1f212a] text-gray-400 hover:text-white transition"
-                          title="Archive Question"
+                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                          title="Archive"
                         >
                           <Archive className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleHardDelete(item.id)}
-                          className="p-1.5 rounded-lg hover:bg-rose-950/60 text-gray-400 hover:text-rose-400 transition"
-                          title="Delete Permanently"
+                          className="p-1.5 rounded-lg hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition-colors"
+                          title="Delete permanently"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      </>
+                      </div>
                     )}
                   </div>
                 </div>
-
-                {/* Prompt Excerpt */}
-                <p className="text-xs text-gray-200 leading-relaxed font-sans">{item.promptText}</p>
-
-                {/* Tags */}
-                {item.tags && item.tags.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1 pt-1">
-                    {item.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="text-[10px] text-gray-400 bg-black/40 px-2 py-0.5 rounded border border-[#22242c] flex items-center gap-1"
-                      >
-                        <Tag className="w-2.5 h-2.5 text-gray-500" />
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

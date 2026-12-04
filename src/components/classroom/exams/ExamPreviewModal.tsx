@@ -40,15 +40,26 @@ export function ExamPreviewModal({ classroomId, examId, onClose }: ExamPreviewMo
   const currentQ = questions[activeQuestionIndex];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-[#0b0c0e] border border-[#262830] rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
-        {/* Preview Banner */}
-        <div className="px-4 py-2 bg-[#FF9100]/20 border-b border-[#FF9100]/30 text-[#FF9100] text-xs font-semibold flex items-center justify-between">
-          <span className="flex items-center gap-1.5">
-            <Eye className="w-4 h-4" />
-            Teacher Mode: Student View Simulation (Sensitive answers & hidden tests are redacted)
-          </span>
-          <button onClick={onClose} className="hover:text-white">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 cortex-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden cortex-modal-surface">
+        {/* Clean Preview Header */}
+        <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <Eye className="w-4 h-4 text-zinc-400" />
+            <span className="text-sm font-semibold text-zinc-100">Student Preview</span>
+            <span className="text-xs text-zinc-500">Answers and hidden tests are hidden</span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="h-8 w-8 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

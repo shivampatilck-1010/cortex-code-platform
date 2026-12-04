@@ -277,54 +277,56 @@ export function ExamSectionsBranchingModal({
   const selectedSourceQ = questions.find((q) => q.id === ruleSourceQuestionId);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#0f1013] border border-[#262830] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 cortex-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden cortex-modal-surface">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[#22242b] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100]">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
-                Sections & Conditional Branching Engine
-              </h2>
-              <p className="text-xs text-gray-400">
-                Partition assessment into distinct sections and route students adaptively based on responses.
-              </p>
-            </div>
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+          <div>
+            <h2 className="text-[15px] font-semibold text-zinc-100">Sections &amp; Branching</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Organize {exam.title} into sections and optional adaptive routing.
+            </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-[#1a1c22] text-gray-400 hover:text-white transition"
+            aria-label="Close"
+            className="h-8 w-8 rounded-lg hover:bg-white/[0.06] text-zinc-400 hover:text-zinc-100 flex items-center justify-center transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 px-6 pt-3 border-b border-[#1f2128] bg-[#0c0d10]">
+        <div className="flex items-center gap-1 px-6 pt-2 border-b border-white/[0.08] bg-[#090a0c]">
           <button
+            type="button"
             onClick={() => setActiveTab('sections')}
-            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition flex items-center gap-1.5 border-b-2 ${
+            className={`px-3.5 py-2.5 text-xs font-medium transition-colors flex items-center gap-1.5 border-b-2 ${
               activeTab === 'sections'
-                ? 'border-[#FF9100] text-[#FF9100] bg-[#16171c]'
-                : 'border-transparent text-gray-400 hover:text-white'
+                ? 'border-amber-400 text-amber-400 font-semibold'
+                : 'border-transparent text-zinc-400 hover:text-zinc-100'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            Examination Sections ({(sections?.length ?? 0)})
+            Sections ({(sections?.length ?? 0)})
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('branching')}
-            className={`px-4 py-2 text-xs font-semibold rounded-t-lg transition flex items-center gap-1.5 border-b-2 ${
+            className={`px-3.5 py-2.5 text-xs font-medium transition-colors flex items-center gap-1.5 border-b-2 ${
               activeTab === 'branching'
-                ? 'border-[#FF9100] text-[#FF9100] bg-[#16171c]'
-                : 'border-transparent text-gray-400 hover:text-white'
+                ? 'border-amber-400 text-amber-400 font-semibold'
+                : 'border-transparent text-zinc-400 hover:text-zinc-100'
             }`}
           >
             <GitBranch className="w-3.5 h-3.5" />
-            Conditional Routing Rules ({(branchingRules?.length ?? 0)})
+            Branching Rules ({(branchingRules?.length ?? 0)})
           </button>
         </div>
 

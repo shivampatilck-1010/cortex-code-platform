@@ -589,5 +589,33 @@ html.cortex-theme-snap *::after {
   }
 }
 
+.cortex-modal-backdrop {
+  animation: cortexModalBackdrop 160ms var(--ease-out) both;
+}
+
+.cortex-modal-surface {
+  animation: cortexModalSurface 200ms var(--ease-out) both;
+}
+
+@keyframes cortexModalBackdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cortexModalSurface {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 
 
