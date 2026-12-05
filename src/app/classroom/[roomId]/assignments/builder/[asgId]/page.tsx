@@ -358,11 +358,13 @@ export default function AssignmentBuilderPage({
 
     if (params) {
       if (typeof (params as any)?.then === 'function') {
-        (params as Promise<{ roomId: string; asgId: string }>).then(p => {
-          handleParams(p);
-        }).catch(() => {
-          handleParams({});
-        });
+        Promise.resolve(params as Promise<{ roomId: string; asgId: string }>)
+          .then((p) => {
+            handleParams(p);
+          })
+          .catch(() => {
+            handleParams({});
+          });
       } else {
         handleParams(params as any);
       }

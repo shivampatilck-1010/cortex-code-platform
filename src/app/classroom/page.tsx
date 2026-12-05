@@ -2736,9 +2736,9 @@ export default function ClassroomHubPage() {
                 <div className="bg-[#0A0A0A]/90 backdrop-blur border border-[#262626] rounded-xl overflow-hidden shadow-sm">
                   {/* Table Column Headers */}
                   <div className="flex items-center justify-between px-5 py-3 border-b border-[#262626] text-[11px] font-bold text-zinc-400 uppercase tracking-wider bg-[#0f0f11]">
-                    <div className="flex items-center space-x-4">
-                      <span className="w-6 text-center">Status</span>
-                      <span>Question & Description</span>
+                    <div className="flex items-center gap-4 min-w-0">
+                      <span className="w-12 shrink-0 text-center">Status</span>
+                      <span className="truncate">Question & Description</span>
                     </div>
                     <div className="flex items-center space-x-6 sm:space-x-8">
                       <span>Difficulty</span>
@@ -2783,9 +2783,9 @@ export default function ClassroomHubPage() {
                             className="group flex items-center justify-between px-5 py-3.5 border-b border-[#1e1e1e] last:border-b-0 hover:bg-[#121316] transition-colors duration-150 cursor-pointer hover:border-l-4 hover:border-l-emerald-500"
                           >
                             {/* Left: Status + Title & Description */}
-                            <div className="flex items-center space-x-4 min-w-0 pr-4 flex-1">
+                            <div className="flex items-center gap-4 min-w-0 pr-4 flex-1">
                               {/* Status Icon */}
-                              <div className="w-6 flex items-center justify-center shrink-0">
+                              <div className="w-12 flex items-center justify-center shrink-0">
                                 {isSolved ? (
                                   <span title="Solved">
                                     <CheckCircle2 className="w-4 h-4 text-emerald-400 fill-emerald-500/20" />

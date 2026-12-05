@@ -62,10 +62,12 @@ export default function SolveAssignmentPage({
 
     if (params) {
       if (typeof (params as any)?.then === 'function') {
-        (params as Promise<{ roomId: string; asgId: string }>).then(p => {
-          if (p?.roomId) setRoomId(p.roomId);
-          if (p?.asgId) setAsgId(p.asgId);
-        }).catch(() => {});
+        Promise.resolve(params as Promise<{ roomId: string; asgId: string }>)
+          .then((p) => {
+            if (p?.roomId) setRoomId(p.roomId);
+            if (p?.asgId) setAsgId(p.asgId);
+          })
+          .catch(() => {});
       } else {
         const p = params as any;
         if (p?.roomId) setRoomId(p.roomId);
