@@ -2,6 +2,8 @@ import { SUPPORTED_LANGUAGES, getLanguageConfig } from '@/config/languages';
 import { env } from '@/config/env';
 import { ExecutionRequest, ExecutionResult, DiagnosticError, TestCase, BenchmarkMetrics } from './types';
 import { parseDiagnostics } from './diagnostics-parser';
+import { traceCppProgram } from '../visualization/cpp-tracer';
+import { resolveMainFile } from './path-sanitizer';
 
 export { parseDiagnostics };
 
@@ -35,7 +37,38 @@ export async function executeInCloudSandbox(req: ExecutionRequest): Promise<Exec
     const executionTimeMs = Date.now() - startTime;
 
     if (!response.ok) {
-      const errText = await response.text();
+      const errText = typeof response.text === 'function' ? await response.text() : '';
+      if (response.status === 503 && (langConfig.id === 'c' || langConfig.id === 'cpp')) {
+        const mainFile = resolveMainFile(req.files, req.entrypoint, langConfig);
+        const source = mainFile?.content ?? '';
+        if (source.trim().length > 0) {
+          try {
+            const traceSession = traceCppProgram(
+              source,
+              langConfig.id as 'c' | 'cpp',
+              req.stdin || '',
+              mainFile?.name
+            );
+            if (traceSession.status === 'success') {
+              return {
+                status: 'success',
+                exitCode: 0,
+                stdout: (traceSession.stdout || '').replace(/\r\n/g, '\n'),
+                stderr: (traceSession.stderr || '').replace(/\r\n/g, '\n'),
+                executionTimeMs: Date.now() - startTime,
+                memoryUsageMb: 1,
+                diagnostics: [],
+                timestamp: new Date().toISOString(),
+                provider: 'wasm_local',
+                stdin: req.stdin || '',
+              };
+            }
+          } catch {
+            // Fall through to standard 503 error response if local tracer fails
+          }
+        }
+      }
+
       return {
         status: 'runtime_error',
         exitCode: 1,

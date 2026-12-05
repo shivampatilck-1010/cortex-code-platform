@@ -37,7 +37,9 @@ import {
 import {
   CHAT_MODEL_ID,
   createChatWorkerController,
+  DEFAULT_CHAT_MAX_NEW_TOKENS,
   IDLE_DISPOSE_MS,
+  MAX_CHAT_MAX_NEW_TOKENS,
   type ChatPipelineLike,
   type ChatWorkerRequest,
   type ChatWorkerResponse,
@@ -627,6 +629,8 @@ export async function runLocalAiAssistantSuite(
   try {
     harness.assertEquals(IDLE_DISPOSE_MS, 10 * 60 * 1000, 'Idle disposal timeout must be 10 minutes');
     harness.assertEquals(CHAT_MODEL_ID, 'onnx-community/Qwen3.5-2B-ONNX', 'CHAT_MODEL_ID matches');
+    harness.assertEquals(DEFAULT_CHAT_MAX_NEW_TOKENS, 1024, 'DEFAULT_CHAT_MAX_NEW_TOKENS is 1024');
+    harness.assertEquals(MAX_CHAT_MAX_NEW_TOKENS, 2048, 'MAX_CHAT_MAX_NEW_TOKENS is 2048');
 
     const emitted: ChatWorkerResponse[] = [];
     let createPipelineCalls = 0;
@@ -637,6 +641,7 @@ export async function runLocalAiAssistantSuite(
       messages: Array<{ role: string; content: string }>;
       max_new_tokens: number;
       do_sample: boolean;
+      use_cache?: boolean;
     }> = [];
 
     let nextTimerId = 1;
@@ -648,6 +653,7 @@ export async function runLocalAiAssistantSuite(
         options: {
           max_new_tokens: number;
           do_sample: boolean;
+          use_cache?: boolean;
           streamer: unknown;
           stopping_criteria: StoppingCriteriaLike[];
         }
@@ -656,6 +662,7 @@ export async function runLocalAiAssistantSuite(
           messages,
           max_new_tokens: options.max_new_tokens,
           do_sample: options.do_sample,
+          use_cache: options.use_cache,
         });
         const streamer = options.streamer as { emit: (tok: string) => void };
         streamer.emit('def ');
@@ -720,14 +727,41 @@ export async function runLocalAiAssistantSuite(
 
     harness.assertEquals(createPipelineCalls, 1, 'First generate lazily loads pipeline');
     harness.assertEquals(streamerConfigs[0]?.skip_prompt, true, 'TextStreamer uses skip_prompt: true');
-    harness.assertEquals(generateCalls[0]?.max_new_tokens, 4096, 'Chat generate uses max_new_tokens: 4096');
+    harness.assertEquals(generateCalls[0]?.max_new_tokens, 1024, 'Chat generate defaults to max_new_tokens: 1024');
     harness.assertEquals(generateCalls[0]?.do_sample, false, 'Chat generate uses do_sample: false');
+    harness.assertEquals(generateCalls[0]?.use_cache, true, 'Chat generate passes use_cache: true');
     harness.assertEquals(
-      emitted.filter((m) => m.type === 'token').map((m) => (m.type === 'token' ? m.token : '')).join(''),
+      emitted.filter((m) => m.type === 'token' && m.requestId === 1).map((m) => (m.type === 'token' ? m.token : '')).join(''),
       'def hi(): pass',
       'Streams tokens in order'
     );
     harness.assert(emitted.some((m) => m.type === 'done' && m.requestId === 1), 'Posts done after generation');
+
+    // Per-request maxNewTokens override and clamping to MAX_CHAT_MAX_NEW_TOKENS (2048)
+    await controller.handleMessage({
+      type: 'generate',
+      requestId: 101,
+      messages: [{ role: 'user', content: 'medium response' }],
+      maxNewTokens: 1500,
+    });
+    harness.assertEquals(generateCalls[1]?.max_new_tokens, 1500, 'Chat generate honors valid per-request maxNewTokens: 1500');
+    harness.assertEquals(generateCalls[1]?.use_cache, true, 'Chat generate keeps use_cache: true on override');
+
+    await controller.handleMessage({
+      type: 'generate',
+      requestId: 102,
+      messages: [{ role: 'user', content: 'clamped response' }],
+      maxNewTokens: 4096,
+    });
+    harness.assertEquals(generateCalls[2]?.max_new_tokens, 2048, 'Chat generate clamps oversized maxNewTokens (4096 -> 2048)');
+
+    await controller.handleMessage({
+      type: 'generate',
+      requestId: 103,
+      messages: [{ role: 'user', content: 'invalid maxNewTokens fallback' }],
+      maxNewTokens: -5,
+    });
+    harness.assertEquals(generateCalls[3]?.max_new_tokens, 1024, 'Invalid maxNewTokens falls back to 1024');
 
     // Verify 10-minute idle timer scheduled and triggers pipeline.dispose()
     const timerEntries = Array.from(scheduledTimers.values());
@@ -936,8 +970,12 @@ export async function runLocalAiAssistantSuite(
       'LocalChatClient tracks active modelId from ready event'
     );
 
-    // Stop flow
+    // Immediate Stop flow: stop() synchronously resets state, resolves generate(), posts stop, and ignores late events
     const stopTokens: string[] = [];
+    const seenGeneratingStates: boolean[] = [];
+    const unsubStop = client.subscribe((snap) => {
+      seenGeneratingStates.push(snap.isGenerating);
+    });
     const genStopPromise = client.generate(
       [{ role: 'user', content: 'Long generation' }],
       (t) => stopTokens.push(t)
@@ -949,12 +987,54 @@ export async function runLocalAiAssistantSuite(
     if (genMsg && genMsg.type === 'generate') {
       mock.emit({ type: 'token', requestId: genMsg.requestId, token: 'part1 ' });
       client.stop();
+
+      // Synchronously after stop(), BEFORE worker posts done:
+      harness.assertEquals(client.getSnapshot().isGenerating, false, 'LocalChatClient.stop() immediately sets isGenerating to false');
+      harness.assertEquals(seenGeneratingStates[seenGeneratingStates.length - 1], false, 'LocalChatClient.stop() emits updated snapshot immediately');
       harness.assert(mock.posted.some((m) => m.type === 'stop'), 'LocalChatClient.stop() posts stop to worker');
-      mock.emit({ type: 'done', requestId: genMsg.requestId });
+
+      // generate() promise resolves cleanly without waiting for worker done
       await genStopPromise;
+
+      // Late token, done, and error events for the stopped requestId must be completely ignored
+      mock.emit({ type: 'token', requestId: genMsg.requestId, token: 'LATE_TOKEN' });
+      mock.emit({ type: 'done', requestId: genMsg.requestId });
+      mock.emit({ type: 'error', requestId: genMsg.requestId, error: 'late worker abort' });
     }
-    harness.assertEquals(stopTokens.join(''), 'part1 ', 'Preserves tokens emitted before stop');
-    harness.assertEquals(client.getSnapshot().isGenerating, false, 'isGenerating resets to false on done');
+    unsubStop();
+    harness.assertEquals(stopTokens.join(''), 'part1 ', 'Preserves pre-stop tokens and ignores late tokens after stop()');
+    harness.assertEquals(client.getSnapshot().isGenerating, false, 'isGenerating remains false after late done/error');
+    harness.assertEquals(client.getSnapshot().error, null, 'Late error for stopped requestId does not set client error');
+    harness.assertEquals(client.getSnapshot().status, 'ready', 'Late error for stopped requestId preserves ready status');
+
+    // Rapid restart: generate() immediately after stop() before worker finishes cancelling old request
+    const rapidTokensA: string[] = [];
+    const rapidTokensB: string[] = [];
+    const genRapidA = client.generate([{ role: 'user', content: 'Rapid A' }], (t) => rapidTokensA.push(t));
+    const rapidMsgA = mock.posted.filter((m): m is Extract<ChatWorkerRequest, { type: 'generate' }> => m.type === 'generate').at(-1)!;
+    mock.emit({ type: 'token', requestId: rapidMsgA.requestId, token: 'A1 ' });
+    client.stop();
+    await genRapidA;
+
+    const genRapidB = client.generate([{ role: 'user', content: 'Rapid B' }], (t) => rapidTokensB.push(t));
+    const rapidMsgB = mock.posted.filter((m): m is Extract<ChatWorkerRequest, { type: 'generate' }> => m.type === 'generate').at(-1)!;
+    harness.assert(rapidMsgB.requestId > rapidMsgA.requestId, 'Immediate generate() after stop() allocates a strictly greater requestId');
+    harness.assertEquals(client.getSnapshot().isGenerating, true, 'New generate() after stop() sets isGenerating to true');
+
+    // Late events for stopped request A must not disturb active request B
+    mock.emit({ type: 'token', requestId: rapidMsgA.requestId, token: 'STALE_A2' });
+    mock.emit({ type: 'error', requestId: rapidMsgA.requestId, error: 'stale A error' });
+    mock.emit({ type: 'done', requestId: rapidMsgA.requestId });
+    harness.assertEquals(client.getSnapshot().isGenerating, true, 'Late events for stopped request A keep request B isGenerating true');
+    harness.assertEquals(client.getSnapshot().error, null, 'Late error for stopped request A does not clobber request B');
+    harness.assertEquals(rapidTokensB.join(''), '', 'Late token for stopped request A does not leak into request B');
+
+    mock.emit({ type: 'token', requestId: rapidMsgB.requestId, token: 'B1' });
+    mock.emit({ type: 'done', requestId: rapidMsgB.requestId });
+    await genRapidB;
+    harness.assertEquals(rapidTokensA.join(''), 'A1 ', 'Request A received only pre-stop tokens');
+    harness.assertEquals(rapidTokensB.join(''), 'B1', 'Request B received only its own tokens');
+    harness.assertEquals(client.getSnapshot().isGenerating, false, 'Request B completion clears isGenerating');
 
     // Worker error event rejects active generation & allows retry
     const errChatMock = createMockChatWorker();
@@ -1211,6 +1291,9 @@ export async function runLocalAiAssistantSuite(
     const chatWorkerSrc = fs.readFileSync(path.join(projectRoot, 'src/lib/ai/workers/chat.worker.ts'), 'utf8');
     harness.assertIncludes(chatWorkerSrc, 'configureOnnxWasmCdn', 'chat.worker.ts imports/uses configureOnnxWasmCdn');
     harness.assertIncludes(chatWorkerSrc, 'configureWasmCdn()', 'chat.worker.ts invokes configureWasmCdn() before pipeline()');
+    harness.assertIncludes(chatWorkerSrc, 'DEFAULT_CHAT_MAX_NEW_TOKENS = 1024', 'chat.worker.ts sets DEFAULT_CHAT_MAX_NEW_TOKENS = 1024');
+    harness.assertIncludes(chatWorkerSrc, 'MAX_CHAT_MAX_NEW_TOKENS = 2048', 'chat.worker.ts sets MAX_CHAT_MAX_NEW_TOKENS = 2048');
+    harness.assertIncludes(chatWorkerSrc, 'use_cache: true', 'chat.worker.ts passes use_cache: true');
 
     const inlineWorkerSrc = fs.readFileSync(path.join(projectRoot, 'src/lib/ai/workers/inline.worker.ts'), 'utf8');
     harness.assertIncludes(inlineWorkerSrc, 'configureOnnxWasmCdn', 'inline.worker.ts imports/uses configureOnnxWasmCdn');
@@ -1382,6 +1465,15 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(panelSrc, "'WebGPU'", 'Hardware badge supports WebGPU label');
     harness.assertIncludes(panelSrc, "'CPU (WASM)'", 'Hardware badge supports CPU (WASM) label');
     harness.assertIncludes(panelSrc, 'data-testid="assistant-stop-btn"', 'Assistant panel renders Stop button');
+    harness.assertIncludes(panelSrc, 'chatState.isGenerating || isPendingGeneration', 'Stop button renders during both isGenerating and isPendingGeneration');
+    harness.assertIncludes(panelSrc, 'handleStopGeneration', 'Assistant panel defines handleStopGeneration');
+    harness.assertIncludes(panelSrc, "modelCoordinator.cancelGeneration('chat')", 'handleStopGeneration cancels active chat generation on modelCoordinator');
+    harness.assertIncludes(panelSrc, 'isCancelledRef', 'Assistant panel tracks cancellation via isCancelledRef');
+    harness.assertIncludes(panelSrc, 'activePromptRunIdRef', 'Assistant panel tracks prompt run IDs via activePromptRunIdRef');
+    harness.assertIncludes(panelSrc, "Generation stopped.", 'Assistant panel finalizes empty stopped streaming bubble to Generation stopped.');
+    harness.assertIncludes(panelSrc, 'MAX_ASSISTANT_FILE_CONTEXT_CHARS = 3500', 'Assistant panel bounds file context to 3500 chars');
+    harness.assertIncludes(panelSrc, 'export function boundCodeContext', 'Assistant panel exports boundCodeContext');
+    harness.assertIncludes(panelSrc, 'maxHistoryChars = 2400', 'Assistant panel defaults maxHistoryChars to 2400');
     harness.assertIncludes(panelSrc, 'canEditActiveFile && onInsertCode', 'Insert button guarded by activeFileName');
     harness.assertIncludes(panelSrc, 'canEditActiveFile && onApplyCode', 'Apply button guarded by activeFileName');
     harness.assertIncludes(panelSrc, "id: 'convert'", 'Convert sub-tab preserved');

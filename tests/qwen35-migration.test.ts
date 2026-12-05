@@ -862,6 +862,7 @@ export async function runQwen35MigrationSuite(
     const generateConfigs: Array<{
       max_new_tokens: number;
       do_sample: boolean;
+      use_cache?: boolean;
       enable_thinking: unknown;
     }> = [];
     let nextTimerId = 1;
@@ -875,6 +876,7 @@ export async function runQwen35MigrationSuite(
           options: {
             max_new_tokens: number;
             do_sample: boolean;
+            use_cache?: boolean;
             streamer: unknown;
             stopping_criteria: StoppingCriteriaLike[];
             tokenizer_encode_kwargs?: Record<string, unknown>;
@@ -883,6 +885,7 @@ export async function runQwen35MigrationSuite(
           generateConfigs.push({
             max_new_tokens: options.max_new_tokens,
             do_sample: options.do_sample,
+            use_cache: options.use_cache,
             enable_thinking: options.tokenizer_encode_kwargs?.enable_thinking,
           });
           const streamer = options.streamer as { emit: (tok: string) => void };
@@ -968,8 +971,9 @@ export async function runQwen35MigrationSuite(
       'std::vector<int> v;\nif (a < b) {}',
       'Cross-chunk <think> suppressor strips closed & unclosed <think> while preserving vector<int> and a < b'
     );
-    harness.assertEquals(generateConfigs[0]?.max_new_tokens, 4096, 'Passes max_new_tokens: 4096');
+    harness.assertEquals(generateConfigs[0]?.max_new_tokens, 1024, 'Passes default max_new_tokens: 1024');
     harness.assertEquals(generateConfigs[0]?.do_sample, false, 'Passes do_sample: false');
+    harness.assertEquals(generateConfigs[0]?.use_cache, true, 'Passes use_cache: true');
     harness.assertEquals(generateConfigs[0]?.enable_thinking, false, 'Passes tokenizer_encode_kwargs.enable_thinking: false');
     const done1 = emitted.find((m) => m.type === 'done' && m.requestId === 1);
     harness.assert(Boolean(done1 && done1.type === 'done'), 'Emits done with metrics');

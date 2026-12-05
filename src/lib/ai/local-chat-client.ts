@@ -423,7 +423,8 @@ export class LocalChatClient {
   generate(
     messages: ChatWorkerMessageInput[],
     onToken: (token: string) => void,
-    modelOrKey?: string
+    modelOrKey?: string,
+    options?: { maxNewTokens?: number }
   ): Promise<void> {
     if (modelOrKey !== undefined) {
       this.selectedModelId = resolveQwen35ModelId(modelOrKey);
@@ -472,13 +473,27 @@ export class LocalChatClient {
         requestId,
         messages,
         modelId: this.selectedModelId,
+        ...(options?.maxNewTokens !== undefined ? { maxNewTokens: options.maxNewTokens } : {}),
       });
     });
   }
 
   stop(): void {
-    if (!this.worker || !this.isGenerating) return;
-    this.worker.postMessage({ type: 'stop' });
+    if (!this.isGenerating && !this.activeGeneration) return;
+    if (this.worker) {
+      try {
+        this.worker.postMessage({ type: 'stop' });
+      } catch {
+        // Ignore postMessage failure on stop
+      }
+    }
+    const active = this.activeGeneration;
+    this.activeGeneration = null;
+    this.isGenerating = false;
+    this.emit();
+    if (active) {
+      active.handlers.resolve();
+    }
   }
 
   async unload(): Promise<void> {

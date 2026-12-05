@@ -68,6 +68,82 @@ export interface CodeActionPromptPayload {
 export const EMPTY_EDITOR_ACTION_NOTICE =
   'Open or write code in the editor first before running Explain, Optimize, or Refactor.';
 
+export const MAX_ASSISTANT_FILE_CONTEXT_CHARS = 3500;
+
+export function boundCodeContext(
+  code: string,
+  maxChars = MAX_ASSISTANT_FILE_CONTEXT_CHARS,
+  focusLine?: number
+): string {
+  if (!code || code.length <= maxChars) {
+    return code;
+  }
+  if (maxChars <= 0) {
+    return '';
+  }
+
+  const lineMarker = '... (truncated)';
+  const suffixMarker = '\n... (truncated)';
+
+  if (typeof focusLine === 'number' && Number.isFinite(focusLine) && focusLine >= 1) {
+    const lines = code.split('\n');
+    const centerIdx = Math.min(lines.length - 1, Math.max(0, Math.floor(focusLine) - 1));
+    let start = centerIdx;
+    let end = centerIdx;
+    let contentLen = lines[centerIdx].length;
+
+    const totalLen = (s: number, e: number, len: number) => {
+      const topLen = s > 0 ? lineMarker.length + 1 : 0;
+      const botLen = e < lines.length - 1 ? 1 + lineMarker.length : 0;
+      return topLen + len + botLen;
+    };
+
+    if (totalLen(start, end, contentLen) <= maxChars) {
+      let expanded = true;
+      while (expanded) {
+        expanded = false;
+        if (start > 0) {
+          const nextLen = contentLen + 1 + lines[start - 1].length;
+          if (totalLen(start - 1, end, nextLen) <= maxChars) {
+            start -= 1;
+            contentLen = nextLen;
+            expanded = true;
+          }
+        }
+        if (end < lines.length - 1) {
+          const nextLen = contentLen + 1 + lines[end + 1].length;
+          if (totalLen(start, end + 1, nextLen) <= maxChars) {
+            end += 1;
+            contentLen = nextLen;
+            expanded = true;
+          }
+        }
+      }
+      const parts: string[] = [];
+      if (start > 0) parts.push(lineMarker);
+      parts.push(...lines.slice(start, end + 1));
+      if (end < lines.length - 1) parts.push(lineMarker);
+      return parts.join('\n');
+    }
+
+    if (maxChars <= suffixMarker.length) {
+      return lines[centerIdx].slice(0, maxChars);
+    }
+    return `${lines[centerIdx].slice(0, maxChars - suffixMarker.length)}${suffixMarker}`;
+  }
+
+  if (maxChars <= suffixMarker.length) {
+    return code.slice(0, maxChars);
+  }
+  const budget = maxChars - suffixMarker.length;
+  let slice = code.slice(0, budget);
+  const lastNewline = slice.lastIndexOf('\n');
+  if (lastNewline > Math.floor(budget * 0.5)) {
+    slice = slice.slice(0, lastNewline);
+  }
+  return `${slice}${suffixMarker}`;
+}
+
 export function buildCodeActionPrompt(
   action: AssistantCodeAction,
   code: string,
@@ -76,7 +152,8 @@ export function buildCodeActionPrompt(
 ): CodeActionPromptPayload {
   const safeLang = (language || 'plaintext').trim() || 'plaintext';
   const safeFile = (fileLabel || '').trim() || `code.${safeLang}`;
-  const codeFence = `\`\`\`${safeLang}\n${code}\n\`\`\``;
+  const boundedCode = boundCodeContext(code, MAX_ASSISTANT_FILE_CONTEXT_CHARS);
+  const codeFence = `\`\`\`${safeLang}\n${boundedCode}\n\`\`\``;
 
   if (action === 'explain') {
     return {
@@ -125,7 +202,7 @@ export function buildCodeActionPrompt(
 
 export function buildAssistantSystemPrompt(fileLabel: string, language: string): string {
   const safeLang = (language || 'plaintext').trim() || 'plaintext';
-  return `You are Cortex AI, an expert coding assistant. The user is currently working in file "${fileLabel}" (language: ${safeLang}). Always respect the ongoing conversation history as well as the active file context. Unless the user explicitly asks for another language, write generated code in ${safeLang} inside fenced \`\`\`${safeLang} markdown code blocks. Answer concisely and completely.`;
+  return `You are Cortex AI. Active file: "${fileLabel}" (${safeLang}). Write ${safeLang} code in \`\`\`${safeLang} blocks unless asked otherwise. Be concise.`;
 }
 
 export function buildAssistantConversationMessages(
@@ -133,7 +210,7 @@ export function buildAssistantConversationMessages(
   currentUserPrompt: string,
   fileLabel: string,
   language: string,
-  maxHistoryChars = 6000
+  maxHistoryChars = 2400
 ): ChatWorkerMessageInput[] {
   const collected: ChatWorkerMessageInput[] = [];
   let charBudget = maxHistoryChars;
@@ -239,6 +316,8 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const shouldAutoScrollRef = useRef(true);
   const hasTriggeredLazyInitRef = useRef(false);
   const isPendingGenerationRef = useRef(false);
+  const activePromptRunIdRef = useRef(0);
+  const isCancelledRef = useRef(false);
 
   // Subscribe to local chat client and unified Qwen3.5 model coordinator
   useEffect(() => {
@@ -275,6 +354,25 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     });
   }, [chatMessages, chatState.isGenerating]);
 
+  const handleStopGeneration = () => {
+    isCancelledRef.current = true;
+    activePromptRunIdRef.current += 1;
+    modelCoordinator.cancelGeneration('chat');
+    isPendingGenerationRef.current = false;
+    setIsPendingGeneration(false);
+    updateChatStore((prev) =>
+      prev.map((m) =>
+        m.isStreaming
+          ? {
+              ...m,
+              isStreaming: false,
+              text: m.text.trim() ? m.text : 'Generation stopped.',
+            }
+          : m
+      )
+    );
+  };
+
   const sendPromptToLocalAssistant = async (
     displayText: string,
     userPrompt: string,
@@ -289,6 +387,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     ) {
       return;
     }
+
+    const runId = ++activePromptRunIdRef.current;
+    isCancelledRef.current = false;
+    const isRunCancelled = () => isCancelledRef.current || activePromptRunIdRef.current !== runId;
 
     isPendingGenerationRef.current = true;
     setIsPendingGeneration(true);
@@ -317,7 +419,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         action,
         messages,
         manualOverride: CHAT_DEFAULT_MODEL_ID,
+        isCancelled: isRunCancelled,
         onToken: (token) => {
+          if (isRunCancelled()) return;
           updateChatStore((prev) =>
             prev.map((m) =>
               m.id === aiMsgId ? { ...m, text: m.text + token } : m
@@ -325,6 +429,20 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           );
         },
       });
+      if (isRunCancelled()) {
+        updateChatStore((prev) =>
+          prev.map((m) =>
+            m.id === aiMsgId && m.isStreaming
+              ? {
+                  ...m,
+                  isStreaming: false,
+                  text: m.text.trim() ? m.text : 'Generation stopped.',
+                }
+              : m
+          )
+        );
+        return;
+      }
       updateChatStore((prev) =>
         prev.map((m) =>
           m.id === aiMsgId
@@ -337,6 +455,20 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         )
       );
     } catch (err) {
+      if (isRunCancelled()) {
+        updateChatStore((prev) =>
+          prev.map((m) =>
+            m.id === aiMsgId && m.isStreaming
+              ? {
+                  ...m,
+                  isStreaming: false,
+                  text: m.text.trim() ? m.text : 'Generation stopped.',
+                }
+              : m
+          )
+        );
+        return;
+      }
       const errMsg = err instanceof Error ? err.message : 'Local model generation failed.';
       updateChatStore((prev) =>
         prev.map((m) =>
@@ -346,8 +478,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         )
       );
     } finally {
-      isPendingGenerationRef.current = false;
-      setIsPendingGeneration(false);
+      if (activePromptRunIdRef.current === runId) {
+        isPendingGenerationRef.current = false;
+        setIsPendingGeneration(false);
+      }
     }
   };
 
@@ -362,18 +496,45 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       const diagLines = (detail.diagnostics || [])
         .map((d) => (d.line ? `Line ${d.line}: ${d.message}` : d.message))
         .filter(Boolean);
-      const errorSummary = [
+      const rawErrorSummary = [
         diagLines.length > 0 ? `Diagnostics:\n${diagLines.join('\n')}` : '',
         detail.stderr?.trim() ? `Error output:\n${detail.stderr.trim()}` : '',
       ]
         .filter(Boolean)
         .join('\n\n');
+      const maxErrorChars = 1200;
+      const truncatedMarker = '\n... (truncated)';
+      const errorSummary =
+        rawErrorSummary.length > maxErrorChars
+          ? `${rawErrorSummary.slice(0, maxErrorChars - truncatedMarker.length)}${truncatedMarker}`
+          : rawErrorSummary;
+
+      const diagFocusLine = detail.diagnostics?.find(
+        (d) => typeof d.line === 'number' && Number.isFinite(d.line) && d.line > 0
+      )?.line;
+      let focusLine = diagFocusLine ? Math.floor(diagFocusLine) : undefined;
+      if (!focusLine && detail.stderr) {
+        const lineMatch = detail.stderr.match(/:(\d+):|\bline\s+(\d+)\b/i);
+        const rawLine = lineMatch?.[1] ?? lineMatch?.[2];
+        if (rawLine) {
+          const parsed = Number.parseInt(rawLine, 10);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            focusLine = parsed;
+          }
+        }
+      }
+
+      const boundedCode = boundCodeContext(
+        detail.code,
+        MAX_ASSISTANT_FILE_CONTEXT_CHARS,
+        focusLine
+      );
 
       const displayText = `Quick Fix for ${targetFile}${diagLines[0] ? `: ${diagLines[0]}` : ''}`;
       const prompt = [
         `Fix the error in ${targetFile} (${targetLang}). Provide the corrected ${targetLang} code inside a \`\`\`${targetLang} block and briefly explain the fix.`,
         errorSummary,
-        `Current code:\n\`\`\`${targetLang}\n${detail.code}\n\`\`\``,
+        `Current code:\n\`\`\`${targetLang}\n${boundedCode}\n\`\`\``,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -393,9 +554,13 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
     setChatInput('');
 
     const fileLabel = activeFileName || `code.${language}`;
-    const userPrompt =
+    const boundedCode =
       includeFileContext && currentCode.trim()
-        ? `Active file: ${fileLabel} (${language})\n\`\`\`${language}\n${currentCode}\n\`\`\`\n\nRequest: ${trimmed}`
+        ? boundCodeContext(currentCode, MAX_ASSISTANT_FILE_CONTEXT_CHARS)
+        : '';
+    const userPrompt =
+      boundedCode
+        ? `Active file: ${fileLabel} (${language})\n\`\`\`${language}\n${boundedCode}\n\`\`\`\n\nRequest: ${trimmed}`
         : `Active file: ${fileLabel} (${language})\n\nRequest: ${trimmed}`;
 
     await sendPromptToLocalAssistant(trimmed, userPrompt, language, fileLabel, 'complex_chat');
@@ -928,12 +1093,12 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                       : 'bg-white text-slate-900 border-slate-300 placeholder:text-slate-400 shadow-inner'
                   }`}
                 />
-                {chatState.isGenerating ? (
+                {chatState.isGenerating || isPendingGeneration ? (
                   <button
                     type="button"
-                    onClick={() => modelCoordinator.cancelGeneration('chat')}
+                    onClick={handleStopGeneration}
                     data-testid="assistant-stop-btn"
-                    className="px-2.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-heading font-bold rounded transition shadow-sm inline-flex items-center gap-1"
+                    className="shrink-0 px-2.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-heading font-bold rounded transition shadow-sm inline-flex items-center gap-1"
                     title="Stop generation"
                   >
                     <Square className="w-3 h-3 fill-current" />

@@ -4,11 +4,15 @@ import * as path from 'node:path';
 import { formatCodeForLanguage } from '../src/lib/editor/code-formatter';
 import { buildFileTree } from '../src/components/sidebar/FileExplorer';
 import {
+  boundCodeContext,
   buildAssistantConversationMessages,
   buildAssistantSystemPrompt,
   buildCodeActionPrompt,
   EMPTY_EDITOR_ACTION_NOTICE,
+  MAX_ASSISTANT_FILE_CONTEXT_CHARS,
 } from '../src/components/panels/AIAssistantPanel';
+import { executeInCloudSandbox } from '../src/lib/execution/engine';
+import { executeInCloudRunner } from '../src/lib/execution/cloud-runner';
 import { INITIAL_CHAT_MESSAGES } from '../src/lib/ai/chat-store';
 import {
   CHAT_DEFAULT_MODEL_ID,
@@ -107,10 +111,11 @@ async function runIdeUxFixesTests() {
   assert.strictEqual(tree.childrenByParent['dir-1']?.length, 1, 'Nested file must appear under parent folder via path');
   assert.strictEqual(tree.childrenByParent['dir-1']?.[0]?.id, 'file-1');
 
-  // 5. buildAssistantSystemPrompt & multi-turn buildAssistantConversationMessages
+  // 5. buildAssistantSystemPrompt, multi-turn buildAssistantConversationMessages (2400 char budget) & boundCodeContext
   const cppSysPrompt = buildAssistantSystemPrompt('main.cpp', 'cpp');
   assert.ok(cppSysPrompt.includes('main.cpp'), 'System prompt includes active filename');
   assert.ok(cppSysPrompt.includes('cpp') && cppSysPrompt.includes('```cpp'), 'System prompt enforces active language fenced block');
+  assert.ok(cppSysPrompt.length < 220, `System prompt must remain concise (< 220 chars, got ${cppSysPrompt.length})`);
 
   const convMessages = buildAssistantConversationMessages(
     [
@@ -133,6 +138,62 @@ async function runIdeUxFixesTests() {
   assert.strictEqual(convMessages[1]?.role, 'user');
   assert.strictEqual(convMessages[2]?.role, 'assistant');
   assert.strictEqual(convMessages[3]?.content, 'Also add 150 dummy rows');
+
+  // Verify default maxHistoryChars = 2400 truncates older turns beyond 2400 chars
+  const turnA = 'A'.repeat(1000);
+  const turnB = 'B'.repeat(1000);
+  const turnC = 'C'.repeat(1000);
+  const budgetedMsgs = buildAssistantConversationMessages(
+    [
+      { id: 'h1', sender: 'user', text: turnA },
+      { id: 'h2', sender: 'ai', text: turnB },
+      { id: 'h3', sender: 'user', text: turnC },
+    ],
+    'Follow-up question',
+    'main.cpp',
+    'cpp'
+  );
+  // Only turnB (1000) + turnC (1000) = 2000 fit within 2400; turnA would push to 3000 > 2400
+  assert.strictEqual(budgetedMsgs.length, 4, 'Default maxHistoryChars=2400 keeps system + 2 newest turns (2000 chars) + current user');
+  assert.strictEqual(budgetedMsgs[1]?.content, turnB, 'Older turnA truncated once 2400-char budget is exceeded');
+  assert.strictEqual(budgetedMsgs[2]?.content, turnC, 'Newest history turnC preserved');
+  assert.strictEqual(budgetedMsgs[3]?.content, 'Follow-up question', 'Current user prompt preserved');
+
+  // When single newest turn exceeds 2400 chars, at least that one turn is preserved
+  const oversizedTurn = 'X'.repeat(2800);
+  const minOneTurnMsgs = buildAssistantConversationMessages(
+    [
+      { id: 'o1', sender: 'user', text: 'Old turn' },
+      { id: 'o2', sender: 'ai', text: oversizedTurn },
+    ],
+    'Next prompt',
+    'main.cpp',
+    'cpp'
+  );
+  assert.strictEqual(minOneTurnMsgs.length, 3, 'Preserves at least one newest history turn even if it exceeds 2400 chars');
+  assert.strictEqual(minOneTurnMsgs[1]?.content, oversizedTurn, 'Single oversized newest turn is kept');
+
+  // Verify boundCodeContext keeps short files untouched and bounds oversized files to <= 3500 chars
+  assert.strictEqual(MAX_ASSISTANT_FILE_CONTEXT_CHARS, 3500, 'MAX_ASSISTANT_FILE_CONTEXT_CHARS is 3500');
+  const shortCode = 'int main() { return 0; }';
+  assert.strictEqual(boundCodeContext(shortCode), shortCode, 'boundCodeContext leaves short code untouched');
+  assert.strictEqual(boundCodeContext(shortCode, 3500, 1), shortCode, 'boundCodeContext leaves short code untouched with focusLine');
+
+  const bigCodeNoFocus = Array.from({ length: 300 }, (_, idx) => `int var_${idx + 1} = ${idx + 1}; // padding line`).join('\n');
+  assert.ok(bigCodeNoFocus.length > 3500, 'Test fixture exceeds 3500 chars');
+  const boundedNoFocus = boundCodeContext(bigCodeNoFocus);
+  assert.ok(boundedNoFocus.length <= 3500, `boundCodeContext without focusLine bounds output to <= 3500 (got ${boundedNoFocus.length})`);
+  assert.ok(boundedNoFocus.includes('int var_1 = 1;'), 'boundCodeContext without focusLine preserves start of file');
+
+  const bigCodeLines = Array.from({ length: 240 }, (_, idx) =>
+    idx + 1 === 180
+      ? 'int target_bug_line = 180; // focus line marker'
+      : `int filler_line_${idx + 1} = ${idx + 1}; // filler padding text`
+  ).join('\n');
+  assert.ok(bigCodeLines.length > 3500, 'Focus-line fixture exceeds 3500 chars');
+  const boundedWithFocus = boundCodeContext(bigCodeLines, 3500, 180);
+  assert.ok(boundedWithFocus.length <= 3500, `boundCodeContext with focusLine bounds output to <= 3500 (got ${boundedWithFocus.length})`);
+  assert.ok(boundedWithFocus.includes('int target_bug_line = 180;'), 'boundCodeContext with focusLine centers around target line');
 
   // 5b. INITIAL_CHAT_MESSAGES & buildCodeActionPrompt unit tests (Explain, Optimize, Refactor)
   assert.strictEqual(
@@ -188,7 +249,9 @@ async function runIdeUxFixesTests() {
 
   const root = process.cwd();
   const chatWorkerSrc = fs.readFileSync(path.join(root, 'src/lib/ai/workers/chat.worker.ts'), 'utf8');
-  assert.ok(chatWorkerSrc.includes('max_new_tokens: 4096'), 'chat.worker.ts uses max_new_tokens: 4096');
+  assert.ok(chatWorkerSrc.includes('DEFAULT_CHAT_MAX_NEW_TOKENS = 1024'), 'chat.worker.ts sets DEFAULT_CHAT_MAX_NEW_TOKENS = 1024');
+  assert.ok(chatWorkerSrc.includes('MAX_CHAT_MAX_NEW_TOKENS = 2048'), 'chat.worker.ts sets MAX_CHAT_MAX_NEW_TOKENS = 2048');
+  assert.ok(chatWorkerSrc.includes('use_cache: true'), 'chat.worker.ts passes use_cache: true');
 
   const assistantSrc = fs.readFileSync(path.join(root, 'src/components/panels/AIAssistantPanel.tsx'), 'utf8');
   assert.ok(assistantSrc.includes('shouldAutoScrollRef'), 'AIAssistantPanel respects user scroll-up during streaming');
@@ -249,6 +312,142 @@ async function runIdeUxFixesTests() {
   assert.ok(!ideSrc.includes('onTriggerOptimize'), 'ide/page.tsx no longer passes onTriggerOptimize');
   assert.ok(!ideSrc.includes('onTriggerRefactor'), 'ide/page.tsx no longer passes onTriggerRefactor');
 
+  // 7. Resilient C++ execution: executeInCloudSandbox 503 browser-local fallback & executeInCloudRunner Wandbox fallback
+  const originalFetch = globalThis.fetch;
+  try {
+    // 7a. executeInCloudSandbox HTTP 503 for cpp with valid traceable code -> wasm_local fallback
+    globalThis.fetch = (async () =>
+      new Response('All cloud execution sandboxes are unavailable', { status: 503 })) as typeof fetch;
+
+    const cpp503Res = await executeInCloudSandbox({
+      language: 'cpp',
+      files: [
+        {
+          id: 'cpp-1',
+          name: 'main.cpp',
+          path: '/main.cpp',
+          content: '#include <iostream>\nint main() {\n  int x = 21 * 2;\n  std::cout << x << std::endl;\n  return 0;\n}\n',
+        },
+      ],
+      entrypoint: 'main.cpp',
+    });
+    assert.strictEqual(cpp503Res.status, 'success', 'HTTP 503 on traceable C++ falls back to success');
+    assert.strictEqual(cpp503Res.exitCode, 0, 'HTTP 503 C++ local fallback returns exitCode 0');
+    assert.strictEqual(cpp503Res.provider, 'wasm_local', 'HTTP 503 C++ local fallback uses provider wasm_local');
+    assert.ok(cpp503Res.stdout.includes('42'), 'HTTP 503 C++ local fallback returns traceCppProgram stdout');
+
+    // 7b. executeInCloudSandbox HTTP 503 for c with valid traceable code -> wasm_local fallback
+    const c503Res = await executeInCloudSandbox({
+      language: 'c',
+      files: [
+        {
+          id: 'c-1',
+          name: 'main.c',
+          path: '/main.c',
+          content: '#include <stdio.h>\nint main() {\n  printf("hello-c\\n");\n  return 0;\n}\n',
+        },
+      ],
+      entrypoint: 'main.c',
+    });
+    assert.strictEqual(c503Res.status, 'success', 'HTTP 503 on traceable C falls back to success');
+    assert.strictEqual(c503Res.exitCode, 0, 'HTTP 503 C local fallback returns exitCode 0');
+    assert.strictEqual(c503Res.provider, 'wasm_local', 'HTTP 503 C local fallback uses provider wasm_local');
+    assert.ok(c503Res.stdout.includes('hello-c'), 'HTTP 503 C local fallback returns traceCppProgram stdout');
+
+    // 7c. executeInCloudSandbox HTTP 503 for cpp when traceCppProgram fails -> preserves 503 runtime_error
+    const invalidCpp503Res = await executeInCloudSandbox({
+      language: 'cpp',
+      files: [
+        {
+          id: 'cpp-bad',
+          name: 'main.cpp',
+          path: '/main.cpp',
+          content: 'int main( { broken syntax',
+        },
+      ],
+      entrypoint: 'main.cpp',
+    });
+    assert.strictEqual(invalidCpp503Res.status, 'runtime_error', 'HTTP 503 with untraceable C++ preserves runtime_error');
+    assert.strictEqual(invalidCpp503Res.exitCode, 1, 'HTTP 503 with untraceable C++ preserves exitCode 1');
+    assert.strictEqual(invalidCpp503Res.provider, 'cloud_sandbox', 'HTTP 503 with untraceable C++ preserves provider cloud_sandbox');
+    assert.ok(
+      invalidCpp503Res.stderr.includes('API Gateway response 503'),
+      'HTTP 503 with untraceable C++ preserves API Gateway response 503 stderr'
+    );
+
+    // 7d. executeInCloudSandbox HTTP 503 for non-C/C++ language -> preserves 503 runtime_error
+    const py503Res = await executeInCloudSandbox({
+      language: 'python',
+      files: [{ id: 'py-1', name: 'main.py', path: '/main.py', content: 'print(42)' }],
+      entrypoint: 'main.py',
+    });
+    assert.strictEqual(py503Res.status, 'runtime_error', 'HTTP 503 for Python does not trigger C++ local fallback');
+    assert.strictEqual(py503Res.provider, 'cloud_sandbox', 'HTTP 503 for Python keeps provider cloud_sandbox');
+    assert.ok(py503Res.stderr.includes('API Gateway response 503'), 'HTTP 503 for Python preserves API Gateway response 503');
+
+    // 7e. executeInCloudSandbox HTTP 500 for cpp -> preserves 500 runtime_error
+    globalThis.fetch = (async () => new Response('Internal server error', { status: 500 })) as typeof fetch;
+    const cpp500Res = await executeInCloudSandbox({
+      language: 'cpp',
+      files: [
+        {
+          id: 'cpp-500',
+          name: 'main.cpp',
+          path: '/main.cpp',
+          content: '#include <iostream>\nint main() { std::cout << 1; return 0; }',
+        },
+      ],
+      entrypoint: 'main.cpp',
+    });
+    assert.strictEqual(cpp500Res.status, 'runtime_error', 'HTTP 500 for C++ preserves runtime_error');
+    assert.strictEqual(cpp500Res.provider, 'cloud_sandbox', 'HTTP 500 for C++ keeps provider cloud_sandbox');
+    assert.ok(cpp500Res.stderr.includes('API Gateway response 500'), 'HTTP 500 for C++ preserves API Gateway response 500');
+
+    // 7f. executeInCloudRunner: Judge0 503 + Piston 503 -> falls back to Wandbox
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
+      if (url.includes('wandbox.org/api/compile.json')) {
+        return new Response(
+          JSON.stringify({
+            status: '0',
+            program_output: 'wandbox-cpp-ok\n',
+            program_error: '',
+            compiler_error: '',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('Service Unavailable', { status: 503 });
+    }) as typeof fetch;
+
+    const runnerRes = await executeInCloudRunner({
+      language: 'cpp',
+      files: [
+        {
+          id: 'wb-1',
+          name: 'main.cpp',
+          path: '/main.cpp',
+          content: '#include <iostream>\nint main() { std::cout << "wandbox-cpp-ok\\n"; return 0; }',
+        },
+      ],
+      entrypoint: 'main.cpp',
+    });
+    assert.strictEqual(runnerRes.status, 'success', 'executeInCloudRunner succeeds via Wandbox when Judge0 and Piston return 503');
+    assert.strictEqual(runnerRes.exitCode, 0, 'Wandbox fallback returns exitCode 0');
+    assert.strictEqual(runnerRes.stdout, 'wandbox-cpp-ok\n', 'Wandbox fallback normalizes program_output to stdout');
+    assert.strictEqual(runnerRes.provider, 'cloud_sandbox', 'Wandbox fallback returns provider cloud_sandbox');
+    assert.ok(
+      requestedUrls.some((u) => u.includes('/submissions?wait=true')) &&
+        requestedUrls.some((u) => u.includes('/execute')) &&
+        requestedUrls.some((u) => u.includes('https://wandbox.org/api/compile.json')),
+      'executeInCloudRunner attempts Judge0 -> Piston -> Wandbox fallback chain in order'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
   const checkedFiles = [
     'src/lib/editor/code-formatter.ts',
     'src/components/sidebar/FileExplorer.tsx',
@@ -256,6 +455,12 @@ async function runIdeUxFixesTests() {
     'src/components/editor/MonacoCodeEditor.tsx',
     'src/app/api/v1/projects/[id]/files/route.ts',
     'src/lib/project/db/index.ts',
+    'src/lib/execution/types.ts',
+    'src/lib/execution/cloud-runner.ts',
+    'src/lib/execution/engine.ts',
+    'src/lib/ai/local-chat-client.ts',
+    'src/lib/ai/model-coordinator.ts',
+    'src/lib/ai/workers/chat.worker.ts',
     'tests/ide-ux-fixes.test.ts',
   ];
   for (const rel of checkedFiles) {

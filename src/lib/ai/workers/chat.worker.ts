@@ -21,6 +21,8 @@ import {
 
 export const CHAT_MODEL_ID = CHAT_DEFAULT_MODEL_ID;
 export const IDLE_DISPOSE_MS = 10 * 60 * 1000;
+export const DEFAULT_CHAT_MAX_NEW_TOKENS = 1024;
+export const MAX_CHAT_MAX_NEW_TOKENS = 2048;
 
 export interface ChatWorkerMessageInput {
   role: 'system' | 'user' | 'assistant';
@@ -30,7 +32,13 @@ export interface ChatWorkerMessageInput {
 export type ChatWorkerRequest =
   | { type: 'init'; modelId?: string }
   | { type: 'switch_model'; modelId: string }
-  | { type: 'generate'; requestId: number; messages: ChatWorkerMessageInput[]; modelId?: string }
+  | {
+      type: 'generate';
+      requestId: number;
+      messages: ChatWorkerMessageInput[];
+      modelId?: string;
+      maxNewTokens?: number;
+    }
   | { type: 'stop' }
   | { type: 'unload' }
   | { type: 'cancel_download' };
@@ -58,6 +66,7 @@ export interface ChatPipelineLike {
     options: {
       max_new_tokens: number;
       do_sample: boolean;
+      use_cache?: boolean;
       streamer: unknown;
       stopping_criteria: StoppingCriteriaLike[];
       tokenizer_encode_kwargs?: Record<string, unknown>;
@@ -700,9 +709,17 @@ export function createChatWorkerController(deps: ChatWorkerControllerDeps) {
             },
           });
 
+          const requestedMaxNewTokens =
+            typeof data.maxNewTokens === 'number' &&
+            Number.isFinite(data.maxNewTokens) &&
+            data.maxNewTokens > 0
+              ? Math.min(MAX_CHAT_MAX_NEW_TOKENS, Math.max(1, Math.floor(data.maxNewTokens)))
+              : DEFAULT_CHAT_MAX_NEW_TOKENS;
+
           await pipe(messages, {
-            max_new_tokens: 4096,
+            max_new_tokens: requestedMaxNewTokens,
             do_sample: false,
+            use_cache: true,
             streamer,
             stopping_criteria: [stopping],
             tokenizer_encode_kwargs: { enable_thinking: false },

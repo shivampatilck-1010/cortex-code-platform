@@ -87,6 +87,42 @@ function getMultiFilePayload(req: ExecutionRequest): MultiFilePayload {
   };
 }
 
+function truncateExecutionOutput(output: string): string {
+  if (output.length > EXECUTION_LIMITS.maxOutputSizeBytes) {
+    return (
+      output.slice(0, EXECUTION_LIMITS.maxOutputSizeBytes) +
+      '\n[Output truncated: exceeded maximum output limit]'
+    );
+  }
+  return output;
+}
+
+function buildSystemErrorResult(startTime: number, stdin = ''): ExecutionResult {
+  return {
+    status: 'system_error',
+    exitCode: 1,
+    stdout: '',
+    stderr: SAFE_SYSTEM_ERROR_MESSAGE,
+    executionTimeMs: Date.now() - startTime,
+    memoryUsageMb: 0,
+    diagnostics: [],
+    timestamp: new Date().toISOString(),
+    provider: 'cloud_sandbox',
+    stdin,
+  };
+}
+
+export const WANDBOX_COMPILER_MAP: Record<string, string> = {
+  cpp: 'gcc-head',
+  c: 'gcc-head-c',
+  python: 'cpython-head',
+  javascript: 'nodejs-head',
+  go: 'go-head',
+  rust: 'rust-head',
+  java: 'openjdk-head',
+  bash: 'bash',
+};
+
 /**
  * Executes code using high-availability Piston sandbox as a resilient fallback
  * when Judge0 is rate-limited, queued, or experiencing infrastructure latency.
@@ -117,10 +153,10 @@ async function executeInPistonRunner(
       })),
   ];
 
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
 
+  try {
     const pistonBase = process.env.PISTON_URL
       ? process.env.PISTON_URL.replace(/\/+$/, '')
       : 'https://emkc.org/api/v2/piston';
@@ -138,8 +174,6 @@ async function executeInPistonRunner(
       signal: controller.signal,
     });
 
-    clearTimeout(timeout);
-
     if (!response.ok) return null;
 
     const data = await response.json();
@@ -151,24 +185,28 @@ async function executeInPistonRunner(
     const compileCode = data.compile?.code ?? 0;
 
     if (compileCode !== 0 && compileErr) {
+      const stdout = truncateExecutionOutput(String(data.compile?.stdout || ''));
+      const stderr = truncateExecutionOutput(String(compileErr));
       return {
         status: 'compilation_error',
         exitCode: compileCode,
-        stdout: data.compile?.stdout || '',
-        stderr: compileErr,
-        compileOutput: compileErr,
+        stdout,
+        stderr,
+        compileOutput: stderr,
         executionTimeMs: elapsedMs,
         memoryUsageMb: 16,
-        diagnostics: parseDiagnostics(compileErr, langConfig.id),
+        diagnostics: parseDiagnostics(stderr, langConfig.id),
         timestamp: new Date().toISOString(),
         provider: 'cloud_sandbox',
         stdin: req.stdin || '',
       };
     }
 
-    const runStdout =
+    const rawStdout =
       data.run?.stdout || (data.run?.code === 0 && !data.run?.stderr ? data.run?.output : '') || '';
-    const runStderr = data.run?.stderr || '';
+    const rawStderr = data.run?.stderr || '';
+    const runStdout = truncateExecutionOutput(String(rawStdout));
+    const runStderr = truncateExecutionOutput(String(rawStderr));
     const runCode = data.run?.code ?? 0;
     const isTimeout = data.run?.signal === 'SIGKILL' || data.run?.signal === 'SIGTERM';
 
@@ -186,7 +224,154 @@ async function executeInPistonRunner(
     };
   } catch {
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
+}
+
+/**
+ * Executes code using Wandbox compile API as a secondary resilient fallback
+ * when both Judge0 and Piston fail or return rate-limit/5xx errors.
+ */
+async function executeInWandboxRunner(
+  req: ExecutionRequest,
+  langConfig: LanguageConfig,
+  mainFile: ProjectFile,
+  startTime: number
+): Promise<ExecutionResult | null> {
+  const compiler = WANDBOX_COMPILER_MAP[langConfig.id];
+  if (!compiler) return null;
+
+  const nonFolderFiles = req.files.filter((f) => !f.isFolder);
+  const additionalFiles = nonFolderFiles.filter((f) => f.id !== mainFile.id);
+  const wandboxUrl =
+    (process.env.WANDBOX_URL || '').trim() || 'https://wandbox.org/api/compile.json';
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const response = await fetch(wandboxUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        compiler,
+        code: mainFile.content,
+        stdin: req.stdin || '',
+        ...(additionalFiles.length > 0
+          ? {
+              codes: additionalFiles.map((f) => ({
+                file: (f.path || f.name).replace(/^\/+/, ''),
+                code: f.content || '',
+              })),
+            }
+          : {}),
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    const hasKnownField =
+      data &&
+      typeof data === 'object' &&
+      (data.status != null ||
+        data.program_output != null ||
+        data.program_error != null ||
+        data.program_message != null ||
+        data.compiler_error != null ||
+        data.compiler_message != null);
+
+    if (!hasKnownField) return null;
+
+    const elapsedMs = Date.now() - startTime;
+    const compileErr = String(data.compiler_error || data.compiler_message || '');
+    const hasProgramIo = Boolean(
+      data.program_output || data.program_error || data.program_message
+    );
+    const rawExit =
+      data.status !== undefined && data.status !== null && data.status !== ''
+        ? Number(data.status)
+        : compileErr && !hasProgramIo
+          ? 1
+          : 0;
+    const exitCode = Number.isFinite(rawExit) ? rawExit : 1;
+
+    if (exitCode !== 0 && compileErr && !hasProgramIo) {
+      const stdout = truncateExecutionOutput(String(data.compiler_output || ''));
+      const stderr = truncateExecutionOutput(compileErr);
+      return {
+        status: 'compilation_error',
+        exitCode,
+        stdout,
+        stderr,
+        compileOutput: stderr,
+        executionTimeMs: elapsedMs,
+        memoryUsageMb: 16,
+        diagnostics: parseDiagnostics(stderr, langConfig.id),
+        timestamp: new Date().toISOString(),
+        provider: 'cloud_sandbox',
+        stdin: req.stdin || '',
+      };
+    }
+
+    const stdout = truncateExecutionOutput(String(data.program_output ?? ''));
+    const stderr = truncateExecutionOutput(String(data.program_error ?? ''));
+    const signal = String(data.signal || '').toUpperCase();
+    const isTimeout = signal.includes('KILL') || signal.includes('TERM');
+    const status: ExecutionResult['status'] = isTimeout
+      ? 'timeout'
+      : exitCode === 0
+        ? 'success'
+        : 'runtime_error';
+    const finalExitCode = isTimeout ? 124 : exitCode;
+
+    return {
+      status,
+      exitCode: finalExitCode,
+      stdout,
+      stderr,
+      executionTimeMs: elapsedMs,
+      memoryUsageMb: 16,
+      diagnostics: parseDiagnostics(stderr || compileErr, langConfig.id),
+      timestamp: new Date().toISOString(),
+      provider: 'cloud_sandbox',
+      stdin: req.stdin || '',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function executeWithFallbackRunners(
+  req: ExecutionRequest,
+  langConfig: LanguageConfig,
+  payload: MultiFilePayload,
+  startTime: number
+): Promise<ExecutionResult | null> {
+  const mainFile: ProjectFile | undefined =
+    payload.mainFile ||
+    (payload.source_code
+      ? {
+          id: 'virtual-main',
+          name: langConfig.defaultFileName || `main${langConfig.fileExtension || '.txt'}`,
+          path: `/${langConfig.defaultFileName || `main${langConfig.fileExtension || '.txt'}`}`,
+          content: payload.source_code,
+        }
+      : undefined);
+
+  if (!mainFile) return null;
+
+  const pistonRes = await executeInPistonRunner(req, langConfig, mainFile, startTime);
+  if (pistonRes) return pistonRes;
+
+  const wandboxRes = await executeInWandboxRunner(req, langConfig, mainFile, startTime);
+  if (wandboxRes) return wandboxRes;
+
+  return null;
 }
 
 /**
@@ -220,9 +405,14 @@ export async function executeInCloudRunner(req: ExecutionRequest): Promise<Execu
 
   const { apiUrl, headers } = getJudge0Config();
 
+  const judge0Deadline = Date.now() + 8000;
+
   try {
     const controller = new AbortController();
-    const abortTimeout = setTimeout(() => controller.abort(), (wallTimeLimit + 6) * 1000);
+    const abortTimeout = setTimeout(
+      () => controller.abort(),
+      Math.max(1, judge0Deadline - Date.now())
+    );
 
     const submissionBody: Record<string, any> = {
       source_code: payload.source_code,
@@ -240,53 +430,69 @@ export async function executeInCloudRunner(req: ExecutionRequest): Promise<Execu
       submissionBody.additional_files = payload.additional_files;
     }
 
-    const response = await fetch(`${apiUrl}/submissions?wait=true`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(submissionBody),
-      signal: controller.signal,
-    });
-
-    clearTimeout(abortTimeout);
+    let response: Response;
+    try {
+      response = await fetch(`${apiUrl}/submissions?wait=true`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(submissionBody),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(abortTimeout);
+    }
 
     if (!response.ok) {
       const errText = await response.text();
-      console.warn(`[Judge0 Cloud Runner Notice] HTTP ${response.status}: ${errText}. Attempting fallback sandbox.`);
-      if (payload.mainFile) {
-        const fallbackRes = await executeInPistonRunner(req, langConfig, payload.mainFile, startTime);
-        if (fallbackRes) return fallbackRes;
-      }
-      throw new Error(SAFE_SYSTEM_ERROR_MESSAGE);
+      console.warn(
+        `[Judge0 Cloud Runner Notice] HTTP ${response.status}: ${errText}. Attempting fallback sandbox.`
+      );
+      const fallbackRes = await executeWithFallbackRunners(req, langConfig, payload, startTime);
+      if (fallbackRes) return fallbackRes;
+      return buildSystemErrorResult(startTime, req.stdin || '');
     }
 
     let data = await response.json();
 
-    // If Judge0 submission is queued (status 1) or processing (status 2), poll until completion
+    // If Judge0 submission is queued (status 1) or processing (status 2), poll within remaining 8s deadline
     if ((data.status?.id === 1 || data.status?.id === 2) && data.token) {
-      const pollStart = Date.now();
-      const maxPollMs = Math.min(5000, wallTimeLimit * 1000);
       while (
         (data.status?.id === 1 || data.status?.id === 2) &&
-        Date.now() - pollStart < maxPollMs
+        Date.now() < judge0Deadline
       ) {
-        await new Promise((r) => setTimeout(r, 400));
+        const remainingBeforeWait = judge0Deadline - Date.now();
+        if (remainingBeforeWait <= 0) break;
+        await new Promise((r) => setTimeout(r, Math.min(400, remainingBeforeWait)));
+
+        const remainingForPoll = judge0Deadline - Date.now();
+        if (remainingForPoll <= 0) break;
+
+        const pollController = new AbortController();
+        const pollTimeout = setTimeout(
+          () => pollController.abort(),
+          Math.max(1, remainingForPoll)
+        );
         try {
           const pollRes = await fetch(`${apiUrl}/submissions/${data.token}?base64_encoded=false`, {
             headers,
+            signal: pollController.signal,
           });
           if (pollRes.ok) {
             data = await pollRes.json();
           }
         } catch {
           break;
+        } finally {
+          clearTimeout(pollTimeout);
         }
       }
     }
 
     // If still queued or experiencing internal error, attempt resilient fallback
-    if ((data.status?.id === 1 || data.status?.id === 2 || data.status?.id === 13) && payload.mainFile) {
-      const fallbackRes = await executeInPistonRunner(req, langConfig, payload.mainFile, startTime);
+    if (data.status?.id === 1 || data.status?.id === 2 || data.status?.id === 13) {
+      const fallbackRes = await executeWithFallbackRunners(req, langConfig, payload, startTime);
       if (fallbackRes) return fallbackRes;
+      return buildSystemErrorResult(startTime, req.stdin || '');
     }
 
     const elapsedMs = Date.now() - startTime;
@@ -311,23 +517,13 @@ export async function executeInCloudRunner(req: ExecutionRequest): Promise<Execu
       exitCode = 1;
     }
 
-    let stdout = data.stdout || '';
-    let stderr = data.stderr || (status === 'compilation_error' ? data.compile_output || '' : '');
+    const stdout = truncateExecutionOutput(String(data.stdout || ''));
+    const stderr = truncateExecutionOutput(
+      String(data.stderr || (status === 'compilation_error' ? data.compile_output || '' : ''))
+    );
     const compileOutput = data.compile_output || '';
     const executionTimeMs = data.time ? Math.round(parseFloat(data.time) * 1000) : elapsedMs;
     const memoryUsageMb = data.memory ? Math.max(1, Math.round(data.memory / 1024)) : 16;
-
-    // Enforce output size limit to prevent memory exhaustion
-    if (stdout.length > EXECUTION_LIMITS.maxOutputSizeBytes) {
-      stdout =
-        stdout.slice(0, EXECUTION_LIMITS.maxOutputSizeBytes) +
-        '\n[Output truncated: exceeded maximum output limit]';
-    }
-    if (stderr.length > EXECUTION_LIMITS.maxOutputSizeBytes) {
-      stderr =
-        stderr.slice(0, EXECUTION_LIMITS.maxOutputSizeBytes) +
-        '\n[Output truncated: exceeded maximum output limit]';
-    }
 
     const diagnostics = parseDiagnostics(stderr || compileOutput, langConfig.id);
 
@@ -346,25 +542,10 @@ export async function executeInCloudRunner(req: ExecutionRequest): Promise<Execu
     };
   } catch (err: any) {
     // If Judge0 failed, attempt resilient fallback
-    if (payload.mainFile) {
-      const fallbackRes = await executeInPistonRunner(req, langConfig, payload.mainFile, startTime);
-      if (fallbackRes) return fallbackRes;
-    }
+    const fallbackRes = await executeWithFallbackRunners(req, langConfig, payload, startTime);
+    if (fallbackRes) return fallbackRes;
 
-    const elapsedMs = Date.now() - startTime;
-    console.error('[Cloud Runner Exception]', err.message || err);
-
-    return {
-      status: 'system_error',
-      exitCode: 1,
-      stdout: '',
-      stderr: SAFE_SYSTEM_ERROR_MESSAGE,
-      executionTimeMs: elapsedMs,
-      memoryUsageMb: 0,
-      diagnostics: [],
-      timestamp: new Date().toISOString(),
-      provider: 'cloud_sandbox',
-      stdin: req.stdin || '',
-    };
+    console.error('[Cloud Runner Exception]', err?.message || err);
+    return buildSystemErrorResult(startTime, req.stdin || '');
   }
 }

@@ -59,7 +59,7 @@ export interface ExecutionResult {
   compileOutput?: string;
   diagnostics?: DiagnosticError[];
   timestamp: string;
-  provider: 'cloud_sandbox' | 'local_worker' | 'docker_isolated';
+  provider: 'cloud_sandbox' | 'local_worker' | 'docker_isolated' | 'wasm_local';
   securityViolation?: SecurityViolation;
   stdin?: string;
 }

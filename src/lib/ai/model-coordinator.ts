@@ -563,6 +563,8 @@ export class ModelCoordinator {
     messages: ChatWorkerMessageInput[];
     onToken: (token: string) => void;
     manualOverride?: Qwen35ModelKey | Qwen35ModelId | null;
+    maxNewTokens?: number;
+    isCancelled?: () => boolean;
   }): Promise<string> {
     const startMs = Date.now();
     let firstTokenAtMs: number | null = null;
@@ -570,6 +572,7 @@ export class ModelCoordinator {
     let accumulated = '';
 
     const wrappedOnToken = (token: string) => {
+      if (options.isCancelled?.()) return;
       if (firstTokenAtMs === null) {
         firstTokenAtMs = Date.now();
       }
@@ -580,7 +583,7 @@ export class ModelCoordinator {
       options.onToken(token);
     };
 
-    const { spec, genPromise } = await this.runSerializedTransition(async () => {
+    const { spec, genPromise, cancelled } = await this.runSerializedTransition(async () => {
       if (this.capability === null) {
         await this.initialize();
       }
@@ -610,11 +613,25 @@ export class ModelCoordinator {
         await this.chatClient.switchModel(routedSpec.id);
       }
 
-      const promise = this.chatClient.generate(options.messages, wrappedOnToken, routedSpec.id);
-      return { spec: routedSpec, genPromise: promise };
+      if (options.isCancelled?.()) {
+        return { spec: routedSpec, genPromise: Promise.resolve(), cancelled: true };
+      }
+
+      const promise = this.chatClient.generate(
+        options.messages,
+        wrappedOnToken,
+        routedSpec.id,
+        options.maxNewTokens !== undefined ? { maxNewTokens: options.maxNewTokens } : undefined
+      );
+      return { spec: routedSpec, genPromise: promise, cancelled: false };
     });
 
     await genPromise;
+
+    if (cancelled || options.isCancelled?.()) {
+      this.reconcileAndEmit();
+      return accumulated;
+    }
 
     const endMs = Date.now();
     const elapsedMs = Math.max(0, endMs - startMs);
