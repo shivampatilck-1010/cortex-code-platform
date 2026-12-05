@@ -65,6 +65,11 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   );
 
   const toggleSidebarTab = useCallback((tab: SidebarTab) => {
+    if (tab === 'practice' || tab === 'benchmark') {
+      setActiveSidebarTab(tab);
+      setIsSidebarOpen(true);
+      return;
+    }
     if (isSidebarOpen && activeSidebarTab === tab) {
       setIsSidebarOpen(false);
     } else {

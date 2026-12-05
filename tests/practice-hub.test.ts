@@ -967,11 +967,22 @@ async function runPracticeHubTests() {
     'PracticeWorkspace must implement 3-panel floating-card zinc layout filling AppShell main container alongside GlobalSidebar'
   );
 
+  const ideLayoutContent = fs.readFileSync(path.join(projectRoot, 'src/hooks/useIdeLayout.ts'), 'utf8');
+  assert.ok(
+    ideLayoutContent.includes("tab === 'practice' || tab === 'benchmark'") &&
+      ideLayoutContent.includes('setActiveSidebarTab(tab);') &&
+      ideLayoutContent.includes('setIsSidebarOpen(true);'),
+    'useIdeLayout toggleSidebarTab must keep Practice Hub and Benchmark open on repeat clicks'
+  );
+
   assert.ok(
     ideContent.includes('cortex:sidebar-tab-toggle') &&
-      ideContent.includes('highlightTab={isPracticeProblemMode') &&
+      ideContent.includes("isPracticeHubOpen || isPracticeProblemMode") &&
+      ideContent.includes("? 'practice'") &&
+      ideContent.includes("isBenchmarkModeOpen") &&
+      ideContent.includes("? 'benchmark'") &&
       !ideContent.includes('hideSidebar={isPracticeProblemMode}'),
-    'ide/page.tsx must keep GlobalSidebar accessible and exit Practice Problem Mode when switching sidebar tabs'
+    'ide/page.tsx must keep GlobalSidebar accessible, highlight active full-workspace tabs, and exit Practice Problem Mode when switching sidebar tabs'
   );
 
   const ideShellContent = fs.readFileSync(path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');

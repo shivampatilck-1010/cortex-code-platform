@@ -2755,7 +2755,15 @@ function CloudIDEPageInner() {
       isDarkMode={isDarkMode}
       onOpenSettings={() => setIsSettingsOpen(true)}
       hideSidebar={isFlagshipIdeMode}
-      highlightTab={isPracticeProblemMode ? 'practice' : undefined}
+      highlightTab={
+        isPracticeHubOpen || isPracticeProblemMode
+          ? 'practice'
+          : isBenchmarkModeOpen
+            ? 'benchmark'
+            : isSidebarOpen
+              ? activeSidebarTab
+              : undefined
+      }
       hasPracticeSession={Boolean(activePracticeChallenge)}
     >
       <div className={`flex flex-col h-full w-full ${isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'} overflow-hidden font-sans select-none`}>
