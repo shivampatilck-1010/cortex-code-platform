@@ -175,11 +175,23 @@ export async function runBenchmarkWorkspaceSuite(
     const ideSrc = fs.readFileSync(path.join(projectRoot, 'src/app/ide/page.tsx'), 'utf8');
     harness.assert(ideSrc.includes('benchRoom'), 'ide/page.tsx parses benchRoom query param');
     harness.assert(ideSrc.includes('<BenchmarkWorkspace'), 'ide/page.tsx renders BenchmarkWorkspace');
+    harness.assert(
+      ideSrc.includes('hideSidebarDrawer={isBenchmarkModeOpen}') &&
+        ideSrc.includes('hideBottomWorkbench={isBenchmarkModeOpen}'),
+      'ide/page.tsx hides sidebar drawer and bottom workbench when Benchmark mode is active'
+    );
+
+    const shellSrc = fs.readFileSync(path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');
+    harness.assert(
+      shellSrc.includes('hideSidebarDrawer') && shellSrc.includes('hideBottomWorkbench'),
+      'CortexIdeShell supports hideSidebarDrawer and hideBottomWorkbench props'
+    );
 
     const checkedFiles = [
       'src/lib/benchmark/benchmark-collab.ts',
       'src/app/api/v1/benchmark/collab/[roomId]/route.ts',
       'src/components/benchmark/BenchmarkWorkspace.tsx',
+      'src/components/layout/CortexIdeShell.tsx',
       'src/app/ide/page.tsx',
       'tests/benchmark-workspace.test.ts',
     ];

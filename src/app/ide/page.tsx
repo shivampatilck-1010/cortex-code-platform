@@ -2254,6 +2254,8 @@ function CloudIDEPageInner() {
   }, [activePracticeChallenge, activeFile]);
 
   const isPracticeProblemMode = Boolean(activePracticeChallenge) && !isPracticeHubOpen;
+  const isBenchmarkModeOpen =
+    activeSidebarTab === 'benchmark' && isSidebarOpen && !isPracticeHubOpen;
 
   // Keyboard Shortcuts Listener (Ctrl+Enter, Ctrl+S)
   const handleRunRef = useRef(handleRun);
@@ -2981,6 +2983,8 @@ function CloudIDEPageInner() {
               onOpenFeedback={() => setIsFeedbackOpen(true)}
               activeSidebarTab={activeSidebarTab}
               isSidebarOpen={isSidebarOpen}
+              hideSidebarDrawer={isBenchmarkModeOpen}
+              hideBottomWorkbench={isBenchmarkModeOpen}
               sidebarWidth={sidebarWidth}
               onResizeSidebar={setSidebarWidth}
               onToggleSidebarOpen={() => setIsSidebarOpen((prev) => !prev)}
@@ -3323,7 +3327,7 @@ function CloudIDEPageInner() {
                 </>
               )}
               renderEditor={() =>
-                activeSidebarTab === 'benchmark' && isSidebarOpen && !isPracticeHubOpen ? (
+                isBenchmarkModeOpen ? (
                   <BenchmarkWorkspace
                     initialCode={activeFile?.content || ''}
                     initialLanguage={currentLang.id}
