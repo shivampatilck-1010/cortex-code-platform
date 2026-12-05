@@ -1,25 +1,66 @@
 ﻿'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { useRouter, useParams } from 'next/navigation';
-import { 
-  Play, Send, CheckCircle, AlertTriangle, RefreshCw, ArrowLeft, 
-  Terminal, Lock, Shield, ChevronUp, ChevronDown, Copy, Check, FileCode, Award, X, Download
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import confetti from 'canvas-confetti';
+import { Download, Play, RefreshCw, Shield } from 'lucide-react';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
-import { ProjectFile, ExecutionResult } from '@/lib/execution/types';
-import { Assignment, SubmissionTestCaseResult } from '@/lib/classroom/models';
-import Markdown from 'react-markdown';
-import { CortexLogo } from '@/components/brand/CortexLogo';
 import {
-  getSebClientKeys,
+  PracticeBottomTab,
+  PracticeWorkspace,
+  PracticeWorkspaceResultSummary,
+} from '@/components/practice/PracticeWorkspace';
+import {
+  PracticeSubmissionRecord,
+  ProblemDetailsPanel,
+} from '@/components/panels/ProblemDetailsPanel';
+import { getLanguageConfig } from '@/config/languages';
+import { getMonacoLanguage } from '@/lib/editor/language-detector';
+import { useCortexTheme } from '@/hooks/useCortexTheme';
+import { Challenge } from '@/lib/challenges/challenges-data';
+import {
   buildSebHeaders,
+  getSebClientKeys,
   getSebProtocolUri,
 } from '@/lib/classroom/seb-client';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
+import { Assignment, Submission } from '@/lib/classroom/models';
+import { ProjectFile, TestCase } from '@/lib/execution/types';
+
+function mapAssignmentDifficulty(difficulty?: string): Challenge['difficulty'] {
+  const lower = (difficulty || '').toLowerCase();
+  if (lower === 'easy' || lower === 'beginner') return 'Easy';
+  if (lower === 'hard' || lower === 'advanced') return 'Hard';
+  return 'Medium';
+}
+
+function getTopicPills(title: string): string[] {
+  const lower = (title || '').toLowerCase();
+  if (lower.includes('two sum') || lower.includes('hash')) {
+    return ['Array', 'Hash Table', 'Linear Time O(n)'];
+  }
+  if (lower.includes('bst') || lower.includes('tree')) {
+    return ['Tree', 'Binary Search Tree', 'DFS / Recursion'];
+  }
+  if (lower.includes('queue') || lower.includes('thread') || lower.includes('lock')) {
+    return ['Concurrency', 'Synchronization', 'Data Structures'];
+  }
+  return ['Algorithms', 'Data Structures'];
+}
+
+function wrapAssignmentCodeForStdin(language: string, code: string): string {
+  if (language !== 'python' && language !== 'py') return code;
+  if (code.includes('def two_sum(') && !code.includes('sys.stdin.read')) {
+    return `${code}\n\nif __name__ == '__main__':\n    import sys, json\n    _raw = sys.stdin.read().strip()\n    if _raw:\n        try:\n            if '],' in _raw:\n                _parts = _raw.split('],')\n                _nums = json.loads(_parts[0].strip() + ']')\n                _target = int(_parts[1].strip())\n                print(json.dumps(two_sum(_nums, _target)))\n            else:\n                _data = json.loads(_raw)\n                print(json.dumps(two_sum(_data[0], _data[1])))\n        except Exception:\n            pass\n`;
+  }
+  if (code.includes('def is_valid_bst(') && !code.includes('sys.stdin.read')) {
+    return `${code}\n\nif __name__ == '__main__':\n    import sys, json\n    _raw = sys.stdin.read().strip()\n    if _raw:\n        try:\n            _vals = json.loads(_raw)\n            def _build_tree(nodes):\n                if not nodes or nodes[0] is None:\n                    return None\n                root = TreeNode(nodes[0])\n                queue = [root]\n                i = 1\n                while queue and i < len(nodes):\n                    curr = queue.pop(0)\n                    if i < len(nodes) and nodes[i] is not None:\n                        curr.left = TreeNode(nodes[i])\n                        queue.append(curr.left)\n                    i += 1\n                    if i < len(nodes) and nodes[i] is not None:\n                        curr.right = TreeNode(nodes[i])\n                        queue.append(curr.right)\n                    i += 1\n                return root\n            print(str(is_valid_bst(_build_tree(_vals))))\n        except Exception:\n            pass\n`;
+  }
+  return code;
+}
 
 export default function SolveAssignmentPage({
-  params
+  params,
 }: {
   params?: Promise<{ roomId: string; asgId: string }>;
 }) {
@@ -28,25 +69,30 @@ export default function SolveAssignmentPage({
   const [roomId, setRoomId] = useState<string>((routeParams?.roomId as string) || '');
   const [asgId, setAsgId] = useState<string>((routeParams?.asgId as string) || '');
   const [assignment, setAssignment] = useState<Assignment | null>(null);
-  
+  const [starterCode, setStarterCode] = useState<string>('');
+
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const codeRef = useRef<string>('');
   const [activeFileId, setActiveFileId] = useState('main');
-  
-  const [isRunning, setIsRunning] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [execResult, setExecResult] = useState<ExecutionResult | null>(null);
-  const [testResults, setTestResults] = useState<SubmissionTestCaseResult[] | null>(null);
-  const [submissionScore, setSubmissionScore] = useState<{score: number, max: number} | null>(null);
-  
-  const [activeTab, setActiveTab] = useState<'problem' | 'testcases' | 'results'>('problem');
-  const [consoleTab, setConsoleTab] = useState<'testcases' | 'terminal'>('testcases');
-  const [selectedCaseIdx, setSelectedCaseIdx] = useState(0);
-  const [isConsoleOpen, setIsConsoleOpen] = useState(true);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
-  // Safe Exam Browser (SEB) Security State
+  const { isDarkMode, theme, toggleTheme } = useCortexTheme();
+  const [fontSize, setFontSize] = useState<number>(13);
+  const [tabSize, setTabSize] = useState<number>(4);
+  const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
+  const [isLeftCollapsed, setIsLeftCollapsed] = useState(false);
+  const [isLeftMaximized, setIsLeftMaximized] = useState(false);
+
+  const [bottomTab, setBottomTab] = useState<PracticeBottomTab>('testcase');
+  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [activeCaseIdx, setActiveCaseIdx] = useState(0);
+  const [lastResult, setLastResult] = useState<PracticeWorkspaceResultSummary | null>(null);
+  const [consoleOutput, setConsoleOutput] = useState<string>('');
+  const [isRunning, setIsRunning] = useState(false);
+  const [runningMode, setRunningMode] = useState<'run' | 'submit' | null>(null);
+
+  const [submissions, setSubmissions] = useState<PracticeSubmissionRecord[]>([]);
+  const formatFnRef = useRef<(() => void) | null>(null);
+
   const [launchToken, setLaunchToken] = useState<string | null>(null);
   const [sebRequiredInfo, setSebRequiredInfo] = useState<{
     downloadUrl: string;
@@ -76,15 +122,16 @@ export default function SolveAssignmentPage({
     }
   }, [params, routeParams]);
 
-  const fetchAsg = React.useCallback(async () => {
+  const fetchAsg = useCallback(async () => {
     if (!roomId || !asgId) return;
 
     try {
-      const searchToken = typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('sebToken') ||
-          new URLSearchParams(window.location.search).get('launchToken') ||
-          new URLSearchParams(window.location.search).get('token')
-        : null;
+      const searchToken =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('sebToken') ||
+            new URLSearchParams(window.location.search).get('launchToken') ||
+            new URLSearchParams(window.location.search).get('token')
+          : null;
       const effectiveToken = launchToken || searchToken || undefined;
       if (searchToken && !launchToken) setLaunchToken(searchToken);
 
@@ -101,22 +148,26 @@ export default function SolveAssignmentPage({
 
       const queryParam = effectiveToken ? `?launchToken=${encodeURIComponent(effectiveToken)}` : '';
       const res = await fetch(`/api/v1/classrooms/${roomId}/assignments/${asgId}${queryParam}`, {
-        headers: {
-          ...sebHeaders,
-        },
+        credentials: 'include',
+        headers: { ...sebHeaders },
       });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         if (data.sebRequired || res.status === 403) {
-          const configUrl = data.configUrl || `/api/v1/classrooms/${roomId}/assignments/${asgId}/seb-config`;
+          const configUrl =
+            data.configUrl || `/api/v1/classrooms/${roomId}/assignments/${asgId}/seb-config`;
           const protocolUri = data.protocolUri || getSebProtocolUri(configUrl);
           setSebRequiredInfo({
             downloadUrl: data.downloadUrl || 'https://safeexambrowser.org/download_en.html',
             configUrl,
             protocolUri,
             launchToken: data.launchToken || effectiveToken,
-            verificationReason: data.verificationReason || data.reason || data.error || 'Safe Exam Browser is required to view this assignment.',
+            verificationReason:
+              data.verificationReason ||
+              data.reason ||
+              data.error ||
+              'Safe Exam Browser is required to view this assignment.',
           });
           if (data.launchToken) setLaunchToken(data.launchToken);
           return;
@@ -125,19 +176,83 @@ export default function SolveAssignmentPage({
       }
 
       if (data.assignment) {
-        setAssignment(data.assignment);
+        const asg = data.assignment as Assignment;
+        setAssignment(asg);
         setSebRequiredInfo(null);
-        const starter = data.assignment.starterCode || (data.assignment as any).startercode || (data.assignment as any).starter_code || '';
+
+        const starter =
+          asg.starterCode || (asg as any).startercode || (asg as any).starter_code || '';
+        setStarterCode(starter);
         codeRef.current = starter;
-        const ext = data.assignment.language === 'python' ? 'py' : data.assignment.language === 'cpp' ? 'cpp' : 'ts';
+
+        const langCfg = getLanguageConfig(asg.language || 'python');
+        const ext = langCfg?.fileExtension?.replace(/^\./, '') || 'py';
         setFiles([
           {
             id: 'main',
             name: `main.${ext}`,
             path: `/main.${ext}`,
-            content: starter
-          }
+            content: starter,
+          },
         ]);
+
+        const publicCases: TestCase[] = (asg.testCases || [])
+          .filter((tc) => tc.visibility !== 'hidden' && !(tc as any).isHidden)
+          .map((tc, idx) => ({
+            id: tc.id || `tc_${idx}`,
+            name: `Case ${idx + 1}`,
+            stdin: tc.input || '',
+            expectedStdout: tc.expectedOutput || '',
+            isHidden: false,
+          }));
+        setTestCases(
+          publicCases.length > 0
+            ? publicCases
+            : [{ id: 'tc_custom_1', name: 'Case 1', stdin: '', expectedStdout: '', isHidden: false }]
+        );
+
+        // Fetch user's prior submissions for this assignment
+        fetch(
+          `/api/v1/classrooms/${roomId}/submissions?assignmentId=${encodeURIComponent(asgId)}`,
+          { credentials: 'include' }
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .then((subData) => {
+            if (!Array.isArray(subData?.submissions)) return;
+            const mapped: PracticeSubmissionRecord[] = (subData.submissions as Submission[]).map(
+              (sub) => {
+                const passedCases = sub.testResults
+                  ? sub.testResults.filter((tr) => tr.status === 'passed').length
+                  : sub.score >= (sub.maxScore || 100) * 0.7
+                    ? 1
+                    : 0;
+                const totalCases = sub.testResults?.length || asg.testCases?.length || 1;
+                const status: PracticeSubmissionRecord['status'] =
+                  passedCases === totalCases && totalCases > 0
+                    ? 'Accepted'
+                    : sub.testResults?.some((tr) => tr.status === 'error')
+                      ? 'Runtime Error'
+                      : 'Wrong Answer';
+                const totalRuntimeMs = (sub.testResults || []).reduce(
+                  (sum, tr) => sum + (Number(tr.executionTimeMs) || 0),
+                  0
+                );
+                return {
+                  id: sub.id,
+                  challengeId: asg.id,
+                  status,
+                  runtime: `${totalRuntimeMs} ms`,
+                  language: (sub.language || asg.language).toUpperCase(),
+                  passedCount: passedCases,
+                  totalCount: totalCases,
+                  timestamp: sub.submittedAt || Date.now(),
+                  code: sub.code,
+                };
+              }
+            );
+            setSubmissions(mapped);
+          })
+          .catch(() => {});
       }
     } catch (err) {
       console.error(err);
@@ -145,111 +260,160 @@ export default function SolveAssignmentPage({
   }, [roomId, asgId, launchToken]);
 
   useEffect(() => {
-    fetchAsg();
+    void fetchAsg();
   }, [fetchAsg]);
 
-  const handleCopy = (text: string, idx: number) => {
-    navigator.clipboard.writeText(text);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 2000);
-  };
+  const mappedChallenge = useMemo<Challenge | null>(() => {
+    if (!assignment) return null;
+    const allCases = assignment.testCases || [];
+    const publicCases = allCases.filter(
+      (tc) => tc.visibility !== 'hidden' && !(tc as any).isHidden
+    );
+    const hiddenCount = allCases.length - publicCases.length;
+    const dueLabel = assignment.dueAt
+      ? new Date(assignment.dueAt).toLocaleDateString()
+      : undefined;
 
-  const handleRunCode = async () => {
+    const diff = mapAssignmentDifficulty(assignment.difficulty);
+    const level: Challenge['level'] =
+      diff === 'Easy' ? 'Beginner' : diff === 'Hard' ? 'Advanced' : 'Intermediate';
+    const isSql = (assignment.language || '').toLowerCase() === 'sql';
+
+    return {
+      id: assignment.id,
+      slug: assignment.id,
+      title: assignment.title,
+      difficulty: diff,
+      track: isSql ? 'SQL' : 'DSA',
+      topicCategory: isSql ? 'Database' : 'Algorithms',
+      level,
+      category: 'Classroom Assignment',
+      tags: getTopicPills(assignment.title),
+      companyTags: [],
+      acceptanceRate: `${assignment.maxMarks || 100} pts · ${publicCases.length} Public | ${hiddenCount} Hidden${
+        dueLabel ? ` · Due ${dueLabel}` : ''
+      }`,
+      description: assignment.instructions || assignment.description || 'Complete the implementation.',
+      examples: publicCases.map((tc) => ({
+        input: tc.input || '(none)',
+        output: tc.expectedOutput || '',
+      })),
+      constraints: [
+        `Language: ${(getLanguageConfig(assignment.language)?.name || assignment.language).toUpperCase()}`,
+        `Max Score: ${assignment.maxMarks || 100} pts`,
+        ...(hiddenCount > 0 ? [`Includes ${hiddenCount} hidden autograder test case(s)`] : []),
+      ],
+      hints: [
+        'Use Run (Ctrl+Enter) to test against the visible test cases below before submitting.',
+        'Check edge cases such as empty inputs and boundary values covered by hidden grading cases.',
+      ],
+      starterTemplates: { [assignment.language || 'python']: starterCode },
+      testCases: publicCases.map((tc, i) => ({
+        id: tc.id || `tc_${i}`,
+        name: `Case ${i + 1}`,
+        stdin: tc.input || '',
+        expectedStdout: tc.expectedOutput || '',
+        isHidden: false,
+      })),
+    };
+  }, [assignment, starterCode]);
+
+  const activeContent = files[0]?.content ?? codeRef.current;
+
+  const handleContentChange = useCallback((nextCode: string) => {
+    codeRef.current = nextCode;
+    setFiles((prev) => prev.map((f) => (f.id === 'main' ? { ...f, content: nextCode } : f)));
+  }, []);
+
+  const handleResetCode = useCallback(() => {
+    codeRef.current = starterCode;
+    setFiles((prev) => prev.map((f) => (f.id === 'main' ? { ...f, content: starterCode } : f)));
+    setLastResult(null);
+    setConsoleOutput('');
+  }, [starterCode]);
+
+  const handleRunVisible = useCallback(async () => {
     if (!assignment) return;
     setIsRunning(true);
-    setExecResult(null);
-    setTestResults(null);
-    setConsoleTab('terminal');
-    setIsConsoleOpen(true);
-    
-    try {
-      const currentCode = codeRef.current || files[0]?.content || '';
-      const ext = assignment.language === 'python' ? 'py' : assignment.language === 'cpp' ? 'cpp' : 'ts';
-      const res = await fetch('/api/v1/execute', {
-        method: 'POST',
-        headers: getClassroomAuthHeaders(),
-        body: JSON.stringify({
-          language: assignment.language,
-          code: currentCode,
-          files: [{ id: 'main', name: `main.${ext}`, path: `/main.${ext}`, content: currentCode }],
-        })
-      });
-      const data = await res.json();
-      setExecResult(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsRunning(false);
-    }
-  };
+    setRunningMode('run');
+    setBottomTab('result');
 
-  const handleRunTests = async () => {
-    if (!assignment) return;
-    setIsRunning(true);
-    setExecResult(null);
-    setTestResults(null);
-    setConsoleTab('terminal');
-    setIsConsoleOpen(true);
-    
     try {
-      const publicTests = (assignment.testCases || []).filter(t => t.visibility !== 'hidden' && !(t as any).isHidden);
-      const results: SubmissionTestCaseResult[] = [];
-      
-      // Auto-wrap python solutions if student defined the function without standard runner
-      let codeToRun = codeRef.current || files[0]?.content || '';
-      if (assignment.language === 'python' || assignment.language === 'py') {
-        if (codeToRun.includes('def two_sum(') && !codeToRun.includes('sys.stdin.read')) {
-          codeToRun = `${codeToRun}\n\nif __name__ == '__main__':\n    import sys, json\n    _raw = sys.stdin.read().strip()\n    if _raw:\n        try:\n            if '],' in _raw:\n                _parts = _raw.split('],')\n                _nums = json.loads(_parts[0].strip() + ']')\n                _target = int(_parts[1].strip())\n                print(json.dumps(two_sum(_nums, _target)))\n            else:\n                _data = json.loads(_raw)\n                print(json.dumps(two_sum(_data[0], _data[1])))\n        except Exception:\n            pass\n`;
-        } else if (codeToRun.includes('def is_valid_bst(') && !codeToRun.includes('sys.stdin.read')) {
-          codeToRun = `${codeToRun}\n\nif __name__ == '__main__':\n    import sys, json\n    _raw = sys.stdin.read().strip()\n    if _raw:\n        try:\n            _vals = json.loads(_raw)\n            def _build_tree(nodes):\n                if not nodes or nodes[0] is None:\n                    return None\n                root = TreeNode(nodes[0])\n                queue = [root]\n                i = 1\n                while queue and i < len(nodes):\n                    curr = queue.pop(0)\n                    if i < len(nodes) and nodes[i] is not None:\n                        curr.left = TreeNode(nodes[i])\n                        queue.append(curr.left)\n                    i += 1\n                    if i < len(nodes) and nodes[i] is not None:\n                        curr.right = TreeNode(nodes[i])\n                        queue.append(curr.right)\n                    i += 1\n                return root\n            print(str(is_valid_bst(_build_tree(_vals))))\n        except Exception:\n            pass\n`;
-        }
-      }
+      const langCfg = getLanguageConfig(assignment.language || 'python');
+      const ext = langCfg?.fileExtension?.replace(/^\./, '') || 'py';
+      const rawCode = codeRef.current || files[0]?.content || '';
+      const wrappedCode = wrapAssignmentCodeForStdin(assignment.language, rawCode);
 
-      for (const tc of publicTests) {
+      const evaluated: TestCase[] = [];
+      let passedCount = 0;
+      let totalRuntimeMs = 0;
+      let hasError = false;
+
+      for (const tc of testCases) {
         const res = await fetch('/api/v1/execute', {
           method: 'POST',
+          credentials: 'include',
           headers: getClassroomAuthHeaders(),
           body: JSON.stringify({
             language: assignment.language,
-            code: codeToRun,
-            stdin: tc.input,
-            files: [{ id: 'main', name: 'main', path: '/main', content: codeToRun }],
-          })
+            code: wrappedCode,
+            stdin: tc.stdin,
+            files: [{ id: 'main', name: `main.${ext}`, path: `/main.${ext}`, content: wrappedCode }],
+          }),
         });
-        const execData = await res.json();
-        
-        const normActual = (execData.stdout || '').trim().replace(/\r\n/g, '\n');
-        const normExpected = (tc.expectedOutput || '').trim().replace(/\r\n/g, '\n');
-        const isMatch = normActual === normExpected;
-        
-        results.push({
-          testCaseId: tc.id,
-          status: isMatch ? 'passed' : (execData.stderr ? 'error' : 'failed'),
-          visibility: 'public',
-          input: tc.input,
-          expectedOutput: tc.expectedOutput,
-          actualOutput: execData.stdout,
-          error: execData.stderr,
-          executionTimeMs: execData.execution_time || execData.executionTimeMs || 35,
-          memoryUsageMb: execData.memory || execData.memoryUsageMb || 12,
-          score: isMatch ? tc.weight : 0,
-          maxScore: tc.weight
+        const execData = await res.json().catch(() => ({}));
+        const normActual = String(execData.stdout || '').trim().replace(/\r\n/g, '\n');
+        const normExpected = String(tc.expectedStdout || '').trim().replace(/\r\n/g, '\n');
+        const stderr = String(execData.stderr || '').trim();
+        const timeMs = Number(execData.execution_time ?? execData.executionTimeMs ?? 0);
+        const passed = normExpected ? normActual === normExpected && !stderr : !stderr;
+
+        if (passed) passedCount++;
+        if (stderr) hasError = true;
+        totalRuntimeMs += timeMs;
+
+        evaluated.push({
+          ...tc,
+          passed,
+          actualStdout: execData.stdout || '',
+          error: stderr || undefined,
+          timeMs,
         });
       }
-      setTestResults(results);
-    } catch (err) {
-      console.error(err);
+
+      setTestCases(evaluated);
+      const totalCount = evaluated.length;
+      const allPassed = totalCount > 0 && passedCount === totalCount;
+      setLastResult({
+        mode: 'run',
+        passed: allPassed,
+        status: allPassed ? 'Accepted' : hasError ? 'Runtime Error' : 'Wrong Answer',
+        passedCount,
+        totalCount,
+        runtimeMs: totalRuntimeMs,
+      });
+
+      const consoleLines = evaluated
+        .map((tc, i) => {
+          const out = tc.error ? `[Error] ${tc.error}` : tc.actualStdout || '(empty)';
+          return `Case ${i + 1} (${tc.passed ? 'Passed' : 'Failed'}):\n${out}`;
+        })
+        .join('\n\n');
+      setConsoleOutput(consoleLines);
+    } catch (err: any) {
+      setConsoleOutput(err?.message || 'Execution failed');
     } finally {
       setIsRunning(false);
+      setRunningMode(null);
     }
-  };
+  }, [assignment, files, testCases]);
 
-  const handleSubmit = async () => {
+  const handleSubmitSolution = useCallback(async () => {
     if (!assignment) return;
-    setIsSubmitting(true);
-    setSubmitError(null);
-    setActiveTab('results');
-    
+    setIsRunning(true);
+    setRunningMode('submit');
+    setBottomTab('result');
+
     try {
       const keys = await getSebClientKeys();
       const sebHeaders = {
@@ -265,6 +429,7 @@ export default function SolveAssignmentPage({
       const submitCode = codeRef.current || files[0]?.content || '';
       const res = await fetch(`/api/v1/classrooms/${roomId}/assignments/${asgId}/submit`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           ...sebHeaders,
@@ -274,42 +439,115 @@ export default function SolveAssignmentPage({
           language: assignment.language,
           clientConfigKey: keys.configKey,
           clientBrowserExamKey: keys.browserExamKey,
-        })
+        }),
       });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         if (data.sebRequired || res.status === 403) {
-          const configUrl = data.configUrl || `/api/v1/classrooms/${roomId}/assignments/${asgId}/seb-config`;
+          const configUrl =
+            data.configUrl || `/api/v1/classrooms/${roomId}/assignments/${asgId}/seb-config`;
           const protocolUri = data.protocolUri || getSebProtocolUri(configUrl);
           setSebRequiredInfo({
             downloadUrl: data.downloadUrl || 'https://safeexambrowser.org/download_en.html',
             configUrl,
             protocolUri,
             launchToken: data.launchToken || launchToken || undefined,
-            verificationReason: data.verificationReason || data.reason || data.error || 'Safe Exam Browser is required to submit this assignment.',
+            verificationReason:
+              data.verificationReason ||
+              data.reason ||
+              data.error ||
+              'Safe Exam Browser is required to submit this assignment.',
           });
           return;
         }
         throw new Error(data.error || 'Submission failed');
       }
 
-      if (data.success) {
-        setTestResults(data.testOutcome.results);
-        setSubmissionScore({
-          score: data.submission.score,
-          max: data.submission.maxScore
-        });
-      } else {
-        setSubmitError(data.error || 'Submission failed. Please check your solution and try again.');
+      const rawResults: any[] = data?.testOutcome?.results || [];
+      const mappedCases: TestCase[] = rawResults.map((r, idx) => ({
+        id: r.testCaseId || `sub_tc_${idx}`,
+        name: r.visibility === 'hidden' ? `Case ${idx + 1} (Hidden)` : `Case ${idx + 1}`,
+        stdin: r.input || (r.visibility === 'hidden' ? '[HIDDEN TEST CASE]' : ''),
+        expectedStdout:
+          r.expectedOutput || (r.visibility === 'hidden' ? '[HIDDEN TEST CASE]' : ''),
+        isHidden: r.visibility === 'hidden',
+        passed: r.status === 'passed',
+        actualStdout: r.actualOutput ?? '',
+        error: r.error || undefined,
+        timeMs: r.executionTimeMs || 0,
+      }));
+      if (mappedCases.length > 0) {
+        setTestCases(mappedCases);
+      }
+
+      const passedCount = rawResults.filter((r) => r.status === 'passed').length;
+      const totalCount = rawResults.length || 1;
+      const totalRuntimeMs = rawResults.reduce(
+        (sum, r) => sum + (Number(r.executionTimeMs) || 0),
+        0
+      );
+      const hasError = rawResults.some((r) => r.status === 'error');
+      const allPassed = passedCount === totalCount && totalCount > 0;
+      const summaryStatus: PracticeWorkspaceResultSummary['status'] = allPassed
+        ? 'Accepted'
+        : hasError
+          ? 'Runtime Error'
+          : 'Wrong Answer';
+
+      setLastResult({
+        mode: 'submit',
+        passed: allPassed,
+        status: summaryStatus,
+        passedCount,
+        totalCount,
+        runtimeMs: totalRuntimeMs,
+      });
+
+      const score = data?.submission?.score ?? 0;
+      const maxScore = data?.submission?.maxScore ?? assignment.maxMarks ?? 100;
+      const reportLines = [
+        `Score: ${score} / ${maxScore} pts (${passedCount}/${totalCount} test cases passed)`,
+        ...rawResults.map(
+          (r, i) =>
+            `Case ${i + 1}${r.visibility === 'hidden' ? ' [Hidden]' : ''}: ${String(r.status).toUpperCase()}${
+              r.error ? ` - ${r.error}` : ''
+            }`
+        ),
+      ].join('\n');
+      setConsoleOutput(reportLines);
+
+      const newRecord: PracticeSubmissionRecord = {
+        id: data?.submission?.id || `sub_${Date.now()}`,
+        challengeId: assignment.id,
+        status: summaryStatus,
+        runtime: `${totalRuntimeMs} ms`,
+        language: (assignment.language || 'python').toUpperCase(),
+        passedCount,
+        totalCount,
+        timestamp: Date.now(),
+        code: submitCode,
+      };
+      setSubmissions((prev) => [newRecord, ...prev]);
+
+      if (allPassed) {
+        confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
       }
     } catch (err: any) {
-      console.error(err);
-      setSubmitError(err?.message || 'Connection error during submission');
+      setLastResult({
+        mode: 'submit',
+        passed: false,
+        status: 'Runtime Error',
+        passedCount: 0,
+        totalCount: testCases.length || 1,
+        runtimeMs: 0,
+      });
+      setConsoleOutput(err?.message || 'Submission failed');
     } finally {
-      setIsSubmitting(false);
+      setIsRunning(false);
+      setRunningMode(null);
     }
-  };
+  }, [assignment, asgId, files, launchToken, roomId, testCases.length]);
 
   if (sebRequiredInfo) {
     return (
@@ -330,7 +568,9 @@ export default function SolveAssignmentPage({
           </h2>
 
           <p id="seb-assignment-gate-desc" className="text-xs text-gray-400 leading-relaxed">
-            This assignment requires high-integrity kiosk lockdown. Standard web browsers cannot access this problem statement or starter code. You must solve this assignment using Safe Exam Browser.
+            This assignment requires high-integrity kiosk lockdown. Standard web browsers cannot
+            access this problem statement or starter code. You must solve this assignment using Safe
+            Exam Browser.
           </p>
 
           {sebRequiredInfo.verificationReason && (
@@ -352,11 +592,21 @@ export default function SolveAssignmentPage({
                   className="text-[#FF9100] hover:underline inline-flex items-center gap-0.5 ml-1 font-semibold"
                 >
                   (Download Official Installer)
-                </a>.
+                </a>
+                .
               </li>
-              <li>Click <strong>&quot;Launch in Safe Exam Browser&quot;</strong> to start automatically, or download the configuration file.</li>
-              <li>If downloaded, open or double-click the <strong>.seb</strong> file to begin your secure session.</li>
-              <li>If already running inside Safe Exam Browser, click <strong>&quot;Retry Verification&quot;</strong> below.</li>
+              <li>
+                Click <strong>&quot;Launch in Safe Exam Browser&quot;</strong> to start
+                automatically, or download the configuration file.
+              </li>
+              <li>
+                If downloaded, open or double-click the <strong>.seb</strong> file to begin your
+                secure session.
+              </li>
+              <li>
+                If already running inside Safe Exam Browser, click{' '}
+                <strong>&quot;Retry Verification&quot;</strong> below.
+              </li>
             </ol>
           </div>
 
@@ -390,7 +640,9 @@ export default function SolveAssignmentPage({
             </button>
             <span className="text-gray-600">|</span>
             <button
-              onClick={() => router.push(roomId ? `/classroom/${roomId}` : '/classroom')}
+              onClick={() =>
+                router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')
+              }
               className="text-xs text-gray-500 hover:text-gray-300 transition"
             >
               Return to Classroom
@@ -401,750 +653,146 @@ export default function SolveAssignmentPage({
     );
   }
 
-  if (!assignment) {
+  if (!assignment || !mappedChallenge) {
     return (
-      <div className="min-h-screen bg-[#0b0c0e] flex flex-col items-center justify-center text-white space-y-3">
-        <RefreshCw className="w-8 h-8 animate-spin text-zinc-500" />
-        <span className="text-sm font-mono text-zinc-400">Loading assignment workspace...</span>
+      <div className="min-h-screen bg-[#0F0F10] flex flex-col items-center justify-center text-white space-y-3">
+        <RefreshCw className="w-7 h-7 animate-spin text-zinc-500" />
+        <span className="text-xs font-mono text-zinc-400">Loading assignment workspace...</span>
       </div>
     );
   }
 
-  const allTestCases = assignment.testCases || [];
-  const publicTestCases = allTestCases.filter(tc => tc.visibility !== 'hidden' && !(tc as any).isHidden);
-  const hiddenTestCases = allTestCases.filter(tc => tc.visibility === 'hidden' || (tc as any).isHidden);
-  const activeTestCase = allTestCases[selectedCaseIdx] || allTestCases[0];
-
-  const getTopicPills = (title: string) => {
-    const lower = (title || '').toLowerCase();
-    if (lower.includes('two sum') || lower.includes('hash')) {
-      return ['Array', 'Hash Table', 'Linear Time O(n)'];
-    }
-    if (lower.includes('bst') || lower.includes('tree')) {
-      return ['Tree', 'Binary Search Tree', 'DFS / Recursion'];
-    }
-    return ['Algorithms', 'Data Structures'];
-  };
-
-  const getDifficultyBadge = (difficulty: string) => {
-    switch (difficulty?.toLowerCase()) {
-      case 'easy':
-      case 'beginner':
-        return 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60';
-      case 'medium':
-      case 'intermediate':
-        return 'bg-amber-950/40 text-amber-400 border-amber-800/60';
-      case 'hard':
-      case 'advanced':
-        return 'bg-rose-950/40 text-rose-400 border-rose-800/60';
-      default:
-        return 'bg-zinc-800 text-zinc-300 border-zinc-700';
-    }
-  };
+  const assignmentStatus: 'solved' | 'attempted' | 'unsolved' = submissions.some(
+    (s) => s.status === 'Accepted'
+  )
+    ? 'solved'
+    : submissions.length > 0
+      ? 'attempted'
+      : 'unsolved';
 
   return (
-    <div className="flex flex-col h-screen bg-[#000000] bg-monochrome-dotted text-white overflow-hidden font-sans relative">
-      <div className="absolute inset-0 bg-[#000000]/65 pointer-events-none z-0"></div>
-      {/* Top Header */}
-      <header className="h-14 shrink-0 bg-black/90 backdrop-blur border-b border-[#252830] px-4 flex items-center justify-between z-20 select-none">
-        <div className="flex items-center space-x-3">
-          <button 
-            onClick={() => router.push(`/classroom`)} 
-            className="p-1.5 hover:bg-[#1e2026] text-zinc-400 hover:text-white rounded-lg transition active:scale-95"
-            title="Return to Classroom"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          
-          <div className="flex items-center space-x-2.5">
-            <CortexLogo size="sm" variant="icon" />
-            <h1 className="text-sm font-bold tracking-tight text-zinc-100 max-w-[280px] truncate">{assignment.title}</h1>
-            
-            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${getDifficultyBadge(assignment.difficulty)}`}>
-              {assignment.difficulty}
-            </span>
-
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
-              {assignment.maxMarks || 100} pts
-            </span>
-
-            <span className="hidden md:inline-flex items-center text-[10px] font-mono text-zinc-500 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800/60">
-              {allTestCases.length} Tests ({publicTestCases.length} Public | {hiddenTestCases.length} Hidden)
-            </span>
-          </div>
-        </div>
-        
-        {/* Top Action Buttons */}
-        <div className="flex items-center space-x-2">
-          {/* Run Code */}
-          <button 
-            onClick={handleRunCode}
-            disabled={isRunning || isSubmitting}
-            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
-            title="Execute current script directly"
-          >
-            {isRunning && !testResults ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-zinc-300" /> : <Terminal className="w-3.5 h-3.5 text-zinc-400" />}
-            <span>Run</span>
-          </button>
-
-          {/* Test Visible Cases */}
-          <button 
-            onClick={handleRunTests}
-            disabled={isRunning || isSubmitting}
-            className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-zinc-200 text-xs font-medium flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
-            title="Execute public test cases against solution"
-          >
-            {isRunning && testResults ? <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#FF9100]" /> : <Play className="w-3.5 h-3.5 text-[#FF9100]" />}
-            <span>Test Visible</span>
-          </button>
-
-          {/* Submit Solution */}
-          <button 
-            onClick={handleSubmit}
-            disabled={isRunning || isSubmitting}
-            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center space-x-1.5 transition disabled:opacity-50 cursor-pointer"
-            title="Run autograder against all visible and hidden test cases"
-          >
-            {isSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            <span>Submit Solution</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Main Split Workspace */}
-      <div className="flex-1 flex overflow-hidden relative z-10">
-        {/* Left Pane - Problem Details, Test Cases & Results */}
-        <div className="w-[46%] flex flex-col border-r border-[#252830] bg-[#0e0f13]/90 backdrop-blur-md">
-          {/* Tabs */}
-          <div className="flex items-center border-b border-[#252830] bg-black/60 px-2 shrink-0">
-            <button 
-              onClick={() => setActiveTab('problem')}
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 ${activeTab === 'problem' ? 'border-emerald-400 text-emerald-400' : 'border-transparent text-zinc-400 hover:text-zinc-200'}`}
-            >
-              <FileCode className="w-3.5 h-3.5" />
-              <span>Problem Statement</span>
-            </button>
-            <button 
-              onClick={() => setActiveTab('testcases')}
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 ${activeTab === 'testcases' ? 'border-cyan-400 text-cyan-400' : 'border-transparent text-zinc-400 hover:text-zinc-200'}`}
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Test Suite ({allTestCases.length})</span>
-            </button>
-            <button 
-              onClick={() => setActiveTab('results')}
-              className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center space-x-1.5 ${activeTab === 'results' ? 'border-amber-400 text-amber-400' : 'border-transparent text-zinc-400 hover:text-zinc-200'}`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>Evaluation Results</span>
-              {testResults && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 ml-1"></span>
-              )}
-            </button>
-          </div>
-          
-          {/* Tab Content Body */}
-          <div className="flex-1 overflow-y-auto p-6 custom-scrollbar text-zinc-300">
-            {/* Tab 1: Problem Statement */}
-            {activeTab === 'problem' && (
-              <div className="space-y-6">
-                <div className="space-y-3 pb-4 border-b border-zinc-800/80">
-                  <div className="flex items-center space-x-3">
-                    <h2 className="text-xl font-black text-white tracking-tight">{assignment.title}</h2>
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${getDifficultyBadge(assignment.difficulty)}`}>
-                      {assignment.difficulty}
-                    </span>
-                  </div>
-
-                  {/* Topics Badges */}
-                  <div className="flex items-center space-x-2">
-                    {getTopicPills(assignment.title).map(tag => (
-                      <span key={tag} className="px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-zinc-900 border border-zinc-800 text-zinc-400">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Instructions, Input/Output Format, Examples, Constraints with custom Markdown components */}
-                <div className="space-y-4">
-                  <Markdown
-                    components={{
-                      h1: ({ children }) => <h1 className="text-lg font-bold text-white mt-6 mb-3 border-b border-zinc-800 pb-2">{children}</h1>,
-                      h2: ({ children }) => <h2 className="text-base font-bold text-white mt-6 mb-2">{children}</h2>,
-                      h3: ({ children }) => (
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-300 mt-6 mb-2.5 flex items-center space-x-2">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
-                          <span>{children}</span>
-                        </h3>
-                      ),
-                      h4: ({ children }) => <h4 className="text-xs font-bold text-zinc-300 mt-4 mb-2">{children}</h4>,
-                      p: ({ children }) => <p className="text-sm text-zinc-300 leading-relaxed mb-3.5 font-sans">{children}</p>,
-                      strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
-                      em: ({ children }) => <em className="italic text-zinc-200">{children}</em>,
-                      ul: ({ children }) => <ul className="space-y-2 mb-4 font-mono text-xs text-zinc-300 pl-1">{children}</ul>,
-                      li: ({ children }) => (
-                        <li className="flex items-start space-x-2">
-                          <span className="text-emerald-400 mt-0.5">&bull;</span>
-                          <span className="flex-1 text-zinc-300">{children}</span>
-                        </li>
-                      ),
-                      code: ({ className, children, ...props }: any) => {
-                        const content = String(children || '');
-                        const isBlock = Boolean(className) || content.includes('\n');
-                        if (!isBlock) {
-                          return (
-                            <code className="px-1.5 py-0.5 rounded bg-[#181a20] text-amber-300 font-mono text-xs border border-zinc-700/60 inline-block align-middle my-0.5" {...props}>
-                              {children}
-                            </code>
-                          );
-                        }
-                        return (
-                          <code className="text-xs font-mono text-zinc-200 leading-relaxed block whitespace-pre-wrap" {...props}>
-                            {children}
-                          </code>
-                        );
-                      },
-                      pre: ({ children }: any) => (
-                        <div className="my-3 rounded-xl bg-black/90 border border-zinc-800/80 p-3.5 overflow-x-auto shadow-inner">
-                          {children}
-                        </div>
-                      ),
-                    }}
-                  >
-                    {assignment.instructions}
-                  </Markdown>
-                </div>
-
-                {/* Test Cases Overview Banner */}
-                <div className="p-3.5 bg-zinc-900/60 rounded-xl border border-zinc-800 flex items-center justify-between mt-6">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-8 h-8 rounded-lg bg-cyan-950/40 border border-cyan-800/60 flex items-center justify-center text-cyan-400">
-                      <Shield className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-zinc-200">
-                        {allTestCases.length} Test Cases Total
-                      </div>
-                      <div className="text-[11px] text-zinc-400 font-mono">
-                        {publicTestCases.length} Visible for Testing | {hiddenTestCases.length} Hidden for Grading
-                      </div>
-                    </div>
-                  </div>
-                  <button 
-                    onClick={() => setActiveTab('testcases')}
-                    className="text-xs font-mono text-cyan-400 hover:underline px-2.5 py-1 rounded bg-cyan-950/30 border border-cyan-900/60"
-                  >
-                    Inspect Tests &rarr;
-                  </button>
-                </div>
-              </div>
-            )}
-            
-            {/* Tab 2: Test Suite & Hidden Test Cases */}
-            {activeTab === 'testcases' && (
-              <div className="space-y-6">
-                <div className="p-4 bg-zinc-900/40 rounded-xl border border-zinc-800 space-y-1">
-                  <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-                    <Shield className="w-4 h-4 text-cyan-400" />
-                    <span>Grading & Validation Test Suite</span>
-                  </h3>
-                  <p className="text-xs text-zinc-400 leading-relaxed">
-                    Visible test cases can be run directly from the workspace to test your solution. Hidden test cases evaluate edge cases, memory limits, and stress bounds during final submission.
-                  </p>
-                </div>
-
-                {/* Public Test Cases Section */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 pb-2">
-                    <span className="flex items-center space-x-1.5">
-                      <Play className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Visible Test Cases ({publicTestCases.length})</span>
-                    </span>
-                    <span className="text-[10px] text-zinc-500 font-normal">Available for local testing</span>
-                  </div>
-
-                  {publicTestCases.map((tc, idx) => (
-                    <div key={tc.id || idx} className="p-4 bg-zinc-900/60 rounded-xl border border-zinc-800/80 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-white flex items-center space-x-2">
-                          <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-300 flex items-center justify-center text-[10px] font-mono">
-                            {idx + 1}
-                          </span>
-                          <span>{tc.name || `Case ${idx + 1}`}</span>
-                        </span>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-400 border border-emerald-900">
-                            {tc.weight || 25} pts
-                          </span>
-                          <span className="text-[10px] font-mono text-zinc-500">
-                            {tc.timeoutMs || 2000}ms
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Input */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                          <span>Input (stdin / parameters):</span>
-                          <button 
-                            onClick={() => handleCopy(tc.input, idx)} 
-                            className="hover:text-white flex items-center space-x-1 text-[10px]"
-                          >
-                            {copiedIdx === idx ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                            <span>{copiedIdx === idx ? 'Copied' : 'Copy'}</span>
-                          </button>
-                        </div>
-                        <pre className="p-2.5 bg-black rounded-lg border border-zinc-800 font-mono text-xs text-zinc-200 whitespace-pre-wrap overflow-x-auto">
-                          {tc.input}
-                        </pre>
-                      </div>
-
-                      {/* Expected Output */}
-                      <div className="space-y-1">
-                        <div className="text-[11px] font-mono text-zinc-400">Expected Output:</div>
-                        <pre className="p-2.5 bg-black rounded-lg border border-zinc-800 font-mono text-xs text-emerald-400 whitespace-pre-wrap overflow-x-auto">
-                          {tc.expectedOutput}
-                        </pre>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Hidden Test Cases Section */}
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-zinc-400 border-b border-zinc-800 pb-2">
-                    <span className="flex items-center space-x-1.5">
-                      <Lock className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Hidden Test Cases ({hiddenTestCases.length})</span>
-                    </span>
-                    <span className="text-[10px] text-amber-500/80 font-mono">Evaluated on Submit</span>
-                  </div>
-
-                  {hiddenTestCases.map((tc, idx) => (
-                    <div key={tc.id || idx} className="p-4 bg-amber-950/10 rounded-xl border border-amber-900/30 space-y-2.5 relative overflow-hidden">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-amber-300 flex items-center space-x-2">
-                          <Lock className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{tc.name || `Hidden Case ${idx + 1}`}</span>
-                        </span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/60">
-                          {tc.weight || 25} pts
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-zinc-400 leading-relaxed">
-                        Input and output data are shielded to prevent hardcoding. Validates asymptotic time/space bounds, stress datasets, and extreme edge invariants.
-                      </p>
-
-                      <div className="flex items-center space-x-3 text-[11px] font-mono text-zinc-500 pt-1 border-t border-amber-900/20">
-                        <span>Status: <span className="text-amber-400 inline-flex items-center gap-1"><Lock className="w-3 h-3 inline" /> Locked (Evaluated at Submission)</span></span>
-                        <span>|</span>
-                        <span>Timeout: {tc.timeoutMs || 2000}ms</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            
-            {/* Tab 3: Evaluation Results */}
-            {activeTab === 'results' && (
-              <div className="space-y-4">
-                {submitError && (
-                  <div className="p-4 bg-red-950/40 border border-red-800 rounded-xl flex items-center justify-between text-red-300 text-xs font-mono shadow-lg">
-                    <div className="flex items-center space-x-2.5">
-                      <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-                      <span>{submitError}</span>
-                    </div>
-                    <button 
-                      onClick={() => setSubmitError(null)} 
-                      className="text-red-400 hover:text-white p-1 rounded"
-                      aria-label="Dismiss error"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {submissionScore && (
-                  <div className="p-5 bg-emerald-950/30 border border-emerald-800/80 rounded-xl flex items-center justify-between shadow-lg shadow-emerald-950/30">
-                    <div className="space-y-1">
-                      <h3 className="text-emerald-400 font-bold text-sm flex items-center space-x-2">
-                        <CheckCircle className="w-4 h-4 text-emerald-400" />
-                        <span>Submission Graded</span>
-                      </h3>
-                      <p className="text-xs text-zinc-400">Your solution was auto-graded against all visible and hidden test cases.</p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-2xl font-black text-emerald-400 font-mono">
-                        {submissionScore.score} / {submissionScore.max}
-                      </div>
-                      <div className="text-[10px] font-mono text-zinc-400">Total Score</div>
-                    </div>
-                  </div>
-                )}
-                
-                {!testResults && !execResult && !isRunning && !isSubmitting && (
-                  <div className="text-center py-14 text-zinc-500 text-xs font-mono space-y-2">
-                    <Terminal className="w-8 h-8 text-zinc-600 mx-auto" />
-                    <div>No execution data yet.</div>
-                    <div className="text-zinc-600">Click &quot;Run&quot; or &quot;Test Visible&quot; to inspect output.</div>
-                  </div>
-                )}
-                
-                {isRunning || isSubmitting ? (
-                  <div className="flex flex-col items-center justify-center py-16 text-zinc-400 space-y-3">
-                    <RefreshCw className="w-8 h-8 animate-spin text-emerald-400" />
-                    <span className="text-xs font-mono tracking-wider">
-                      {isSubmitting ? 'Running full autograder suite (Public & Hidden)...' : 'Executing securely in cloud sandbox...'}
-                    </span>
-                  </div>
-                ) : testResults ? (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-xs font-bold text-zinc-400 pb-2 border-b border-zinc-800">
-                      <span>Test Cases Results</span>
-                      <span className="font-mono text-[11px]">
-                        Passed: {testResults.filter(r => r.status === 'passed').length} / {testResults.length}
-                      </span>
-                    </div>
-
-                    {testResults.map((tr, i) => (
-                      <div key={tr.testCaseId || i} className={`p-3.5 rounded-xl border text-xs ${tr.status === 'passed' ? 'bg-emerald-950/20 border-emerald-900/60' : 'bg-rose-950/20 border-rose-900/60'}`}>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="font-bold flex items-center space-x-2">
-                            {tr.status === 'passed' ? <CheckCircle className="w-4 h-4 text-emerald-400" /> : <AlertTriangle className="w-4 h-4 text-rose-400" />}
-                            <span className={tr.status === 'passed' ? 'text-emerald-300' : 'text-rose-300'}>
-                              Test Case {i + 1} {tr.visibility === 'hidden' && <span className="inline-flex items-center gap-1 text-zinc-400 font-normal"><Lock className="w-3 h-3 text-amber-400 inline" />(Hidden Grading Case)</span>}
-                            </span>
-                          </span>
-                          <span className="text-[11px] font-mono text-zinc-400">
-                            {tr.executionTimeMs}ms | {tr.memoryUsageMb}MB
-                          </span>
-                        </div>
-                        
-                        {tr.visibility !== 'hidden' ? (
-                          <div className="space-y-2 mt-2 font-mono text-xs">
-                            <div>
-                              <span className="text-zinc-500 text-[10px]">Input:</span>
-                              <div className="bg-black/80 p-2 rounded border border-zinc-800 text-zinc-300 mt-0.5 whitespace-pre-wrap">{tr.input}</div>
-                            </div>
-                            <div>
-                              <span className="text-zinc-500 text-[10px]">Expected:</span>
-                              <div className="bg-black/80 p-2 rounded border border-zinc-800 text-zinc-300 mt-0.5 whitespace-pre-wrap">{tr.expectedOutput}</div>
-                            </div>
-                            <div>
-                              <span className="text-zinc-500 text-[10px]">Actual Output:</span>
-                              <div className="bg-black/80 p-2 rounded border border-zinc-800 text-zinc-300 mt-0.5 whitespace-pre-wrap">{tr.actualOutput || (tr.error ? 'Error occurred' : '(No output)')}</div>
-                            </div>
-                            {tr.error && (
-                              <div className="mt-2 text-rose-300 p-2 bg-rose-950/40 rounded border border-rose-900/60 text-xs">
-                                {tr.error}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="text-[11px] font-mono text-zinc-400 mt-1 flex items-center gap-1.5">
-                            {tr.status === 'passed' ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                                <span>Hidden case successfully satisfied all constraints.</span>
-                              </>
-                            ) : (
-                              <>
-                                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                                <span>Hidden case assertion failed (Test data shielded).</span>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : execResult && (
-                  <div className="space-y-3">
-                    <h3 className="font-bold text-xs uppercase tracking-wider text-zinc-400 pb-1 border-b border-zinc-800">Direct Execution Output</h3>
-                    <div className="font-mono text-xs space-y-2">
-                      {execResult.stdout && (
-                        <div className="p-3 bg-black rounded-xl text-zinc-200 whitespace-pre-wrap border border-zinc-800">
-                          {execResult.stdout}
-                        </div>
-                      )}
-                      {execResult.stderr && (
-                        <div className="p-3 bg-rose-950/30 rounded-xl text-rose-300 whitespace-pre-wrap border border-rose-900/60">
-                          {execResult.stderr}
-                        </div>
-                      )}
-                      {!execResult.stdout && !execResult.stderr && (
-                        <div className="p-3 bg-black rounded-xl text-zinc-500 border border-zinc-800">
-                          (Process completed with exit code 0 and no standard output)
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Pane - Monaco Editor + LeetCode-Style Testcase Console */}
-        <div className="flex-1 flex flex-col min-w-0 bg-black">
-          {/* Code Editor */}
-          <div className="flex-1 overflow-hidden relative">
-            <MonacoCodeEditor
-              files={files}
-              activeFileId={activeFileId}
-              onSelectFile={setActiveFileId}
-              onCloseFile={() => {}}
-              onNewFile={() => {}}
-              onContentChange={(val) => {
-                codeRef.current = val;
-              }}
-              language={assignment.language === 'cpp' ? 'cpp' : assignment.language === 'python' ? 'python' : 'typescript'}
-              theme="vs-dark"
-              fontSize={14}
-              breakpoints={[]}
-              onToggleBreakpoint={() => {}}
-            />
-          </div>
-
-          {/* Bottom LeetCode-Style Dual Console */}
-          <div className="border-t border-[#252830] bg-[#111217] shrink-0 flex flex-col">
-            {/* Console Bar Header */}
-            <div className="h-10 px-4 bg-black/80 flex items-center justify-between border-b border-[#252830]">
-              <div className="flex items-center space-x-3">
-                {/* Console Tab Toggles */}
-                <div className="flex items-center space-x-1 bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800">
-                  <button
-                    onClick={() => {
-                      setConsoleTab('testcases');
-                      if (!isConsoleOpen) setIsConsoleOpen(true);
-                    }}
-                    className={`px-3 py-1 text-xs font-bold rounded-md transition flex items-center space-x-1.5 ${
-                      consoleTab === 'testcases'
-                        ? 'bg-zinc-800 text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    <Shield className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Testcases</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setConsoleTab('terminal');
-                      if (!isConsoleOpen) setIsConsoleOpen(true);
-                    }}
-                    className={`px-3 py-1 text-xs font-bold rounded-md transition flex items-center space-x-1.5 ${
-                      consoleTab === 'terminal'
-                        ? 'bg-zinc-800 text-white shadow-sm'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    <Terminal className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Terminal & Output</span>
-                    {(execResult || testResults) && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                    )}
-                  </button>
-                </div>
-
-                {/* Case Selector Pills (Only when Testcases tab is active) */}
-                {consoleTab === 'testcases' && (
-                  <div className="flex items-center space-x-1.5 pl-2 border-l border-zinc-800">
-                    {allTestCases.map((tc, idx) => {
-                      const isHidden = tc.visibility === 'hidden' || (tc as any).isHidden;
-                      const isSelected = selectedCaseIdx === idx;
-                      return (
-                        <button
-                          key={tc.id || idx}
-                          onClick={() => {
-                            setSelectedCaseIdx(idx);
-                            if (!isConsoleOpen) setIsConsoleOpen(true);
-                          }}
-                          className={`px-2 py-0.5 text-[11px] font-mono rounded transition flex items-center space-x-1 ${
-                            isSelected
-                              ? 'bg-zinc-800 text-white font-bold border border-zinc-700'
-                              : 'bg-zinc-900/60 text-zinc-400 hover:text-zinc-200 border border-transparent'
-                          }`}
-                        >
-                          {isHidden ? <Lock className="w-3 h-3 text-amber-400" /> : null}
-                          <span>Case {idx + 1}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Console Collapse Toggle */}
-              <button 
-                onClick={() => setIsConsoleOpen(!isConsoleOpen)}
-                className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition"
-                title={isConsoleOpen ? 'Collapse console' : 'Expand console'}
-              >
-                {isConsoleOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-              </button>
-            </div>
-
-            {/* Console Expandable Body */}
-            {isConsoleOpen && (
-              <div className="p-4 bg-[#0e0f13] max-h-56 overflow-y-auto custom-scrollbar font-mono text-xs">
-                {/* Mode 1: Testcases Tab */}
-                {consoleTab === 'testcases' && activeTestCase && (
-                  <div>
-                    {activeTestCase.visibility !== 'hidden' && !(activeTestCase as any).isHidden ? (
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between text-zinc-400 text-[11px] pb-1 border-b border-zinc-800/60 font-sans">
-                          <span className="font-bold text-zinc-200 flex items-center space-x-1.5">
-                            <span>{activeTestCase.name || `Case ${selectedCaseIdx + 1}`}</span>
-                          </span>
-                          <div className="flex items-center space-x-2">
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950/40 text-emerald-400 border border-emerald-900/60">
-                              {activeTestCase.weight || 25} pts
-                            </span>
-                            <span className="text-[10px] font-mono text-zinc-500">
-                              {activeTestCase.timeoutMs || 2000}ms
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="space-y-1">
-                            <div className="text-[11px] text-zinc-400 font-sans font-medium">Input (stdin):</div>
-                            <div className="p-2.5 bg-black rounded-lg border border-zinc-800 text-zinc-200 whitespace-pre-wrap font-mono">
-                              {activeTestCase.input}
-                            </div>
-                          </div>
-                          
-                          <div className="space-y-1">
-                            <div className="text-[11px] text-zinc-400 font-sans font-medium">Expected Output:</div>
-                            <div className="p-2.5 bg-black rounded-lg border border-zinc-800 text-emerald-400 whitespace-pre-wrap font-mono">
-                              {activeTestCase.expectedOutput}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-3 bg-amber-950/20 border border-amber-900/40 rounded-lg flex items-center justify-between">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-7 h-7 rounded-lg bg-amber-900/40 border border-amber-800/60 flex items-center justify-center text-amber-400">
-                            <Lock className="w-3.5 h-3.5" />
-                          </div>
-                          <div>
-                            <div className="font-bold text-amber-300 text-xs">
-                              {activeTestCase.name || `Case ${selectedCaseIdx + 1}`} (Hidden Test Case)
-                            </div>
-                            <div className="text-[11px] text-zinc-400 font-sans">
-                              Test case data is shielded from direct view. Evaluated automatically during submission.
-                            </div>
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-800/80">
-                          {activeTestCase.weight || 25} pts
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Mode 2: Terminal & Output Tab */}
-                {consoleTab === 'terminal' && (
-                  <div className="space-y-3 font-mono">
-                    {isRunning ? (
-                      <div className="flex items-center space-x-3 text-zinc-400 py-4">
-                        <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
-                        <span className="text-xs">Executing in Cloudflare Judge0 Sandbox...</span>
-                      </div>
-                    ) : testResults ? (
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-                          <span className="text-xs font-bold text-white flex items-center space-x-2">
-                            <Shield className="w-3.5 h-3.5 text-cyan-400" />
-                            <span>Public Test Suite Execution</span>
-                          </span>
-                          <span className="text-xs font-bold text-emerald-400">
-                            Passed {testResults.filter(r => r.status === 'passed').length} / {testResults.length}
-                          </span>
-                        </div>
-                        <div className="space-y-2">
-                          {testResults.map((tr, idx) => (
-                            <div
-                              key={idx}
-                              className={`p-2.5 rounded-lg border text-xs ${
-                                tr.status === 'passed'
-                                  ? 'bg-emerald-950/20 border-emerald-900/50 text-emerald-300'
-                                  : 'bg-rose-950/20 border-rose-900/50 text-rose-300'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between mb-1.5 font-bold">
-                                <span>Case {idx + 1}: {tr.status.toUpperCase()}</span>
-                                <span className="text-zinc-500 text-[10px]">{tr.executionTimeMs}ms | {tr.memoryUsageMb}MB</span>
-                              </div>
-                              <div className="grid grid-cols-3 gap-2 text-[11px] text-zinc-300">
-                                <div><span className="text-zinc-500">In:</span> {tr.input}</div>
-                                <div><span className="text-zinc-500">Expected:</span> {tr.expectedOutput}</div>
-                                <div><span className="text-zinc-500">Got:</span> {tr.actualOutput || (tr.error ? 'Error' : 'Empty')}</div>
-                              </div>
-                              {tr.error && (
-                                <div className="mt-1 text-rose-400 bg-black/60 p-1.5 rounded text-[11px] whitespace-pre-wrap">
-                                  {tr.error}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : execResult ? (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-zinc-400 text-[11px] border-b border-zinc-800/80 pb-1">
-                          <span className="flex items-center space-x-2">
-                            <span className={`w-2 h-2 rounded-full ${execResult.exitCode === 0 ? 'bg-emerald-400' : 'bg-rose-400'}`}></span>
-                            <span className="font-bold text-zinc-200">
-                              {execResult.exitCode === 0 ? 'Program Exited (0)' : `Non-Zero Exit Code (${execResult.exitCode})`}
-                            </span>
-                          </span>
-                          <span>
-                            {(execResult as any).execution_time || (execResult as any).executionTimeMs || 10}ms | {(execResult as any).memory || 12}MB
-                          </span>
-                        </div>
-                        {execResult.stdout && (
-                          <div className="space-y-1">
-                            <span className="text-[10px] text-zinc-500 uppercase tracking-wider">stdout</span>
-                            <pre className="p-2.5 bg-black rounded-lg border border-zinc-800 text-zinc-200 whitespace-pre-wrap font-mono text-xs">
-                              {execResult.stdout}
-                            </pre>
-                          </div>
-                        )}
-                        {execResult.stderr && (
-                          <div className="space-y-1">
-                            <span className="text-[10px] text-rose-500 uppercase tracking-wider">stderr</span>
-                            <pre className="p-2.5 bg-rose-950/30 rounded-lg border border-rose-900/60 text-rose-300 whitespace-pre-wrap font-mono text-xs">
-                              {execResult.stderr}
-                            </pre>
-                          </div>
-                        )}
-                        {!execResult.stdout && !execResult.stderr && (
-                          <div className="text-zinc-500 py-3 text-center">
-                            Program executed successfully with no console output.
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="text-center py-6 text-zinc-500 space-y-1 font-sans">
-                        <Terminal className="w-5 h-5 mx-auto text-zinc-600 mb-1" />
-                        <div className="text-xs">No active terminal session.</div>
-                        <div className="text-[11px] text-zinc-600 font-mono">Click &quot;Run&quot; or &quot;Test Visible&quot; above to execute code.</div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+    <div className="h-screen w-screen overflow-hidden flex flex-col">
+      <PracticeWorkspace
+        problem={mappedChallenge}
+        language={assignment.language || 'python'}
+        languages={[assignment.language || 'python']}
+        onLanguageChange={() => {}}
+        onFormatCode={() => formatFnRef.current?.()}
+        onResetCode={handleResetCode}
+        onRun={handleRunVisible}
+        onSubmit={handleSubmitSolution}
+        isRunning={isRunning}
+        runningMode={runningMode}
+        aiAssistEnabled={false}
+        onToggleAiAssist={() => {}}
+        hideAiToggle
+        backLabel="Classroom"
+        hideProblemNav
+        lockedLanguage
+        headerMeta={
+          <span className="hidden md:inline-flex items-center ml-2 px-2 py-0.5 rounded-md bg-black/[0.04] dark:bg-white/[0.06] text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+            {assignment.maxMarks || 100} pts
+          </span>
+        }
+        onBackToHub={() =>
+          router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')
+        }
+        onPrevProblem={() => {}}
+        onNextProblem={() => {}}
+        onShuffleProblem={() => {}}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={(coords) => toggleTheme(coords)}
+        isLeftCollapsed={isLeftCollapsed}
+        onExpandLeftPanel={() => setIsLeftCollapsed(false)}
+        leftMaximized={isLeftMaximized}
+        onRequestRestoreLeft={() => setIsLeftMaximized(false)}
+        leftPanel={
+          <ProblemDetailsPanel
+            key={assignment.id}
+            challenge={mappedChallenge}
+            isDarkMode={isDarkMode}
+            status={assignmentStatus}
+            submissions={submissions}
+            isChallengeFileActive
+            activeFileName={files[0]?.name || 'main.py'}
+            activeTestCasesCount={testCases.length}
+            onLoadSubmissionCode={(code) => handleContentChange(code)}
+            isMaximized={isLeftMaximized}
+            onToggleMaximize={() => setIsLeftMaximized((prev) => !prev)}
+            onClosePanel={() => {
+              setIsLeftMaximized(false);
+              setIsLeftCollapsed(true);
+            }}
+          />
+        }
+        editorSlot={
+          <MonacoCodeEditor
+            practiceMode
+            files={files}
+            openFileIds={[activeFileId]}
+            activeFileId={activeFileId}
+            onSelectFile={setActiveFileId}
+            onCloseFile={() => {}}
+            breakpoints={[]}
+            onToggleBreakpoint={() => {}}
+            saveStatus="saved"
+            onContentChange={handleContentChange}
+            language={getMonacoLanguage(assignment.language || files[0]?.name || 'python')}
+            theme={theme}
+            fontSize={fontSize}
+            tabSize={tabSize}
+            onCursorChange={(l, c) => setCursorPos({ line: l, col: c })}
+            onFormatReady={(fn) => {
+              formatFnRef.current = fn;
+            }}
+            isDarkMode={isDarkMode}
+            onToggleDarkMode={(coords) => toggleTheme(coords)}
+          />
+        }
+        assistantSlot={null}
+        testCases={testCases}
+        activeCaseIdx={activeCaseIdx}
+        onSelectCaseIdx={setActiveCaseIdx}
+        onAddTestCase={() => {
+          setTestCases((prev) => {
+            const next = [
+              ...prev,
+              {
+                id: `custom_${Date.now()}`,
+                name: `Case ${prev.length + 1}`,
+                stdin: '',
+                expectedStdout: '',
+                isHidden: false,
+              },
+            ];
+            setActiveCaseIdx(next.length - 1);
+            return next;
+          });
+        }}
+        onDeleteTestCase={(id) => {
+          setTestCases((prev) => {
+            if (prev.length <= 1) return prev;
+            const filtered = prev.filter((tc) => tc.id !== id);
+            setActiveCaseIdx((idx) => Math.min(idx, filtered.length - 1));
+            return filtered;
+          });
+        }}
+        onUpdateTestCase={(idx, field, value) => {
+          setTestCases((prev) =>
+            prev.map((tc, i) => (i === idx ? { ...tc, [field]: value } : tc))
+          );
+        }}
+        lastResult={lastResult}
+        consoleOutput={consoleOutput}
+        cursorPos={cursorPos}
+        saveStatus="saved"
+        fontSize={fontSize}
+        onChangeFontSize={setFontSize}
+        tabSize={tabSize}
+        onChangeTabSize={setTabSize}
+        bottomTab={bottomTab}
+        onBottomTabChange={setBottomTab}
+      />
     </div>
   );
 }

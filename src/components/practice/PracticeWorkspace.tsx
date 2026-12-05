@@ -56,6 +56,11 @@ export interface PracticeWorkspaceProps {
   runningMode?: 'run' | 'submit' | null;
   aiAssistEnabled: boolean;
   onToggleAiAssist: () => void;
+  hideAiToggle?: boolean;
+  backLabel?: string;
+  hideProblemNav?: boolean;
+  lockedLanguage?: boolean;
+  headerMeta?: React.ReactNode;
   onBackToHub: () => void;
   onExitToIde?: () => void;
   onPrevProblem: () => void;
@@ -114,6 +119,11 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   runningMode = null,
   aiAssistEnabled,
   onToggleAiAssist,
+  hideAiToggle = false,
+  backLabel = 'Practice Hub',
+  hideProblemNav = false,
+  lockedLanguage = false,
+  headerMeta,
   onBackToHub,
   onExitToIde,
   onPrevProblem,
@@ -347,41 +357,46 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
               />
             </svg>
             <List className="w-3.5 h-3.5 text-amber-500" />
-            <span>Practice Hub</span>
+            <span>{backLabel}</span>
           </button>
 
-          <div className="h-3.5 w-px bg-black/10 dark:bg-white/10 mx-1 shrink-0" />
+          {!hideProblemNav && (
+            <>
+              <div className="h-3.5 w-px bg-black/10 dark:bg-white/10 mx-1 shrink-0" />
 
-          <button
-            type="button"
-            onClick={onPrevProblem}
-            title="Previous Problem"
-            aria-label="Previous Problem"
-            data-testid="practice-prev-problem"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onNextProblem}
-            title="Next Problem"
-            aria-label="Next Problem"
-            data-testid="practice-next-problem"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onShuffleProblem}
-            title="Random Problem"
-            aria-label="Random Problem"
-            data-testid="practice-shuffle-problem"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-          >
-            <Shuffle className="w-3.5 h-3.5" />
-          </button>
+              <button
+                type="button"
+                onClick={onPrevProblem}
+                title="Previous Problem"
+                aria-label="Previous Problem"
+                data-testid="practice-prev-problem"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onNextProblem}
+                title="Next Problem"
+                aria-label="Next Problem"
+                data-testid="practice-next-problem"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onShuffleProblem}
+                title="Random Problem"
+                aria-label="Random Problem"
+                data-testid="practice-shuffle-problem"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+              >
+                <Shuffle className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {headerMeta}
         </div>
 
         {/* Center: Single Segmented Execution Cluster */}
@@ -423,22 +438,26 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             <span>{isRunning && runningMode === 'submit' ? 'Submitting...' : 'Submit'}</span>
           </button>
 
-          <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
+          {!hideAiToggle && (
+            <>
+              <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
 
-          <button
-            type="button"
-            onClick={onToggleAiAssist}
-            title="Toggle AI Assist Hints & Suggestions"
-            data-testid="practice-ai-toggle"
-            className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium transition-colors ${
-              aiAssistEnabled
-                ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10'
-                : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-[#323236]'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">AI</span>
-          </button>
+              <button
+                type="button"
+                onClick={onToggleAiAssist}
+                title="Toggle AI Assist Hints & Suggestions"
+                data-testid="practice-ai-toggle"
+                className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium transition-colors ${
+                  aiAssistEnabled
+                    ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10'
+                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-[#323236]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">AI</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* Right: Timer, Settings Popover, Theme Toggle, Optional IDE Link */}
@@ -671,26 +690,35 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
 
                 {/* 32px Language & Editor Sub-bar */}
                 <div className="h-8 shrink-0 px-3 border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between">
-                  <select
-                    value={languages.includes(language) ? language : languages[0] || ''}
-                    onChange={(e) => onLanguageChange(e.target.value)}
-                    aria-label="Select programming language"
-                    data-testid="problem-language-select"
-                    className="h-6 px-1.5 rounded text-[12px] font-medium bg-transparent text-zinc-700 dark:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] focus:outline-none cursor-pointer"
-                  >
-                    {languages.map((langId) => {
-                      const cfg = getLanguageConfig(langId);
-                      return (
-                        <option
-                          key={langId}
-                          value={langId}
-                          className="bg-white text-zinc-900 dark:bg-[#1C1C1E] dark:text-zinc-100"
-                        >
-                          {cfg ? `${cfg.name} (${cfg.version})` : langId}
-                        </option>
-                      );
-                    })}
-                  </select>
+                  {lockedLanguage ? (
+                    <span className="h-6 px-2 inline-flex items-center rounded text-[12px] font-medium text-zinc-700 dark:text-zinc-200">
+                      {(() => {
+                        const cfg = getLanguageConfig(language);
+                        return cfg ? `${cfg.name} (${cfg.version})` : language;
+                      })()}
+                    </span>
+                  ) : (
+                    <select
+                      value={languages.includes(language) ? language : languages[0] || ''}
+                      onChange={(e) => onLanguageChange(e.target.value)}
+                      aria-label="Select programming language"
+                      data-testid="problem-language-select"
+                      className="h-6 px-1.5 rounded text-[12px] font-medium bg-transparent text-zinc-700 dark:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] focus:outline-none cursor-pointer"
+                    >
+                      {languages.map((langId) => {
+                        const cfg = getLanguageConfig(langId);
+                        return (
+                          <option
+                            key={langId}
+                            value={langId}
+                            className="bg-white text-zinc-900 dark:bg-[#1C1C1E] dark:text-zinc-100"
+                          >
+                            {cfg ? `${cfg.name} (${cfg.version})` : langId}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
 
                   <div className="flex items-center gap-1">
                     {onFormatCode && (
@@ -798,7 +826,9 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       { id: 'testcase', label: 'Testcase', icon: CheckSquare },
                       { id: 'result', label: 'Test Result', icon: Terminal },
                       { id: 'console', label: 'Console', icon: Code2 },
-                      { id: 'assistant', label: 'Assistant', icon: Sparkles },
+                      ...(!hideAiToggle
+                        ? [{ id: 'assistant', label: 'Assistant', icon: Sparkles }]
+                        : []),
                     ].map(({ id, label, icon: Icon }) => {
                       const active = bottomTab === id && !isBottomCollapsed;
                       return (
@@ -896,9 +926,9 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                                       : 'text-zinc-500 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
                                   }`}
                                 >
-                                  Case {idx + 1}
+                                  Case {idx + 1}{tc.isHidden ? ' (Hidden)' : ''}
                                 </button>
-                                {testCases.length > 1 && (
+                                {testCases.length > 1 && !tc.isHidden && (
                                   <button
                                     type="button"
                                     onClick={() => onDeleteTestCase(tc.id)}
@@ -930,6 +960,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                               <span className="text-[11px] font-mono text-zinc-500">Input</span>
                               <textarea
                                 rows={2}
+                                readOnly={Boolean(currentCase.isHidden)}
                                 value={currentCase.stdin}
                                 onChange={(e) => onUpdateTestCase(safeIdx, 'stdin', e.target.value)}
                                 placeholder={
@@ -945,6 +976,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                               <span className="text-[11px] font-mono text-zinc-500">Expected Output</span>
                               <textarea
                                 rows={2}
+                                readOnly={Boolean(currentCase.isHidden)}
                                 value={currentCase.expectedStdout}
                                 onChange={(e) =>
                                   onUpdateTestCase(safeIdx, 'expectedStdout', e.target.value)
