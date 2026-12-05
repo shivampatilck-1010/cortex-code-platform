@@ -249,11 +249,52 @@ def run_traced_program():
         'line': 1,
     })
 
+    def emit_payload(end_ts):
+        payload = {
+            'events': events,
+            'metadata': {
+                'totalEvents': len(events),
+                'truncated': truncated,
+                'maxEventsLimit': MAX_EVENTS,
+                'executionTimeMs': int((end_ts - start_time) * 1000),
+            }
+        }
+        print("\\n__CORTEX_TRACE_START__")
+        print(json.dumps(payload))
+        print("__CORTEX_TRACE_END__")
+
     try:
         with open(TARGET_FILE, 'r', encoding='utf-8') as f:
             user_source = f.read()
     except Exception as e:
         sys.stderr.write(f"Tracer File Error: {e}\\n")
+        err_ts = time.time()
+        event_seq += 1
+        events.append({
+            'id': f"evt_{event_seq}",
+            'seq': event_seq,
+            'sessionId': SESSION_ID,
+            'timestamp': int(err_ts * 1000),
+            'type': 'exception',
+            'file': TARGET_FILE,
+            'line': 1,
+            'exception': {
+                'type': 'FileError',
+                'message': str(e),
+                'line': 1,
+            },
+        })
+        event_seq += 1
+        events.append({
+            'id': f"evt_{event_seq}",
+            'seq': event_seq,
+            'sessionId': SESSION_ID,
+            'timestamp': int(err_ts * 1000),
+            'type': 'program_end',
+            'file': TARGET_FILE,
+            'line': 1,
+        })
+        emit_payload(err_ts)
         return
 
     try:
@@ -261,6 +302,35 @@ def run_traced_program():
     except Exception as e:
         sys.stderr.write(f"Syntax Error: {e}\\n")
         traceback.print_exc(file=sys.stderr)
+        err_ts = time.time()
+        err_line = getattr(e, 'lineno', None) or 1
+        err_type = type(e).__name__ if hasattr(type(e), '__name__') else 'SyntaxError'
+        event_seq += 1
+        events.append({
+            'id': f"evt_{event_seq}",
+            'seq': event_seq,
+            'sessionId': SESSION_ID,
+            'timestamp': int(err_ts * 1000),
+            'type': 'exception',
+            'file': TARGET_FILE,
+            'line': err_line,
+            'exception': {
+                'type': err_type,
+                'message': str(e),
+                'line': err_line,
+            },
+        })
+        event_seq += 1
+        events.append({
+            'id': f"evt_{event_seq}",
+            'seq': event_seq,
+            'sessionId': SESSION_ID,
+            'timestamp': int(err_ts * 1000),
+            'type': 'program_end',
+            'file': TARGET_FILE,
+            'line': err_line,
+        })
+        emit_payload(err_ts)
         return
 
     user_globals = {
@@ -288,18 +358,7 @@ def run_traced_program():
         'line': events[-1]['line'] if events else 1,
     })
 
-    payload = {
-        'events': events,
-        'metadata': {
-            'totalEvents': len(events),
-            'truncated': truncated,
-            'maxEventsLimit': MAX_EVENTS,
-            'executionTimeMs': int((end_time - start_time) * 1000),
-        }
-    }
-    print("\\n__CORTEX_TRACE_START__")
-    print(json.dumps(payload))
-    print("__CORTEX_TRACE_END__")
+    emit_payload(end_time)
 
 if __name__ == '__main__':
     run_traced_program()
@@ -371,13 +430,14 @@ export const pythonTracingAdapter: LanguageTracingAdapter = {
     if (events.length === 0 && stderr) {
       const lineMatch = stderr.match(/line (\d+)/i);
       const errorLine = lineMatch ? parseInt(lineMatch[1], 10) : 1;
-      const errorMsg = stderr.split('\\n').filter(Boolean).pop() || 'Execution error';
+      const errorMsg = stderr.split(/\r?\n/).filter(Boolean).pop() || 'Execution error';
+      const errSessionId = `trace_py_err_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
       events = [
         {
           id: 'evt_start',
           seq: 1,
-          sessionId: 'err_session',
+          sessionId: errSessionId,
           timestamp: Date.now(),
           type: 'program_start',
           file: 'main.py',
@@ -386,7 +446,7 @@ export const pythonTracingAdapter: LanguageTracingAdapter = {
         {
           id: 'evt_err',
           seq: 2,
-          sessionId: 'err_session',
+          sessionId: errSessionId,
           timestamp: Date.now(),
           type: 'exception',
           file: 'main.py',
@@ -399,7 +459,7 @@ export const pythonTracingAdapter: LanguageTracingAdapter = {
         {
           id: 'evt_end',
           seq: 3,
-          sessionId: 'err_session',
+          sessionId: errSessionId,
           timestamp: Date.now(),
           type: 'program_end',
           file: 'main.py',

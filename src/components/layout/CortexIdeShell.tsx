@@ -74,6 +74,8 @@ export interface CortexIdeShellProps {
   onOpenFeedback: () => void;
   activeSidebarTab: SidebarTab;
   isSidebarOpen: boolean;
+  hideSidebarDrawer?: boolean;
+  hideBottomWorkbench?: boolean;
   sidebarWidth: number;
   onResizeSidebar: (width: number) => void;
   onToggleSidebarOpen: () => void;
@@ -186,6 +188,8 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   cursorPos,
   activeSidebarTab,
   isSidebarOpen,
+  hideSidebarDrawer = false,
+  hideBottomWorkbench = false,
   sidebarWidth,
   onResizeSidebar,
   onToggleSidebarOpen,
@@ -220,7 +224,8 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   const canPreviewWeb = isPreviewableWebFile(activeTab?.name);
 
   const exclusivePanel: Exclude<SidebarTab, 'practice'> | null =
-    isSidebarOpen && activeSidebarTab !== 'practice' ? activeSidebarTab : null;
+    !hideSidebarDrawer && isSidebarOpen && activeSidebarTab !== 'practice' ? activeSidebarTab : null;
+  const showBottomWorkbench = !hideBottomWorkbench && isBottomOpen;
 
   // Global IDE keyboard shortcuts: Cmd/Ctrl+K, Cmd/Ctrl+B, Cmd/Ctrl+J, Esc
   useEffect(() => {
@@ -319,12 +324,15 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
     }
   }, [activeBottomTab, canPreviewWeb, onChangeBottomTab]);
 
-  // Reset maximized state if the bottom workbench is closed externally (e.g. Command Palette)
+  // Reset maximized state if the bottom workbench is closed or hidden externally (e.g. Command Palette / Benchmark Mode)
   useEffect(() => {
     if (!isBottomOpen && bottomMaximized) {
       setBottomMaximized(false);
     }
-  }, [isBottomOpen, bottomMaximized]);
+    if (hideBottomWorkbench && bottomMaximized) {
+      setBottomMaximized(false);
+    }
+  }, [isBottomOpen, hideBottomWorkbench, bottomMaximized]);
 
   const filteredCommands = useMemo(() => {
     const q = cmdQuery.trim().toLowerCase();
@@ -674,6 +682,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
 
                   <button
                     type="button"
+                    data-testid="ide-visualize-btn"
                     onClick={() =>
                       onChangeEditorLayoutMode(
                         editorLayoutMode === 'code' ? 'split' : 'code'
@@ -729,7 +738,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
           )}
 
           {/* 4px Bottom Workbench Resizer */}
-          {isBottomOpen && !bottomMaximized && (
+          {showBottomWorkbench && !bottomMaximized && (
             <div
               role="separator"
               aria-orientation="horizontal"
@@ -745,7 +754,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
           )}
 
           {/* Zero-Overflow Resizable Bottom Workbench */}
-          {isBottomOpen && (
+          {showBottomWorkbench && (
             <section
               data-testid="ide-bottom-workbench"
               style={{ height: bottomMaximized ? '100%' : Math.max(minBottomHeight, bottomHeight) }}

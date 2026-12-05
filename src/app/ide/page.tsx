@@ -21,10 +21,13 @@ import { CortexIdeShell, CommandPaletteItem } from '@/components/layout/CortexId
 import { Navbar } from '@/components/layout/Navbar';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { CodeVisualizationWorkspace } from '@/components/visualization/CodeVisualizationWorkspace';
+import { BenchmarkWorkspace } from '@/components/benchmark/BenchmarkWorkspace';
 import { TraceSession } from '@/lib/visualization/types';
-import { traceCppProgram } from '@/lib/visualization/cpp-tracer';
-import { traceSqlProgramSync } from '@/lib/visualization/sql-visualizer';
-import { getAdapter } from '@/lib/visualization/registry';
+import {
+  TraceExecutionController,
+  resolveTraceTarget,
+  type TraceTargetDescriptor,
+} from '@/lib/visualization/trace-controller';
 import { FileExplorer } from '@/components/sidebar/FileExplorer';
 import { SearchSidebar } from '@/components/sidebar/SearchSidebar';
 import { BenchmarkSidebar } from '@/components/sidebar/BenchmarkSidebar';
@@ -164,6 +167,7 @@ function CloudIDEPageInner() {
         const PRESERVED_QUERY_KEYS = [
           'challenge',
           'tab',
+          'benchRoom',
           'course',
           'lesson',
           'snippet',
@@ -434,9 +438,13 @@ function CloudIDEPageInner() {
   } = useIdeLayout();
 
   const [traceSession, setTraceSession] = useState<TraceSession | null>(null);
+  const [tracedTargetKey, setTracedTargetKey] = useState<string | null>(null);
   const [isTracing, setIsTracing] = useState<boolean>(false);
   const [vizSplitPercent, setVizSplitPercent] = useState<number>(50);
+  const [activeBenchRoomId, setActiveBenchRoomId] = useState<string | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const traceControllerRef = useRef<TraceExecutionController>(new TraceExecutionController());
+  const lastOpenTraceKeyRef = useRef<string | null>(null);
 
   const activeDebugTargetFile = files.find((f) => f.id === activeFileId && !f.isFolder);
   const {
@@ -679,7 +687,31 @@ function CloudIDEPageInner() {
     return files.find((f) => f.id === activeFileId && !f.isFolder && openFileIds.includes(f.id))
       || openFiles[0]
       || null;
-  }, [files, activeFileId, openFileIds, openFiles]);
+  }, [files, activeFileId, openFiles]);
+
+  const activeTraceTarget = useMemo(() => {
+    return resolveTraceTarget(activeFile, fileLanguageOverrides, currentLang.id);
+  }, [activeFile, fileLanguageOverrides, currentLang.id]);
+
+  const activeTraceTargetRef = useRef<TraceTargetDescriptor | null>(activeTraceTarget);
+  useEffect(() => {
+    activeTraceTargetRef.current = activeTraceTarget;
+  }, [activeTraceTarget]);
+
+  const customStdinRef = useRef<string>(customStdin);
+  useEffect(() => {
+    customStdinRef.current = customStdin;
+  }, [customStdin]);
+
+  const editorLayoutModeRef = useRef(editorLayoutMode);
+  useEffect(() => {
+    editorLayoutModeRef.current = editorLayoutMode;
+  }, [editorLayoutMode]);
+
+  const isDebuggingRef = useRef(isDebugging);
+  useEffect(() => {
+    isDebuggingRef.current = isDebugging;
+  }, [isDebugging]);
 
   // Auto-Save / Content Update
   const saveFileRef = useRef<NodeJS.Timeout | null>(null);
@@ -2161,11 +2193,19 @@ function CloudIDEPageInner() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
+    const benchRoomParam = params.get('benchRoom');
     const hasLearnSession = Boolean(
       params.get('snippet') || (params.get('course') && params.get('lesson'))
     );
     if (tabParam === 'learn' && !hasLearnSession) {
       router.replace('/learn');
+      return;
+    }
+    if (benchRoomParam && benchRoomParam.trim()) {
+      setActiveBenchRoomId(benchRoomParam.trim());
+      setActiveSidebarTab('benchmark');
+      setIsSidebarOpen(true);
+      appliedQueryTabRef.current = 'benchmark';
       return;
     }
     if (
@@ -2214,6 +2254,8 @@ function CloudIDEPageInner() {
   }, [activePracticeChallenge, activeFile]);
 
   const isPracticeProblemMode = Boolean(activePracticeChallenge) && !isPracticeHubOpen;
+  const isBenchmarkModeOpen =
+    activeSidebarTab === 'benchmark' && isSidebarOpen && !isPracticeHubOpen;
 
   // Keyboard Shortcuts Listener (Ctrl+Enter, Ctrl+S)
   const handleRunRef = useRef(handleRun);
@@ -2264,135 +2306,89 @@ function CloudIDEPageInner() {
   }, []);
 
   // Live Code Visualization Handler
-  const handleRunTrace = async () => {
-    if (isTracing) return;
-    setIsTracing(true);
-    if (editorLayoutMode === 'code') {
+  const handleRunTrace = useCallback(async (explicitTarget?: TraceTargetDescriptor | null) => {
+    const target =
+      explicitTarget && typeof explicitTarget === 'object' && 'targetKey' in explicitTarget
+        ? explicitTarget
+        : activeTraceTargetRef.current;
+
+    setTraceSession(null);
+    setTracedTargetKey(null);
+    if (!isDebuggingRef.current) {
+      setActiveDebugLine(undefined);
+    }
+
+    if (!target) {
+      traceControllerRef.current.invalidate();
+      lastOpenTraceKeyRef.current = null;
+      setIsTracing(false);
+      return;
+    }
+
+    lastOpenTraceKeyRef.current = target.targetKey;
+    if (editorLayoutModeRef.current === 'code') {
       setEditorLayoutMode('split');
     }
+
+    const currentLangCfg = getLanguageConfig(target.languageId);
+    if (
+      currentLangCfg.id.toLowerCase() === target.languageId.toLowerCase() &&
+      currentLangCfg.id !== currentLang.id
+    ) {
+      setCurrentLang(currentLangCfg);
+    }
+
+    if (!target.isSupported) {
+      traceControllerRef.current.invalidate();
+      setIsTracing(false);
+      return;
+    }
+
+    setIsTracing(true);
     try {
-      const currentActive = files.find((f) => f.id === activeFileId && !f.isFolder) || activeFile;
-      const activeContent = currentActive?.content || '';
-      const resolvedLangId = currentActive
-        ? detectLanguage(
-            currentActive.name,
-            activeContent,
-            fileLanguageOverrides[currentActive.id],
-            currentLang.id
-          )
-        : currentLang.id;
-      const executionLang = getLanguageConfig(resolvedLangId) || currentLang;
-      if (executionLang.id !== currentLang.id) {
-        setCurrentLang(executionLang);
-      }
+      const outcome = await traceControllerRef.current.runTrace({
+        target,
+        files: filesRef.current,
+        stdin: customStdinRef.current,
+      });
 
-      const normalizedLang = executionLang.id.toLowerCase();
-
-      // Deterministic browser-safe tracers for C, C++, and SQL
-      if (normalizedLang === 'c' || normalizedLang === 'cpp') {
-        const session = traceCppProgram(activeContent, normalizedLang, customStdin);
-        setTraceSession(session);
+      if (outcome.kind === 'aborted') {
         return;
       }
-      if (normalizedLang === 'sql') {
-        const session = traceSqlProgramSync(activeContent, { file: currentActive?.name || 'query.sql' });
-        setTraceSession(session);
-        return;
+      if (outcome.kind === 'success') {
+        setTraceSession(outcome.session);
+        setTracedTargetKey(outcome.targetKey);
       }
-
-      const currentFiles = files.map((f) =>
-        f.id === activeFileId ? { ...f, content: activeContent } : f
-      );
-      const res = await fetch('/api/v1/visualize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language: normalizedLang,
-          files: currentFiles,
-          entrypoint: currentActive?.name,
-          stdin: customStdin,
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.session && Array.isArray(data.session.events) && data.session.events.length > 0) {
-          setTraceSession(data.session);
-          return;
-        }
-      }
-
-      // Client-side fallback when cloud tracing is unavailable or returns empty
-      const adapter = getAdapter(normalizedLang);
-      const lines = activeContent.split('\n');
-      const now = Date.now();
-      const sessionId = `client_fallback_${now}`;
-      const fileName = currentActive?.name || executionLang.defaultFileName || 'main';
-      const fallbackEvents = lines
-        .map((lineText, idx) => ({ lineText: lineText.trim(), line: idx + 1 }))
-        .filter((item) => item.lineText.length > 0 && !item.lineText.startsWith('#') && !item.lineText.startsWith('//'))
-        .slice(0, 80)
-        .map((item, seqIdx) => ({
-          id: `fb_${seqIdx}`,
-          seq: seqIdx,
-          sessionId,
-          timestamp: now + seqIdx,
-          type: (seqIdx === 0 ? 'program_start' : 'line_executed') as any,
-          file: fileName,
-          line: item.line,
-          rawDetails: item.lineText,
-        }));
-
-      if (fallbackEvents.length > 0) {
-        fallbackEvents.push({
-          id: `fb_end`,
-          seq: fallbackEvents.length,
-          sessionId,
-          timestamp: now + fallbackEvents.length,
-          type: 'program_end' as any,
-          file: fileName,
-          line: fallbackEvents[fallbackEvents.length - 1].line,
-          rawDetails: 'Fallback trace complete',
-        });
-      }
-
-      setTraceSession({
-        sessionId,
-        status: 'success',
-        events: fallbackEvents,
-        metadata: {
-          language: normalizedLang,
-          runtimeVersion: executionLang.version || 'client',
-          adapterName: adapter?.name ? `${adapter.name} (Client Fallback)` : `${executionLang.name} (Client Fallback)`,
-          totalEvents: fallbackEvents.length,
-          truncated: false,
-          maxEventsLimit: 80,
-          executionTimeMs: 0,
-          capabilities: adapter?.capabilities || {
-            sourceLineTracing: true,
-            variableInspection: false,
-            callStackTracing: false,
-            objectCollectionInspection: false,
-            exceptionTracing: false,
-            stepNavigation: true,
-            reverseNavigation: true,
-            asyncTaskTracing: false,
-            concurrencyTracing: false,
-            knownLimitations: ['Cloud sandbox unavailable; showing client-side line trace fallback.'],
-            verificationStatus: 'preview',
-          },
-          completeness: 'partial',
-          warnings: ['Cloud tracing unavailable; using client-side line-by-line fallback.'],
-        },
-        exitCode: 0,
-        stdout: '',
-        stderr: '',
-      });
+      setIsTracing(false);
     } catch (err) {
       console.error('Visualization error:', err);
-    } finally {
       setIsTracing(false);
     }
-  };
+  }, [currentLang.id, setActiveDebugLine, setEditorLayoutMode]);
+
+  // Automatically reset stale traces when closing Visualize, and auto-retrace on open or active file switch
+  useEffect(() => {
+    if (editorLayoutMode === 'code') {
+      traceControllerRef.current.invalidate();
+      setIsTracing(false);
+      lastOpenTraceKeyRef.current = null;
+      return;
+    }
+
+    if (!activeTraceTarget) {
+      traceControllerRef.current.invalidate();
+      setTraceSession(null);
+      setTracedTargetKey(null);
+      setIsTracing(false);
+      lastOpenTraceKeyRef.current = null;
+      return;
+    }
+
+    if (lastOpenTraceKeyRef.current !== activeTraceTarget.targetKey) {
+      lastOpenTraceKeyRef.current = activeTraceTarget.targetKey;
+      void handleRunTrace(activeTraceTarget);
+    }
+  }, [editorLayoutMode, activeTraceTarget, handleRunTrace]);
 
   // Visual Debugger Controls wired to useIdeDebugger hook
   const handleStartDebug = () => {
@@ -2987,6 +2983,8 @@ function CloudIDEPageInner() {
               onOpenFeedback={() => setIsFeedbackOpen(true)}
               activeSidebarTab={activeSidebarTab}
               isSidebarOpen={isSidebarOpen}
+              hideSidebarDrawer={isBenchmarkModeOpen}
+              hideBottomWorkbench={isBenchmarkModeOpen}
               sidebarWidth={sidebarWidth}
               onResizeSidebar={setSidebarWidth}
               onToggleSidebarOpen={() => setIsSidebarOpen((prev) => !prev)}
@@ -3328,7 +3326,19 @@ function CloudIDEPageInner() {
                   )}
                 </>
               )}
-              renderEditor={() => (
+              renderEditor={() =>
+                isBenchmarkModeOpen ? (
+                  <BenchmarkWorkspace
+                    initialCode={activeFile?.content || ''}
+                    initialLanguage={currentLang.id}
+                    initialFileName={activeFile?.name || 'main'}
+                    isDarkMode={isDarkMode}
+                    roomId={activeBenchRoomId}
+                    onCodeChange={handleContentChange}
+                    onRoomChange={setActiveBenchRoomId}
+                    onExitBenchmark={() => setActiveSidebarTab('files')}
+                  />
+                ) : (
                 <div ref={splitContainerRef} className="flex h-full w-full overflow-hidden relative">
                   <div
                     className={`${editorLayoutMode === 'visualize' ? 'hidden ' : ''}${
@@ -3449,18 +3459,24 @@ function CloudIDEPageInner() {
                       style={editorLayoutMode === 'split' ? { width: `${vizSplitPercent}%` } : undefined}
                     >
                       <CodeVisualizationWorkspace
-                        traceSession={traceSession}
+                        traceSession={
+                          activeTraceTarget && tracedTargetKey === activeTraceTarget.targetKey
+                            ? traceSession
+                            : null
+                        }
                         isLoading={isTracing}
-                        language={currentLang.id}
+                        language={activeTraceTarget?.languageId || currentLang.id}
                         sourceCode={activeFile?.content || ''}
-                        onRunTrace={handleRunTrace}
+                        onRunTrace={() => void handleRunTrace(activeTraceTarget)}
                         onStepChange={(line) => setActiveDebugLine(line)}
                         showSourcePane={editorLayoutMode === 'visualize'}
+                        activeFileName={activeTraceTarget?.fileName || activeFile?.name}
                       />
                     </div>
                   )}
                 </div>
-              )}
+                )
+              }
               renderOutput={() => (
                 <OutputPanel
                   result={executionResult}

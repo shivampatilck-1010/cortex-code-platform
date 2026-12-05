@@ -129,19 +129,16 @@ export function toggleGlassyTheme(
       root.classList.add('cortex-theme-snap');
       const transition = startVT.call(document, () => applyFlip());
       activeTransition = transition;
-      clearSnapClassSoon(root, 400);
+      clearSnapClassSoon(root, 260);
 
       transition.ready
         .then(() => {
           const anim = document.documentElement.animate(
             {
-              clipPath: [
-                `circle(0px at ${x}px ${y}px)`,
-                `circle(${Math.ceil(maxRadius)}px at ${x}px ${y}px)`,
-              ],
+              opacity: [0, 1],
             },
             {
-              duration: 280,
+              duration: 180,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
               fill: 'both',
               pseudoElement: '::view-transition-new(root)',

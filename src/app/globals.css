@@ -539,7 +539,7 @@ body.cortex-classroom-immersive {
   z-index: 30;
 }
 
-/* Native View Transitions API: pure GPU radial reveal without costly full-screen blur filters */
+/* Native View Transitions API: pure GPU opacity crossfade without costly clip-path or blur filters */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -550,7 +550,7 @@ body.cortex-classroom-immersive {
 }
 ::view-transition-new(root) {
   z-index: 2;
-  will-change: clip-path;
+  will-change: opacity;
 }
 
 /* Pause per-element color transitions while View Transition captures end-state snapshot */
