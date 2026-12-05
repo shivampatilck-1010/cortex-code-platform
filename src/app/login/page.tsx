@@ -134,8 +134,8 @@ export default function LoginPage() {
       const rawRedirect =
         redirectParam ||
         (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('redirect') : null);
-      const targetUrl = sanitizeRedirectPath(rawRedirect, '/classroom');
-      router.push(targetUrl);
+      const targetUrl = sanitizeRedirectPath(rawRedirect, '/ide');
+      window.location.href = targetUrl;
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -161,12 +161,18 @@ export default function LoginPage() {
     }
   };
 
-  const registerHref = redirectParam
-    ? `/register?redirect=${encodeURIComponent(redirectParam)}`
+  const activeRedirect =
+    redirectParam ||
+    (typeof window !== 'undefined'
+      ? sanitizeRedirectPath(new URLSearchParams(window.location.search).get('redirect'), '')
+      : '');
+
+  const registerHref = activeRedirect
+    ? `/register?redirect=${encodeURIComponent(activeRedirect)}`
     : '/register';
 
-  const googleHref = redirectParam
-    ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
+  const googleHref = activeRedirect
+    ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(activeRedirect)}`
     : '/api/v1/auth/google/login';
 
   return (

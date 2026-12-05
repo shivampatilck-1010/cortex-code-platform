@@ -121,7 +121,7 @@ export function isSecureRequest(
  */
 export function sanitizeRedirectPath(
   raw: string | null | undefined,
-  fallback = '/classroom'
+  fallback = '/ide'
 ): string {
   if (!raw || typeof raw !== 'string') return fallback;
   const trimmed = raw.trim();

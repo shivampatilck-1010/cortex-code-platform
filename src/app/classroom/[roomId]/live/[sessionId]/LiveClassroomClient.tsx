@@ -32,7 +32,7 @@ interface LiveClassroomClientProps {
   sessionId: string;
 }
 
-const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomId }) => {
+const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomId, sessionId }) => {
   const router = useRouter();
   const {
     authStatus,
@@ -96,7 +96,13 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
               Continue as Guest Student
             </button>
             <button
-              onClick={() => router.push('/login')}
+              onClick={() =>
+                router.push(
+                  `/login?redirect=${encodeURIComponent(
+                    roomId && sessionId ? `/classroom/${roomId}/live/${sessionId}` : '/classroom'
+                  )}`
+                )
+              }
               className="w-full py-2.5 px-4 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white font-medium text-xs transition cursor-pointer"
             >
               Log In to Cortex

@@ -1847,7 +1847,7 @@ export default function ClassroomHubPage() {
               } catch {}
               clearAllLocalUserStorage();
               resetCachedPrivateData();
-              window.location.href = '/login';
+              window.location.href = '/login?redirect=%2Fclassroom';
             }}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] transition-colors"
             title="Log out"

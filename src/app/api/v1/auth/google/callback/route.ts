@@ -194,7 +194,7 @@ export async function GET(req: NextRequest) {
     const sessionId = ClassroomAuth.generateSecureToken(32);
     const redirectTarget = sanitizeRedirectPath(
       req.cookies.get('google_oauth_redirect')?.value,
-      '/classroom'
+      '/ide'
     );
     const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 days
     await classroomDb.createSession(sessionId, user.id, expiresAt);

@@ -53,7 +53,7 @@ export default function RegisterPage() {
       const rawRedirect =
         redirectParam ||
         (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('redirect') : null);
-      router.push(sanitizeRedirectPath(rawRedirect, '/classroom'));
+      window.location.href = sanitizeRedirectPath(rawRedirect, '/ide');
     } catch (err: any) {
       setError(err.message);
     } finally {

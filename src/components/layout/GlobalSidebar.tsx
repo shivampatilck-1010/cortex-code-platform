@@ -75,17 +75,39 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   const isDarkMode = propDarkMode !== undefined ? propDarkMode : internalDarkMode;
 
+  const getCurrentRedirectTarget = (stripProjectId = false): string => {
+    if (typeof window === 'undefined') {
+      return pathname && pathname !== '/login' && pathname !== '/register' && pathname !== '/'
+        ? pathname
+        : '/ide';
+    }
+    const { pathname: curPath, search } = window.location;
+    if (!curPath || curPath === '/login' || curPath === '/register' || curPath === '/') {
+      return '/ide';
+    }
+    if (stripProjectId && curPath === '/ide' && search) {
+      const sp = new URLSearchParams(search);
+      sp.delete('projectId');
+      const qs = sp.toString();
+      return qs ? `${curPath}?${qs}` : curPath;
+    }
+    return `${curPath}${search || ''}`;
+  };
+
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [loginHref, setLoginHref] = useState<string>('/login');
+  const [loginHref, setLoginHref] = useState<string>(() =>
+    pathname && pathname !== '/login' && pathname !== '/register' && pathname !== '/'
+      ? `/login?redirect=${encodeURIComponent(pathname)}`
+      : '/login?redirect=%2Fide'
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (pathname === '/login' || pathname === '/register') {
-      setLoginHref('/login');
+      setLoginHref('/login?redirect=%2Fide');
       return;
     }
-    const target = `${window.location.pathname}${window.location.search}`;
-    setLoginHref(`/login?redirect=${encodeURIComponent(target)}`);
+    setLoginHref(`/login?redirect=${encodeURIComponent(getCurrentRedirectTarget(false))}`);
   }, [pathname]);
 
   useEffect(() => {
@@ -282,6 +304,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   };
 
   const handleLogout = async () => {
+    const returnTarget = getCurrentRedirectTarget(true);
     try {
       setIsLoggingOut(true);
       await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
@@ -293,7 +316,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
         resetCachedPrivateData();
         window.dispatchEvent(new Event('cortex-auth-changed'));
       }
-      window.location.href = '/login';
+      window.location.href = `/login?redirect=${encodeURIComponent(returnTarget)}`;
     }
   };
 
@@ -561,8 +584,20 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
                 href={loginHref}
                 data-testid="rail-signin-link"
                 aria-label="Sign In"
-                onMouseDown={() => dismissTooltip('account')}
-                onClick={() => dismissTooltip('account')}
+                onMouseEnter={() => {
+                  const target = getCurrentRedirectTarget(false);
+                  setLoginHref(`/login?redirect=${encodeURIComponent(target)}`);
+                }}
+                onMouseDown={() => {
+                  dismissTooltip('account');
+                  const target = getCurrentRedirectTarget(false);
+                  setLoginHref(`/login?redirect=${encodeURIComponent(target)}`);
+                }}
+                onClick={(e) => {
+                  dismissTooltip('account');
+                  e.preventDefault();
+                  window.location.href = `/login?redirect=${encodeURIComponent(getCurrentRedirectTarget(false))}`;
+                }}
                 onBlur={() => dismissTooltip()}
                 className="w-10 h-10 rounded-lg flex items-center justify-center bg-white dark:bg-[#121215] border border-black/[0.08] dark:border-white/[0.08] hover:border-black/[0.16] dark:hover:border-white/[0.16] text-[#F59E0B] shadow-sm dark:shadow-none transition-colors"
               >

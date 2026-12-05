@@ -10,13 +10,14 @@ import {
 
 export async function GET(req: NextRequest) {
   const origin = getRequestOrigin(req) || req.nextUrl.origin;
+  const requestedRedirect = sanitizeRedirectPath(req.nextUrl.searchParams.get('redirect'), '/ide');
 
   try {
     const clientId = getRuntimeVar('GOOGLE_CLIENT_ID');
     const clientSecret = getRuntimeVar('GOOGLE_CLIENT_SECRET');
 
     if (!isConfiguredOAuthCredential(clientId) || !isConfiguredOAuthCredential(clientSecret)) {
-      const redirectUrl = `${origin}/login?error=google_not_configured&message=${encodeURIComponent('Google OAuth is not configured on this instance.')}`;
+      const redirectUrl = `${origin}/login?error=google_not_configured&redirect=${encodeURIComponent(requestedRedirect)}&message=${encodeURIComponent('Google OAuth is not configured on this instance.')}`;
       return NextResponse.redirect(redirectUrl, 307);
     }
 
@@ -32,7 +33,6 @@ export async function GET(req: NextRequest) {
     googleAuthUrl.searchParams.set('access_type', 'offline');
     googleAuthUrl.searchParams.set('prompt', 'select_account');
 
-    const requestedRedirect = sanitizeRedirectPath(req.nextUrl.searchParams.get('redirect'), '/classroom');
     const isSecure = isSecureRequest(req);
     const response = NextResponse.redirect(googleAuthUrl.toString(), 307);
     response.cookies.set('google_oauth_state', state, {
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     return response;
   } catch (err: any) {
     console.error('[Google OAuth] Login initiation error:', err);
-    const redirectUrl = `${origin}/login?error=google_auth_failed&message=${encodeURIComponent(err?.message || 'Authentication failed')}`;
+    const redirectUrl = `${origin}/login?error=google_auth_failed&redirect=${encodeURIComponent(requestedRedirect)}&message=${encodeURIComponent(err?.message || 'Authentication failed')}`;
     return NextResponse.redirect(redirectUrl, 307);
   }
 }
