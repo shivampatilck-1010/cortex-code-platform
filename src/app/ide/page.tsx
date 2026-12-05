@@ -21,6 +21,7 @@ import { CortexIdeShell, CommandPaletteItem } from '@/components/layout/CortexId
 import { Navbar } from '@/components/layout/Navbar';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { CodeVisualizationWorkspace } from '@/components/visualization/CodeVisualizationWorkspace';
+import { BenchmarkWorkspace } from '@/components/benchmark/BenchmarkWorkspace';
 import { TraceSession } from '@/lib/visualization/types';
 import {
   TraceExecutionController,
@@ -166,6 +167,7 @@ function CloudIDEPageInner() {
         const PRESERVED_QUERY_KEYS = [
           'challenge',
           'tab',
+          'benchRoom',
           'course',
           'lesson',
           'snippet',
@@ -439,6 +441,7 @@ function CloudIDEPageInner() {
   const [tracedTargetKey, setTracedTargetKey] = useState<string | null>(null);
   const [isTracing, setIsTracing] = useState<boolean>(false);
   const [vizSplitPercent, setVizSplitPercent] = useState<number>(50);
+  const [activeBenchRoomId, setActiveBenchRoomId] = useState<string | null>(null);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const traceControllerRef = useRef<TraceExecutionController>(new TraceExecutionController());
   const lastOpenTraceKeyRef = useRef<string | null>(null);
@@ -2190,11 +2193,19 @@ function CloudIDEPageInner() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
+    const benchRoomParam = params.get('benchRoom');
     const hasLearnSession = Boolean(
       params.get('snippet') || (params.get('course') && params.get('lesson'))
     );
     if (tabParam === 'learn' && !hasLearnSession) {
       router.replace('/learn');
+      return;
+    }
+    if (benchRoomParam && benchRoomParam.trim()) {
+      setActiveBenchRoomId(benchRoomParam.trim());
+      setActiveSidebarTab('benchmark');
+      setIsSidebarOpen(true);
+      appliedQueryTabRef.current = 'benchmark';
       return;
     }
     if (
@@ -3311,7 +3322,19 @@ function CloudIDEPageInner() {
                   )}
                 </>
               )}
-              renderEditor={() => (
+              renderEditor={() =>
+                activeSidebarTab === 'benchmark' && isSidebarOpen && !isPracticeHubOpen ? (
+                  <BenchmarkWorkspace
+                    initialCode={activeFile?.content || ''}
+                    initialLanguage={currentLang.id}
+                    initialFileName={activeFile?.name || 'main'}
+                    isDarkMode={isDarkMode}
+                    roomId={activeBenchRoomId}
+                    onCodeChange={handleContentChange}
+                    onRoomChange={setActiveBenchRoomId}
+                    onExitBenchmark={() => setActiveSidebarTab('files')}
+                  />
+                ) : (
                 <div ref={splitContainerRef} className="flex h-full w-full overflow-hidden relative">
                   <div
                     className={`${editorLayoutMode === 'visualize' ? 'hidden ' : ''}${
@@ -3448,7 +3471,8 @@ function CloudIDEPageInner() {
                     </div>
                   )}
                 </div>
-              )}
+                )
+              }
               renderOutput={() => (
                 <OutputPanel
                   result={executionResult}
