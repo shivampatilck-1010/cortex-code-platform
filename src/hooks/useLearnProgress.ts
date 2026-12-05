@@ -1,6 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  getCachedPrivateDataSnapshot,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+} from '@/lib/auth/user-private-store';
 import type {
   Course,
   CourseSummary,
@@ -525,51 +530,60 @@ export function useLearnProgress(): UseLearnProgressReturn {
     window.addEventListener(LEARN_PROGRESS_EVENT, handleCustomEvent);
     window.addEventListener('storage', handleStorageEvent);
 
-    // Optional silent server merge for authenticated sessions
+    // Synchronize full Learn state from D1 for signed-in users, keeping guest localStorage intact
     let cancelled = false;
-    if (typeof fetch === 'function') {
-      fetch('/api/v1/learn/progress', { credentials: 'include' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { progress?: Array<{ lesson_id?: string; status?: string }> } | null) => {
-          if (cancelled || !data || !Array.isArray(data.progress)) {
-            return;
-          }
-          const serverCompletedIds = data.progress
-            .filter(
-              (row) =>
-                row?.status === 'completed' &&
-                typeof row.lesson_id === 'string' &&
-                row.lesson_id.trim().length > 0
-            )
-            .map((row) => row.lesson_id!.trim());
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (cancelled) return;
+        if (snapshot.authenticated && snapshot.data) {
+          const serverLearn = normalizeLearnProgress(snapshot.data.learnState || {});
+          const mergedSet = new Set(serverLearn.completedItemIds);
+          const merged: LearnProgressState = {
+            ...serverLearn,
+            completedItemIds: Array.from(mergedSet),
+          };
+          progressRef.current = merged;
+          setProgress(merged);
+          return;
+        }
 
-          if (serverCompletedIds.length === 0) {
-            return;
-          }
+        if (typeof fetch === 'function') {
+          fetch('/api/v1/learn/progress', { credentials: 'include' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: { progress?: Array<{ lesson_id?: string; status?: string }> } | null) => {
+              if (cancelled || !data || !Array.isArray(data.progress)) return;
+              const serverCompletedIds = data.progress
+                .filter(
+                  (row) =>
+                    row?.status === 'completed' &&
+                    typeof row.lesson_id === 'string' &&
+                    row.lesson_id.trim().length > 0
+                )
+                .map((row) => row.lesson_id!.trim());
+              if (serverCompletedIds.length === 0) return;
 
-          const current = progressRef.current;
-          const mergedSet = new Set(current.completedItemIds);
-          let changed = false;
-          for (const id of serverCompletedIds) {
-            if (!mergedSet.has(id)) {
-              mergedSet.add(id);
-              changed = true;
-            }
-          }
-
-          if (changed) {
-            const merged = saveLearnProgress({
-              ...current,
-              completedItemIds: Array.from(mergedSet),
-            });
-            progressRef.current = merged;
-            setProgress(merged);
-          }
-        })
-        .catch(() => {
-          // Guests receive 401 or offline error; localStorage remains authoritative
-        });
-    }
+              const current = progressRef.current;
+              const mergedSet = new Set(current.completedItemIds);
+              let changed = false;
+              for (const id of serverCompletedIds) {
+                if (!mergedSet.has(id)) {
+                  mergedSet.add(id);
+                  changed = true;
+                }
+              }
+              if (changed) {
+                const merged = saveLearnProgress({
+                  ...current,
+                  completedItemIds: Array.from(mergedSet),
+                });
+                progressRef.current = merged;
+                setProgress(merged);
+              }
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -580,9 +594,25 @@ export function useLearnProgress(): UseLearnProgressReturn {
 
   const commitProgress = useCallback(
     (updater: (current: LearnProgressState) => LearnProgressState) => {
-      const next = saveLearnProgress(updater(progressRef.current));
+      const updatedState = normalizeLearnProgress(updater(progressRef.current));
+      const next = getCachedPrivateDataSnapshot()?.authenticated
+        ? updatedState
+        : saveLearnProgress(updatedState);
       progressRef.current = next;
       setProgress(next);
+
+      if (getCachedPrivateDataSnapshot()?.authenticated) {
+        void patchUserPrivateData({
+          learnState: {
+            completedItemIds: next.completedItemIds,
+            quizScores: next.quizScores,
+            examAttempts: next.examAttempts,
+            labSteps: next.labSteps,
+            lastVisitedLesson: next.lastVisitedLesson,
+            lastActiveCourseId: next.lastActiveCourseId,
+          },
+        });
+      }
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(

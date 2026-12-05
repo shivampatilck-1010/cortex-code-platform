@@ -42,19 +42,19 @@ export default function ExamDirectLaunchPage({
       const token = search.get('sebToken') || search.get('launchToken') || search.get('token');
       if (token) setLaunchToken(token);
 
-      const rawProfile = localStorage.getItem('cortex_user_profile');
-      if (rawProfile) {
-        try {
-          const parsed = JSON.parse(rawProfile);
-          if (parsed.id) {
+      fetch('/api/v1/auth/me', { credentials: 'include' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const u = data?.user;
+          if (u?.id) {
             setUser({
-              id: parsed.id,
-              name: parsed.name || 'Candidate',
-              email: parsed.email || `${parsed.id}@cortex.edu`,
+              id: u.id,
+              name: u.name || 'Candidate',
+              email: u.email || `${u.id}@cortex.edu`,
             });
           }
-        } catch (_) {}
-      }
+        })
+        .catch(() => {});
     }
   }, [params, routeParams]);
 

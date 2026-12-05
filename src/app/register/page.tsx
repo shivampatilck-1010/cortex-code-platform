@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { sanitizeRedirectPath } from '@/lib/env';
+import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
+import { clearAllLocalUserStorage, resetCachedPrivateData } from '@/lib/auth/user-private-store';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -44,11 +46,8 @@ export default function RegisterPage() {
       }
 
       if (typeof window !== 'undefined' && data?.user) {
-        localStorage.setItem('cortex_user', JSON.stringify(data.user));
-        localStorage.setItem('cortex_user_profile', JSON.stringify(data.user));
-        if (data.sessionId) {
-          localStorage.setItem('cortex_session_id', data.sessionId);
-        }
+        clearAllLocalUserStorage();
+        resetCachedPrivateData();
         window.dispatchEvent(new Event('cortex-auth-changed'));
       }
       const rawRedirect =
@@ -86,6 +85,21 @@ export default function RegisterPage() {
             {error}
           </div>
         )}
+
+        <GoogleAuthButton
+          href={
+            redirectParam
+              ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
+              : '/api/v1/auth/google/login'
+          }
+          label="Continue with Google"
+        />
+
+        <div className="flex items-center gap-3">
+          <div className="h-px flex-1 bg-[#2d3142]" />
+          <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">or</span>
+          <div className="h-px flex-1 bg-[#2d3142]" />
+        </div>
 
         <form onSubmit={handleRegister} className="space-y-4">
           

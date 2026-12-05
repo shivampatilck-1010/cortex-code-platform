@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getRequestOrigin, getRuntimeVar } from '@/lib/env';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { projectDb } from '@/lib/project/db';
 import { githubRateLimiter } from '@/lib/execution/rate-limiter';
@@ -30,9 +31,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid state parameter (CSRF / Replay protection)' }, { status: 400 });
     }
 
-    const env = (typeof globalThis !== 'undefined' ? (globalThis as any).env : null) || process.env || {};
-    const clientId = env.GITHUB_CLIENT_ID || process.env.GITHUB_CLIENT_ID;
-    const clientSecret = env.GITHUB_CLIENT_SECRET || process.env.GITHUB_CLIENT_SECRET;
+    const clientId = getRuntimeVar('GITHUB_CLIENT_ID');
+    const clientSecret = getRuntimeVar('GITHUB_CLIENT_SECRET');
 
     let accessToken: string;
     let githubUserId: string;
@@ -88,7 +88,8 @@ export async function GET(req: NextRequest) {
     await projectDb.saveGitHubConnection(user.id, githubUserId, githubUsername, accessToken);
 
     // Redirect back to dashboard or close popup
-    const response = NextResponse.redirect(`${req.nextUrl.origin}/dashboard?github_connected=true`);
+    const origin = getRequestOrigin(req) || req.nextUrl.origin;
+    const response = NextResponse.redirect(`${origin}/dashboard?github_connected=true`);
     response.cookies.delete('github_oauth_state');
     return response;
   } catch (err: any) {

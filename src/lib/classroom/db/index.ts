@@ -1,5 +1,11 @@
 ﻿import type { DBInstance, DatabaseProviderCapabilities } from '@/lib/db';
 import crypto from 'crypto';
+import {
+  type UserPrivateDataPayload,
+  decryptUserSecrets,
+  encryptUserSecrets,
+  safeParseObject,
+} from '@/lib/auth/private-data';
 // Cortex Classroom Database Layer
 // High-performance relational store using Node.js 22 native node:sqlite with ACID durability,
 // transactional integrity, foreign key relations, and event sequence indexing.
@@ -898,6 +904,19 @@ class ClassroomDatabase {
     await safeAlterTable('CREATE INDEX IF NOT EXISTS idx_seb_consumed_tokens_expires ON seb_consumed_tokens(expires_at)', 'create index on seb_consumed_tokens.expires_at');
     await safeAlterTable('CREATE INDEX IF NOT EXISTS idx_seb_consumed_tokens_lookup ON seb_consumed_tokens(assessment_id, user_id)', 'create index on seb_consumed_tokens.lookup');
     await safeAlterTable("ALTER TABLE announcements ADD COLUMN attachments_json TEXT NOT NULL DEFAULT '[]'", 'add attachments_json to announcements');
+    await safeAlterTable(`
+      CREATE TABLE IF NOT EXISTS user_private_data (
+        user_id TEXT PRIMARY KEY,
+        preferences_json TEXT NOT NULL DEFAULT '{}',
+        ide_state_json TEXT NOT NULL DEFAULT '{}',
+        practice_state_json TEXT NOT NULL DEFAULT '{}',
+        learn_state_json TEXT NOT NULL DEFAULT '{}',
+        classroom_state_json TEXT NOT NULL DEFAULT '{}',
+        encrypted_secrets TEXT,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+      )
+    `, 'create user_private_data table');
 
     // Backfill legacy assignment quit passwords into SHA-256 hashes and clear plaintext
     try {
@@ -5995,6 +6014,154 @@ class ClassroomDatabase {
     const db = await this.getDb();
     const result: any = await db.prepare('DELETE FROM seb_consumed_tokens WHERE expires_at < ?').run(now);
     return result?.changes || 0;
+  }
+
+  // --- PER-USER CLOUD PRIVATE DATA ---
+
+  async getUserPrivateData(userId: string): Promise<UserPrivateDataPayload> {
+    const empty: UserPrivateDataPayload = {
+      preferences: {},
+      ideState: {},
+      practiceState: {},
+      learnState: {},
+      classroomState: {},
+      geminiApiKey: '',
+      updatedAt: 0,
+    };
+    const db = await this.getDb();
+    if (!db || !userId) return empty;
+
+    const row = (await db
+      .prepare('SELECT * FROM user_private_data WHERE user_id = ?')
+      .get(userId)) as any;
+
+    if (!row) return empty;
+
+    const secrets = decryptUserSecrets(userId, row.encrypted_secrets);
+    return {
+      preferences: safeParseObject(row.preferences_json, {}),
+      ideState: safeParseObject(row.ide_state_json, {}),
+      practiceState: safeParseObject(row.practice_state_json, {}),
+      learnState: safeParseObject(row.learn_state_json, {}),
+      classroomState: safeParseObject(row.classroom_state_json, {}),
+      geminiApiKey: secrets.geminiApiKey,
+      updatedAt: typeof row.updated_at === 'number' ? row.updated_at : 0,
+    };
+  }
+
+  async upsertUserPrivateData(
+    userId: string,
+    updates: {
+      preferences?: Record<string, any>;
+      ideState?: Record<string, any>;
+      practiceState?: Record<string, any>;
+      learnState?: Record<string, any>;
+      classroomState?: Record<string, any>;
+      geminiApiKey?: string;
+    }
+  ): Promise<UserPrivateDataPayload> {
+    const db = await this.getDb();
+    if (!db) throw new Error('Database unavailable');
+
+    const current = await this.getUserPrivateData(userId);
+    const merged: UserPrivateDataPayload = {
+      preferences: updates.preferences
+        ? { ...current.preferences, ...updates.preferences }
+        : current.preferences,
+      ideState: updates.ideState
+        ? {
+            ...current.ideState,
+            ...updates.ideState,
+            openFileIdsByProject: updates.ideState.openFileIdsByProject
+              ? { ...(current.ideState.openFileIdsByProject || {}), ...updates.ideState.openFileIdsByProject }
+              : current.ideState.openFileIdsByProject,
+            fileLanguageOverrides:
+              updates.ideState.fileLanguageOverrides !== undefined
+                ? updates.ideState.fileLanguageOverrides
+                : current.ideState.fileLanguageOverrides,
+          }
+        : current.ideState,
+      practiceState: updates.practiceState
+        ? {
+            ...current.practiceState,
+            ...updates.practiceState,
+            progressMap: updates.practiceState.progressMap
+              ? { ...(current.practiceState.progressMap || {}), ...updates.practiceState.progressMap }
+              : current.practiceState.progressMap,
+            submissionsByChallenge: updates.practiceState.submissionsByChallenge
+              ? {
+                  ...(current.practiceState.submissionsByChallenge || {}),
+                  ...updates.practiceState.submissionsByChallenge,
+                }
+              : current.practiceState.submissionsByChallenge,
+          }
+        : current.practiceState,
+      learnState: updates.learnState
+        ? {
+            ...current.learnState,
+            ...updates.learnState,
+            quizScores: updates.learnState.quizScores
+              ? { ...(current.learnState.quizScores || {}), ...updates.learnState.quizScores }
+              : current.learnState.quizScores,
+            examAttempts: updates.learnState.examAttempts
+              ? { ...(current.learnState.examAttempts || {}), ...updates.learnState.examAttempts }
+              : current.learnState.examAttempts,
+            labSteps: updates.learnState.labSteps
+              ? { ...(current.learnState.labSteps || {}), ...updates.learnState.labSteps }
+              : current.learnState.labSteps,
+            lastVisitedLesson: updates.learnState.lastVisitedLesson
+              ? { ...(current.learnState.lastVisitedLesson || {}), ...updates.learnState.lastVisitedLesson }
+              : current.learnState.lastVisitedLesson,
+            labCodeByLesson: updates.learnState.labCodeByLesson
+              ? { ...(current.learnState.labCodeByLesson || {}), ...updates.learnState.labCodeByLesson }
+              : current.learnState.labCodeByLesson,
+          }
+        : current.learnState,
+      classroomState: updates.classroomState
+        ? {
+            ...current.classroomState,
+            ...updates.classroomState,
+            chatReadAt: updates.classroomState.chatReadAt
+              ? { ...(current.classroomState.chatReadAt || {}), ...updates.classroomState.chatReadAt }
+              : current.classroomState.chatReadAt,
+          }
+        : current.classroomState,
+      geminiApiKey:
+        updates.geminiApiKey !== undefined ? updates.geminiApiKey.trim() : current.geminiApiKey,
+      updatedAt: Date.now(),
+    };
+
+    const encryptedSecrets = encryptUserSecrets(userId, { geminiApiKey: merged.geminiApiKey });
+
+    await db
+      .prepare(
+        `
+        INSERT INTO user_private_data (
+          user_id, preferences_json, ide_state_json, practice_state_json,
+          learn_state_json, classroom_state_json, encrypted_secrets, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+          preferences_json = excluded.preferences_json,
+          ide_state_json = excluded.ide_state_json,
+          practice_state_json = excluded.practice_state_json,
+          learn_state_json = excluded.learn_state_json,
+          classroom_state_json = excluded.classroom_state_json,
+          encrypted_secrets = excluded.encrypted_secrets,
+          updated_at = excluded.updated_at
+      `
+      )
+      .run(
+        userId,
+        JSON.stringify(merged.preferences || {}),
+        JSON.stringify(merged.ideState || {}),
+        JSON.stringify(merged.practiceState || {}),
+        JSON.stringify(merged.learnState || {}),
+        JSON.stringify(merged.classroomState || {}),
+        encryptedSecrets,
+        merged.updatedAt
+      );
+
+    return merged;
   }
 
   async getHealthStats(): Promise<{ userCount: number; examCount: number; sessionCount: number }> {

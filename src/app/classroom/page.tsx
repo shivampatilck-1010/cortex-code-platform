@@ -61,6 +61,12 @@ import {
   LogOut,
 } from 'lucide-react';
 import { CortexLogo } from '@/components/brand/CortexLogo';
+import {
+  clearAllLocalUserStorage,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+  resetCachedPrivateData,
+} from '@/lib/auth/user-private-store';
 import { ClassroomRealtimeClient, ConnectionState } from '@/lib/classroom/realtime-client';
 import { ClassroomRealtimeEvent } from '@/lib/classroom/protocol';
 import { ResourceBranchingCard } from '@/components/classroom/ResourceBranchingCard';
@@ -132,33 +138,30 @@ export default function ClassroomHubPage() {
   const [profileLoaded, setProfileLoaded] = useState(false);
 
   useEffect(() => {
-    fetch('/api/v1/auth/me')
-      .then(res => {
-        if (!res.ok) throw new Error('Unauthenticated');
-        return res.json();
-      })
-      .then(data => {
-        if (data?.user) {
-          setCurrentUserId(data.user.id);
-          setCurrentUserName(data.user.name);
-          setCurrentUserEmail(data.user.email);
-          setCurrentUserRole(data.user.role);
+    let active = true;
+    loadUserSessionAndPrivateData(true)
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.authenticated && snapshot.user) {
+          setCurrentUserId(snapshot.user.id);
+          setCurrentUserName(snapshot.user.name);
+          setCurrentUserEmail(snapshot.user.email);
+          setCurrentUserRole((snapshot.user.role as any) || 'student');
           setProfileLoaded(true);
-          if (typeof window !== 'undefined') {
-            window.localStorage.setItem('cortex_user', JSON.stringify({
-              id: data.user.id,
-              name: data.user.name,
-              email: data.user.email,
-              role: data.user.role,
-            }));
+          const serverChatRead = snapshot.data?.classroomState?.chatReadAt;
+          if (serverChatRead && typeof serverChatRead === 'object') {
+            setChatReadAt(serverChatRead as any);
           }
         } else {
-          throw new Error('Invalid user payload');
+          router.replace('/login?redirect=/classroom');
         }
       })
       .catch(() => {
-        router.replace('/login?redirect=/classroom');
+        if (active) router.replace('/login?redirect=/classroom');
       });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
 
@@ -182,8 +185,6 @@ export default function ClassroomHubPage() {
       }
 
       const updatedUser = data.user;
-      localStorage.setItem('cortex_user', JSON.stringify(updatedUser));
-      localStorage.setItem('cortex_user_profile', JSON.stringify(updatedUser));
       window.dispatchEvent(new Event('cortex-auth-changed'));
 
       setCurrentUserId(updatedUser.id);
@@ -318,20 +319,17 @@ export default function ClassroomHubPage() {
   const [isChatExpanded, setIsChatExpanded] = useState(false);
   const [isChatPinned, setIsChatPinned] = useState(false);
   const [studentChatChannel, setStudentChatChannel] = useState<'class' | 'teacher'>('class');
-  const [chatReadAt, setChatReadAt] = useState<Record<string, number>>({});
+  const [chatReadByRoom, setChatReadByRoom] = useState<Record<string, Record<string, number>>>({});
+  const chatReadAt = useMemo(
+    () => (selectedClassroom?.id ? chatReadByRoom[selectedClassroom.id] || {} : {}),
+    [selectedClassroom?.id, chatReadByRoom]
+  );
+  const setChatReadAt = (updater: any) => {
+    setChatReadByRoom((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+  };
   useEffect(() => {
     activeChatUserIdRef.current = activeChatUserId;
   }, [activeChatUserId]);
-
-  useEffect(() => {
-    if (!selectedClassroom?.id || !currentUserId || typeof window === 'undefined') return;
-    try {
-      const raw = window.localStorage.getItem(`cortex_chat_read_${selectedClassroom.id}_${currentUserId}`);
-      setChatReadAt(raw ? JSON.parse(raw) : {});
-    } catch {
-      setChatReadAt({});
-    }
-  }, [selectedClassroom?.id, currentUserId]);
 
   useEffect(() => {
     if (!isChatExpanded || !selectedClassroom?.id || !currentUserId) return;
@@ -341,19 +339,19 @@ export default function ClassroomHubPage() {
         : studentChatChannel;
     if (!activeThreadKey) return;
 
+    const roomId = selectedClassroom.id;
     const nowTs = Date.now();
-    setChatReadAt((prev) => {
+    setChatReadByRoom((prev) => {
+      const roomMap = prev[roomId] || {};
       const latestInMessages = messages.reduce((max, m) => Math.max(max, m.createdAt || 0), 0);
       const nextTs = Math.max(nowTs, latestInMessages);
-      if ((prev[activeThreadKey] || 0) >= nextTs) return prev;
-      const updated = { ...prev, [activeThreadKey]: nextTs };
-      try {
-        window.localStorage.setItem(
-          `cortex_chat_read_${selectedClassroom.id}_${currentUserId}`,
-          JSON.stringify(updated)
-        );
-      } catch {}
-      return updated;
+      if ((roomMap[activeThreadKey] || 0) >= nextTs) return prev;
+      const updatedRoomMap = { ...roomMap, [activeThreadKey]: nextTs };
+      const updatedAll = { ...prev, [roomId]: updatedRoomMap };
+      void patchUserPrivateData({
+        classroomState: { chatReadAt: { [roomId]: updatedRoomMap } },
+      });
+      return updatedAll;
     });
   }, [isChatExpanded, activeChatUserId, studentChatChannel, currentUserRole, selectedClassroom?.id, currentUserId, messages]);
 
@@ -419,21 +417,10 @@ export default function ClassroomHubPage() {
 
 
 
-  // Auth Headers helper with session token fallback
-  const getAuthHeaders = () => {
-    let sessionId = '';
-    try {
-      sessionId = localStorage.getItem('cortex_session_id') || '';
-    } catch {}
-    return {
-      'Content-Type': 'application/json',
-      'x-user-id': currentUserId,
-      'x-user-role': currentUserRole,
-      'x-user-name': currentUserName,
-      'x-user-email': currentUserEmail,
-      ...(sessionId ? { 'x-session-id': sessionId } : {}),
-    };
-  };
+  // Auth Headers helper (authentication via HttpOnly cortex_session cookie)
+  const getAuthHeaders = () => ({
+    'Content-Type': 'application/json',
+  });
 
   // Fetch Classrooms List
   const fetchClassrooms = async () => {
@@ -1855,7 +1842,11 @@ export default function ClassroomHubPage() {
           <button
             type="button"
             onClick={async () => {
-              await fetch('/api/v1/auth/logout', { method: 'POST' });
+              try {
+                await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+              } catch {}
+              clearAllLocalUserStorage();
+              resetCachedPrivateData();
               window.location.href = '/login';
             }}
             className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] transition-colors"

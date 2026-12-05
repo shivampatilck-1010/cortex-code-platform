@@ -116,12 +116,8 @@ export function ExaminationsTab({
     try {
       setIsLoading(true);
       setError(null);
-      const sessId = typeof window !== 'undefined' ? localStorage.getItem('cortex_session_id') : null;
       const res = await fetch(`/api/v1/classrooms/${classroomId}/exams`, {
         credentials: 'include',
-        headers: {
-          ...(sessId ? { 'x-session-id': sessId } : {}),
-        },
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

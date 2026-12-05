@@ -2,6 +2,11 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toggleGlassyTheme } from '@/lib/glassyTheme';
+import {
+  getCachedPrivateDataSnapshot,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+} from '@/lib/auth/user-private-store';
 
 export type CortexThemeMode = 'dark' | 'light';
 export type CortexThemeName = 'cortex-dark' | 'cortex-light';
@@ -83,7 +88,23 @@ export function useCortexTheme(): UseCortexThemeReturn {
 
     window.addEventListener('storage', handleStorage);
     window.addEventListener(CORTEX_THEME_EVENT, handleCustomThemeChange);
+
+    let active = true;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!active || !snapshot.authenticated || !snapshot.data?.preferences?.theme) return;
+        const serverMode: CortexThemeMode =
+          snapshot.data.preferences.theme === 'cortex-light' ? 'light' : 'dark';
+        if (serverMode !== modeRef.current) {
+          modeRef.current = serverMode;
+          syncDocumentDarkClass(serverMode);
+          setMode(serverMode);
+        }
+      })
+      .catch(() => {});
+
     return () => {
+      active = false;
       window.removeEventListener('storage', handleStorage);
       window.removeEventListener(CORTEX_THEME_EVENT, handleCustomThemeChange);
     };
@@ -94,12 +115,20 @@ export function useCortexTheme(): UseCortexThemeReturn {
     setMode(nextMode);
     syncDocumentDarkClass(nextMode);
 
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({
+        preferences: { theme: nextMode === 'light' ? 'cortex-light' : 'cortex-dark' },
+      });
+    }
+
     if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(CORTEX_THEME_STORAGE_KEY, nextMode);
-        window.localStorage.setItem(CORTEX_ALT_THEME_STORAGE_KEY, nextMode);
-      } catch {
-        // Ignore storage errors
+      if (!getCachedPrivateDataSnapshot()?.authenticated) {
+        try {
+          window.localStorage.setItem(CORTEX_THEME_STORAGE_KEY, nextMode);
+          window.localStorage.setItem(CORTEX_ALT_THEME_STORAGE_KEY, nextMode);
+        } catch {
+          // Ignore storage errors
+        }
       }
       window.dispatchEvent(
         new CustomEvent(CORTEX_THEME_EVENT, {

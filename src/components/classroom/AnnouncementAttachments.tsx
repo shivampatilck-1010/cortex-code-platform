@@ -94,7 +94,6 @@ export function AnnouncementAttachmentEditor({
 
     setUploading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('cortex_token') : null;
       const uploaded: AnnouncementAttachment[] = [];
 
       for (const file of files) {
@@ -102,7 +101,7 @@ export function AnnouncementAttachmentEditor({
         formData.append('file', file);
         const res = await fetch(`/api/v1/classrooms/${classroomId}/announcements/upload`, {
           method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          credentials: 'include',
           body: formData,
         });
         const data = await res.json();

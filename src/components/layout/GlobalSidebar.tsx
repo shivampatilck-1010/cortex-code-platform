@@ -16,6 +16,12 @@ import { CortexLogo } from '@/components/brand/CortexLogo';
 import { SettingsModal } from '@/components/modals/SettingsModal';
 import { Badge } from '@/components/ui/Badge';
 import { AISettings, DEFAULT_AI_SETTINGS } from '@/lib/ai/assistant';
+import {
+  clearAllLocalUserStorage,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+  resetCachedPrivateData,
+} from '@/lib/auth/user-private-store';
 
 export type SidebarTab = 'files' | 'search' | 'benchmark' | 'practice' | 'learn';
 
@@ -85,12 +91,18 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   useEffect(() => {
     let active = true;
     const syncAuthUser = () => {
-      fetch('/api/v1/auth/me', { credentials: 'include' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
+      loadUserSessionAndPrivateData(true)
+        .then((snapshot) => {
           if (!active) return;
-          if (data?.user) {
-            setUser(data.user);
+          if (snapshot.authenticated && snapshot.user) {
+            setUser(snapshot.user);
+            const prefs = snapshot.data?.preferences;
+            if (prefs?.sidebarTab && ['files', 'search', 'benchmark', 'practice', 'learn'].includes(prefs.sidebarTab)) {
+              setActiveSidebarTab(prefs.sidebarTab as SidebarTab);
+            }
+            if (typeof prefs?.sidebarOpen === 'boolean') {
+              setIsSidebarOpen(prefs.sidebarOpen);
+            }
           } else {
             setUser(null);
           }
@@ -272,14 +284,13 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   const handleLogout = async () => {
     try {
       setIsLoggingOut(true);
-      await fetch('/api/v1/auth/logout', { method: 'POST' });
+      await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
     } catch {
       // proceed to redirect
     } finally {
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('cortex_user');
-        localStorage.removeItem('cortex_session_id');
-        localStorage.removeItem('cortex_user_profile');
+        clearAllLocalUserStorage();
+        resetCachedPrivateData();
         window.dispatchEvent(new Event('cortex-auth-changed'));
       }
       window.location.href = '/login';
@@ -300,6 +311,10 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           })
         );
       }
+    } else if (user) {
+      void patchUserPrivateData({
+        preferences: { sidebarTab: 'files', sidebarOpen: true },
+      });
     } else {
       try {
         localStorage.setItem('cortex_active_sidebar_tab', 'files');
@@ -314,11 +329,13 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
     dismissTooltip(item.id);
 
     if (item.id === 'learn') {
-      try {
-        if (localStorage.getItem('cortex_active_sidebar_tab') === 'learn') {
-          localStorage.setItem('cortex_active_sidebar_tab', 'files');
-        }
-      } catch {}
+      if (!user) {
+        try {
+          if (localStorage.getItem('cortex_active_sidebar_tab') === 'learn') {
+            localStorage.setItem('cortex_active_sidebar_tab', 'files');
+          }
+        } catch {}
+      }
       return;
     }
 
@@ -330,11 +347,17 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
         })
       );
     } else if (item.id === 'files' || item.id === 'search') {
-      try {
-        localStorage.setItem('cortex_active_sidebar_tab', item.id);
-        localStorage.setItem('cortex_sidebar_open', 'true');
-        localStorage.setItem('cortex_file_explorer_collapsed', 'false');
-      } catch {}
+      if (user) {
+        void patchUserPrivateData({
+          preferences: { sidebarTab: item.id, sidebarOpen: true },
+        });
+      } else {
+        try {
+          localStorage.setItem('cortex_active_sidebar_tab', item.id);
+          localStorage.setItem('cortex_sidebar_open', 'true');
+          localStorage.setItem('cortex_file_explorer_collapsed', 'false');
+        } catch {}
+      }
     }
   };
 

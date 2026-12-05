@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isSecureRequest, sanitizeRedirectPath } from '@/lib/env';
+import {
+  getRequestOrigin,
+  getRuntimeVar,
+  isConfiguredOAuthCredential,
+  isSecureRequest,
+  sanitizeRedirectPath,
+} from '@/lib/env';
 import crypto from 'crypto';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { classroomDb } from '@/lib/classroom/db';
@@ -18,27 +24,13 @@ function createErrorRedirect(origin: string, error: string, message: string): Ne
 }
 
 export async function GET(req: NextRequest) {
-  const origin = req.nextUrl.origin;
+  const origin = getRequestOrigin(req) || req.nextUrl.origin;
 
   try {
-    // Priority 1: Check credentials configuration
-    const env = (typeof globalThis !== 'undefined' ? (globalThis as any).env : null) || process.env || {};
-    const clientId = (env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '').trim();
-    const clientSecret = (env.GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    const clientId = getRuntimeVar('GOOGLE_CLIENT_ID');
+    const clientSecret = getRuntimeVar('GOOGLE_CLIENT_SECRET');
 
-    const isLiveClientId =
-      clientId.length > 20 &&
-      !clientId.toLowerCase().includes('mock_') &&
-      !clientId.toLowerCase().includes('demo') &&
-      !clientId.toLowerCase().includes('placeholder');
-
-    const isLiveClientSecret =
-      clientSecret.length > 20 &&
-      !clientSecret.toLowerCase().includes('mock_') &&
-      !clientSecret.toLowerCase().includes('demo') &&
-      !clientSecret.toLowerCase().includes('placeholder');
-
-    if (!isLiveClientId || !isLiveClientSecret) {
+    if (!isConfiguredOAuthCredential(clientId) || !isConfiguredOAuthCredential(clientSecret)) {
       return createErrorRedirect(
         origin,
         'google_not_configured',
@@ -151,8 +143,10 @@ export async function GET(req: NextRequest) {
       picture: userData.picture,
     };
 
-    // 3. User lookup or safe account linking / auto-provisioning
-    let user: User | null = await classroomDb.getUserByEmail(googleProfile.email);
+    // 3. User lookup (primary or professional email) or safe account provisioning in D1
+    let user: User | null =
+      (await classroomDb.getUserByEmail(googleProfile.email)) ||
+      (await classroomDb.getUserByProfessionalEmail(googleProfile.email));
 
     if (user) {
       if (user.status === 'suspended') {
@@ -164,7 +158,7 @@ export async function GET(req: NextRequest) {
       }
 
       // Safely link existing user account: preserve password hash and role
-      if (!user.avatar && googleProfile.picture) {
+      if ((!user.avatar || user.avatar !== googleProfile.picture) && googleProfile.picture) {
         user.avatar = googleProfile.picture;
         await classroomDb.updateUserProfile(user.id, { avatar: googleProfile.picture });
       }
@@ -186,7 +180,17 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 4. Create authenticated session
+    // Ensure private cloud data row exists for this user in D1
+    try {
+      const existingPrivate = await classroomDb.getUserPrivateData(user.id);
+      if (!existingPrivate.updatedAt) {
+        await classroomDb.upsertUserPrivateData(user.id, {
+          preferences: { theme: 'cortex-dark' },
+        });
+      }
+    } catch {}
+
+    // 4. Create authenticated D1 session & issue direct HttpOnly cookie redirect (zero localStorage secrets)
     const sessionId = ClassroomAuth.generateSecureToken(32);
     const redirectTarget = sanitizeRedirectPath(
       req.cookies.get('google_oauth_redirect')?.value,
@@ -195,46 +199,7 @@ export async function GET(req: NextRequest) {
     const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 days
     await classroomDb.createSession(sessionId, user.id, expiresAt);
 
-    // 5. Build HTML response with localStorage sync and redirect to /classroom
-    const safeUserJson = JSON.stringify({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      cortexId: user.cortex_id || user.cortexId,
-      avatar: user.avatar,
-    });
-
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Cortex Authentication Sync</title>
-</head>
-<body style="background-color: #08080a; color: #fff; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0;">
-  <div style="text-align: center;">
-    <div style="width: 40px; height: 40px; border: 3px solid #333; border-top-color: #FF9100; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px;"></div>
-    <p style="font-size: 14px; color: #aaa;">Completing Google authentication...</p>
-  </div>
-  <style>
-    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-  </style>
-  <script>
-    try {
-      localStorage.setItem('cortex_user', ${JSON.stringify(safeUserJson).replace(/</g, '\\u003c')});
-      localStorage.setItem('cortex_user_profile', ${JSON.stringify(safeUserJson).replace(/</g, '\\u003c')});
-      localStorage.setItem('cortex_session_id', ${JSON.stringify(sessionId)});
-    } catch (e) {
-      console.error('Storage sync error:', e);
-    }
-    window.location.replace(${JSON.stringify(redirectTarget).replace(/</g, '\\u003c')});
-  </script>
-</body>
-</html>`;
-
-    const response = new NextResponse(html, {
-      headers: { 'Content-Type': 'text/html; charset=utf-8' },
-    });
+    const response = NextResponse.redirect(`${origin}${redirectTarget}`, 307);
 
     response.cookies.set('cortex_session', sessionId, {
       httpOnly: true,

@@ -47,9 +47,11 @@ config.vars = {
   JWT_SECRET: process.env.JWT_SECRET || envLocalVars.JWT_SECRET || 'cortex-prod-jwt-secret-2026-token',
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY || envLocalVars.TURNSTILE_SITE_KEY || '0x4AAAAAAGF-NJJkbzT1RhYe',
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY || envLocalVars.TURNSTILE_SECRET_KEY || '0x4AAAAAAGF-NMUYAR7cKfbt9ls1QZ1y-do',
-  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || envLocalVars.GOOGLE_CLIENT_ID || '',
-  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || envLocalVars.GOOGLE_CLIENT_SECRET || '',
 };
+
+// Keep OAuth credentials out of plain-text config.vars when empty so encrypted Cloudflare Secrets remain intact
+delete config.vars.GOOGLE_CLIENT_ID;
+delete config.vars.GOOGLE_CLIENT_SECRET;
 
 if (config.d1_databases && config.d1_databases.length > 0) {
   config.d1_databases[0].database_name = 'cortex-db';

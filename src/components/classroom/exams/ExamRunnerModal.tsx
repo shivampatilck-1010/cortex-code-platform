@@ -155,12 +155,6 @@ export function ExamRunnerModal({
       launchToken: launchToken || undefined,
     });
     const headers: Record<string, string> = { ...seb };
-    if (typeof window !== 'undefined') {
-      const sessId = localStorage.getItem('cortex_session_id');
-      if (sessId) {
-        headers['x-session-id'] = sessId;
-      }
-    }
     return headers;
   }, [launchToken]);
 
@@ -466,14 +460,12 @@ export function ExamRunnerModal({
         launchToken: effectiveToken,
       });
 
-      const sessId = typeof window !== 'undefined' ? localStorage.getItem('cortex_session_id') : null;
       const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${examId}/start`, {
         method: 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           ...sebHeaders,
-          ...(sessId ? { 'x-session-id': sessId } : {}),
         },
         body: effectiveToken
           ? JSON.stringify({

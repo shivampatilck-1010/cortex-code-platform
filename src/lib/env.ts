@@ -52,6 +52,46 @@ export function getRuntimeVar(key: string): string {
 }
 
 /**
+ * Validates that an OAuth client ID / secret is configured with a live non-placeholder credential.
+ */
+export function isConfiguredOAuthCredential(value: string): boolean {
+  const trimmed = (value || '').trim();
+  const lower = trimmed.toLowerCase();
+  return (
+    trimmed.length > 20 &&
+    !lower.includes('mock_') &&
+    !lower.includes('demo') &&
+    !lower.includes('placeholder')
+  );
+}
+
+/**
+ * Resolves the canonical public origin for an incoming request behind reverse proxies / Workers.
+ */
+export function getRequestOrigin(req: {
+  nextUrl?: { origin?: string };
+  url?: string;
+  headers?: { get(name: string): string | null };
+}): string {
+  const forwardedHost = req.headers?.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || req.headers?.get('host')?.split(',')[0]?.trim();
+  const forwardedProto = req.headers?.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  if (host) {
+    const proto = forwardedProto || (host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https');
+    return `${proto}://${host}`;
+  }
+  if (req.nextUrl?.origin && req.nextUrl.origin !== 'null') {
+    return req.nextUrl.origin;
+  }
+  if (req.url) {
+    try {
+      return new URL(req.url).origin;
+    } catch {}
+  }
+  return '';
+}
+
+/**
  * Determines whether the incoming request arrived over HTTPS so cookie
  * Secure flags work accurately across Cloudflare HTTPS and HTTP localhost.
  */

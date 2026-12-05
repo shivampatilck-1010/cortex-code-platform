@@ -27,6 +27,11 @@ import {
 } from 'lucide-react';
 import { AISettings } from '@/lib/ai/assistant';
 import { CortexLogo } from '@/components/brand/CortexLogo';
+import {
+  getCachedPrivateDataSnapshot,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+} from '@/lib/auth/user-private-store';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -66,24 +71,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [validationState, setValidationState] = useState<'idle' | 'valid' | 'invalid'>(aiSettings.apiKey ? 'valid' : 'idle');
   const [validationMsg, setValidationMsg] = useState(aiSettings.apiKey ? 'Your auto fix is connected and good to go!' : '');
 
+  // Keep keyInput synchronized when D1 private settings hydrate asynchronously
+  useEffect(() => {
+    const incoming = aiSettings.apiKey || '';
+    setKeyInput(incoming);
+    setValidationState(incoming ? 'valid' : 'idle');
+    setValidationMsg(incoming ? 'Your auto fix is connected and good to go!' : '');
+  }, [aiSettings.apiKey]);
+
   // API Key & Execution Limits State
-  // API Key Verification & Status State
   const [copiedKey, setCopiedKey] = useState(false);
   const [memoryLimit, setMemoryLimit] = useState<number>(512);
   const [processTimeout, setProcessTimeout] = useState<number>(10);
 
-  // Load execution limits from localStorage on mount
+  // Hydrate execution limits from D1 when signed in, else local guest storage
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedMem = localStorage.getItem('cortex_memory_limit');
-      if (savedMem) setMemoryLimit(Number(savedMem));
-      const savedTimeout = localStorage.getItem('cortex_process_timeout');
-      if (savedTimeout) setProcessTimeout(Number(savedTimeout));
-    }
+    let active = true;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.authenticated && snapshot.data?.preferences) {
+          const prefs = snapshot.data.preferences;
+          if (typeof prefs.memoryLimit === 'number') setMemoryLimit(prefs.memoryLimit);
+          if (typeof prefs.processTimeout === 'number') setProcessTimeout(prefs.processTimeout);
+          return;
+        }
+        if (typeof window !== 'undefined') {
+          const savedMem = localStorage.getItem('cortex_memory_limit');
+          if (savedMem) setMemoryLimit(Number(savedMem));
+          const savedTimeout = localStorage.getItem('cortex_process_timeout');
+          if (savedTimeout) setProcessTimeout(Number(savedTimeout));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSaveMemory = (val: number) => {
     setMemoryLimit(val);
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({ preferences: { memoryLimit: val } });
+      return;
+    }
     if (typeof window !== 'undefined') {
       localStorage.setItem('cortex_memory_limit', String(val));
     }
@@ -91,6 +122,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSaveTimeout = (val: number) => {
     setProcessTimeout(val);
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({ preferences: { processTimeout: val } });
+      return;
+    }
     if (typeof window !== 'undefined') {
       localStorage.setItem('cortex_process_timeout', String(val));
     }
@@ -98,11 +133,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const validateKey = async (k: string) => {
     const trimmed = k.trim();
+    const isAuthenticated = Boolean(getCachedPrivateDataSnapshot()?.authenticated);
     if (!trimmed) {
       setValidationState('idle');
       setValidationMsg('');
       onUpdateAISettings({ apiKey: '', provider: 'offline_ast' });
-      if (typeof window !== 'undefined') localStorage.removeItem('cortex_gemini_api_key');
+      if (isAuthenticated) {
+        void patchUserPrivateData({ geminiApiKey: '' });
+      } else if (typeof window !== 'undefined') {
+        localStorage.removeItem('cortex_gemini_api_key');
+      }
       return;
     }
 
@@ -121,7 +161,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         setValidationState('valid');
         setValidationMsg(data.message || 'Your auto fix is connected and good to go!');
         onUpdateAISettings({ apiKey: trimmed, provider: 'gemini' });
-        if (typeof window !== 'undefined') localStorage.setItem('cortex_gemini_api_key', trimmed);
+        if (isAuthenticated) {
+          void patchUserPrivateData({ geminiApiKey: trimmed });
+        } else if (typeof window !== 'undefined') {
+          localStorage.setItem('cortex_gemini_api_key', trimmed);
+        }
       } else {
         setValidationState('invalid');
         setValidationMsg(data.error || 'Invalid API key. Please check your key from Google AI Studio and try again.');
@@ -247,7 +291,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onChange={(e) => {
                         const enabled = e.target.checked;
                         onUpdateAISettings({ enableInlineSuggestions: enabled });
-                        if (typeof window !== 'undefined') {
+                        if (getCachedPrivateDataSnapshot()?.authenticated) {
+                          void patchUserPrivateData({ preferences: { inlineSuggestions: enabled } });
+                        } else if (typeof window !== 'undefined') {
                           localStorage.setItem('cortex_inline_suggestions', String(enabled));
                         }
                       }}

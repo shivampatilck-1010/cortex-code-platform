@@ -17,6 +17,11 @@ import { getLanguageConfig } from '@/config/languages';
 import { evaluateLabTestCases, resolveLabTestCases } from '@/lib/execution/lab-runner';
 import type { ProjectFile, TestCase } from '@/lib/execution/types';
 import type { LabLesson } from '@/types/learn';
+import {
+  getCachedPrivateDataSnapshot,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+} from '@/lib/auth/user-private-store';
 
 interface LabLessonViewProps {
   courseId: string;
@@ -71,25 +76,47 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
   const [hasExecutedOnce, setHasExecutedOnce] = useState(false);
   const [revealedHints, setRevealedHints] = useState(0);
 
-  // Restore saved edits per lab lesson
+  // Restore saved edits per lab lesson (from D1 for signed-in users, localStorage for guests)
   useEffect(() => {
+    let active = true;
     setHasExecutedOnce(false);
     setRevealedHints(0);
     setTestCases(resolveLabTestCases(lesson));
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = window.localStorage.getItem(`cortex_learn_lab_code_${lesson.id}`);
-        setCode(saved && saved.trim().length > 0 ? saved : lesson.starterCode);
-        return;
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    setCode(lesson.starterCode);
+
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.authenticated && snapshot.data) {
+          const saved = snapshot.data.learnState?.labCodeByLesson?.[lesson.id];
+          setCode(saved && saved.trim().length > 0 ? saved : lesson.starterCode);
+          return;
+        }
+        if (typeof window !== 'undefined') {
+          try {
+            const saved = window.localStorage.getItem(`cortex_learn_lab_code_${lesson.id}`);
+            setCode(saved && saved.trim().length > 0 ? saved : lesson.starterCode);
+            return;
+          } catch {}
+        }
+        setCode(lesson.starterCode);
+      })
+      .catch(() => {
+        if (active) setCode(lesson.starterCode);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [lesson]);
 
   const handleCodeChange = (nextCode: string) => {
     setCode(nextCode);
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({
+        learnState: { labCodeByLesson: { [lesson.id]: nextCode } },
+      });
+      return;
+    }
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(storageKey, nextCode);
@@ -103,6 +130,12 @@ export const LabLessonView: React.FC<LabLessonViewProps> = ({
     setCode(lesson.starterCode);
     setTestCases(resolveLabTestCases(lesson));
     setHasExecutedOnce(false);
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({
+        learnState: { labCodeByLesson: { [lesson.id]: '' } },
+      });
+      return;
+    }
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem(storageKey);

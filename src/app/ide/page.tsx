@@ -91,6 +91,11 @@ import {
 } from '@/hooks';
 import { getStarterContentForFile, isUntouchedStarterCode } from '@/hooks/useIdeFiles';
 import { getGuestSqlProjectId } from '@/lib/sql/guest-session';
+import {
+  getCachedPrivateDataSnapshot,
+  loadUserSessionAndPrivateData,
+  patchUserPrivateData,
+} from '@/lib/auth/user-private-store';
 import { Badge } from '@/components/ui/Badge';
 
 const getMonacoLangForFile = (filename: string, defaultMonacoLang: string): string => {
@@ -182,11 +187,14 @@ function CloudIDEPageInner() {
         }).join('');
 
         const loadAndHydrateProject = async (targetId: string): Promise<'ok' | 'unauth' | 'missing'> => {
-          const res = await fetch(`/api/v1/projects/${targetId}`);
+          const res = await fetch(`/api/v1/projects/${targetId}`, { credentials: 'include' });
           if (res.ok) {
             const data = await res.json();
             if (mounted && data?.project) {
               setProjectId(data.project.id);
+              if (getCachedPrivateDataSnapshot()?.authenticated) {
+                void patchUserPrivateData({ ideState: { activeProjectId: data.project.id } });
+              }
               if (data.project.name) {
                 setProjectName(data.project.name);
               }
@@ -233,16 +241,20 @@ function CloudIDEPageInner() {
         };
 
         const resolveOrCreateDefaultProject = async () => {
-          const res = await fetch('/api/v1/projects');
+          const res = await fetch('/api/v1/projects', { credentials: 'include' });
           if (!res.ok) return;
           const data = await res.json();
           let targetId: string | null = null;
           if (Array.isArray(data?.projects) && data.projects.length > 0) {
-            targetId = data.projects[0].id;
+            const snapshot = await loadUserSessionAndPrivateData();
+            const preferredId = snapshot.data?.ideState?.activeProjectId;
+            const preferred = preferredId ? data.projects.find((p: any) => p.id === preferredId) : null;
+            targetId = preferred ? preferred.id : data.projects[0].id;
           } else {
             const pRes = await fetch('/api/v1/projects', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
               body: JSON.stringify({ name: 'Default Project', language: 'python' })
             });
             if (pRes.ok) {
@@ -315,14 +327,27 @@ function CloudIDEPageInner() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem('cortex_file_language_overrides');
-        if (stored) {
-          setFileLanguageOverrides(JSON.parse(stored));
+    let active = true;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.authenticated && snapshot.data?.ideState?.fileLanguageOverrides) {
+          setFileLanguageOverrides(snapshot.data.ideState.fileLanguageOverrides);
+          return;
         }
-      } catch {}
-    }
+        if (typeof window !== 'undefined') {
+          try {
+            const stored = localStorage.getItem('cortex_file_language_overrides');
+            if (stored) {
+              setFileLanguageOverrides(JSON.parse(stored));
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   // 2. Execution & Diagnostics State
@@ -382,30 +407,54 @@ function CloudIDEPageInner() {
   } | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const savedSubRaw = localStorage.getItem('cortex_practice_submissions_v1');
-      if (savedSubRaw) {
-        const parsed = JSON.parse(savedSubRaw);
-        if (parsed && typeof parsed === 'object') {
-          setPracticeSubmissionsByChallenge(parsed);
+    let active = true;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.authenticated && snapshot.data) {
+          const subs = snapshot.data.practiceState?.submissionsByChallenge;
+          if (subs && typeof subs === 'object') {
+            setPracticeSubmissionsByChallenge(subs as Record<string, PracticeSubmissionRecord[]>);
+          }
+          const prefs = snapshot.data.preferences || {};
+          if (typeof prefs.practiceFontSize === 'number' && [12, 13, 14].includes(prefs.practiceFontSize)) {
+            setPracticeFontSize(prefs.practiceFontSize);
+          }
+          if (typeof prefs.practiceTabSize === 'number' && [2, 4].includes(prefs.practiceTabSize)) {
+            setPracticeTabSize(prefs.practiceTabSize);
+          }
+          return;
         }
-      }
-      const savedFontRaw = localStorage.getItem('cortex_practice_font_size');
-      if (savedFontRaw) {
-        const parsedFont = parseInt(savedFontRaw, 10);
-        if ([12, 13, 14].includes(parsedFont)) {
-          setPracticeFontSize(parsedFont);
-        }
-      }
-      const savedTabRaw = localStorage.getItem('cortex_practice_tab_size');
-      if (savedTabRaw) {
-        const parsedTab = parseInt(savedTabRaw, 10);
-        if ([2, 4].includes(parsedTab)) {
-          setPracticeTabSize(parsedTab);
-        }
-      }
-    } catch {}
+
+        if (typeof window === 'undefined') return;
+        try {
+          const savedSubRaw = localStorage.getItem('cortex_practice_submissions_v1');
+          if (savedSubRaw) {
+            const parsed = JSON.parse(savedSubRaw);
+            if (parsed && typeof parsed === 'object') {
+              setPracticeSubmissionsByChallenge(parsed);
+            }
+          }
+          const savedFontRaw = localStorage.getItem('cortex_practice_font_size');
+          if (savedFontRaw) {
+            const parsedFont = parseInt(savedFontRaw, 10);
+            if ([12, 13, 14].includes(parsedFont)) {
+              setPracticeFontSize(parsedFont);
+            }
+          }
+          const savedTabRaw = localStorage.getItem('cortex_practice_tab_size');
+          if (savedTabRaw) {
+            const parsedTab = parseInt(savedTabRaw, 10);
+            if ([2, 4].includes(parsedTab)) {
+              setPracticeTabSize(parsedTab);
+            }
+          }
+        } catch {}
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   // 3. Extracted Modular State Management Hooks
@@ -494,14 +543,36 @@ function CloudIDEPageInner() {
     }
   }, [inlineAiState.enabled]);
 
-  // Load saved Gemini API Key from browser storage (never auto-load local Qwen3.5-0.8B model on startup)
+  // Load saved Gemini API Key & editor preferences from D1 when signed in (never auto-load local Qwen3.5-0.8B model on startup)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const savedKey = localStorage.getItem('cortex_gemini_api_key');
-      if (savedKey) {
-        setAiSettings((prev) => ({ ...prev, apiKey: savedKey, provider: 'gemini' }));
-      }
-    }
+    let active = true;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!active) return;
+        if (snapshot.authenticated && snapshot.data) {
+          const prefs = snapshot.data.preferences || {};
+          if (typeof prefs.fontSize === 'number') setFontSize(prefs.fontSize);
+          if (typeof prefs.minimap === 'boolean') setShowMinimap(prefs.minimap);
+          if (snapshot.data.geminiApiKey) {
+            setAiSettings((prev) => ({
+              ...prev,
+              apiKey: snapshot.data!.geminiApiKey,
+              provider: 'gemini',
+            }));
+          }
+          return;
+        }
+        if (typeof window !== 'undefined') {
+          const savedKey = localStorage.getItem('cortex_gemini_api_key');
+          if (savedKey) {
+            setAiSettings((prev) => ({ ...prev, apiKey: savedKey, provider: 'gemini' }));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleToggleInlineSuggestions = () => {
@@ -552,6 +623,7 @@ function CloudIDEPageInner() {
   const theme = useHcBlack && isDarkMode ? 'hc-black' : cortexTheme;
 
   useEffect(() => {
+    if (getCachedPrivateDataSnapshot()?.authenticated) return;
     if (typeof window === 'undefined') return;
     try {
       const savedMinimap = localStorage.getItem('cortex_ide_minimap');
@@ -563,6 +635,10 @@ function CloudIDEPageInner() {
 
   const handleToggleMinimap = useCallback((enabled: boolean) => {
     setShowMinimap(enabled);
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({ preferences: { minimap: enabled } });
+      return;
+    }
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('cortex_ide_minimap', String(enabled));
@@ -634,37 +710,18 @@ function CloudIDEPageInner() {
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const collabBrokerRef = useRef<CollaborationBroker | null>(null);
 
-  // Initialize Real-time Collaboration
+  // Initialize Real-time Collaboration using authenticated user identity from D1
   useEffect(() => {
-    let initialCollabUser: { id?: string; name?: string; avatar?: string } = { name: 'Guest' };
-    if (typeof window !== 'undefined') {
-      try {
-        const storedUser = localStorage.getItem('cortex_user');
-        if (storedUser) {
-          const parsed = JSON.parse(storedUser);
-          if (parsed?.name) {
-            initialCollabUser = {
-              id: parsed.id,
-              name: parsed.name,
-              avatar: parsed.avatar,
-            };
-          }
-        }
-      } catch {
-        // ignore invalid stored user payload
-      }
-    }
-    const broker = new CollaborationBroker(initialCollabUser);
+    const broker = new CollaborationBroker({ name: 'Guest' });
     collabBrokerRef.current = broker;
     let isCancelled = false;
-    fetch('/api/v1/auth/me', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!isCancelled && data?.user) {
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (!isCancelled && snapshot.authenticated && snapshot.user) {
           broker.updateUser({
-            id: data.user.id,
-            name: data.user.name,
-            avatar: data.user.avatar,
+            id: snapshot.user.id,
+            name: snapshot.user.name,
+            avatar: snapshot.user.avatar,
           });
         }
       })
@@ -856,12 +913,17 @@ function CloudIDEPageInner() {
     );
     if (
       activeLabContext &&
-      (!activeLabContext.fileId || activeLabContext.fileId === activeFileId) &&
-      typeof window !== 'undefined'
+      (!activeLabContext.fileId || activeLabContext.fileId === activeFileId)
     ) {
-      try {
-        window.localStorage.setItem(`cortex_learn_lab_code_${activeLabContext.lesson.id}`, newContent);
-      } catch {}
+      if (getCachedPrivateDataSnapshot()?.authenticated) {
+        void patchUserPrivateData({
+          learnState: { labCodeByLesson: { [activeLabContext.lesson.id]: newContent } },
+        });
+      } else if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(`cortex_learn_lab_code_${activeLabContext.lesson.id}`, newContent);
+        } catch {}
+      }
     }
     if (collabBrokerRef.current) {
       collabBrokerRef.current.broadcastFileChange(activeFileId, newContent);
@@ -937,9 +999,13 @@ function CloudIDEPageInner() {
         setFileLanguageOverrides((prev) => {
           const next = { ...prev };
           delete next[currentActive.id];
-          try {
-            localStorage.setItem('cortex_file_language_overrides', JSON.stringify(next));
-          } catch {}
+          if (getCachedPrivateDataSnapshot()?.authenticated) {
+            void patchUserPrivateData({ ideState: { fileLanguageOverrides: next } });
+          } else {
+            try {
+              localStorage.setItem('cortex_file_language_overrides', JSON.stringify(next));
+            } catch {}
+          }
           return next;
         });
 
@@ -959,9 +1025,13 @@ function CloudIDEPageInner() {
       } else {
         setFileLanguageOverrides((prev) => {
           const updated = { ...prev, [activeFileId]: newLang.id };
-          try {
-            localStorage.setItem('cortex_file_language_overrides', JSON.stringify(updated));
-          } catch {}
+          if (getCachedPrivateDataSnapshot()?.authenticated) {
+            void patchUserPrivateData({ ideState: { fileLanguageOverrides: updated } });
+          } else {
+            try {
+              localStorage.setItem('cortex_file_language_overrides', JSON.stringify(updated));
+            } catch {}
+          }
           return updated;
         });
       }
@@ -989,7 +1059,10 @@ function CloudIDEPageInner() {
       const keyToUse =
         forceKey ||
         aiSettings.apiKey ||
-        (typeof window !== 'undefined' ? localStorage.getItem('cortex_gemini_api_key') || '' : '');
+        getCachedPrivateDataSnapshot()?.data?.geminiApiKey ||
+        (typeof window !== 'undefined' && !getCachedPrivateDataSnapshot()?.authenticated
+          ? localStorage.getItem('cortex_gemini_api_key') || ''
+          : '');
 
       if (keyToUse) {
         autoFixWithGeminiOrOffline(code, stderr, currentLang.id, diagnostics)
@@ -1007,7 +1080,9 @@ function CloudIDEPageInner() {
   );
 
   const handleSaveApiKey = (newKey: string) => {
-    if (typeof window !== 'undefined') {
+    if (getCachedPrivateDataSnapshot()?.authenticated) {
+      void patchUserPrivateData({ geminiApiKey: newKey });
+    } else if (typeof window !== 'undefined') {
       localStorage.setItem('cortex_gemini_api_key', newKey);
     }
     setAiSettings((prev) => ({ ...prev, apiKey: newKey, provider: 'gemini' }));
@@ -1627,7 +1702,13 @@ function CloudIDEPageInner() {
             ...prev,
             [activePracticeChallenge.id]: [record, ...existingList].slice(0, 25),
           };
-          if (typeof window !== 'undefined') {
+          if (getCachedPrivateDataSnapshot()?.authenticated) {
+            void patchUserPrivateData({
+              practiceState: {
+                submissionsByChallenge: { [activePracticeChallenge.id]: next[activePracticeChallenge.id] },
+              },
+            });
+          } else if (typeof window !== 'undefined') {
             try {
               localStorage.setItem('cortex_practice_submissions_v1', JSON.stringify(next));
             } catch {}
@@ -1803,12 +1884,16 @@ function CloudIDEPageInner() {
       if (resolvedFileId) {
         setFileLanguageOverrides((prev) => {
           const updated = { ...prev, [resolvedFileId]: targetLang.id };
-          try {
-            localStorage.setItem(
-              'cortex_file_language_overrides',
-              JSON.stringify(updated)
-            );
-          } catch {}
+          if (getCachedPrivateDataSnapshot()?.authenticated) {
+            void patchUserPrivateData({ ideState: { fileLanguageOverrides: updated } });
+          } else {
+            try {
+              localStorage.setItem(
+                'cortex_file_language_overrides',
+                JSON.stringify(updated)
+              );
+            } catch {}
+          }
           return updated;
         });
       }
@@ -1837,7 +1922,17 @@ function CloudIDEPageInner() {
       const fileName = getLabFileName(lab, targetLang);
       const labStorageKey = `cortex_learn_lab_code_${lab.id}`;
       let savedLabCode: string | null = null;
-      if (typeof window !== 'undefined') {
+      const snapshot = getCachedPrivateDataSnapshot() || (await loadUserSessionAndPrivateData());
+      if (snapshot.authenticated && snapshot.data) {
+        if (forceResetStarter) {
+          void patchUserPrivateData({ learnState: { labCodeByLesson: { [lab.id]: '' } } });
+        } else {
+          const stored = snapshot.data.learnState?.labCodeByLesson?.[lab.id];
+          if (stored && stored.trim().length > 0) {
+            savedLabCode = stored;
+          }
+        }
+      } else if (typeof window !== 'undefined') {
         try {
           if (forceResetStarter) {
             window.localStorage.removeItem(labStorageKey);
@@ -2008,9 +2103,13 @@ function CloudIDEPageInner() {
       if (resolvedFileId) {
         setFileLanguageOverrides((prev) => {
           const updated = { ...prev, [resolvedFileId]: targetLang.id };
-          try {
-            localStorage.setItem('cortex_file_language_overrides', JSON.stringify(updated));
-          } catch {}
+          if (getCachedPrivateDataSnapshot()?.authenticated) {
+            void patchUserPrivateData({ ideState: { fileLanguageOverrides: updated } });
+          } else {
+            try {
+              localStorage.setItem('cortex_file_language_overrides', JSON.stringify(updated));
+            } catch {}
+          }
           return updated;
         });
       }
@@ -2886,7 +2985,9 @@ function CloudIDEPageInner() {
             fontSize={practiceFontSize}
             onChangeFontSize={(sz) => {
               setPracticeFontSize(sz);
-              if (typeof window !== 'undefined') {
+              if (getCachedPrivateDataSnapshot()?.authenticated) {
+                void patchUserPrivateData({ preferences: { practiceFontSize: sz } });
+              } else if (typeof window !== 'undefined') {
                 try {
                   localStorage.setItem('cortex_practice_font_size', String(sz));
                 } catch {}
@@ -2895,7 +2996,9 @@ function CloudIDEPageInner() {
             tabSize={practiceTabSize}
             onChangeTabSize={(ts) => {
               setPracticeTabSize(ts);
-              if (typeof window !== 'undefined') {
+              if (getCachedPrivateDataSnapshot()?.authenticated) {
+                void patchUserPrivateData({ preferences: { practiceTabSize: ts } });
+              } else if (typeof window !== 'undefined') {
                 try {
                   localStorage.setItem('cortex_practice_tab_size', String(ts));
                 } catch {}
@@ -3152,9 +3255,13 @@ function CloudIDEPageInner() {
                             if (!(id in prev)) return prev;
                             const next = { ...prev };
                             delete next[id];
-                            try {
-                              localStorage.setItem('cortex_file_language_overrides', JSON.stringify(next));
-                            } catch {}
+                            if (getCachedPrivateDataSnapshot()?.authenticated) {
+                              void patchUserPrivateData({ ideState: { fileLanguageOverrides: next } });
+                            } else {
+                              try {
+                                localStorage.setItem('cortex_file_language_overrides', JSON.stringify(next));
+                              } catch {}
+                            }
                             return next;
                           });
 
@@ -3646,7 +3753,12 @@ function CloudIDEPageInner() {
             }
           }}
           fontSize={fontSize}
-          onChangeFontSize={setFontSize}
+          onChangeFontSize={(sz) => {
+            setFontSize(sz);
+            if (getCachedPrivateDataSnapshot()?.authenticated) {
+              void patchUserPrivateData({ preferences: { fontSize: sz } });
+            }
+          }}
           theme={theme}
           onChangeTheme={handleThemeChange}
           isDarkMode={isDarkMode}
