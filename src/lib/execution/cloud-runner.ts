@@ -116,10 +116,11 @@ export const WANDBOX_COMPILER_MAP: Record<string, string> = {
   cpp: 'gcc-head',
   c: 'gcc-head-c',
   python: 'cpython-head',
-  javascript: 'nodejs-head',
-  go: 'go-head',
-  rust: 'rust-head',
-  java: 'openjdk-head',
+  javascript: 'nodejs-20.17.0',
+  typescript: 'typescript-5.6.2',
+  java: 'openjdk-jdk-22+36',
+  go: 'go-1.27.4',
+  rust: 'rust-1.100.0',
   bash: 'bash',
 };
 
@@ -133,6 +134,12 @@ async function executeInPistonRunner(
   mainFile: ProjectFile,
   startTime: number
 ): Promise<ExecutionResult | null> {
+  const configuredPistonUrl = (process.env.PISTON_URL || '').trim();
+  if (!configuredPistonUrl) {
+    return null;
+  }
+  const pistonBase = configuredPistonUrl.replace(/\/+$/, '');
+
   const nonFolderFiles = req.files.filter((f) => !f.isFolder);
   let pistonLang = langConfig.pistonRuntime?.language || langConfig.id;
   if (pistonLang === 'cpp') pistonLang = 'c++';
@@ -157,9 +164,6 @@ async function executeInPistonRunner(
   const timeout = setTimeout(() => controller.abort(), 8000);
 
   try {
-    const pistonBase = process.env.PISTON_URL
-      ? process.env.PISTON_URL.replace(/\/+$/, '')
-      : 'https://emkc.org/api/v2/piston';
     const response = await fetch(`${pistonBase}/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -285,6 +289,28 @@ async function executeInWandboxRunner(
 
     if (!hasKnownField) return null;
 
+    const combinedSandboxText = [
+      data.program_error,
+      data.program_message,
+      data.compiler_error,
+      data.compiler_message,
+      data.program_output,
+    ]
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .join('\n');
+
+    const statusStr = String(data.status ?? '').trim();
+    const isCrunSandboxFailure =
+      /OCI runtime error/i.test(combinedSandboxText) ||
+      (statusStr === '126' &&
+        /crun|Resource temporarily unavailable|clone:|permission denied|cannot execute/i.test(
+          combinedSandboxText
+        ));
+
+    if (isCrunSandboxFailure) {
+      return null;
+    }
+
     const elapsedMs = Date.now() - startTime;
     const compileErr = String(data.compiler_error || data.compiler_message || '');
     const hasProgramIo = Boolean(
@@ -405,7 +431,7 @@ export async function executeInCloudRunner(req: ExecutionRequest): Promise<Execu
 
   const { apiUrl, headers } = getJudge0Config();
 
-  const judge0Deadline = Date.now() + 8000;
+  const judge0Deadline = Date.now() + 5000;
 
   try {
     const controller = new AbortController();
@@ -454,7 +480,7 @@ export async function executeInCloudRunner(req: ExecutionRequest): Promise<Execu
 
     let data = await response.json();
 
-    // If Judge0 submission is queued (status 1) or processing (status 2), poll within remaining 8s deadline
+    // If Judge0 submission is queued (status 1) or processing (status 2), poll within remaining 5s deadline
     if ((data.status?.id === 1 || data.status?.id === 2) && data.token) {
       while (
         (data.status?.id === 1 || data.status?.id === 2) &&

@@ -171,6 +171,16 @@ export async function runBenchmarkWorkspaceSuite(
       workspaceSrc.includes('modelCoordinator.streamGenerate') && workspaceSrc.includes('CHAT_DEFAULT_MODEL_ID'),
       'BenchmarkWorkspace uses modelCoordinator.streamGenerate with CHAT_DEFAULT_MODEL_ID'
     );
+    harness.assert(
+      workspaceSrc.includes("from '@/lib/execution/engine'") &&
+        workspaceSrc.includes('executeInCloudSandbox('),
+      'BenchmarkWorkspace imports and calls executeInCloudSandbox from @/lib/execution/engine'
+    );
+    harness.assert(
+      !workspaceSrc.includes("fetch('/api/v1/execute'") &&
+        !workspaceSrc.includes('fetch("/api/v1/execute"'),
+      'BenchmarkWorkspace does not directly call fetch(/api/v1/execute)'
+    );
 
     const ideSrc = fs.readFileSync(path.join(projectRoot, 'src/app/ide/page.tsx'), 'utf8');
     harness.assert(ideSrc.includes('benchRoom'), 'ide/page.tsx parses benchRoom query param');

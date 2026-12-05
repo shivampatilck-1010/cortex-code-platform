@@ -31,6 +31,7 @@ import {
 import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { CHAT_DEFAULT_MODEL_ID } from '@/lib/ai/model-registry';
 import { getLanguageConfig } from '@/config/languages';
+import { executeInCloudSandbox } from '@/lib/execution/engine';
 
 export interface BenchmarkWorkspaceProps {
   initialCode: string;
@@ -264,38 +265,34 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   ): Promise<BenchmarkPaneMetrics> => {
     const start = performance.now();
     try {
-      const res = await fetch('/api/v1/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language,
-          files: [{ name: fileName, path: `/${fileName}`, content: code }],
-          entrypoint: fileName,
-          stdin: '',
-        }),
+      const res = await executeInCloudSandbox({
+        language,
+        files: [
+          {
+            id: `bench-${fileName}`,
+            name: fileName,
+            path: `/${fileName}`,
+            content: code,
+            isFolder: false,
+          },
+        ],
+        entrypoint: fileName,
+        stdin: '',
       });
       const elapsedMs = Math.round(performance.now() - start);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.status === 'compile_error' || data.status === 'runtime_error' || data.status === 'system_error') {
-        return {
-          executionTimeMs: typeof data.executionTimeMs === 'number' ? data.executionTimeMs : elapsedMs,
-          status: 'error',
-          stdout: data.stdout || '',
-          stderr: data.stderr || data.error || `Execution failed (${res.status})`,
-        };
-      }
+      const isSuccess = res.status === 'success';
       return {
-        executionTimeMs: typeof data.executionTimeMs === 'number' ? data.executionTimeMs : elapsedMs,
-        status: 'success',
-        stdout: data.stdout || '',
-        stderr: data.stderr || '',
+        executionTimeMs: typeof res.executionTimeMs === 'number' ? res.executionTimeMs : elapsedMs,
+        status: isSuccess ? 'success' : 'error',
+        stdout: res.stdout || '',
+        stderr: isSuccess ? res.stderr || '' : res.stderr || res.compileOutput || 'Execution failed',
       };
     } catch (err) {
       return {
         executionTimeMs: Math.round(performance.now() - start),
         status: 'error',
         stdout: '',
-        stderr: err instanceof Error ? err.message : 'Network error during execution',
+        stderr: err instanceof Error ? err.message : 'Execution error',
       };
     }
   };
