@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignLeft,
+  ArrowLeft,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -59,8 +60,14 @@ export interface PracticeWorkspaceProps {
   hideAiToggle?: boolean;
   backLabel?: string;
   hideProblemNav?: boolean;
+  hideShuffle?: boolean;
+  disablePrev?: boolean;
+  disableNext?: boolean;
+  onOpenProblemList?: () => void;
+  problemListLabel?: string;
   lockedLanguage?: boolean;
   headerMeta?: React.ReactNode;
+  overlaySlot?: React.ReactNode;
   onBackToHub: () => void;
   onExitToIde?: () => void;
   onPrevProblem: () => void;
@@ -122,8 +129,14 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   hideAiToggle = false,
   backLabel = 'Practice Hub',
   hideProblemNav = false,
+  hideShuffle = false,
+  disablePrev = false,
+  disableNext = false,
+  onOpenProblemList,
+  problemListLabel = 'Problem List',
   lockedLanguage = false,
   headerMeta,
+  overlaySlot,
   onBackToHub,
   onExitToIde,
   onPrevProblem,
@@ -356,7 +369,11 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                 strokeLinecap="round"
               />
             </svg>
-            <List className="w-3.5 h-3.5 text-amber-500" />
+            {onOpenProblemList ? (
+              <ArrowLeft className="w-3.5 h-3.5 text-zinc-500" />
+            ) : (
+              <List className="w-3.5 h-3.5 text-amber-500" />
+            )}
             <span>{backLabel}</span>
           </button>
 
@@ -364,36 +381,53 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             <>
               <div className="h-3.5 w-px bg-black/10 dark:bg-white/10 mx-1 shrink-0" />
 
+              {onOpenProblemList && (
+                <button
+                  type="button"
+                  onClick={onOpenProblemList}
+                  title="Question List"
+                  data-testid="practice-problem-list-btn"
+                  className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium text-zinc-700 dark:text-zinc-200 bg-black/[0.04] dark:bg-white/[0.06] hover:bg-black/[0.08] dark:hover:bg-white/[0.1] transition-colors shrink-0 mr-0.5"
+                >
+                  <List className="w-3.5 h-3.5 text-amber-500" />
+                  <span>{problemListLabel}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onPrevProblem}
-                title="Previous Problem"
+                disabled={disablePrev}
+                title={disablePrev ? 'First Problem' : 'Previous Problem'}
                 aria-label="Previous Problem"
                 data-testid="practice-prev-problem"
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={onNextProblem}
-                title="Next Problem"
+                disabled={disableNext}
+                title={disableNext ? 'Last Problem' : 'Next Problem'}
                 aria-label="Next Problem"
                 data-testid="practice-next-problem"
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none transition-colors"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>
-              <button
-                type="button"
-                onClick={onShuffleProblem}
-                title="Random Problem"
-                aria-label="Random Problem"
-                data-testid="practice-shuffle-problem"
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-              >
-                <Shuffle className="w-3.5 h-3.5" />
-              </button>
+              {!hideShuffle && (
+                <button
+                  type="button"
+                  onClick={onShuffleProblem}
+                  title="Random Problem"
+                  aria-label="Random Problem"
+                  data-testid="practice-shuffle-problem"
+                  className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                </button>
+              )}
             </>
           )}
           {headerMeta}
@@ -1117,6 +1151,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           </div>
         )}
       </main>
+      {overlaySlot}
     </div>
   );
 };
