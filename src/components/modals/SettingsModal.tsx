@@ -1,39 +1,29 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Settings, 
-  Sliders, 
-  Sparkles, 
-  Shield, 
-  Key, 
-  Keyboard, 
-  User, 
-  Cpu, 
-  Palette,
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
   Check,
   CheckCircle2,
-  Loader2,
   ExternalLink,
-  AlertTriangle,
   Eye,
   EyeOff,
-  Copy,
-  Lock,
-  Server,
-  Zap,
-  RefreshCw
+  Loader2,
+  Minus,
+  Palette,
+  Plus,
+  Sliders,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { AISettings } from '@/lib/ai/assistant';
 import { CortexLogo } from '@/components/brand/CortexLogo';
 import {
   getCachedPrivateDataSnapshot,
-  loadUserSessionAndPrivateData,
   patchUserPrivateData,
 } from '@/lib/auth/user-private-store';
 
-interface SettingsModalProps {
+export interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   aiSettings: AISettings;
@@ -46,6 +36,51 @@ interface SettingsModalProps {
   showMinimap?: boolean;
   onToggleMinimap?: (enabled: boolean) => void;
 }
+
+type SettingsTabId = 'appearance' | 'editor' | 'ai';
+
+const THEME_OPTIONS = [
+  {
+    id: 'cortex-dark',
+    name: 'Cortex Dark',
+    description: 'Balanced zinc dark',
+    bg: '#0C0C0E',
+    sidebar: '#141418',
+    accent: '#F59E0B',
+    line1: '#E4E4E7',
+    line2: '#71717A',
+    border: 'rgba(255,255,255,0.1)',
+  },
+  {
+    id: 'hc-black',
+    name: 'High Contrast',
+    description: 'Maximum contrast',
+    bg: '#000000',
+    sidebar: '#09090B',
+    accent: '#F59E0B',
+    line1: '#FFFFFF',
+    line2: '#A1A1AA',
+    border: '#52525B',
+  },
+  {
+    id: 'cortex-light',
+    name: 'Cortex Light',
+    description: 'Clean daylight',
+    bg: '#FFFFFF',
+    sidebar: '#F4F4F5',
+    accent: '#D97706',
+    line1: '#18181B',
+    line2: '#71717A',
+    border: '#E4E4E7',
+  },
+] as const;
+
+const FONT_SIZE_PRESETS = [12, 14, 16, 18] as const;
+const MIN_FONT_SIZE = 10;
+const MAX_FONT_SIZE = 28;
+
+const clampFontSize = (value: number): number =>
+  Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value)));
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
@@ -60,91 +95,153 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   showMinimap = false,
   onToggleMinimap,
 }) => {
-  const isDarkMode = propDarkMode ?? (theme !== 'light' && theme !== 'cortex-light');
-  const [activeSection, setActiveSection] = useState<
-    'general' | 'editor' | 'appearance' | 'execution' | 'ai' | 'security' | 'shortcuts' | 'api'
-  >('ai');
+  const isDarkMode =
+    propDarkMode ?? (theme !== 'light' && theme !== 'cortex-light');
+  const [activeSection, setActiveSection] =
+    useState<SettingsTabId>('appearance');
 
-  const [keyInput, setKeyInput] = useState(aiSettings.apiKey || '');
-  const [showGeminiKey, setShowGeminiKey] = useState(false);
-  const [isValidating, setIsValidating] = useState(false);
-  const [validationState, setValidationState] = useState<'idle' | 'valid' | 'invalid'>(aiSettings.apiKey ? 'valid' : 'idle');
-  const [validationMsg, setValidationMsg] = useState(aiSettings.apiKey ? 'Your auto fix is connected and good to go!' : '');
+  const [fontInput, setFontInput] = useState<string>(String(fontSize));
 
-  // Keep keyInput synchronized when D1 private settings hydrate asynchronously
+  const [keyInput, setKeyInput] = useState<string>(aiSettings.apiKey || '');
+  const [showGeminiKey, setShowGeminiKey] = useState<boolean>(false);
+  const [isValidating, setIsValidating] = useState<boolean>(false);
+  const [validationState, setValidationState] = useState<
+    'idle' | 'valid' | 'invalid'
+  >(aiSettings.apiKey ? 'valid' : 'idle');
+  const [validationMsg, setValidationMsg] = useState<string>(
+    aiSettings.apiKey ? 'Your auto fix is connected and good to go!' : ''
+  );
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+  const onCloseRef = useRef<() => void>(onClose);
+  const isOpenRef = useRef<boolean>(isOpen);
+  const verifyRequestIdRef = useRef<number>(0);
+  const verifyAbortControllerRef = useRef<AbortController | null>(null);
+
+  onCloseRef.current = onClose;
+  isOpenRef.current = isOpen;
+
+  // Synchronize font size draft when modal opens or fontSize prop changes
   useEffect(() => {
+    if (!isOpen) return;
+    setFontInput(String(fontSize));
+  }, [isOpen, fontSize]);
+
+  // Re-sync Gemini key state on modal open or persisted apiKey update
+  useEffect(() => {
+    if (!isOpen) return;
     const incoming = aiSettings.apiKey || '';
     setKeyInput(incoming);
+    setShowGeminiKey(false);
     setValidationState(incoming ? 'valid' : 'idle');
-    setValidationMsg(incoming ? 'Your auto fix is connected and good to go!' : '');
-  }, [aiSettings.apiKey]);
+    setValidationMsg(
+      incoming ? 'Your auto fix is connected and good to go!' : ''
+    );
+  }, [isOpen, aiSettings.apiKey]);
 
-  // API Key & Execution Limits State
-  const [copiedKey, setCopiedKey] = useState(false);
-  const [memoryLimit, setMemoryLimit] = useState<number>(512);
-  const [processTimeout, setProcessTimeout] = useState<number>(10);
-
-  // Hydrate execution limits from D1 when signed in, else local guest storage
+  // Abort any in-flight verification request when modal closes or unmounts
   useEffect(() => {
-    let active = true;
-    loadUserSessionAndPrivateData()
-      .then((snapshot) => {
-        if (!active) return;
-        if (snapshot.authenticated && snapshot.data?.preferences) {
-          const prefs = snapshot.data.preferences;
-          if (typeof prefs.memoryLimit === 'number') setMemoryLimit(prefs.memoryLimit);
-          if (typeof prefs.processTimeout === 'number') setProcessTimeout(prefs.processTimeout);
-          return;
-        }
-        if (typeof window !== 'undefined') {
-          const savedMem = localStorage.getItem('cortex_memory_limit');
-          if (savedMem) setMemoryLimit(Number(savedMem));
-          const savedTimeout = localStorage.getItem('cortex_process_timeout');
-          if (savedTimeout) setProcessTimeout(Number(savedTimeout));
-        }
-      })
-      .catch(() => {});
+    if (!isOpen) {
+      verifyRequestIdRef.current += 1;
+      verifyAbortControllerRef.current?.abort();
+      verifyAbortControllerRef.current = null;
+      setIsValidating(false);
+    }
     return () => {
-      active = false;
+      verifyRequestIdRef.current += 1;
+      verifyAbortControllerRef.current?.abort();
+      verifyAbortControllerRef.current = null;
+    };
+  }, [isOpen]);
+
+  // Manage focus capture on open and restoration on close/unmount
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      previousFocusRef.current =
+        typeof document !== 'undefined'
+          ? (document.activeElement as HTMLElement | null)
+          : null;
+      dialogRef.current?.focus();
+    } else if (!isOpen && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (prev && prev.isConnected) {
+          prev.focus();
+        }
+      }
     };
   }, []);
 
-  const handleSaveMemory = (val: number) => {
-    setMemoryLimit(val);
-    if (getCachedPrivateDataSnapshot()?.authenticated) {
-      void patchUserPrivateData({ preferences: { memoryLimit: val } });
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cortex_memory_limit', String(val));
+  // Capture-phase Escape key handler so IDE fullscreen handlers do not fire underneath
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isOpen]);
+
+  const commitFontSize = (rawValue: string) => {
+    const trimmed = rawValue.trim();
+    const parsed = trimmed ? Number(trimmed) : NaN;
+    const nextSize = Number.isFinite(parsed)
+      ? clampFontSize(parsed)
+      : clampFontSize(fontSize);
+    setFontInput(String(nextSize));
+    onChangeFontSize(nextSize);
+  };
+
+  const clearKey = () => {
+    verifyRequestIdRef.current += 1;
+    verifyAbortControllerRef.current?.abort();
+    verifyAbortControllerRef.current = null;
+    setIsValidating(false);
+    setKeyInput('');
+    setShowGeminiKey(false);
+    setValidationState('idle');
+    setValidationMsg('');
+    onUpdateAISettings({ apiKey: '', provider: 'offline_ast' });
+    const isAuthenticated = Boolean(
+      getCachedPrivateDataSnapshot()?.authenticated
+    );
+    if (isAuthenticated) {
+      void patchUserPrivateData({ geminiApiKey: '' });
+    } else if (typeof window !== 'undefined') {
+      localStorage.removeItem('cortex_gemini_api_key');
     }
   };
 
-  const handleSaveTimeout = (val: number) => {
-    setProcessTimeout(val);
-    if (getCachedPrivateDataSnapshot()?.authenticated) {
-      void patchUserPrivateData({ preferences: { processTimeout: val } });
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cortex_process_timeout', String(val));
-    }
-  };
-
-  const validateKey = async (k: string) => {
-    const trimmed = k.trim();
-    const isAuthenticated = Boolean(getCachedPrivateDataSnapshot()?.authenticated);
+  const validateKey = async (rawKey: string) => {
+    const trimmed = rawKey.trim();
     if (!trimmed) {
-      setValidationState('idle');
-      setValidationMsg('');
-      onUpdateAISettings({ apiKey: '', provider: 'offline_ast' });
-      if (isAuthenticated) {
-        void patchUserPrivateData({ geminiApiKey: '' });
-      } else if (typeof window !== 'undefined') {
-        localStorage.removeItem('cortex_gemini_api_key');
-      }
+      clearKey();
       return;
     }
+
+    verifyAbortControllerRef.current?.abort();
+    const controller = new AbortController();
+    verifyAbortControllerRef.current = controller;
+    const reqId = ++verifyRequestIdRef.current;
 
     setIsValidating(true);
     setValidationState('idle');
@@ -155,12 +252,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ apiKey: trimmed }),
+        signal: controller.signal,
       });
-      const data = await res.json();
+
+      const data = await res.json().catch(() => ({}));
+      if (
+        reqId !== verifyRequestIdRef.current ||
+        !isOpenRef.current ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
+
       if (res.ok && data.valid) {
         setValidationState('valid');
-        setValidationMsg(data.message || 'Your auto fix is connected and good to go!');
+        setValidationMsg(
+          data.message || 'Your auto fix is connected and good to go!'
+        );
         onUpdateAISettings({ apiKey: trimmed, provider: 'gemini' });
+        const isAuthenticated = Boolean(
+          getCachedPrivateDataSnapshot()?.authenticated
+        );
         if (isAuthenticated) {
           void patchUserPrivateData({ geminiApiKey: trimmed });
         } else if (typeof window !== 'undefined') {
@@ -168,356 +280,164 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }
       } else {
         setValidationState('invalid');
-        setValidationMsg(data.error || 'Invalid API key. Please check your key from Google AI Studio and try again.');
+        setValidationMsg(
+          data.error || 'Invalid API key. Please check your key and try again.'
+        );
       }
     } catch {
-      setValidationState('invalid');
-      setValidationMsg('Network error validating API key. Please try again.');
+      if (
+        reqId === verifyRequestIdRef.current &&
+        isOpenRef.current &&
+        !controller.signal.aborted
+      ) {
+        setValidationState('invalid');
+        setValidationMsg('Network error validating API key. Please try again.');
+      }
     } finally {
-      setIsValidating(false);
+      if (reqId === verifyRequestIdRef.current) {
+        verifyAbortControllerRef.current = null;
+        setIsValidating(false);
+      }
     }
-  };
-
-  const handleCopyApiKey = (keyText: string) => {
-    navigator.clipboard.writeText(keyText);
-    setCopiedKey(true);
-    setTimeout(() => setCopiedKey(false), 2000);
   };
 
   if (!isOpen) return null;
 
-  const cardClass = isDarkMode
-    ? 'bg-[#1e2028] border-[#2d303d]'
-    : 'bg-slate-50 border-slate-200';
-  const headingClass = isDarkMode ? 'text-gray-200' : 'text-slate-900';
-  const mutedClass = isDarkMode ? 'text-gray-400' : 'text-slate-600';
-  const dividerClass = isDarkMode ? 'border-[#2a2c36]' : 'border-slate-200';
+  const chromeClass = isDarkMode
+    ? 'bg-[#141418] border-white/[0.08]'
+    : 'bg-zinc-50 border-zinc-200';
+  const surfaceClass = isDarkMode
+    ? 'bg-[#141418] border-white/[0.08]'
+    : 'bg-zinc-50 border-zinc-200';
+  const headingClass = isDarkMode ? 'text-zinc-100' : 'text-zinc-900';
+  const secondaryLabelClass = isDarkMode ? 'text-zinc-300' : 'text-zinc-700';
+  const mutedClass = isDarkMode ? 'text-zinc-400' : 'text-zinc-500';
+  const dividerClass = isDarkMode ? 'border-white/[0.08]' : 'border-zinc-200';
+
+  const tabs: Array<{
+    id: SettingsTabId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'appearance', label: 'Appearance', icon: Palette },
+    { id: 'editor', label: 'Editor', icon: Sliders },
+    { id: 'ai', label: 'AI Assistant', icon: Sparkles },
+  ];
+
+  const inlineEnabled = Boolean(aiSettings.enableInlineSuggestions);
+  const minimapEnabled = Boolean(showMinimap);
+  const showClearButton = Boolean(
+    keyInput.trim() || aiSettings.apiKey || validationState !== 'idle'
+  );
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
-        className={`rounded-lg shadow-2xl w-full max-w-3xl h-[600px] flex flex-col overflow-hidden text-xs border ${
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
+        className={`max-w-2xl w-full max-h-[85vh] rounded-xl shadow-2xl flex flex-col overflow-hidden border outline-none text-xs ${
           isDarkMode
-            ? 'bg-[#18191e] border-[#2f323e] text-gray-200'
-            : 'bg-white border-slate-200 text-slate-800'
+            ? 'bg-[#0F0F12] border-white/[0.08] text-zinc-100'
+            : 'bg-white border-zinc-200 text-zinc-900'
         }`}
       >
-        {/* Modal Header */}
+        {/* Header */}
         <div
-          className={`px-5 py-3.5 border-b flex items-center justify-between ${
-            isDarkMode ? 'bg-[#141518] border-[#252830]' : 'bg-slate-50 border-slate-200'
-          }`}
+          className={`px-5 py-3.5 border-b flex items-center justify-between ${chromeClass}`}
         >
-          <div className={`flex items-center space-x-3 ${headingClass}`}>
-            <CortexLogo variant="header" size="sm" />
-            <span className={`${mutedClass} text-xs`}>•</span>
-            <span className={`font-heading font-semibold text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-              Platform Settings
-            </span>
+          <div className="flex items-center gap-2.5">
+            <CortexLogo variant="icon" size="sm" />
+            <h2
+              id="settings-modal-title"
+              className={`font-heading font-semibold text-sm ${headingClass}`}
+            >
+              Settings
+            </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className={`p-1 rounded transition ${
-              isDarkMode
-                ? 'text-gray-400 hover:text-white hover:bg-[#202227]'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'
-            }`}
+            aria-label="Close settings"
             title="Close (Esc)"
+            className={`p-1.5 rounded-md transition ${
+              isDarkMode
+                ? 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06]'
+                : 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/70'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Modal Body: Left Sidebar + Right Content */}
-        <div className="flex-1 flex overflow-hidden">
-          {/* Settings Nav Sidebar */}
-          <div
-            className={`w-48 border-r p-2 space-y-0.5 ${
-              isDarkMode ? 'bg-[#141518] border-[#2a2c36]' : 'bg-slate-50 border-slate-200'
-            }`}
+        {/* Body */}
+        <div className="flex-1 flex flex-col sm:flex-row min-h-0 overflow-hidden">
+          {/* Sidebar Navigation */}
+          <nav
+            role="tablist"
+            aria-label="Settings sections"
+            className={`sm:w-44 shrink-0 border-b sm:border-b-0 sm:border-r p-2 flex sm:flex-col gap-1 ${chromeClass}`}
           >
-            {[
-              { id: 'ai', label: 'AI Assistance', icon: Sparkles },
-              { id: 'editor', label: 'Editor & Fonts', icon: Sliders },
-              { id: 'appearance', label: 'Theme & Style', icon: Palette },
-              { id: 'execution', label: 'Execution & Limits', icon: Cpu },
-              { id: 'security', label: 'Security & Sandbox', icon: Shield },
-              { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-              { id: 'api', label: 'Developer API Keys', icon: Key },
-            ].map((tab) => {
+            {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeSection === tab.id;
               return (
                 <button
                   key={tab.id}
-                  onClick={() => setActiveSection(tab.id as any)}
-                  className={`w-full flex items-center space-x-2 px-3 py-2 rounded text-left transition ${
+                  id={`settings-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`settings-panel-${tab.id}`}
+                  onClick={() => setActiveSection(tab.id)}
+                  className={`flex-1 sm:flex-none sm:w-full flex items-center justify-center sm:justify-start gap-2.5 px-3 py-2 rounded-lg text-left transition border ${
                     isActive
                       ? isDarkMode
-                        ? 'bg-[#252830] text-[#ff9100] font-semibold'
-                        : 'bg-[#ff9100]/15 text-[#b45309] font-semibold'
+                        ? 'bg-[#F59E0B]/10 text-[#F59E0B] border-[#F59E0B]/25 font-semibold'
+                        : 'bg-[#F59E0B]/10 text-amber-700 border-[#F59E0B]/25 font-semibold'
                       : isDarkMode
-                        ? 'text-gray-400 hover:bg-[#1c1d22] hover:text-gray-200'
-                        : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                        ? 'text-zinc-400 border-transparent hover:bg-white/[0.04] hover:text-zinc-200'
+                        : 'text-zinc-600 border-transparent hover:bg-zinc-200/60 hover:text-zinc-900'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               );
             })}
-          </div>
+          </nav>
 
-          {/* Settings Section Panel */}
-          <div className={`flex-1 p-5 overflow-y-auto space-y-5 ${isDarkMode ? 'bg-[#18191e]' : 'bg-white'}`}>
-            {/* AI ASSISTANCE */}
-            {activeSection === 'ai' && (
-              <div className="space-y-4">
-                <div>
-                  <h3 className={`text-sm font-heading font-bold ${headingClass}`}>AI Coding Assistant & Auto-Fix</h3>
-                  <p className={`${mutedClass} text-xs mt-0.5`}>Configure automated code generation, error inspection, and autonomous repair rules.</p>
-                </div>
-
-                <div className={`space-y-3 p-4 rounded border ${cardClass}`}>
-                  {/* Inline Code Suggestions Toggle */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className={`font-heading font-semibold block text-xs ${headingClass}`}>Inline Code Suggestions (Ghost Text)</span>
-                      <span className={`${mutedClass} text-xs`}>Show intelligent completions as you type. Press Tab to accept, Esc to dismiss. (Default: OFF)</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(aiSettings.enableInlineSuggestions)}
-                      onChange={(e) => {
-                        const enabled = e.target.checked;
-                        onUpdateAISettings({ enableInlineSuggestions: enabled });
-                        if (getCachedPrivateDataSnapshot()?.authenticated) {
-                          void patchUserPrivateData({ preferences: { inlineSuggestions: enabled } });
-                        } else if (typeof window !== 'undefined') {
-                          localStorage.setItem('cortex_inline_suggestions', String(enabled));
-                        }
-                      }}
-                      className="w-4 h-4 rounded accent-[#ff9100] cursor-pointer"
-                    />
-                  </div>
-
-                  <div className={`flex items-center justify-between pt-2.5 border-t ${dividerClass}`}>
-                    <div>
-                      <span className={`font-heading font-semibold block text-xs ${headingClass}`}>Explain Errors in Plain English</span>
-                      <span className={`${mutedClass} text-xs`}>Translate compiler diagnostics into beginner-friendly explanations and comments.</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={aiSettings.explainErrors}
-                      onChange={(e) => onUpdateAISettings({ explainErrors: e.target.checked })}
-                      className="w-4 h-4 rounded accent-[#ff9100] cursor-pointer"
-                    />
-                  </div>
-
-                  <div className={`flex items-center justify-between pt-2.5 border-t ${dividerClass}`}>
-                    <div>
-                      <span className={`font-heading font-semibold block text-xs ${headingClass}`}>Suggest Performance Optimizations</span>
-                      <span className={`${mutedClass} text-xs`}>Provide suggestions to reduce asymptotic complexity from O(n²) to O(n).</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={aiSettings.suggestImprovements}
-                      onChange={(e) => onUpdateAISettings({ suggestImprovements: e.target.checked })}
-                      className="w-4 h-4 rounded accent-[#ff9100] cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                {/* Google Gemini AI Integration (Free API Key) */}
-                <div
-                  className={`border rounded-lg p-3.5 space-y-2.5 ${
-                    isDarkMode ? 'bg-[#151722] border-[#2d303f]' : 'bg-slate-50 border-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs flex items-center space-x-1.5 text-[#ff9100]">
-                      <Sparkles className="w-4 h-4 text-[#ff9100]" />
-                      <span>Google Gemini AI Integration (Free API Key)</span>
-                    </span>
-                    <a
-                      href="https://aistudio.google.com/app/apikey"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#ff9100] hover:text-[#e08000] text-[10.5px] flex items-center space-x-1 underline"
-                    >
-                      <span>Get free key from Google AI Studio</span>
-                      <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  </div>
-
-                  <p className={`text-[11px] leading-relaxed ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                    To handle complex algorithmic errors and deep code repairs across all 16 languages beyond offline heuristics, connect your free Google Gemini API key:
-                  </p>
-
-                  <div
-                    className={`text-[10.5px] space-y-1 p-2 rounded border ${
-                      isDarkMode
-                        ? 'text-gray-400 bg-[#0f1015] border-[#222430]'
-                        : 'text-slate-600 bg-white border-slate-200'
-                    }`}
-                  >
-                    <div className="flex items-start space-x-2">
-                      <span className="text-[#ff9100] font-bold">1.</span>
-                      <span>Paste your key from <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-[#ff9100] underline">Google AI Studio</a>.</span>
-                    </div>
-                    <div className="flex items-start space-x-2">
-                      <span className="text-[#ff9100] font-bold">2.</span>
-                      <span>The key is encrypted in your local browser storage (<span className={`font-mono ${isDarkMode ? 'text-gray-300' : 'text-slate-800'}`}>localStorage</span>). It is never logged or exposed.</span>
-                    </div>
-                  </div>
-
-                  {/* Input Box with Visibility Toggle */}
-                  <div className="pt-1 space-y-2">
-                    <label className={`font-semibold block text-xs ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>Google Gemini API Key:</label>
-                    <div className="flex items-center space-x-2">
-                      <div className="relative flex-1">
-                        <input
-                          type={showGeminiKey ? 'text' : 'password'}
-                          placeholder="AIzaSy..."
-                          value={keyInput}
-                          onChange={(e) => {
-                            setKeyInput(e.target.value);
-                            setValidationState('idle');
-                            setValidationMsg('');
-                            if (e.target.value.trim().length >= 25) {
-                              validateKey(e.target.value);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') validateKey(keyInput);
-                          }}
-                          className={`w-full px-3 py-2 rounded border focus:border-[#ff9100] focus:outline-none font-mono text-xs pr-16 ${
-                            isDarkMode
-                              ? 'bg-[#0e0f14] text-gray-200 border-[#2d303d]'
-                              : 'bg-white text-slate-900 border-slate-300'
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowGeminiKey(!showGeminiKey)}
-                          className={`absolute right-8 top-2.5 transition ${
-                            isDarkMode ? 'text-gray-400 hover:text-gray-200' : 'text-slate-400 hover:text-slate-700'
-                          }`}
-                          title={showGeminiKey ? 'Hide key' : 'Show key'}
-                        >
-                          {showGeminiKey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                        {isValidating && (
-                          <Loader2 className="w-3.5 h-3.5 text-[#ff9100] animate-spin absolute right-2.5 top-2.5" />
-                        )}
-                      </div>
-
-                      <button
-                        onClick={() => validateKey(keyInput)}
-                        disabled={!keyInput.trim() || isValidating}
-                        className="px-3.5 py-2 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-bold text-xs rounded transition flex items-center space-x-1.5 disabled:opacity-40"
-                      >
-                        {isValidating ? (
-                          <>
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                            <span>Validating...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-3 h-3" />
-                            <span>Connect</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Success Message */}
-                    {validationState === 'valid' && (
-                      <div
-                        className={`text-[11px] flex items-center space-x-1.5 border px-2.5 py-1.5 rounded animate-in fade-in ${
-                          isDarkMode
-                            ? 'text-emerald-300 bg-emerald-950/40 border-emerald-600/40'
-                            : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 text-emerald-500" />
-                        <span className="font-medium">{validationMsg || 'Your auto fix is connected and good to go!'}</span>
-                      </div>
-                    )}
-
-                    {/* Invalid Message */}
-                    {validationState === 'invalid' && (
-                      <div
-                        className={`text-[11px] flex items-center space-x-1.5 border px-2.5 py-1.5 rounded ${
-                          isDarkMode
-                            ? 'text-rose-400 bg-rose-950/40 border-rose-800/40'
-                            : 'text-rose-700 bg-rose-50 border-rose-200'
-                        }`}
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-rose-500" />
-                        <span>{validationMsg}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* EDITOR SETTINGS */}
-            {activeSection === 'editor' && (
-              <div className="space-y-4">
-                <div>
-                  <h3 className={`text-sm font-heading font-bold ${headingClass}`}>Editor Settings</h3>
-                  <p className={`${mutedClass} text-xs mt-0.5`}>Control typography, indentation, and Monaco code editing options.</p>
-                </div>
-
-                <div className={`space-y-3 p-4 rounded border ${cardClass}`}>
-                  <div className="flex items-center justify-between">
-                    <span className={`font-heading font-semibold text-xs ${headingClass}`}>Font Size (px)</span>
-                    <input
-                      type="number"
-                      min={10}
-                      max={28}
-                      value={fontSize}
-                      onChange={(e) => onChangeFontSize(Number(e.target.value))}
-                      className={`w-20 p-1.5 rounded border text-center text-xs font-mono focus:outline-none focus:border-[#ff9100] ${
-                        isDarkMode
-                          ? 'bg-[#141518] text-gray-200 border-[#2d303d]'
-                          : 'bg-white text-slate-900 border-slate-300'
-                      }`}
-                    />
-                  </div>
-                  <div className={`flex items-center justify-between pt-2.5 border-t ${dividerClass}`}>
-                    <span className={`font-heading font-semibold text-xs ${headingClass}`}>Tab Indentation</span>
-                    <span className={`${mutedClass} font-mono text-xs`}>4 Spaces</span>
-                  </div>
-                  <div className={`flex items-center justify-between pt-2.5 border-t ${dividerClass}`}>
-                    <span className={`font-heading font-semibold text-xs ${headingClass}`}>Show Editor Minimap</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(showMinimap)}
-                      onChange={(e) => onToggleMinimap?.(e.target.checked)}
-                      className="w-4 h-4 rounded accent-[#F59E0B] cursor-pointer"
-                    />
-                  </div>
-                  <div className={`flex items-center justify-between pt-2.5 border-t ${dividerClass}`}>
-                    <span className={`font-heading font-semibold text-xs ${headingClass}`}>Auto Bracket Matching</span>
-                    <input type="checkbox" defaultChecked className="w-4 h-4 rounded accent-[#F59E0B] cursor-pointer" />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* APPEARANCE */}
+          {/* Active Tab Panel */}
+          <div
+            role="tabpanel"
+            id={`settings-panel-${activeSection}`}
+            aria-labelledby={`settings-tab-${activeSection}`}
+            className={`flex-1 p-5 overflow-y-auto space-y-5 ${
+              isDarkMode ? 'bg-[#0F0F12]' : 'bg-white'
+            }`}
+          >
             {activeSection === 'appearance' && (
               <div className="space-y-4">
-                <h3 className={`text-sm font-heading font-bold ${headingClass}`}>Theme & UI Aesthetic</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    { id: 'cortex-dark', name: 'Cortex Charcoal Dark', preview: '#18191e' },
-                    { id: 'hc-black', name: 'High Contrast Black', preview: '#000000' },
-                    { id: 'cortex-light', name: 'Cortex Light Mode', preview: '#f8fafc' },
-                  ].map((t) => {
+                <div>
+                  <h3 className={`text-sm font-heading font-semibold ${headingClass}`}>
+                    Appearance
+                  </h3>
+                  <p className={`${mutedClass} text-xs mt-0.5`}>
+                    Choose the color palette for the editor and workspace chrome.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {THEME_OPTIONS.map((t) => {
                     const isSelected =
                       theme === t.id ||
                       (t.id === 'cortex-dark' && theme === 'vs-dark') ||
@@ -526,20 +446,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <button
                         key={t.id}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => onChangeTheme(t.id)}
-                        className={`p-3 rounded border text-left flex items-center space-x-3 transition ${
+                        className={`p-3 rounded-lg border text-left flex flex-col gap-2.5 transition ${
                           isSelected
-                            ? 'border-[#ff9100] bg-[#ff9100]/10'
+                            ? 'border-[#F59E0B] bg-[#F59E0B]/10'
                             : isDarkMode
-                              ? 'border-[#2d303d] bg-[#1e2028] hover:border-[#3e4254]'
-                              : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                              ? 'border-white/[0.08] bg-[#141418] hover:border-white/20'
+                              : 'border-zinc-200 bg-zinc-50 hover:border-zinc-300'
                         }`}
                       >
                         <div
-                          className={`w-6 h-6 rounded border ${isDarkMode ? 'border-gray-600' : 'border-slate-300'}`}
-                          style={{ backgroundColor: t.preview }}
-                        />
-                        <span className={`font-heading font-semibold text-xs ${headingClass}`}>{t.name}</span>
+                          className="w-full h-14 rounded-md border overflow-hidden flex"
+                          style={{
+                            backgroundColor: t.bg,
+                            borderColor: t.border,
+                          }}
+                        >
+                          <div
+                            className="w-4 h-full shrink-0"
+                            style={{ backgroundColor: t.sidebar }}
+                          />
+                          <div className="flex-1 p-2 space-y-1.5">
+                            <div
+                              className="h-1.5 w-8 rounded-full"
+                              style={{ backgroundColor: t.accent }}
+                            />
+                            <div
+                              className="h-1.5 w-14 rounded-full"
+                              style={{ backgroundColor: t.line1, opacity: 0.8 }}
+                            />
+                            <div
+                              className="h-1.5 w-10 rounded-full"
+                              style={{ backgroundColor: t.line2, opacity: 0.65 }}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span
+                              className={`font-heading font-semibold text-xs block ${headingClass}`}
+                            >
+                              {t.name}
+                            </span>
+                            <span
+                              className={`text-[11px] leading-snug block mt-0.5 ${mutedClass}`}
+                            >
+                              {t.description}
+                            </span>
+                          </div>
+                          {isSelected && (
+                            <span
+                              aria-hidden="true"
+                              className="w-4 h-4 rounded-full bg-[#F59E0B] text-zinc-950 flex items-center justify-center shrink-0 mt-0.5"
+                            >
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
                       </button>
                     );
                   })}
@@ -547,271 +512,364 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             )}
 
-            {/* EXECUTION & LIMITS */}
-            {activeSection === 'execution' && (
+            {activeSection === 'editor' && (
               <div className="space-y-4">
                 <div>
-                  <h3 className={`text-sm font-heading font-bold ${headingClass}`}>Execution & Resource Quotas</h3>
-                  <p className={`${mutedClass} text-xs mt-0.5`}>Customize process execution ceilings, runtime timeouts, and memory limits.</p>
-                </div>
-
-                <div className={`space-y-3 p-4 rounded border text-xs ${cardClass}`}>
-                  {/* Memory Limit Selector */}
-                  <div className={`flex items-center justify-between py-1.5 border-b ${dividerClass}`}>
-                    <div>
-                      <span className={`font-heading font-semibold block ${headingClass}`}>Memory Ceiling (RAM)</span>
-                      <span className={`${mutedClass} text-[11px]`}>Maximum memory assigned to your compiler and program runtime.</span>
-                    </div>
-                    <select
-                      value={memoryLimit}
-                      onChange={(e) => handleSaveMemory(Number(e.target.value))}
-                      className={`font-mono font-bold border rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#ff9100] ${
-                        isDarkMode
-                          ? 'bg-[#141518] text-[#ff9100] border-[#2d303d]'
-                          : 'bg-white text-[#b45309] border-slate-300'
-                      }`}
-                    >
-                      <option value={256}>256 MB (Standard)</option>
-                      <option value={512}>512 MB (Recommended)</option>
-                      <option value={1024}>1024 MB (1 GB - Data / ML)</option>
-                      <option value={2048}>2048 MB (2 GB - High Performance)</option>
-                      <option value={4096}>4096 MB (4 GB - Maximum)</option>
-                    </select>
-                  </div>
-
-                  {/* Process Timeout Selector */}
-                  <div className={`flex items-center justify-between py-1.5 border-b ${dividerClass}`}>
-                    <div>
-                      <span className={`font-heading font-semibold block ${headingClass}`}>Process Timeout</span>
-                      <span className={`${mutedClass} text-[11px]`}>Automatic termination guard to prevent infinite loops and hangs.</span>
-                    </div>
-                    <select
-                      value={processTimeout}
-                      onChange={(e) => handleSaveTimeout(Number(e.target.value))}
-                      className={`font-mono font-bold border rounded px-3 py-1.5 text-xs focus:outline-none focus:border-[#ff9100] ${
-                        isDarkMode
-                          ? 'bg-[#141518] text-[#ff9100] border-[#2d303d]'
-                          : 'bg-white text-[#b45309] border-slate-300'
-                      }`}
-                    >
-                      <option value={5}>5 Seconds (Fast Check)</option>
-                      <option value={10}>10 Seconds (Default)</option>
-                      <option value={15}>15 Seconds (Heavy Compute)</option>
-                      <option value={30}>30 Seconds (Extended)</option>
-                    </select>
-                  </div>
-
-                  {/* Parallel Execution */}
-                  <div className="flex items-center justify-between py-1.5">
-                    <div>
-                      <span className={`font-heading font-semibold block ${headingClass}`}>Concurrent Execution Workers</span>
-                      <span className={`${mutedClass} text-[11px]`}>Parallel edge containers provisioned for dual benchmarks and tests.</span>
-                    </div>
-                    <span
-                      className={`font-mono font-bold px-3 py-1 rounded border ${
-                        isDarkMode
-                          ? 'text-emerald-400 bg-[#141518] border-[#2d303d]'
-                          : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                      }`}
-                    >
-                      3 Parallel Containers
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* SECURITY & SANDBOX */}
-            {activeSection === 'security' && (
-              <div className="space-y-4">
-                <div>
-                  <h3 className={`text-sm font-heading font-bold flex items-center space-x-2 ${headingClass}`}>
-                    <Shield className="w-4 h-4 text-emerald-500" />
-                    <span>Security & Container Sandbox Architecture</span>
+                  <h3 className={`text-sm font-heading font-semibold ${headingClass}`}>
+                    Editor
                   </h3>
                   <p className={`${mutedClass} text-xs mt-0.5`}>
-                    How Cortex enforces multi-tenant process isolation, memory safety, and infrastructure protection.
+                    Adjust font size and editor canvas options.
                   </p>
                 </div>
 
-                <div className="space-y-3">
-                  {/* Security Status Badge */}
-                  <div
-                    className={`p-3 border rounded flex items-center justify-between ${
-                      isDarkMode
-                        ? 'bg-emerald-950/30 border-emerald-800/40'
-                        : 'bg-emerald-50 border-emerald-200'
-                    }`}
-                  >
-                    <div className="flex items-center space-x-2.5">
-                      <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                <div className={`p-4 rounded-lg border space-y-4 ${surfaceClass}`}>
+                  {/* Font Size */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-4">
                       <div>
-                        <span className={`font-heading font-bold block text-xs ${isDarkMode ? 'text-emerald-300' : 'text-emerald-800'}`}>
-                          Sandbox Status: SECURE ISOLATE ACTIVE
+                        <span
+                          className={`font-heading font-semibold block text-xs ${headingClass}`}
+                        >
+                          Font Size
                         </span>
-                        <span className={`text-[11px] ${isDarkMode ? 'text-emerald-400/80' : 'text-emerald-700'}`}>
-                          All executions run in isolated, disposable V8 & Linux cgroup sandboxes.
+                        <span className={`${mutedClass} text-[11px]`}>
+                          {MIN_FONT_SIZE}px to {MAX_FONT_SIZE}px
                         </span>
                       </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label="Decrease font size"
+                          disabled={fontSize <= MIN_FONT_SIZE}
+                          onClick={() =>
+                            onChangeFontSize(
+                              Math.max(MIN_FONT_SIZE, fontSize - 1)
+                            )
+                          }
+                          className={`w-7 h-7 rounded-md border flex items-center justify-center transition disabled:opacity-35 ${
+                            isDarkMode
+                              ? 'bg-[#0F0F12] border-white/[0.08] text-zinc-300 hover:border-white/20'
+                              : 'bg-white border-zinc-300 text-zinc-700 hover:border-zinc-400'
+                          }`}
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          type="number"
+                          min={MIN_FONT_SIZE}
+                          max={MAX_FONT_SIZE}
+                          aria-label="Editor font size"
+                          value={fontInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setFontInput(raw);
+                            const trimmed = raw.trim();
+                            if (/^\d+$/.test(trimmed)) {
+                              const n = Number(trimmed);
+                              if (
+                                Number.isInteger(n) &&
+                                n >= MIN_FONT_SIZE &&
+                                n <= MAX_FONT_SIZE
+                              ) {
+                                onChangeFontSize(n);
+                              }
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitFontSize(fontInput);
+                            }
+                          }}
+                          onBlur={() => commitFontSize(fontInput)}
+                          className={`w-14 h-7 rounded-md border text-center text-xs font-mono focus:outline-none focus:border-[#F59E0B] ${
+                            isDarkMode
+                              ? 'bg-[#0F0F12] text-zinc-100 border-white/[0.08]'
+                              : 'bg-white text-zinc-900 border-zinc-300'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          aria-label="Increase font size"
+                          disabled={fontSize >= MAX_FONT_SIZE}
+                          onClick={() =>
+                            onChangeFontSize(
+                              Math.min(MAX_FONT_SIZE, fontSize + 1)
+                            )
+                          }
+                          className={`w-7 h-7 rounded-md border flex items-center justify-center transition disabled:opacity-35 ${
+                            isDarkMode
+                              ? 'bg-[#0F0F12] border-white/[0.08] text-zinc-300 hover:border-white/20'
+                              : 'bg-white border-zinc-300 text-zinc-700 hover:border-zinc-400'
+                          }`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <span
-                      className={`font-mono text-[10.5px] px-2 py-0.5 rounded border ${
-                        isDarkMode
-                          ? 'bg-emerald-900/40 text-emerald-300 border-emerald-700/50'
-                          : 'bg-white text-emerald-700 border-emerald-300'
+
+                    {/* Quick Presets */}
+                    <div className="flex items-center gap-1.5">
+                      <span className={`${secondaryLabelClass} text-[11px] mr-1`}>
+                        Presets:
+                      </span>
+                      {FONT_SIZE_PRESETS.map((preset) => {
+                        const isActivePreset = fontSize === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => onChangeFontSize(preset)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-mono border transition ${
+                              isActivePreset
+                                ? 'bg-[#F59E0B] text-zinc-950 border-[#F59E0B] font-semibold'
+                                : isDarkMode
+                                  ? 'bg-[#0F0F12] text-zinc-300 border-white/[0.08] hover:border-white/20'
+                                  : 'bg-white text-zinc-700 border-zinc-300 hover:border-zinc-400'
+                            }`}
+                          >
+                            {preset}px
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Show Editor Minimap */}
+                  <div
+                    className={`flex items-center justify-between gap-4 pt-3.5 border-t ${dividerClass}`}
+                  >
+                    <div>
+                      <span
+                        className={`font-heading font-semibold block text-xs ${headingClass}`}
+                      >
+                        Show Editor Minimap
+                      </span>
+                      <span className={`${mutedClass} text-[11px]`}>
+                        Display a miniature code overview on the right edge of the editor.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={minimapEnabled}
+                      aria-label="Show Editor Minimap"
+                      onClick={() => onToggleMinimap?.(!minimapEnabled)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                        minimapEnabled
+                          ? 'bg-[#F59E0B] border-[#F59E0B]'
+                          : isDarkMode
+                            ? 'bg-zinc-700 border-zinc-600'
+                            : 'bg-zinc-300 border-zinc-300'
                       }`}
                     >
-                      Tier-1 Zero Trust
-                    </span>
-                  </div>
-
-                  {/* Security Features Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                    <div className={`p-3 border rounded space-y-1 ${cardClass}`}>
-                      <div className={`flex items-center space-x-1.5 font-semibold ${headingClass}`}>
-                        <Lock className="w-3.5 h-3.5 text-[#ff9100]" />
-                        <span>Zero Host Access</span>
-                      </div>
-                      <p className={`${mutedClass} text-[11px] leading-relaxed`}>
-                        Code runs inside an isolated micro-container. Processes cannot read host OS files, inspect other users, or access private memory.
-                      </p>
-                    </div>
-
-                    <div className={`p-3 border rounded space-y-1 ${cardClass}`}>
-                      <div className={`flex items-center space-x-1.5 font-semibold ${headingClass}`}>
-                        <Server className="w-3.5 h-3.5 text-cyan-500" />
-                        <span>Ephemeral File System</span>
-                      </div>
-                      <p className={`${mutedClass} text-[11px] leading-relaxed`}>
-                        Each run executes on a disposable in-memory mount. All binaries and scratch files are permanently deleted upon completion.
-                      </p>
-                    </div>
-
-                    <div className={`p-3 border rounded space-y-1 ${cardClass}`}>
-                      <div className={`flex items-center space-x-1.5 font-semibold ${headingClass}`}>
-                        <Shield className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Syscall Filter (seccomp-bpf)</span>
-                      </div>
-                      <p className={`${mutedClass} text-[11px] leading-relaxed`}>
-                        Dangerous Linux syscalls (e.g. ptrace, reboot, mount, kexec) are blocked at the kernel level to prevent privilege escalation.
-                      </p>
-                    </div>
-
-                    <div className={`p-3 border rounded space-y-1 ${cardClass}`}>
-                      <div className={`flex items-center space-x-1.5 font-semibold ${headingClass}`}>
-                        <Zap className="w-3.5 h-3.5 text-purple-500" />
-                        <span>Network Airgap Policy</span>
-                      </div>
-                      <p className={`${mutedClass} text-[11px] leading-relaxed`}>
-                        Raw network socket creation is restricted by default, preventing malicious outbound botnets, scraping, or port scans.
-                      </p>
-                    </div>
+                      <span
+                        className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                          minimapEnabled ? 'translate-x-4' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* SHORTCUTS */}
-            {activeSection === 'shortcuts' && (
-              <div className="space-y-3">
-                <h3 className={`text-sm font-heading font-bold ${headingClass}`}>Keyboard Shortcuts</h3>
-                <div className={`divide-y p-3.5 rounded border text-xs ${cardClass} ${isDarkMode ? 'divide-[#2a2c36]' : 'divide-slate-200'}`}>
-                  <div className="flex justify-between py-2">
-                    <span className={isDarkMode ? 'text-gray-300' : 'text-slate-700'}>Run Code</span>
-                    <kbd className={`px-2 py-0.5 rounded border font-mono ${isDarkMode ? 'bg-[#141518] border-gray-700 text-[#ff9100]' : 'bg-white border-slate-300 text-[#b45309]'}`}>Ctrl + Enter</kbd>
-                  </div>
-                  <div className="flex justify-between py-2">
-                    <span className={isDarkMode ? 'text-gray-300' : 'text-slate-700'}>Accept Inline Suggestion</span>
-                    <kbd className={`px-2 py-0.5 rounded border font-mono ${isDarkMode ? 'bg-[#141518] border-gray-700 text-emerald-400' : 'bg-white border-slate-300 text-emerald-700'}`}>Tab</kbd>
-                  </div>
-                  <div className="flex justify-between py-2">
-                    <span className={isDarkMode ? 'text-gray-300' : 'text-slate-700'}>Dismiss Inline Suggestion</span>
-                    <kbd className={`px-2 py-0.5 rounded border font-mono ${isDarkMode ? 'bg-[#141518] border-gray-700 text-gray-300' : 'bg-white border-slate-300 text-slate-700'}`}>Esc</kbd>
-                  </div>
-                  <div className="flex justify-between py-2">
-                    <span className={isDarkMode ? 'text-gray-300' : 'text-slate-700'}>Toggle Fullscreen</span>
-                    <kbd className={`px-2 py-0.5 rounded border font-mono ${isDarkMode ? 'bg-[#141518] border-gray-700 text-gray-300' : 'bg-white border-slate-300 text-slate-700'}`}>F11 / Esc</kbd>
-                  </div>
-                  <div className="flex justify-between py-2">
-                    <span className={isDarkMode ? 'text-gray-300' : 'text-slate-700'}>Save File</span>
-                    <kbd className={`px-2 py-0.5 rounded border font-mono ${isDarkMode ? 'bg-[#141518] border-gray-700 text-gray-300' : 'bg-white border-slate-300 text-slate-700'}`}>Ctrl + S</kbd>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* DEVELOPER API & EXECUTION ENDPOINTS */}
-            {activeSection === 'api' && (
+            {activeSection === 'ai' && (
               <div className="space-y-4">
                 <div>
-                  <h3 className={`text-sm font-heading font-bold ${headingClass}`}>Execution &amp; AI API Reference</h3>
+                  <h3 className={`text-sm font-heading font-semibold ${headingClass}`}>
+                    AI Assistant
+                  </h3>
                   <p className={`${mutedClass} text-xs mt-0.5`}>
-                    Cortex API routes authenticate via your signed-in HttpOnly session cookie (<code>cortex_session</code>).
+                    Configure local inline completions and optional Gemini cloud fallback.
                   </p>
                 </div>
 
-                <div className={`p-4 rounded border space-y-3 ${cardClass}`}>
-                  <div className={`flex items-center justify-between ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                    <span className="font-semibold text-xs">Cloud Sandbox Execution Endpoint</span>
-                    <span className="text-[11px] text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/40">
-                      Session Authenticated
-                    </span>
-                  </div>
-
-                  <div
-                    className={`flex items-center space-x-2 p-2.5 rounded border ${
-                      isDarkMode ? 'bg-[#141518] border-[#2d303d]' : 'bg-white border-slate-300'
-                    }`}
-                  >
-                    <span className={`font-mono text-xs flex-1 ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
-                      POST /api/v1/execute
-                    </span>
+                {/* Inline Code Suggestions (Qwen3.5-0.8B) */}
+                <div className={`p-4 rounded-lg border ${surfaceClass}`}>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <span
+                        className={`font-heading font-semibold block text-xs ${headingClass}`}
+                      >
+                        Inline Code Suggestions (Qwen3.5-0.8B)
+                      </span>
+                      <span className={`${mutedClass} text-[11px] block mt-0.5`}>
+                        Local ghost-text completions as you type. Press Tab to accept, Esc to dismiss.
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        handleCopyApiKey(
-                          `curl -X POST "${typeof window !== 'undefined' ? window.location.origin : ''}/api/v1/execute" -H "Content-Type: application/json" -b "cortex_session=<SESSION_COOKIE>" -d '{"language":"python","files":[{"name":"main.py","content":"print(1+1)"}]}'`
-                        )
-                      }
-                      className={`flex items-center space-x-1 px-3 py-1 rounded text-xs transition ${
-                        isDarkMode
-                          ? 'bg-[#252832] hover:bg-[#30333f] text-gray-200'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                      role="switch"
+                      aria-checked={inlineEnabled}
+                      aria-label="Inline Code Suggestions"
+                      onClick={() => {
+                        const enabled = !inlineEnabled;
+                        onUpdateAISettings({
+                          enableInlineSuggestions: enabled,
+                        });
+                        if (getCachedPrivateDataSnapshot()?.authenticated) {
+                          void patchUserPrivateData({
+                            preferences: { inlineSuggestions: enabled },
+                          });
+                        } else if (typeof window !== 'undefined') {
+                          localStorage.setItem(
+                            'cortex_inline_suggestions',
+                            String(enabled)
+                          );
+                        }
+                      }}
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
+                        inlineEnabled
+                          ? 'bg-[#F59E0B] border-[#F59E0B]'
+                          : isDarkMode
+                            ? 'bg-zinc-700 border-zinc-600'
+                            : 'bg-zinc-300 border-zinc-300'
                       }`}
-                      title="Copy Example Command"
                     >
-                      {copiedKey ? (
+                      <span
+                        className={`pointer-events-none inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform ${
+                          inlineEnabled ? 'translate-x-4' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Cloud Fallback Key (Optional Gemini API Key) */}
+                <div className={`p-4 rounded-lg border space-y-3 ${surfaceClass}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span
+                        className={`font-heading font-semibold block text-xs ${headingClass}`}
+                      >
+                        Cloud Fallback Key (Optional Gemini API Key)
+                      </span>
+                      <span className={`${mutedClass} text-[11px] block mt-0.5`}>
+                        Optional personal Gemini key stored privately for cloud fallback.
+                      </span>
+                    </div>
+                    <a
+                      href="https://aistudio.google.com/app/apikey"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#F59E0B] hover:underline text-[11px] flex items-center gap-1 shrink-0"
+                    >
+                      <span>Get API Key</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type={showGeminiKey ? 'text' : 'password'}
+                        aria-label="Gemini API Key"
+                        placeholder="AIzaSy..."
+                        value={keyInput}
+                        onChange={(e) => {
+                          setKeyInput(e.target.value);
+                          setValidationState('idle');
+                          setValidationMsg('');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            void validateKey(keyInput);
+                          }
+                        }}
+                        className={`w-full px-3 py-2 rounded-md border focus:border-[#F59E0B] focus:outline-none font-mono text-xs pr-9 ${
+                          isDarkMode
+                            ? 'bg-[#0F0F12] text-zinc-100 border-white/[0.08]'
+                            : 'bg-white text-zinc-900 border-zinc-300'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowGeminiKey(!showGeminiKey)}
+                        aria-label={
+                          showGeminiKey ? 'Hide API key' : 'Show API key'
+                        }
+                        title={showGeminiKey ? 'Hide API key' : 'Show API key'}
+                        className={`absolute right-2.5 top-2 p-0.5 transition ${
+                          isDarkMode
+                            ? 'text-zinc-400 hover:text-zinc-200'
+                            : 'text-zinc-400 hover:text-zinc-700'
+                        }`}
+                      >
+                        {showGeminiKey ? (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void validateKey(keyInput)}
+                      disabled={!keyInput.trim() || isValidating}
+                      className="px-3.5 py-2 bg-[#F59E0B] hover:bg-[#D97706] text-zinc-950 font-semibold text-xs rounded-md transition flex items-center gap-1.5 disabled:opacity-40 shrink-0"
+                    >
+                      {isValidating ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                          <span className="text-emerald-500 font-bold">Copied!</span>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Validating</span>
                         </>
                       ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy cURL</span>
-                        </>
+                        <span>Connect</span>
                       )}
                     </button>
+
+                    {showClearButton && (
+                      <button
+                        type="button"
+                        onClick={clearKey}
+                        disabled={isValidating}
+                        className={`px-3 py-2 rounded-md border text-xs font-medium transition shrink-0 disabled:opacity-40 ${
+                          isDarkMode
+                            ? 'bg-[#0F0F12] border-white/[0.08] text-zinc-300 hover:border-white/20'
+                            : 'bg-white border-zinc-300 text-zinc-700 hover:border-zinc-400'
+                        }`}
+                      >
+                        Clear
+                      </button>
+                    )}
                   </div>
 
                   <div
-                    className={`pt-2 border-t flex items-center justify-between text-xs ${
-                      isDarkMode ? 'border-[#2d303d] text-gray-400' : 'border-slate-200 text-slate-600'
-                    }`}
+                    role={validationState === 'invalid' ? 'alert' : 'status'}
+                    aria-live="polite"
                   >
-                    <span>
-                      Personal Gemini AI Key:{' '}
-                      <strong className={aiSettings.apiKey ? 'text-emerald-400' : isDarkMode ? 'text-gray-300' : 'text-slate-700'}>
-                        {aiSettings.apiKey ? 'Connected in Browser Storage' : 'Not Configured'}
-                      </strong>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection('ai')}
-                      className="text-[#ff9100] hover:underline font-medium"
-                    >
-                      Configure Gemini Key
-                    </button>
+                    {validationState === 'valid' && (
+                      <div
+                        className={`text-[11px] flex items-center gap-1.5 border px-2.5 py-1.5 rounded-md ${
+                          isDarkMode
+                            ? 'text-emerald-300 bg-emerald-950/40 border-emerald-600/40'
+                            : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+                        <span className="font-medium">
+                          {validationMsg ||
+                            'Your auto fix is connected and good to go!'}
+                        </span>
+                      </div>
+                    )}
+
+                    {validationState === 'invalid' && (
+                      <div
+                        className={`text-[11px] flex items-center gap-1.5 border px-2.5 py-1.5 rounded-md ${
+                          isDarkMode
+                            ? 'text-rose-400 bg-rose-950/40 border-rose-800/40'
+                            : 'text-rose-700 bg-rose-50 border-rose-200'
+                        }`}
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+                        <span>{validationMsg}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -821,13 +879,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Footer */}
         <div
-          className={`px-5 py-3 border-t flex justify-end ${
-            isDarkMode ? 'bg-[#1e2028] border-[#2a2c36]' : 'bg-slate-50 border-slate-200'
-          }`}
+          className={`px-5 py-3 border-t flex justify-end ${chromeClass}`}
         >
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-1.5 rounded bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold text-xs transition shadow-sm"
+            className="px-5 py-1.5 rounded-md bg-[#F59E0B] hover:bg-[#D97706] text-zinc-950 font-heading font-semibold text-xs transition shadow-sm"
           >
             Done
           </button>

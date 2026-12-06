@@ -1008,7 +1008,43 @@ async function runPracticeHubTests() {
   assert.ok(ideContent.includes('handleThemeChange'), 'ide/page.tsx must sync SettingsModal theme changes with isDarkMode');
 
   const settingsContent = fs.readFileSync(path.join(projectRoot, 'src/components/modals/SettingsModal.tsx'), 'utf8');
-  assert.ok(settingsContent.includes('cortex-light') && settingsContent.includes('isDarkMode'), 'SettingsModal must support cortex-light and isDarkMode styling');
+  assert.ok(
+    settingsContent.includes('cortex-light') &&
+      settingsContent.includes('cortex-dark') &&
+      settingsContent.includes('hc-black') &&
+      settingsContent.includes('isDarkMode'),
+    'SettingsModal must support cortex-dark, hc-black, cortex-light, and isDarkMode styling'
+  );
+  assert.ok(
+    settingsContent.includes("'Appearance'") &&
+      settingsContent.includes("'Editor'") &&
+      settingsContent.includes("'AI Assistant'") &&
+      settingsContent.includes('showMinimap') &&
+      settingsContent.includes('onToggleMinimap') &&
+      settingsContent.includes('enableInlineSuggestions') &&
+      settingsContent.includes('Qwen3.5-0.8B') &&
+      settingsContent.includes('/api/v1/ai/verify-key') &&
+      settingsContent.includes('Escape'),
+    'SettingsModal must expose only the 3 focused tabs (Appearance, Editor, AI Assistant) and retained functional controls'
+  );
+  for (const removedSection of [
+    'Execution & Limits',
+    'Execution & Resource Quotas',
+    'Security & Sandbox',
+    'Security & Container Sandbox',
+    'Developer API Keys',
+    'Execution & AI API Reference',
+    'Keyboard Shortcuts',
+    'Tab Indentation',
+    'Auto Bracket Matching',
+    'Explain Errors in Plain English',
+    'Suggest Performance Optimizations',
+  ]) {
+    assert.ok(
+      !settingsContent.includes(removedSection),
+      `SettingsModal must not contain removed/non-functional section: ${removedSection}`
+    );
+  }
 
   const challengesPageContent = fs.readFileSync(path.join(projectRoot, 'src/app/challenges/page.tsx'), 'utf8');
   assert.ok(challengesPageContent.includes('href="/ide"'), '/challenges page Launch Cloud IDE link must route to /ide');
