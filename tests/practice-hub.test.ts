@@ -1019,6 +1019,10 @@ async function runPracticeHubTests() {
     globalSidebarContent.includes('onClick={handleLogoClick}'),
     'GlobalSidebar Cortex logo Link must invoke handleLogoClick'
   );
+  assert.ok(
+    !globalSidebarContent.includes("compactHeader ? 'h-10' : 'h-14'") && !ideContent.includes('compactHeader'),
+    'GlobalSidebar must keep constant header height across all pages without shifting icons'
+  );
 
   // Verify PATCH /api/v1/projects/[id]/files/[fileId] rejects name: "." with HTTP 400
   const origAuth = ClassroomAuth.authenticateRequest;

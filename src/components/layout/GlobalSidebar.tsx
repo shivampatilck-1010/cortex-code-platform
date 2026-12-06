@@ -405,13 +405,9 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
         } border-r flex flex-col justify-between h-full select-none z-40 shrink-0 overflow-visible`}
       >
         <div className="flex flex-col flex-1 overflow-visible">
-          {/* Top Cortex Emblem matching aligned shell header height */}
+          {/* Top Cortex Emblem with constant shell header height across all pages */}
           {!hideLogo && (
-            <div
-              className={`${
-                compactHeader ? 'h-10' : 'h-14'
-              } flex items-center justify-center border-b border-black/[0.08] dark:border-white/[0.07] shrink-0`}
-            >
+            <div className="h-14 flex items-center justify-center border-b border-black/[0.08] dark:border-white/[0.07] shrink-0">
               <Link
                 href="/ide"
                 onClick={handleLogoClick}

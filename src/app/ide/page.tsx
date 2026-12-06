@@ -3117,7 +3117,6 @@ function CloudIDEPageInner() {
               commandPaletteItems={commandPaletteItems}
               renderRail={() => (
                 <GlobalSidebar
-                  compactHeader
                   isDarkMode={isDarkMode}
                   onOpenSettings={() => setIsSettingsOpen(true)}
                   hasPracticeSession={Boolean(activePracticeChallenge)}
