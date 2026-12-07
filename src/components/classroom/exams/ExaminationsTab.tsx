@@ -114,12 +114,13 @@ export function ExaminationsTab({
 
   const [isLockdownInfoOpen, setIsLockdownInfoOpen] = useState(false);
   const [copiedExamId, setCopiedExamId] = useState<string | null>(null);
+  const [confirmDeleteExamId, setConfirmDeleteExamId] = useState<string | null>(null);
 
   const fetchExams = async () => {
     try {
       setIsLoading(true);
       setError(null);
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams`, {
         credentials: 'include',
       });
       if (!res.ok) {
@@ -147,10 +148,14 @@ export function ExaminationsTab({
     const handleOutside = (e: MouseEvent) => {
       if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
         setOpenMenuExamId(null);
+        setConfirmDeleteExamId(null);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuExamId(null);
+      if (e.key === 'Escape') {
+        setOpenMenuExamId(null);
+        setConfirmDeleteExamId(null);
+      }
     };
 
     document.addEventListener('mousedown', handleOutside);
@@ -162,13 +167,15 @@ export function ExaminationsTab({
   }, [openMenuExamId]);
 
   const handleDeleteExam = async (examId: string) => {
-    if (!confirm('Delete this examination permanently? Student attempts for it will also be removed.')) {
-      return;
-    }
     try {
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${examId}`, {
-        method: 'DELETE',
-      });
+      setConfirmDeleteExamId(null);
+      setOpenMenuExamId(null);
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(examId)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to delete examination');
@@ -182,7 +189,9 @@ export function ExaminationsTab({
   const handleTogglePublish = async (exam: Exam) => {
     const targetStatus = exam.status === 'draft' ? 'published' : 'draft';
     try {
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/publish`, {
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(exam.id)}/publish`,
+        {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: targetStatus }),
@@ -708,17 +717,38 @@ export function ExaminationsTab({
 
                       <div className="my-1 border-t border-white/[0.08]" />
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuExamId(null);
-                          handleDeleteExam(exam.id);
-                        }}
-                        className="w-full px-3 py-2 text-left text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Delete Exam</span>
-                      </button>
+                      {confirmDeleteExamId === exam.id ? (
+                        <div className="px-3 py-2 space-y-1.5 bg-rose-950/30 border-t border-rose-500/20">
+                          <p className="text-[11px] text-rose-200 leading-snug">
+                            Delete exam and all attempts permanently?
+                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteExam(exam.id)}
+                              className="flex-1 px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold transition-colors"
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteExamId(null)}
+                              className="flex-1 px-2 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-zinc-200 text-[11px] transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteExamId(exam.id)}
+                          className="w-full px-3 py-2 text-left text-rose-400 hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Exam</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

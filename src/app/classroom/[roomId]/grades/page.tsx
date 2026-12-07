@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Download, CheckCircle2, Clock, Search } from 'lucide-react';
+import { ArrowLeft, Download, CheckCircle2, Clock, Search, X } from 'lucide-react';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
 import { downloadCsvFile } from '@/lib/classroom/csv';
 
@@ -19,12 +19,12 @@ export default function GradebookPage() {
   useEffect(() => {
     const fetchGrades = async () => {
       try {
-        const res = await fetch(`/api/v1/classrooms/${roomId}/grades`, { headers: getClassroomAuthHeaders() });
+        const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(roomId)}/grades`, { headers: getClassroomAuthHeaders() });
         if (res.status === 401) {
-          router.replace(`/login?redirect=/classroom/${roomId}/grades`);
+          router.replace(`/login?redirect=${encodeURIComponent(`/classroom/${encodeURIComponent(roomId)}/grades`)}`);
           return;
         }
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error || 'Failed to fetch gradebook');
         setData(json);
       } catch (err: any) {
@@ -116,8 +116,18 @@ export default function GradebookPage() {
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
                 placeholder="Search student..."
-                className="h-9 pl-9 pr-3 rounded bg-[#13141a] border border-[#272a38] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#ff9100]"
+                className="h-9 pl-9 pr-8 rounded bg-[#13141a] border border-[#272a38] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#ff9100]"
               />
+              {studentSearch && (
+                <button
+                  type="button"
+                  onClick={() => setStudentSearch('')}
+                  aria-label="Clear student search"
+                  className="p-0.5 rounded-full text-zinc-500 hover:text-white absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <button 
               onClick={handleExportCSV}

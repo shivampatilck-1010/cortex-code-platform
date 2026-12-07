@@ -59,9 +59,10 @@ export function ExamSectionsBranchingModal({
   const [ruleDefaultDestType, setRuleDefaultDestType] = useState<BranchingDestinationType>('section');
   const [ruleDefaultDestId, setRuleDefaultDestId] = useState('');
 
-  // Validation state
+  // Validation & Confirm state
   const [validationResult, setValidationResult] = useState<{ valid: boolean; errors: string[] } | null>(null);
   const [isValidating, setIsValidating] = useState(false);
+  const [confirmDeleteSectionId, setConfirmDeleteSectionId] = useState<string | null>(null);
 
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
@@ -76,22 +77,25 @@ export function ExamSectionsBranchingModal({
       setIsLoading(true);
       setError(null);
 
+      const encodedRoom = encodeURIComponent(classroomId);
+      const encodedExam = encodeURIComponent(exam.id);
+
       // Load sections
-      const secRes = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/sections`);
+      const secRes = await fetch(`/api/v1/classrooms/${encodedRoom}/exams/${encodedExam}/sections`);
       if (secRes.ok) {
         const secData = await secRes.json();
         setSections(secData.sections || []);
       }
 
       // Load questions
-      const qRes = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/questions`);
+      const qRes = await fetch(`/api/v1/classrooms/${encodedRoom}/exams/${encodedExam}/questions`);
       if (qRes.ok) {
         const qData = await qRes.json();
         setQuestions(qData.questions || []);
       }
 
       // Load branching rules
-      const ruleRes = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/branching-rules`);
+      const ruleRes = await fetch(`/api/v1/classrooms/${encodedRoom}/exams/${encodedExam}/branching-rules`);
       if (ruleRes.ok) {
         const ruleData = await ruleRes.json();
         setBranchingRules(ruleData.rules || []);
@@ -164,14 +168,14 @@ export function ExamSectionsBranchingModal({
   };
 
   const handleDeleteSection = async (sectionId: string) => {
-    if (!confirm('Are you sure you want to delete this section? Questions inside will be preserved and moved to unsectioned.')) {
-      return;
-    }
-
     try {
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/sections/${sectionId}`, {
-        method: 'DELETE',
-      });
+      setConfirmDeleteSectionId(null);
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(exam.id)}/sections/${encodeURIComponent(sectionId)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to delete section');
@@ -195,7 +199,9 @@ export function ExamSectionsBranchingModal({
     setSections(reordered);
 
     try {
-      await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/sections/reorder`, {
+      await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(exam.id)}/sections/reorder`,
+        {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ orderedSectionIds: reordered.map((s) => s.id) }),
@@ -516,13 +522,34 @@ export function ExamSectionsBranchingModal({
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleDeleteSection(sec.id)}
-                            className="p-1 rounded hover:bg-red-950/50 text-gray-400 hover:text-red-400"
-                            title="Delete Section"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {confirmDeleteSectionId === sec.id ? (
+                            <div className="flex items-center gap-1 ml-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSection(sec.id)}
+                                className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteSectionId(null)}
+                                className="px-2 py-0.5 rounded bg-[#272a36] text-gray-300 text-[11px]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSectionId(sec.id)}
+                              className="p-1 rounded hover:bg-red-950/50 text-gray-400 hover:text-red-400"
+                              title="Delete Section"
+                              aria-label="Delete Section"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

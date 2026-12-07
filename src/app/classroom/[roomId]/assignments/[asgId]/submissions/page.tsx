@@ -21,8 +21,11 @@ export default function StudentSubmissionsPage() {
   useEffect(() => {
     const fetchSubmissions = async () => {
       try {
-        const res = await fetch(`/api/v1/classrooms/${roomId}/submissions?assignmentId=${asgId}`, { headers: getClassroomAuthHeaders() });
-        const data = await res.json();
+        const res = await fetch(
+          `/api/v1/classrooms/${encodeURIComponent(roomId)}/submissions?assignmentId=${encodeURIComponent(asgId)}`,
+          { headers: getClassroomAuthHeaders() }
+        );
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Failed to fetch submissions');
         setSubmissions(data.submissions || []);
       } catch (err: any) {
@@ -55,7 +58,7 @@ export default function StudentSubmissionsPage() {
     <div className="min-h-screen bg-[#0a0a0f] text-[#E5E5E5] p-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center space-x-4 mb-8">
-          <button onClick={() => router.push(`/classroom/${roomId}/assignments/${asgId}/solve`)} className="p-2 bg-[#13141a] rounded hover:bg-[#1f212a] transition">
+          <button onClick={() => router.push(`/classroom/${encodeURIComponent(roomId)}/assignments/${encodeURIComponent(asgId)}/solve`)} className="p-2 bg-[#13141a] rounded hover:bg-[#1f212a] transition">
             <ArrowLeft className="w-5 h-5 text-[#737373]" />
           </button>
           <div>

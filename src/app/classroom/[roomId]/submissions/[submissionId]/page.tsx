@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, Save, Send, AlertTriangle, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { Submission } from '@/lib/classroom/models';
@@ -23,17 +23,27 @@ export default function SubmissionReviewPage() {
   const [privateNotes, setPrivateNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
   };
 
   useEffect(() => {
+    const encodedRoom = encodeURIComponent(roomId);
+    const encodedSub = encodeURIComponent(submissionId);
     const fetchSubmission = async () => {
       try {
-        const res = await fetch(`/api/v1/classrooms/${roomId}/submissions/${submissionId}`, { headers: getClassroomAuthHeaders() });
-        const data = await res.json();
+        const res = await fetch(`/api/v1/classrooms/${encodedRoom}/submissions/${encodedSub}`, { headers: getClassroomAuthHeaders() });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Failed to fetch submission');
         const sub = data.submission;
         setSubmission(sub);
@@ -48,7 +58,7 @@ export default function SubmissionReviewPage() {
     };
     fetchSubmission();
     // Fetch sibling submissions for Prev/Next grading navigation
-    fetch(`/api/v1/classrooms/${roomId}/submissions`, { headers: getClassroomAuthHeaders() })
+    fetch(`/api/v1/classrooms/${encodedRoom}/submissions`, { headers: getClassroomAuthHeaders() })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && Array.isArray(d.submissions)) {
@@ -65,18 +75,21 @@ export default function SubmissionReviewPage() {
     setSaving(true);
     try {
       const manualAdjustment = clampedScore - submission.score;
-      const res = await fetch(`/api/v1/classrooms/${roomId}/submissions/${submissionId}/grade`, {
-        method: 'POST',
-        headers: getClassroomAuthHeaders(),
-        body: JSON.stringify({
-          finalScore: clampedScore,
-          manualAdjustment,
-          feedbackText: feedback,
-          privateNotes,
-          isDraft
-        })
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(roomId)}/submissions/${encodeURIComponent(submissionId)}/grade`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getClassroomAuthHeaders() },
+          body: JSON.stringify({
+            finalScore: clampedScore,
+            manualAdjustment,
+            feedbackText: feedback,
+            privateNotes,
+            isDraft
+          })
+        }
+      );
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to save grade');
       
       setSubmission(prev => prev ? { 
@@ -117,7 +130,7 @@ export default function SubmissionReviewPage() {
     <div className="min-h-screen bg-[#0a0a0f] text-[#E5E5E5] flex flex-col">
       <header className="h-14 border-b border-[#272a38] bg-[#13141a] px-6 flex items-center justify-between shrink-0">
         <div className="flex items-center space-x-4">
-          <button onClick={() => router.push(`/classroom/${roomId}/submissions`)} className="p-1.5 hover:bg-[#1f212a] rounded">
+          <button onClick={() => router.push(`/classroom/${encodeURIComponent(roomId)}/submissions`)} className="p-1.5 hover:bg-[#1f212a] rounded" aria-label="Back to Submissions">
             <ArrowLeft className="w-4 h-4 text-[#737373]" />
           </button>
           <div>
