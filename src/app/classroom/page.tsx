@@ -367,6 +367,8 @@ export default function ClassroomHubPage() {
   const [newAnnAttachments, setNewAnnAttachments] = useState<AnnouncementAttachment[]>([]);
   const [annFilter, setAnnFilter] = useState<'all' | 'pinned' | 'attachments'>('all');
   const [annSearch, setAnnSearch] = useState('');
+  const [resSearch, setResSearch] = useState('');
+  const [resUnitFilter, setResUnitFilter] = useState('all');
   const [joincodeInput, setJoinCodeInput] = useState('');
   const [createClassForm, setCreateClassForm] = useState({
     name: '',
@@ -3053,58 +3055,68 @@ export default function ClassroomHubPage() {
                       Review automated test scores, adjust marks, write detailed student feedback, and release grades.
                     </p>
                   </div>
-                  <div className="flex space-x-3">
-                    <button 
-                      onClick={() => router.push(`/classroom/${selectedClassroom?.id}/submissions`)}
-                      className="px-4 py-2 bg-[#0A0A0A] hover:bg-[#212121] text-white text-xs font-semibold rounded transition"
-                    >
-                      View All Submissions
-                    </button>
-                    <button 
-                      onClick={() => router.push(`/classroom/${selectedClassroom?.id}/grades`)}
-                      className="px-4 py-2 bg-[#0A0A0A]/10 hover:bg-[#212121]/20 text-[#FFFFFF] text-xs font-bold rounded transition border border-[#525252]/30"
-                    >
-                      Open Gradebook Grid
-                    </button>
-                  </div>
+                  {currentUserRole === 'teacher' && (
+                    <div className="flex space-x-3">
+                      <button 
+                        onClick={() => router.push(`/classroom/${selectedClassroom?.id}/submissions`)}
+                        className="px-4 py-2 bg-[#0A0A0A] hover:bg-[#212121] text-white text-xs font-semibold rounded transition cursor-pointer"
+                      >
+                        View All Submissions
+                      </button>
+                      <button 
+                        onClick={() => router.push(`/classroom/${selectedClassroom?.id}/grades`)}
+                        className="px-4 py-2 bg-[#0A0A0A]/10 hover:bg-[#212121]/20 text-[#FFFFFF] text-xs font-bold rounded transition border border-[#525252]/30 cursor-pointer"
+                      >
+                        Open Gradebook Grid
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="bg-[#000000] border border-[#525252] rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px]">
-                      <tr>
-                        <th className="px-4 py-3">Student</th>
-                        <th className="px-4 py-3">Assignment</th>
-                        <th className="px-4 py-3">Language</th>
-                        <th className="px-4 py-3">Auto Score</th>
-                        <th className="px-4 py-3">Final Grade</th>
-                        <th className="px-4 py-3">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
-                      {submissions.map((sub) => (
-                        <tr key={sub.id} className="hover:bg-[#212121] transition">
-                          <td className="px-4 py-3 font-semibold text-white">{sub.studentName}</td>
-                          <td className="px-4 py-3 text-[#E5E5E5]">{sub.assignmentTitle}</td>
-                          <td className="px-4 py-3 font-mono text-[#FFFFFF] text-[11px]">{sub.language}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-[#FFFFFF]">{sub.score} / {sub.maxScore}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-white">{sub.grade ? `${sub.grade.finalScore} / ${sub.maxScore}` : 'Pending'}</td>
-                          <td className="px-4 py-3">
-                            {currentUserRole === 'teacher' ? (
-                              <button
-                                onClick={() => router.push(`/classroom/${selectedClassroom?.id}/submissions/${sub.id}`)}
-                                className="px-3 py-1 rounded bg-[#0A0A0A]/20 hover:bg-[#212121] text-[#FFFFFF] hover:text-[#FFFFFF] font-semibold text-xs transition"
-                              >
-                                Review & Grade
-                              </button>
-                            ) : (
-                              <span className="text-xs text-[#E5E5E5]">Submitted</span>
-                            )}
-                          </td>
+                  {submissions.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-zinc-400">
+                      No submissions recorded yet. Solve an assignment to see your scores and instructor feedback here.
+                    </div>
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px]">
+                        <tr>
+                          <th className="px-4 py-3">Student</th>
+                          <th className="px-4 py-3">Assignment</th>
+                          <th className="px-4 py-3">Language</th>
+                          <th className="px-4 py-3">Auto Score</th>
+                          <th className="px-4 py-3">Final Grade</th>
+                          <th className="px-4 py-3">Action</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
+                        {submissions.map((sub) => (
+                          <tr key={sub.id} className="hover:bg-[#212121] transition">
+                            <td className="px-4 py-3 font-semibold text-white">{sub.studentName}</td>
+                            <td className="px-4 py-3 text-[#E5E5E5]">{sub.assignmentTitle}</td>
+                            <td className="px-4 py-3 font-mono text-[#FFFFFF] text-[11px]">{sub.language}</td>
+                            <td className="px-4 py-3 font-mono font-bold text-[#FFFFFF]">{sub.score} / {sub.maxScore}</td>
+                            <td className="px-4 py-3 font-mono font-bold text-white">{sub.grade ? `${sub.grade.finalScore} / ${sub.maxScore}` : 'Pending'}</td>
+                            <td className="px-4 py-3">
+                              {currentUserRole === 'teacher' ? (
+                                <button
+                                  onClick={() => router.push(`/classroom/${selectedClassroom?.id}/submissions/${sub.id}`)}
+                                  className="px-3 py-1 rounded bg-[#0A0A0A]/20 hover:bg-[#212121] text-[#FFFFFF] hover:text-[#FFFFFF] font-semibold text-xs transition cursor-pointer"
+                                >
+                                  Review & Grade
+                                </button>
+                              ) : (
+                                <span className={`text-xs ${sub.grade?.releasedAt ? 'text-emerald-400 font-medium' : 'text-[#E5E5E5]'}`}>
+                                  {sub.grade?.releasedAt ? 'Graded' : 'Submitted'}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             )}
@@ -3132,21 +3144,66 @@ export default function ClassroomHubPage() {
                   </div>
 
 
-                <div className="flex flex-col space-y-4 max-w-2xl pb-24">
-                  {(resources?.length ?? 0) === 0 ? (
-                    <div className="p-8 text-center bg-[#0A0A0A] border border-[#525252] rounded-xl text-zinc-400 text-xs font-mono">
-                      No course resources uploaded yet.
+                {(resources?.length ?? 0) >= 2 && (
+                  <div className="flex flex-wrap items-center gap-3 max-w-2xl">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={resSearch}
+                        onChange={(e) => setResSearch(e.target.value)}
+                        placeholder="Search course resources..."
+                        className="w-full h-9 pl-9 pr-3 rounded-lg bg-[#0A0A0A] border border-[#525252]/70 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                      />
                     </div>
-                  ) : (
-                    (resources || []).map((res) => (
+                    {Array.from(new Set((resources || []).map((r) => r.unit).filter(Boolean))).length > 0 && (
+                      <select
+                        value={resUnitFilter}
+                        onChange={(e) => setResUnitFilter(e.target.value)}
+                        className="h-9 px-3 rounded-lg bg-[#0A0A0A] border border-[#525252]/70 text-xs text-white focus:outline-none"
+                      >
+                        <option value="all">All Units</option>
+                        {Array.from(new Set((resources || []).map((r) => r.unit).filter(Boolean))).map((unit) => (
+                          <option key={unit} value={unit}>
+                            {unit}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex flex-col space-y-4 max-w-2xl pb-24">
+                  {(() => {
+                    const q = resSearch.trim().toLowerCase();
+                    const filteredRes = (resources || []).filter((r) => {
+                      if (resUnitFilter !== 'all' && r.unit !== resUnitFilter) return false;
+                      if (q) {
+                        const mName = r.name?.toLowerCase().includes(q);
+                        const mDesc = r.description?.toLowerCase().includes(q);
+                        const mUnit = r.unit?.toLowerCase().includes(q);
+                        if (!mName && !mDesc && !mUnit) return false;
+                      }
+                      return true;
+                    });
+                    if (filteredRes.length === 0) {
+                      return (
+                        <div className="p-8 text-center bg-[#0A0A0A] border border-[#525252] rounded-xl text-zinc-400 text-xs font-mono">
+                          {(resources?.length ?? 0) === 0
+                            ? 'No course resources uploaded yet.'
+                            : 'No resources match your search or unit filter.'}
+                        </div>
+                      );
+                    }
+                    return filteredRes.map((res) => (
                       <ResourceBranchingCard
                         key={res.id}
                         resource={res}
                         role={currentUserRole || 'viewer'}
                         onDelete={handleDeleteResource}
                       />
-                    ))
-                  )}
+                    ));
+                  })()}
                 </div>
               </div>
             )}
