@@ -12,11 +12,12 @@ export async function PATCH(
     const { id, annId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Only teachers can edit announcements.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Only teachers can edit announcements.' }, { status });
     }
 
     const existing = await classroomDb.getAnnouncement(annId);
-    if (!existing || existing.classroomId !== id) {
+    if (!existing || (existing.classroomId || '').toUpperCase().trim() !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
     }
 
@@ -47,13 +48,15 @@ export async function PATCH(
       return NextResponse.json({ error: 'Failed to update announcement' }, { status: 500 });
     }
 
-    const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
-    realtimeCoordinator.broadcast(
-      id,
-      'announcement.updated',
-      { announcement: updated },
-      { id: user.id, name: user.name }
-    );
+    const user = auth.context?.user;
+    if (user) {
+      realtimeCoordinator.broadcast(
+        id,
+        'announcement.updated',
+        { announcement: updated },
+        { id: user.id, name: user.name }
+      );
+    }
 
     return NextResponse.json({ success: true, announcement: updated });
   } catch (err: any) {
@@ -69,23 +72,26 @@ export async function DELETE(
     const { id, annId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Only teachers can delete announcements.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Only teachers can delete announcements.' }, { status });
     }
 
     const existing = await classroomDb.getAnnouncement(annId);
-    if (!existing || existing.classroomId !== id) {
+    if (!existing || (existing.classroomId || '').toUpperCase().trim() !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
     }
 
     await classroomDb.deleteAnnouncement(annId);
 
-    const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
-    realtimeCoordinator.broadcast(
-      id,
-      'announcement.deleted',
-      { announcementId: annId },
-      { id: user.id, name: user.name }
-    );
+    const user = auth.context?.user;
+    if (user) {
+      realtimeCoordinator.broadcast(
+        id,
+        'announcement.deleted',
+        { announcementId: annId },
+        { id: user.id, name: user.name }
+      );
+    }
 
     return NextResponse.json({ success: true, announcementId: annId });
   } catch (err: any) {

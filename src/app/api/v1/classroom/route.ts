@@ -124,6 +124,14 @@ export async function POST(req: NextRequest) {
         candidateId ? classroomDb.getMember(normRoomId, candidateId) : Promise.resolve(null),
       ]);
 
+      if (existingMember?.status === 'suspended') {
+        const expiresAt = existingMember.suspensionExpiresAt;
+        const isExpired = expiresAt && Date.now() >= expiresAt;
+        if (!isExpired) {
+          return NextResponse.json({ error: 'Your access to this classroom is currently suspended.' }, { status: 403 });
+        }
+      }
+
       const existingRoom = ClassroomRoomManager.getRoom(normRoomId, false);
       const hasActiveAdmin = Boolean(
         existingRoom &&

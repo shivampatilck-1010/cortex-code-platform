@@ -11,11 +11,15 @@ export async function GET(
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
-    const effectiveRole: AuditRole = user?.role === 'admin' ? 'department_dean' : 'faculty_lead';
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const effectiveRole: AuditRole = user.role === 'admin' ? 'department_dean' : 'faculty_lead';
 
     const rbac = authorizeRbacRequest(
       {
