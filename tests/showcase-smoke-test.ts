@@ -39,6 +39,186 @@ async function runShowcaseSmokeTest() {
   const isStudentPassValid = await ClassroomAuth.verifyPassword('Cortex2026!', (studentUser!.passwordHash || studentUser!.password_hash)!);
   assert(isStudentPassValid, 'Student successfully authenticates with Cortex2026!');
 
+  // --- Ensure Showcase Fixtures Exist on Fresh CI Databases ---
+  const seedNow = Date.now();
+  if (!(await classroomDb.getClassroom('CLS_1792819623330_ZF01'))) {
+    await classroomDb.createClassroom({
+      id: 'CLS_1792819623330_ZF01',
+      name: 'CS 276: Systems Programming & Concurrency',
+      subject: 'Computer Science',
+      description: 'Systems programming, threads, memory safety, and distributed runtimes',
+      coursecode: 'CS-276',
+      academicYear: '2026-2027',
+      section: '01',
+      teacherId: teacherUser!.id,
+      teacherName: teacherUser!.name,
+      joincode: '39TX43',
+      joinEnabled: true,
+      status: 'active',
+      settings: {},
+      createdAt: seedNow,
+      updatedAt: seedNow,
+    });
+    await classroomDb.addMember({
+      id: `mem_cls_cs276_${teacherUser!.id}`,
+      classroomId: 'CLS_1792819623330_ZF01',
+      userId: teacherUser!.id,
+      userName: teacherUser!.name,
+      userEmail: teacherUser!.email,
+      role: 'teacher',
+      status: 'active',
+      joinedAt: seedNow,
+      lastActiveAt: seedNow,
+      isOnline: true,
+    });
+    await classroomDb.addMember({
+      id: `mem_cls_cs276_${studentUser!.id}`,
+      classroomId: 'CLS_1792819623330_ZF01',
+      userId: studentUser!.id,
+      userName: studentUser!.name,
+      userEmail: studentUser!.email,
+      role: 'student',
+      status: 'active',
+      joinedAt: seedNow,
+      lastActiveAt: seedNow,
+      isOnline: false,
+    });
+  }
+  if ((await classroomDb.listAnnouncements('CLS_1792819623330_ZF01')).length === 0) {
+    await classroomDb.createAnnouncement({
+      id: 'ann_cse_welcome',
+      classroomId: 'CLS_1792819623330_ZF01',
+      authorId: teacherUser!.id,
+      authorName: teacherUser!.name,
+      authorRole: 'teacher',
+      title: 'Welcome to CS 276: Systems Programming & Concurrency',
+      content: 'Review the syllabus and prepare for concurrency lab exercises.',
+      pinned: true,
+      attachments: [],
+      createdAt: seedNow - 10_000,
+      updatedAt: seedNow - 10_000,
+    });
+    await classroomDb.createAnnouncement({
+      id: 'ann_cse_lab1',
+      classroomId: 'CLS_1792819623330_ZF01',
+      authorId: teacherUser!.id,
+      authorName: teacherUser!.name,
+      authorRole: 'teacher',
+      title: 'Lab 1: Bounded Concurrent Queue with Thread Safety Published',
+      content: 'Lab starter repository and test harness are now live.',
+      pinned: false,
+      attachments: [],
+      createdAt: seedNow,
+      updatedAt: seedNow,
+    });
+  }
+
+  if (!(await classroomDb.getClassroom('CLS_DEMO_DSA_2026'))) {
+    await classroomDb.createClassroom({
+      id: 'CLS_DEMO_DSA_2026',
+      name: 'CS 201: Data Structures and Algorithms',
+      subject: 'Computer Science',
+      description: 'Algorithms, data structures, and complexity analysis',
+      coursecode: 'CS-201',
+      academicYear: '2026-2027',
+      section: '01',
+      teacherId: teacherUser!.id,
+      teacherName: teacherUser!.name,
+      joincode: 'CORTEX26',
+      joinEnabled: true,
+      status: 'active',
+      settings: {},
+      createdAt: seedNow,
+      updatedAt: seedNow,
+    });
+    await classroomDb.addMember({
+      id: `mem_cls_dsa_${teacherUser!.id}`,
+      classroomId: 'CLS_DEMO_DSA_2026',
+      userId: teacherUser!.id,
+      userName: teacherUser!.name,
+      userEmail: teacherUser!.email,
+      role: 'teacher',
+      status: 'active',
+      joinedAt: seedNow,
+      lastActiveAt: seedNow,
+      isOnline: true,
+    });
+    await classroomDb.addMember({
+      id: `mem_cls_dsa_${studentUser!.id}`,
+      classroomId: 'CLS_DEMO_DSA_2026',
+      userId: studentUser!.id,
+      userName: studentUser!.name,
+      userEmail: studentUser!.email,
+      role: 'student',
+      status: 'active',
+      joinedAt: seedNow,
+      lastActiveAt: seedNow,
+      isOnline: false,
+    });
+  }
+  if (!(await classroomDb.getAssignment('asg_dsa_twosum'))) {
+    await classroomDb.createAssignment({
+      id: 'asg_dsa_twosum',
+      classroomId: 'CLS_DEMO_DSA_2026',
+      title: 'Lab 1: Two Sum Hash Map Optimization',
+      description: 'Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target. Optimize lookup using a hash map.',
+      instructions: 'Implement two_sum(nums, target) in O(n) time.',
+      type: 'coding',
+      language: 'python',
+      starterCode: `def two_sum(nums, target):\n    # Complete this function in O(n) time complexity using a hash table\n    pass\n`,
+      difficulty: 'Intermediate',
+      maxMarks: 100,
+      dueAt: seedNow + 7 * 86_400_000,
+      publishedAt: seedNow,
+      attemptsAllowed: 5,
+      allowLateSubmission: false,
+      latePenaltyPercent: 0,
+      autoGrade: true,
+      manualGrade: false,
+      aiPolicy: 'hints_only',
+      plagiarismPolicy: 'strict',
+      status: 'published',
+      createdBy: teacherUser!.id,
+      createdAt: seedNow,
+      updatedAt: seedNow,
+      testCases: [
+        {
+          id: 'tc_twosum_1',
+          name: 'Standard pair',
+          input: 'two_sum([2, 7, 11, 15], 9)',
+          expectedOutput: '[0, 1]',
+          visibility: 'public',
+          isHidden: false,
+          weight: 50,
+          timeoutMs: 3000,
+          memoryLimitMb: 128,
+        },
+        {
+          id: 'tc_twosum_2',
+          name: 'Unsorted pair',
+          input: 'two_sum([3, 2, 4], 6)',
+          expectedOutput: '[1, 2]',
+          visibility: 'public',
+          isHidden: false,
+          weight: 25,
+          timeoutMs: 3000,
+          memoryLimitMb: 128,
+        },
+        {
+          id: 'tc_twosum_3',
+          name: 'Duplicate values',
+          input: 'two_sum([3, 3], 6)',
+          expectedOutput: '[0, 1]',
+          visibility: 'hidden',
+          isHidden: true,
+          weight: 25,
+          timeoutMs: 3000,
+          memoryLimitMb: 128,
+        },
+      ],
+    });
+  }
+
   // --- STAGE 2: Classroom Hub Discovery & Stream ---
   console.log('\n>>> Stage 2: Classroom Hub Discovery & Stream Verification...');
   const teacherClasses = await classroomDb.listClassroomsForUser(teacherUser!.id);
