@@ -73,6 +73,20 @@ export function ExamLiveDashboardModal({
 
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (candidateToTerminate) setCandidateToTerminate(null);
+        else if (extendingUserId) setExtendingUserId(null);
+        else if (showPolicyModal) setShowPolicyModal(false);
+        else if (selectedCandidate) setSelectedCandidate(null);
+        else onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [candidateToTerminate, extendingUserId, showPolicyModal, selectedCandidate, onClose]);
+
   const showBanner = (type: 'success' | 'error', message: string) => {
     setActionBanner({ type, message });
     setTimeout(() => {
@@ -248,11 +262,11 @@ export function ExamLiveDashboardModal({
       'Last Heartbeat',
     ];
     const escapeCsv = (val: any) => {
-      const s = String(val === undefined || val === null ? '' : val);
-      if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-        return `"${s.replace(/"/g, '""')}"`;
+      let s = String(val === undefined || val === null ? '' : val);
+      if (/^[=+\-@\t\r]/.test(s)) {
+        s = `'${s}`;
       }
-      return s;
+      return `"${s.replace(/"/g, '""')}"`;
     };
     const rows = (data.candidates ?? []).map((c) => [
       escapeCsv(c.userId),

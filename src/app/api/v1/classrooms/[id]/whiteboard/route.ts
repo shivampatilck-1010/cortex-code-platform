@@ -79,6 +79,17 @@ export async function PUT(
       );
     }
 
+    if (membership.role !== 'teacher' && membership.role !== 'admin' && user.role !== 'admin') {
+      return NextResponse.json(
+        {
+          error: 'Forbidden',
+          code: 'FORBIDDEN_TEACHER_ONLY',
+          message: 'Only instructors can save persisted whiteboard snapshots.',
+        },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });

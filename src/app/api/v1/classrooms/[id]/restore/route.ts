@@ -42,7 +42,7 @@ export async function POST(
       { id: user.id, name: user.name }
     );
 
-    return NextResponse.json({ success: true, classroom: updated });
+    return NextResponse.json({ success: true, classroom: withNewCode || updated });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to restore classroom' }, { status: 500 });
   }
