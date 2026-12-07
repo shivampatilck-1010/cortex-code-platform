@@ -18,8 +18,13 @@ export async function POST(
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 
-    const body = await req.json();
-    const orderedQuestionIds = Array.isArray(body.orderedQuestionIds) ? body.orderedQuestionIds : [];
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const orderedQuestionIds = Array.isArray(body.orderedQuestionIds)
+      ? body.orderedQuestionIds.filter((q: unknown): q is string => typeof q === 'string' && q.trim().length > 0)
+      : [];
 
     if (orderedQuestionIds.length === 0) {
       return NextResponse.json({ error: 'orderedQuestionIds must be a non-empty array' }, { status: 400 });

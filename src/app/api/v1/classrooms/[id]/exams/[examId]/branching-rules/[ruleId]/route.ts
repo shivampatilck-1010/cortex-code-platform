@@ -50,7 +50,26 @@ export async function PUT(
       return NextResponse.json({ error: 'Branching rule not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+
+    const ALLOWED_OPERATORS = ['equals', 'not_equals', 'selected_option'];
+    if (body.conditionOperator !== undefined && !ALLOWED_OPERATORS.includes(body.conditionOperator)) {
+      return NextResponse.json({ error: `Invalid conditionOperator. Must be one of: ${ALLOWED_OPERATORS.join(', ')}` }, { status: 400 });
+    }
+    const ALLOWED_DEST_TYPES = ['section', 'question', 'end'];
+    if (body.destinationType !== undefined && !ALLOWED_DEST_TYPES.includes(body.destinationType)) {
+      return NextResponse.json({ error: `Invalid destinationType. Must be one of: ${ALLOWED_DEST_TYPES.join(', ')}` }, { status: 400 });
+    }
+    if (body.defaultDestinationType !== undefined && !ALLOWED_DEST_TYPES.includes(body.defaultDestinationType)) {
+      return NextResponse.json({ error: `Invalid defaultDestinationType. Must be one of: ${ALLOWED_DEST_TYPES.join(', ')}` }, { status: 400 });
+    }
+    if (body.priority !== undefined && (typeof body.priority !== 'number' || !Number.isFinite(body.priority))) {
+      return NextResponse.json({ error: 'priority must be a finite number' }, { status: 400 });
+    }
+
     const updated = await classroomDb.updateExamBranchingRule(ruleId, {
       sourceQuestionId: body.sourceQuestionId,
       conditionOperator: body.conditionOperator,

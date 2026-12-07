@@ -18,12 +18,18 @@ export async function POST(
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 
-    const body = await req.json();
-    if (!Array.isArray(body.orderedSectionIds)) {
-      return NextResponse.json({ error: 'orderedSectionIds array is required' }, { status: 400 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const orderedSectionIds = Array.isArray(body.orderedSectionIds)
+      ? body.orderedSectionIds.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [];
+    if (orderedSectionIds.length === 0) {
+      return NextResponse.json({ error: 'orderedSectionIds non-empty array is required' }, { status: 400 });
     }
 
-    await classroomDb.reorderExamSections(examId, body.orderedSectionIds);
+    await classroomDb.reorderExamSections(examId, orderedSectionIds);
     const sections = await classroomDb.listExamSections(examId);
 
     return NextResponse.json({ success: true, sections });

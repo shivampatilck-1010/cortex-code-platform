@@ -65,6 +65,15 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
     setErrors({});
   }, [assignmentToEdit, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const validate = (): boolean => {
@@ -121,7 +130,12 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto"
+    >
       <div
         className="w-full max-w-2xl rounded-xl border border-[#282A36] bg-[#111216] shadow-2xl flex flex-col my-8 max-h-[90vh] overflow-hidden"
         role="dialog"

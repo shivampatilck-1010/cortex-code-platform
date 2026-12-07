@@ -153,7 +153,7 @@ export const FloatingVideoStagePip: React.FC = () => {
         className="w-full h-full border-none rounded-none"
       />
 
-      <div className="absolute top-2 right-2 z-20 flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute top-2 right-2 z-20 flex items-center space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
         <button
           type="button"
           onClick={() => setActiveModule('meeting')}

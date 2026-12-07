@@ -32,8 +32,14 @@ export async function POST(
     }
 
     const classroom = await classroomDb.getClassroom(id);
+    if (classroom?.status === 'archived') {
+      return NextResponse.json({ error: 'Archived classrooms cannot run live coding sessions.' }, { status: 409 });
+    }
     const isTeacher = classroom?.teacherId === user.id || auth.context?.membership?.role === 'teacher';
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { action, title, topic, language, startercode, sharedcode, isBroadcastingCode } = body;
 
     // 1. Teacher starts live coding session
@@ -42,16 +48,17 @@ export async function POST(
         return NextResponse.json({ error: 'Only teachers can start a live coding session.' }, { status: 403 });
       }
 
+      const resolvedStarter = typeof startercode === 'string' ? startercode : '// Write code together\n';
       const newSession: LiveClassSession = {
         id: `sess_${Date.now()}`,
         classroomId: id,
         teacherId: user.id,
         teacherName: user.name,
-        title: title || 'Interactive Code Lab',
-        topic: topic || 'Algorithm Exploration',
-        language: language || 'cpp',
-        startercode: startercode || '// Write code together\n',
-        sharedcode: startercode || '// Write code together\n',
+        title: typeof title === 'string' && title.trim() ? title.trim() : 'Interactive Code Lab',
+        topic: typeof topic === 'string' && topic.trim() ? topic.trim() : 'Algorithm Exploration',
+        language: typeof language === 'string' && language.trim() ? language.trim() : 'cpp',
+        startercode: resolvedStarter,
+        sharedcode: resolvedStarter,
         isBroadcastingCode: true,
         startedAt: Date.now(),
         durationMinutes: 90,
@@ -81,11 +88,14 @@ export async function POST(
       if (!isTeacher && !classroom?.settings.allowCodeSharing) {
         return NextResponse.json({ error: 'Code sharing is not enabled for students.' }, { status: 403 });
       }
+      if (sharedcode !== undefined && typeof sharedcode !== 'string') {
+        return NextResponse.json({ error: 'sharedcode must be a string' }, { status: 400 });
+      }
 
       await classroomDb.updateLiveSessionCode(
         activeSession.id,
         sharedcode ?? activeSession.sharedcode,
-        isBroadcastingCode !== undefined ? isBroadcastingCode : activeSession.isBroadcastingCode
+        isBroadcastingCode !== undefined ? Boolean(isBroadcastingCode) : activeSession.isBroadcastingCode
       );
 
       realtimeCoordinator.broadcast(

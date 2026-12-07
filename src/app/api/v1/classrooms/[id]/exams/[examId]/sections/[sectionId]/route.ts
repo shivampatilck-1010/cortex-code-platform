@@ -50,15 +50,33 @@ export async function PUT(
       return NextResponse.json({ error: 'Section not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+
+    if (body.title !== undefined && (typeof body.title !== 'string' || !body.title.trim())) {
+      return NextResponse.json({ error: 'Section title cannot be empty' }, { status: 400 });
+    }
+    const timeLimitMinutes = body.timeLimitMinutes !== undefined ? Number(body.timeLimitMinutes) : undefined;
+    const sectionMarks = body.sectionMarks !== undefined ? Number(body.sectionMarks) : undefined;
+    const sortOrder = body.sortOrder !== undefined ? Number(body.sortOrder) : undefined;
+    if (
+      (timeLimitMinutes !== undefined && (!Number.isFinite(timeLimitMinutes) || timeLimitMinutes < 0)) ||
+      (sectionMarks !== undefined && (!Number.isFinite(sectionMarks) || sectionMarks < 0)) ||
+      (sortOrder !== undefined && !Number.isFinite(sortOrder))
+    ) {
+      return NextResponse.json({ error: 'Numeric section fields must be valid non-negative numbers' }, { status: 400 });
+    }
+
     const updated = await classroomDb.updateExamSection(sectionId, {
-      title: body.title !== undefined ? String(body.title).trim() : undefined,
+      title: body.title !== undefined ? body.title.trim() : undefined,
       description: body.description !== undefined ? String(body.description).trim() : undefined,
       instructions: body.instructions !== undefined ? String(body.instructions).trim() : undefined,
       isMandatory: body.isMandatory !== undefined ? !!body.isMandatory : undefined,
-      timeLimitMinutes: body.timeLimitMinutes !== undefined ? parseInt(body.timeLimitMinutes, 10) : undefined,
-      sectionMarks: body.sectionMarks !== undefined ? parseFloat(body.sectionMarks) : undefined,
-      sortOrder: body.sortOrder !== undefined ? parseInt(body.sortOrder, 10) : undefined,
+      timeLimitMinutes: timeLimitMinutes !== undefined ? Math.floor(timeLimitMinutes) : undefined,
+      sectionMarks,
+      sortOrder: sortOrder !== undefined ? Math.floor(sortOrder) : undefined,
     });
 
     return NextResponse.json({ section: updated });
