@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useClassroom, formatInitials } from '@/context/ClassroomContext';
-import { X, Send, HelpCircle, MessageSquare, Lock, Unlock, BarChart2, ThumbsUp, Check } from 'lucide-react';
+import { X, Send, HelpCircle, MessageSquare, Lock, Unlock, BarChart2, ThumbsUp, Check, Download, Search } from 'lucide-react';
 
 export const ChatSidebar: React.FC = () => {
   const {
@@ -22,6 +22,7 @@ export const ChatSidebar: React.FC = () => {
   } = useClassroom();
 
   const [inputText, setInputText] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'questions'>('all');
   const [isQuestionMode, setIsQuestionMode] = useState(false);
   const [showPollCreator, setShowPollCreator] = useState(false);
@@ -47,10 +48,18 @@ export const ChatSidebar: React.FC = () => {
     setIsQuestionMode(false);
   };
 
+  const normalizedChatSearch = searchQuery.trim().toLowerCase();
   const filteredMessages = chatMessages
     .filter((m) => {
       if (filter === 'questions') {
-        return m.text.includes('?') || m.text.startsWith('[Q]') || m.text.startsWith('[QUESTION]');
+        const isQ = m.text.includes('?') || m.text.startsWith('[Q]') || m.text.startsWith('[QUESTION]');
+        if (!isQ) return false;
+      }
+      if (normalizedChatSearch) {
+        return (
+          m.text.toLowerCase().includes(normalizedChatSearch) ||
+          m.senderName.toLowerCase().includes(normalizedChatSearch)
+        );
       }
       return true;
     })
@@ -61,6 +70,25 @@ export const ChatSidebar: React.FC = () => {
       }
       return a.timestamp - b.timestamp;
     });
+
+  const handleExportChatTranscript = () => {
+    if (chatMessages.length === 0) return;
+    const lines = chatMessages.map((m) => {
+      const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const roleTag = m.senderRole === 'teacher' ? '[Instructor]' : '[Student]';
+      return `[${time}] ${m.senderName} ${roleTag}: ${m.text}`;
+    });
+    const header = `# ${session.courseCode || session.id || 'Live Class'} Chat Transcript\n# Exported: ${new Date().toISOString()}\n\n`;
+    const blob = new Blob([header + lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `chat_${(session.courseCode || session.id || 'class').replace(/[^a-zA-Z0-9_-]/g, '_')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleLaunchPoll = (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,6 +139,17 @@ export const ChatSidebar: React.FC = () => {
               )}
             </button>
           )}
+          {chatMessages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportChatTranscript}
+              className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.06] transition cursor-pointer"
+              title="Download chat transcript (.txt)"
+              aria-label="Download chat transcript"
+            >
+              <Download className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsChatOpen(false)}
@@ -121,6 +160,21 @@ export const ChatSidebar: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {chatMessages.length >= 6 && (
+        <div className="px-4 pt-2.5 pb-1">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search messages or sender..."
+              className="w-full h-8 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/40"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex items-center space-x-1.5 border-b border-white/[0.06] px-4 py-2">
