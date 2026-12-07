@@ -46,13 +46,17 @@ export async function GET(
       teams.sort((a, b) => a.name.localeCompare(b.name));
     }
 
-    // Attach latest activity to each card
-    const galleryCards: any[] = [];
-    for (const t of teams) {
-      const recentActivities = await classroomDb.listProjectActivity(cid, t.id, 1);
-      const latestActivity = recentActivities.length > 0 ? recentActivities[0] : null;
+    // Batch load team settings and latest activity per team in single queries (no N+1 loop)
+    const [settings, latestActivityMap] = await Promise.all([
+      classroomDb.getTeamSettings(cid),
+      classroomDb.getLatestProjectActivityByTeam(cid),
+    ]);
+    const effectiveMaxSize = settings?.maxTeamSize || 6;
 
-      galleryCards.push({
+    const galleryCards = teams.map((t) => {
+      const latestActivity = latestActivityMap.get(t.id) || null;
+
+      return {
         id: t.id,
         classroomId: t.classroomId,
         classroom_id: t.classroomId,
@@ -66,7 +70,8 @@ export async function GET(
         proposedThemePreset: t.proposedThemePreset,
         isLocked: Boolean(t.isLocked),
         is_locked: Boolean(t.isLocked),
-        max_size: 6,
+        maxSize: effectiveMaxSize,
+        max_size: effectiveMaxSize,
         memberCount: t.memberCount || 0,
         member_count: t.memberCount || 0,
         members: t.members || [],
@@ -81,8 +86,8 @@ export async function GET(
         created_at: t.createdAt,
         updatedAt: t.updatedAt,
         updated_at: t.updatedAt,
-      });
-    }
+      };
+    });
 
     return NextResponse.json({ success: true, cards: galleryCards, totalCount: galleryCards.length });
   } catch (err: any) {

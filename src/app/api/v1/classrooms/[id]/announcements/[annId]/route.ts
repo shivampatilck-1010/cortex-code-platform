@@ -3,12 +3,22 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { sanitizeAnnouncementAttachments } from '@/lib/classroom/announcements';
+import { deleteStorageObjectsByUrls } from '@/lib/classroom/storage';
+import {
+  CLASSROOM_LIMITS,
+  validateBoundedArray,
+  verifySameOriginRequest,
+} from '@/lib/classroom/security';
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; annId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, annId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -40,12 +50,26 @@ export async function PATCH(
     }
     if (body.pinned !== undefined) updates.pinned = Boolean(body.pinned);
     if (body.attachments !== undefined) {
+      const attLimit = validateBoundedArray(body.attachments, CLASSROOM_LIMITS.MAX_ATTACHMENTS, 'attachments');
+      if (!attLimit.valid) {
+        return NextResponse.json({ error: attLimit.error }, { status: 400 });
+      }
       updates.attachments = sanitizeAnnouncementAttachments(body.attachments);
     }
 
     const updated = await classroomDb.updateAnnouncement(annId, updates);
     if (!updated) {
       return NextResponse.json({ error: 'Failed to update announcement' }, { status: 500 });
+    }
+
+    if (updates.attachments && Array.isArray(existing.attachments)) {
+      const keptUrls = new Set(updates.attachments.map((a: any) => a.url));
+      const removedUrls = existing.attachments
+        .map((a) => a.url)
+        .filter((u) => u && !keptUrls.has(u));
+      if (removedUrls.length > 0) {
+        await deleteStorageObjectsByUrls(removedUrls, id);
+      }
     }
 
     const user = auth.context?.user;
@@ -69,6 +93,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; annId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, annId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -82,6 +110,12 @@ export async function DELETE(
     }
 
     await classroomDb.deleteAnnouncement(annId);
+    if (Array.isArray(existing.attachments) && existing.attachments.length > 0) {
+      await deleteStorageObjectsByUrls(
+        existing.attachments.map((a) => a.url),
+        id
+      );
+    }
 
     const user = auth.context?.user;
     if (user) {

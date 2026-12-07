@@ -3297,6 +3297,54 @@ class ClassroomDatabase {
     });
   }
 
+  /**
+   * Fetches the most recent activity record per team in a single query (avoids N+1 lookups).
+   */
+  async getLatestProjectActivityByTeam(classroomId: string): Promise<Map<string, ProjectActivityRecord>> {
+    const latestMap = new Map<string, ProjectActivityRecord>();
+    const db = await this.getDb();
+    if (!db) return latestMap;
+
+    const cid = classroomId.toUpperCase().trim();
+    const rows: any = await db
+      .prepare(`
+        SELECT par.*
+        FROM project_activity_records par
+        INNER JOIN (
+          SELECT team_id, MAX(created_at) AS max_created
+          FROM project_activity_records
+          WHERE classroom_id = ? AND team_id IS NOT NULL
+          GROUP BY team_id
+        ) latest
+          ON par.team_id = latest.team_id AND par.created_at = latest.max_created
+        WHERE par.classroom_id = ?
+        ORDER BY par.created_at DESC
+      `)
+      .all(cid, cid);
+
+    const results = (rows && rows.results) ? rows.results : (Array.isArray(rows) ? rows : []);
+    for (const r of results) {
+      if (!r.team_id || latestMap.has(r.team_id)) continue;
+      let details: any = {};
+      try {
+        details = JSON.parse(r.details_json);
+      } catch (parseErr) {
+        console.warn('[ClassroomDB] Failed to parse JSON column:', parseErr);
+      }
+      latestMap.set(r.team_id, {
+        id: r.id,
+        classroomId: r.classroom_id,
+        teamId: r.team_id,
+        actorUserId: r.actor_user_id,
+        actorName: r.actor_name,
+        eventType: r.event_type,
+        details,
+        createdAt: r.created_at,
+      });
+    }
+    return latestMap;
+  }
+
   async getUnassignedStudents(classroomId: string): Promise<any[]> {
     const db = await this.getDb();
     const cid = classroomId.toUpperCase().trim();

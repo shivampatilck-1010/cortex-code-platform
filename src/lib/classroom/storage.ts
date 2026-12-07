@@ -132,3 +132,55 @@ export function getAssetsBucket(): StorageBucket {
     },
   };
 }
+
+/**
+ * Extracts and validates an internal storage object key from an attachment/resource URL (?key=...).
+ * Guards against path traversal and cross-classroom key deletion.
+ */
+export function extractStorageKeyFromUrl(rawUrl: string, classroomId?: string): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  try {
+    const parsed = new URL(rawUrl, 'http://localhost');
+    const key = parsed.searchParams.get('key');
+    if (!key || !key.trim()) return null;
+    const trimmed = key.trim();
+    if (trimmed.includes('..') || trimmed.includes('\\') || trimmed.startsWith('/')) {
+      return null;
+    }
+    if (classroomId) {
+      const expectedPrefix = `classrooms/${classroomId.trim().toLowerCase()}/`;
+      if (!trimmed.toLowerCase().startsWith(expectedPrefix)) {
+        return null;
+      }
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deletes R2/fallback storage objects referenced by internal attachment or resource URLs.
+ */
+export async function deleteStorageObjectsByUrls(
+  urls: Array<string | undefined | null>,
+  classroomId?: string
+): Promise<number> {
+  if (!Array.isArray(urls) || urls.length === 0) return 0;
+  const bucket = getAssetsBucket();
+  let deletedCount = 0;
+
+  for (const url of urls) {
+    if (!url) continue;
+    const key = extractStorageKeyFromUrl(url, classroomId);
+    if (!key) continue;
+    try {
+      await bucket.delete(key);
+      deletedCount++;
+    } catch (err) {
+      console.warn('[ClassroomStorage] Failed to delete orphaned blob:', key, err);
+    }
+  }
+
+  return deletedCount;
+}
