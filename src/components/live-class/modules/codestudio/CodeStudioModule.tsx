@@ -567,12 +567,17 @@ export const CodeStudioModule: React.FC = () => {
     };
   }, [signalingClient, isTeacher, isStudent, currentUserId, dispatchStudentWorkspaceNow]);
 
-  // Keyboard shortcut: Ctrl+` to toggle Execution Console
+  // Keyboard shortcut: Ctrl+` to toggle Execution Console, Ctrl+Enter to run active code
+  const runCodeRef = useRef<() => void>(() => {});
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.code === 'Backquote')) {
         e.preventDefault();
         setIsConsoleOpen((prev) => !prev);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runCodeRef.current();
       }
       if (e.key === 'Escape' && isFullscreen) {
         handleExitFullscreen();
@@ -1197,6 +1202,7 @@ export const CodeStudioModule: React.FC = () => {
       setIsExecuting(false);
     }
   };
+  runCodeRef.current = handleRunCode;
 
   const handleStopExecution = () => {
     cancelActiveExecution();
