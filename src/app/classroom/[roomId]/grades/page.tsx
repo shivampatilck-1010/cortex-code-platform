@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Download, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
+import { ArrowLeft, Download, CheckCircle2, Clock, Search } from 'lucide-react';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
 
 export default function GradebookPage() {
@@ -13,6 +13,7 @@ export default function GradebookPage() {
   const [data, setData] = useState<{ assignments: any[]; rows: any[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [studentSearch, setStudentSearch] = useState('');
 
   useEffect(() => {
     const fetchGrades = async () => {
@@ -69,6 +70,46 @@ export default function GradebookPage() {
     URL.revokeObjectURL(objectUrl);
   };
 
+  const summary = useMemo(() => {
+    if (!data) return { students: 0, assignments: 0, submissionRate: 0, classAvgPct: 0, pendingReview: 0 };
+    const totalExpected = data.rows.length * data.assignments.length;
+    let submittedCount = 0;
+    let pendingReview = 0;
+    let totalEarned = 0;
+    let totalPossible = 0;
+    for (const row of data.rows) {
+      for (const a of data.assignments) {
+        const cell = row.scores?.[a.id];
+        if (cell?.submitted) {
+          submittedCount++;
+          if (!cell.isGraded) pendingReview++;
+          const scoreVal = Number(cell.finalScore !== undefined ? cell.finalScore : cell.score) || 0;
+          const maxVal = Number(a.maxMarks) || 100;
+          totalEarned += scoreVal;
+          totalPossible += maxVal;
+        }
+      }
+    }
+    return {
+      students: data.rows.length,
+      assignments: data.assignments.length,
+      submissionRate: totalExpected > 0 ? Math.round((submittedCount / totalExpected) * 100) : 0,
+      classAvgPct: totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : 0,
+      pendingReview,
+    };
+  }, [data]);
+
+  const filteredRows = useMemo(() => {
+    if (!data) return [];
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return data.rows;
+    return data.rows.filter(
+      (r) =>
+        r.student?.name?.toLowerCase().includes(q) ||
+        r.student?.email?.toLowerCase().includes(q)
+    );
+  }, [data, studentSearch]);
+
   if (loading) return <div className="p-8 text-white">Loading gradebook...</div>;
   if (error || !data) return <div className="p-8 text-red-400">Error: {error}</div>;
 
@@ -86,13 +127,45 @@ export default function GradebookPage() {
             </div>
           </div>
           
-          <button 
-            onClick={handleExportCSV}
-            className="px-4 py-2 bg-[#1f212a] hover:bg-[#272a38] text-white text-sm font-medium rounded transition flex items-center space-x-2"
-          >
-            <Download className="w-4 h-4" />
-            <span>Export CSV</span>
-          </button>
+          <div className="flex items-center space-x-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder="Search student..."
+                className="h-9 pl-9 pr-3 rounded bg-[#13141a] border border-[#272a38] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#ff9100]"
+              />
+            </div>
+            <button 
+              onClick={handleExportCSV}
+              className="px-4 py-2 bg-[#1f212a] hover:bg-[#272a38] text-white text-sm font-medium rounded transition flex items-center space-x-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Summary Analytics Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-[#13141a] border border-[#272a38] rounded-xl p-4">
+            <div className="text-[11px] uppercase tracking-wider text-[#737373]">Students</div>
+            <div className="text-xl font-bold text-white mt-1 tabular-nums">{summary.students}</div>
+          </div>
+          <div className="bg-[#13141a] border border-[#272a38] rounded-xl p-4">
+            <div className="text-[11px] uppercase tracking-wider text-[#737373]">Submission Rate</div>
+            <div className="text-xl font-bold text-emerald-400 mt-1 tabular-nums">{summary.submissionRate}%</div>
+          </div>
+          <div className="bg-[#13141a] border border-[#272a38] rounded-xl p-4">
+            <div className="text-[11px] uppercase tracking-wider text-[#737373]">Class Average</div>
+            <div className="text-xl font-bold text-white mt-1 tabular-nums">{summary.classAvgPct}%</div>
+          </div>
+          <div className="bg-[#13141a] border border-[#272a38] rounded-xl p-4">
+            <div className="text-[11px] uppercase tracking-wider text-[#737373]">Pending Review</div>
+            <div className="text-xl font-bold text-amber-400 mt-1 tabular-nums">{summary.pendingReview}</div>
+          </div>
         </div>
 
         <div className="bg-[#13141a] border border-[#272a38] rounded-xl overflow-x-auto">
@@ -106,13 +179,26 @@ export default function GradebookPage() {
                     <div className="text-gray-500 font-normal">Max: {a.maxMarks}</div>
                   </th>
                 ))}
+                <th className="px-6 py-4 text-right">Overall</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1e202b]">
-              {data.rows.map((row) => (
+              {filteredRows.map((row) => {
+                let rowEarned = 0;
+                let rowMax = 0;
+                for (const a of data.assignments) {
+                  const cell = row.scores?.[a.id];
+                  if (cell?.submitted) {
+                    rowEarned += Number(cell.finalScore !== undefined ? cell.finalScore : cell.score) || 0;
+                    rowMax += Number(a.maxMarks) || 100;
+                  }
+                }
+                const rowPct = rowMax > 0 ? Math.round((rowEarned / rowMax) * 100) : null;
+                return (
                 <tr key={row.student.userId} className="hover:bg-[#181922] transition">
                   <td className="px-6 py-4 sticky left-0 bg-[#13141a] border-r border-[#272a38] z-10 font-medium text-white">
-                    {row.student.name}
+                    <div>{row.student.name}</div>
+                    {row.student.email && <div className="text-[11px] font-normal text-zinc-500">{row.student.email}</div>}
                   </td>
                   {data.assignments.map(a => {
                     const cell = row.scores[a.id];
@@ -147,8 +233,12 @@ export default function GradebookPage() {
                       </td>
                     );
                   })}
+                  <td className="px-6 py-4 text-right font-mono font-bold text-white">
+                    {rowPct !== null ? `${rowPct}%` : '—'}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

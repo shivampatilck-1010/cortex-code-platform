@@ -365,6 +365,8 @@ export default function ClassroomHubPage() {
   const [newAnnContent, setNewAnnContent] = useState('');
   const [newAnnPinned, setNewAnnPinned] = useState(false);
   const [newAnnAttachments, setNewAnnAttachments] = useState<AnnouncementAttachment[]>([]);
+  const [annFilter, setAnnFilter] = useState<'all' | 'pinned' | 'attachments'>('all');
+  const [annSearch, setAnnSearch] = useState('');
   const [joincodeInput, setJoinCodeInput] = useState('');
   const [createClassForm, setCreateClassForm] = useState({
     name: '',
@@ -2019,14 +2021,67 @@ export default function ClassroomHubPage() {
                     </div>
                   )}
 
+                  {/* Announcements Filter & Search Bar */}
+                  {(sortedAnnouncements?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+                      <div className="flex items-center space-x-1.5">
+                        {([
+                          { id: 'all', label: `All (${sortedAnnouncements.length})` },
+                          { id: 'pinned', label: `Pinned (${sortedAnnouncements.filter((a) => a.pinned).length})` },
+                          { id: 'attachments', label: 'Files' },
+                        ] as const).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setAnnFilter(tab.id)}
+                            className={`px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer ${
+                              annFilter === tab.id
+                                ? 'bg-white text-black'
+                                : 'bg-[#0A0A0A] text-zinc-400 border border-[#525252]/60 hover:text-white'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="relative flex-1 sm:flex-initial sm:w-56">
+                        <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={annSearch}
+                          onChange={(e) => setAnnSearch(e.target.value)}
+                          placeholder="Search announcements..."
+                          className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#0A0A0A] border border-[#525252]/70 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                        />
+                      </div>
+                    </div>
+                  )}
+
                   {/* Announcements List */}
                   <div className="space-y-4 min-w-0">
-                    {(sortedAnnouncements?.length ?? 0) === 0 ? (
-                      <div className="text-center text-[13px] text-[#E5E5E5] py-14 bg-[#000000] border border-[#525252] rounded-xl p-9">
-                        No announcements posted yet.
-                      </div>
-                    ) : (
-                      sortedAnnouncements.map((ann) => (
+                    {(() => {
+                      const q = annSearch.trim().toLowerCase();
+                      const filteredAnnouncements = (sortedAnnouncements || []).filter((ann) => {
+                        if (annFilter === 'pinned' && !ann.pinned) return false;
+                        if (annFilter === 'attachments' && (!ann.attachments || ann.attachments.length === 0)) return false;
+                        if (q) {
+                          const matchTitle = ann.title.toLowerCase().includes(q);
+                          const matchContent = ann.content.toLowerCase().includes(q);
+                          const matchAuthor = ann.authorName?.toLowerCase().includes(q);
+                          if (!matchTitle && !matchContent && !matchAuthor) return false;
+                        }
+                        return true;
+                      });
+                      if (filteredAnnouncements.length === 0) {
+                        return (
+                          <div className="text-center text-[13px] text-[#E5E5E5] py-14 bg-[#000000] border border-[#525252] rounded-xl p-9">
+                            {(sortedAnnouncements?.length ?? 0) === 0
+                              ? 'No announcements posted yet.'
+                              : 'No announcements match the current filter.'}
+                          </div>
+                        );
+                      }
+                      return filteredAnnouncements.map((ann) => (
                         <div
                           key={ann.id}
                           className={`p-5 rounded-xl border transition space-y-3 min-w-0 ${
@@ -2099,7 +2154,14 @@ export default function ClassroomHubPage() {
                               .filter((m) => m.recipientType === 'announcement' && m.recipientId === ann.id)
                               .map((c) => (
                                 <div key={c.id} className="flex flex-col bg-[#0A0A0A] p-2.5 rounded-lg border border-[#525252]/50 min-w-0">
-                                  <span className="text-[11px] font-bold text-white mb-0.5">{c.senderName}</span>
+                                  <div className="flex items-center justify-between gap-2 mb-0.5">
+                                    <span className="text-[11px] font-bold text-white">{c.senderName}</span>
+                                    {c.createdAt && (
+                                      <span className="text-[10px] text-zinc-500">
+                                        {new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                      </span>
+                                    )}
+                                  </div>
                                   <span className="text-[13px] text-[#E5E5E5] break-words">{c.content}</span>
                                 </div>
                               ))}
@@ -2125,8 +2187,8 @@ export default function ClassroomHubPage() {
                             )}
                           </div>
                         </div>
-                      ))
-                    )}
+                      ));
+                    })()}
                   </div>
                 </div>
 

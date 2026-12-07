@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Participant, ParticipantReaction } from '@/types/classroom';
 import { formatInitials } from '@/context/ClassroomContext';
 import {
@@ -19,6 +19,7 @@ import {
   VideoOff,
   UserX,
   Lock,
+  PictureInPicture2,
 } from 'lucide-react';
 
 interface ParticipantVideoTileProps {
@@ -70,6 +71,7 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
   className = '',
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [isPipActive, setIsPipActive] = useState(false);
 
   const liveVideoTrack = stream
     ?.getVideoTracks()
@@ -78,6 +80,33 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
   const hasVideoTrack = Boolean(
     liveVideoTrack && (isScreenShare || !participant.isVideoOff)
   );
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    const onEnterPip = () => setIsPipActive(true);
+    const onLeavePip = () => setIsPipActive(false);
+    videoEl.addEventListener('enterpictureinpicture', onEnterPip);
+    videoEl.addEventListener('leavepictureinpicture', onLeavePip);
+    return () => {
+      videoEl.removeEventListener('enterpictureinpicture', onEnterPip);
+      videoEl.removeEventListener('leavepictureinpicture', onLeavePip);
+    };
+  }, []);
+
+  const togglePictureInPicture = async () => {
+    const videoEl = videoRef.current;
+    if (!videoEl || typeof document === 'undefined' || !document.pictureInPictureEnabled) return;
+    try {
+      if (document.pictureInPictureElement === videoEl) {
+        await document.exitPictureInPicture();
+      } else {
+        await videoEl.requestPictureInPicture();
+      }
+    } catch {
+      // Ignore PiP gesture or browser policy rejections cleanly
+    }
+  };
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -247,6 +276,22 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
               </button>
             )}
           </>
+        )}
+
+        {hasVideoTrack && !isLocal && typeof document !== 'undefined' && document.pictureInPictureEnabled && (
+          <button
+            type="button"
+            onClick={togglePictureInPicture}
+            className={`p-1.5 rounded-full backdrop-blur-md border transition cursor-pointer ${
+              isPipActive
+                ? 'bg-sky-400 border-sky-300 text-black'
+                : 'bg-black/70 hover:bg-black/90 border-white/10 text-white'
+            }`}
+            title={isPipActive ? 'Exit Picture-in-Picture' : 'Pop out Picture-in-Picture'}
+            aria-label={isPipActive ? 'Exit Picture-in-Picture' : 'Pop out Picture-in-Picture'}
+          >
+            <PictureInPicture2 className="w-3.5 h-3.5" />
+          </button>
         )}
 
         {onTogglePin && (

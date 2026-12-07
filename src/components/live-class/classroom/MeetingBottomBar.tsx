@@ -31,7 +31,9 @@ import {
   Copy,
   Check,
   Volume2,
+  Download,
 } from 'lucide-react';
+import { exportLectureBundle } from '@/lib/classroom/lectureExport';
 
 const REACTION_OPTIONS: Array<{
   type: ParticipantReaction['type'];
@@ -74,6 +76,10 @@ export const MeetingBottomBar: React.FC = () => {
     toggleFullscreen,
     leaveCall,
     sendReaction,
+    callJoinedAt,
+    chatMessages,
+    activePoll,
+    getAttendanceSnapshot,
     showToast,
   } = useClassroom();
 
@@ -81,6 +87,7 @@ export const MeetingBottomBar: React.FC = () => {
     null | 'mic' | 'cam' | 'reactions' | 'more' | 'info'
   >(null);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [isExportingSummary, setIsExportingSummary] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
 
@@ -147,14 +154,83 @@ export const MeetingBottomBar: React.FC = () => {
   ).length;
 
   const handleCopyJoiningLink = async () => {
+    const shareUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomCode)}/live/session_main`;
     try {
-      const shareUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomCode)}/live/session_main`;
-      await navigator.clipboard.writeText(shareUrl);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        throw new Error('Clipboard unavailable');
+      }
       setCopiedLink(true);
       showToast('Joining link copied to clipboard');
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = shareUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          setCopiedLink(true);
+          showToast('Joining link copied to clipboard');
+          setTimeout(() => setCopiedLink(false), 2000);
+          return;
+        }
+      } catch {
+        // Ignore fallback failure
+      }
       showToast('Failed to copy joining link');
+    }
+  };
+
+  const handleQuickExportBeforeLeave = async () => {
+    setIsExportingSummary(true);
+    try {
+      let codeFiles: any[] = [];
+      let whiteboardPages: any[] = [];
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          const rawCode = window.localStorage.getItem(`cortex_codestudio_export_${roomCode}`);
+          if (rawCode) {
+            const parsed = JSON.parse(rawCode);
+            if (Array.isArray(parsed)) codeFiles = parsed;
+          }
+        } catch {}
+        try {
+          const rawWb = window.localStorage.getItem(`cortex_whiteboard_export_${roomCode}`);
+          if (rawWb) {
+            const parsedWb = JSON.parse(rawWb);
+            if (Array.isArray(parsedWb)) whiteboardPages = parsedWb;
+          }
+        } catch {}
+      }
+      await exportLectureBundle({
+        session,
+        participants,
+        codeFiles,
+        whiteboardPages,
+        chatMessages: chatMessages.map((m) => ({
+          sender: m.senderName,
+          text: m.text,
+          timestamp: m.timestamp,
+        })),
+        attendanceRecords: getAttendanceSnapshot(),
+        activePoll: activePoll
+          ? {
+              question: activePoll.question,
+              options: activePoll.options.map((o) => ({ label: o.label, voterIds: o.voterIds })),
+            }
+          : null,
+      });
+      showToast('Lecture bundle & attendance exported');
+    } catch {
+      showToast('Failed to export lecture bundle');
+    } finally {
+      setIsExportingSummary(false);
     }
   };
 
@@ -625,10 +701,60 @@ export const MeetingBottomBar: React.FC = () => {
                   : 'You will exit the call. Your Code Studio and Whiteboard work stays saved locally.'}
               </p>
             </div>
+
+            {/* Session Summary Telemetry */}
+            <div className="grid grid-cols-3 gap-2 rounded-xl bg-white/[0.03] border border-white/[0.07] p-2.5 text-center">
+              <div>
+                <div className="text-xs font-semibold text-white tabular-nums">
+                  {Math.max(1, Math.round((Date.now() - (callJoinedAt || Date.now())) / 60000))}m
+                </div>
+                <div className="text-[10px] text-zinc-500">Duration</div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-white tabular-nums">
+                  {Math.max(activeCount, getAttendanceSnapshot().length)}
+                </div>
+                <div className="text-[10px] text-zinc-500">Attendees</div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-white tabular-nums">
+                  {chatMessages.length}
+                </div>
+                <div className="text-[10px] text-zinc-500">Messages</div>
+              </div>
+            </div>
+
+            {recorder.isRecording && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/25 px-3 py-2 text-[11px] text-red-200">
+                Active recording ({recorder.formattedDuration}) will be saved automatically before exiting.
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleQuickExportBeforeLeave}
+              disabled={isExportingSummary}
+              className="w-full py-2 px-3 rounded-xl bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 text-amber-200 text-xs font-medium inline-flex items-center justify-center space-x-2 transition cursor-pointer disabled:opacity-50"
+            >
+              {isExportingSummary ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {userRole === 'teacher'
+                  ? 'Export Lecture Notes & Attendance (.zip)'
+                  : 'Save My Lecture Notes (.zip)'}
+              </span>
+            </button>
+
             <div className="flex flex-col space-y-2 pt-1">
               <button
                 type="button"
                 onClick={async () => {
+                  if (recorder.isRecording) {
+                    recorder.stopRecording();
+                  }
                   setShowLeaveConfirm(false);
                   await leaveCall(false);
                   router.push(classroomId ? `/classroom?classroomId=${encodeURIComponent(classroomId)}` : '/classroom');
@@ -642,6 +768,9 @@ export const MeetingBottomBar: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
+                    if (recorder.isRecording) {
+                      recorder.stopRecording();
+                    }
                     setShowLeaveConfirm(false);
                     await leaveCall(true);
                     router.push(classroomId ? `/classroom?classroomId=${encodeURIComponent(classroomId)}` : '/classroom');
