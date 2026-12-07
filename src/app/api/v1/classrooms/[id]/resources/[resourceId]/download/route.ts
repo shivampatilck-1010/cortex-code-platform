@@ -17,12 +17,15 @@ export async function GET(
 
     const searchParams = req.nextUrl.searchParams;
     const key = searchParams.get('key');
-    if (!key || key.includes('..')) {
+    if (!key || key.includes('..') || key.includes('\\')) {
       return NextResponse.json({ error: 'Invalid object key' }, { status: 400 });
     }
 
     // Verify the key belongs to this classroom to prevent path traversal across buckets
-    if (!key.startsWith(`classrooms/${id}/resources/${resourceId}/`)) {
+    if (
+      !key.startsWith(`classrooms/${id}/resources/${resourceId}/`) &&
+      !key.startsWith(`classrooms/${id.toUpperCase()}/resources/${resourceId}/`)
+    ) {
        return NextResponse.json({ error: 'Access denied to this resource key' }, { status: 403 });
     }
 

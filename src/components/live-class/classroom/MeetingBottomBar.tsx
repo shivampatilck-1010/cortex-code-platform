@@ -98,6 +98,13 @@ export const MeetingBottomBar: React.FC = () => {
   const [isExportingSummary, setIsExportingSummary] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   const recorder = useLectureRecorder({
     roomId: session.id || session.courseCode || 'class',
@@ -167,7 +174,8 @@ export const MeetingBottomBar: React.FC = () => {
     if (ok) {
       setCopiedLink(true);
       showToast('Joining link copied to clipboard');
-      setTimeout(() => setCopiedLink(false), 2000);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
     } else {
       showToast('Failed to copy joining link');
     }

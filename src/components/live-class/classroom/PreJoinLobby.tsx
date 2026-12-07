@@ -44,7 +44,14 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
   } = useClassroom();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -65,7 +72,8 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
     if (ok) {
       setCopiedLink(true);
       showToast('Meeting link copied to clipboard');
-      setTimeout(() => setCopiedLink(false), 2200);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedLink(false), 2200);
     } else {
       showToast('Unable to copy link automatically');
     }

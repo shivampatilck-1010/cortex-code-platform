@@ -50,7 +50,7 @@ export async function POST(
       httpMetadata: { contentType: file.type }
     });
 
-    const url = `/api/v1/classrooms/${id}/resources/${resourceId}/download?key=${encodeURIComponent(objectKey)}`;
+    const url = `/api/v1/classrooms/${encodeURIComponent(id)}/resources/${encodeURIComponent(resourceId)}/download?key=${encodeURIComponent(objectKey)}`;
 
     const resource: ClassroomResource = {
       id: resourceId,

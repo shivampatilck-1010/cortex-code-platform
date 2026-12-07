@@ -757,7 +757,10 @@ export async function verifyAndConsumeSebLaunchToken(
   if (expectedContext.assessmentType && claims.assessmentType !== expectedContext.assessmentType) {
     return { valid: false, reason: 'Launch token assessment type mismatch' };
   }
-  if (expectedContext.classroomId && claims.classroomId !== expectedContext.classroomId) {
+  if (
+    expectedContext.classroomId &&
+    claims.classroomId.toUpperCase().trim() !== expectedContext.classroomId.toUpperCase().trim()
+  ) {
     return { valid: false, reason: 'Launch token classroom mismatch' };
   }
 

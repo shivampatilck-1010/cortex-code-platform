@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
 import { ParticipantVideoTile } from './ParticipantVideoTile';
 import { Participant } from '@/types/classroom';
@@ -53,6 +53,13 @@ export const MeetingStageModule: React.FC = () => {
   const [viewMode, setViewMode] = useState<'auto' | 'grid' | 'spotlight'>('auto');
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   const safeParticipants = Array.isArray(participants) ? participants : [];
 
@@ -154,7 +161,8 @@ export const MeetingStageModule: React.FC = () => {
     if (ok) {
       setCopiedLink(true);
       showToast('Joining link copied to clipboard');
-      setTimeout(() => setCopiedLink(false), 2000);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedLink(false), 2000);
     } else {
       showToast('Failed to copy link');
     }

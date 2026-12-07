@@ -23,6 +23,16 @@ import { escapeCsvCell, buildCsvContent } from '../src/lib/classroom/csv';
 import { sanitizeAnnouncementAttachments } from '../src/lib/classroom/announcements';
 import { ClassroomAuth } from '../src/lib/classroom/auth';
 import { sanitizeExamForStudent } from '../src/lib/classroom/exam-sanitizer';
+import { computeActiveExamRoute } from '../src/lib/classroom/exam-branching';
+import {
+  hashQuitPassword,
+  buildSebConfigDictionary,
+  serializeSebConfigPlist,
+  parseSebPlistXml,
+  createSebLaunchToken,
+  verifyAndConsumeSebLaunchToken,
+} from '../src/lib/classroom/seb-security';
+import { realtimeCoordinator } from '../src/lib/classroom/realtime';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -719,7 +729,206 @@ async function runTests() {
     console.log('  [PASS] 14. Exam sanitizer SEB secret redaction, hidden test cases & deterministic shuffle verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (14/14).');
+  // 15. Exam Conditional Branching Route & Effective Total Marks
+  {
+    const exam: any = {
+      id: 'ex_branch_1',
+      sections: [
+        { id: 'sec_a', title: 'Core', sortOrder: 0, isMandatory: true },
+        { id: 'sec_b', title: 'Advanced Track', sortOrder: 1, isMandatory: false },
+      ],
+      questions: [
+        { id: 'q_a', sectionId: 'sec_a', questionType: 'mcq_single', sortOrder: 0, points: 5 },
+        { id: 'q_b', sectionId: 'sec_b', questionType: 'mcq_single', sortOrder: 1, points: 10 },
+      ],
+    };
+    const rules: any[] = [
+      {
+        id: 'rule_1',
+        sourceQuestionId: 'q_a',
+        conditionOperator: 'selected_option',
+        conditionValue: 'opt_adv',
+        destinationType: 'section',
+        destinationId: 'sec_b',
+        defaultDestinationType: 'end',
+        priority: 1,
+      },
+    ];
+
+    const advRoute = computeActiveExamRoute({
+      exam,
+      rules,
+      responses: { q_a: { selectedOptionId: 'opt_adv' } },
+    });
+    assert.deepStrictEqual(advRoute.activeSectionIds, ['sec_a', 'sec_b']);
+    assert.deepStrictEqual(advRoute.activeQuestionIds, ['q_a', 'q_b']);
+    assert.strictEqual(advRoute.effectiveTotalMarks, 15);
+
+    const endRoute = computeActiveExamRoute({
+      exam,
+      rules,
+      responses: { q_a: { selectedOptionId: 'opt_basic' } },
+    });
+    assert.deepStrictEqual(endRoute.activeSectionIds, ['sec_a']);
+    assert.deepStrictEqual(endRoute.activeQuestionIds, ['q_a']);
+    assert.strictEqual(endRoute.effectiveTotalMarks, 5, 'Skipped elective branch must not inflate effectiveTotalMarks');
+    console.log('  [PASS] 15. Conditional exam branching route & weighted marks verified');
+  }
+
+  // 16. SEB Quit Hash, XML Plist Roundtrip & Single-Use Launch Token Replay Defense
+  {
+    assert.strictEqual(hashQuitPassword('  quitPass! '), hashQuitPassword('quitPass!'));
+    const dict = buildSebConfigDictionary({
+      startUrl: 'https://cortex.test/classroom/CS101?foo=1&bar=2',
+      quitUrl: 'https://cortex.test/classroom/CS101',
+      sebQuitPassword: 'quit<Pass>&1',
+      browserExamKey: 'bek_hex_123',
+      allowReload: false,
+    });
+    const xml = serializeSebConfigPlist(dict);
+    const parsed = parseSebPlistXml(xml);
+    assert.strictEqual(parsed.startURL, 'https://cortex.test/classroom/CS101?foo=1&bar=2');
+    assert.strictEqual(parsed.allowQuit, true);
+    assert.strictEqual(parsed.allowReload, false);
+
+    const tok = createSebLaunchToken({
+      userId: 'stu_1',
+      assessmentId: 'ex_1',
+      assessmentType: 'exam',
+      classroomId: 'CS101',
+      durationMinutes: 60,
+    });
+    const firstUse = await verifyAndConsumeSebLaunchToken(tok, {
+      userId: 'stu_1',
+      assessmentId: 'ex_1',
+      assessmentType: 'exam',
+      classroomId: 'cs101',
+    });
+    assert.strictEqual(firstUse.valid, true, 'First token consumption with normalized classroomId must succeed');
+
+    const replayUse = await verifyAndConsumeSebLaunchToken(tok, {
+      userId: 'stu_1',
+      assessmentId: 'ex_1',
+      assessmentType: 'exam',
+      classroomId: 'CS101',
+    });
+    assert.strictEqual(replayUse.valid, false, 'Single-use SEB launch token replay must be rejected');
+
+    const tampered = `${tok.slice(0, -4)}XXXX`;
+    const tamperedUse = await verifyAndConsumeSebLaunchToken(tampered, { userId: 'stu_1' });
+    assert.strictEqual(tamperedUse.valid, false, 'Tampered SEB launch token signature must be rejected');
+    console.log('  [PASS] 16. SEB quit password hash, plist XML roundtrip & replay defense verified');
+  }
+
+  // 17. RealtimeCoordinator Deduplication, RBAC Enforcement & DM Privacy Filtering
+  {
+    const room = `TEST_RT_${Date.now()}`;
+    const teacherMsgs: string[] = [];
+    const stuAMsgs: string[] = [];
+    const stuBMsgs: string[] = [];
+
+    const unsubTeacher = await realtimeCoordinator.registerWsClient(room, {
+      id: 'ws_t',
+      userId: 'teacher_1',
+      userName: 'Prof',
+      role: 'teacher',
+      classroomId: room,
+      isAlive: true,
+      lastActive: Date.now(),
+      send: (raw) => teacherMsgs.push(raw),
+    });
+    const unsubStuA = await realtimeCoordinator.registerWsClient(room, {
+      id: 'ws_a',
+      userId: 'student_a',
+      userName: 'Alice',
+      role: 'student',
+      classroomId: room,
+      isAlive: true,
+      lastActive: Date.now(),
+      send: (raw) => stuAMsgs.push(raw),
+    });
+    const unsubStuB = await realtimeCoordinator.registerWsClient(room, {
+      id: 'ws_b',
+      userId: 'student_b',
+      userName: 'Bob',
+      role: 'student',
+      classroomId: room,
+      isAlive: true,
+      lastActive: Date.now(),
+      send: (raw) => stuBMsgs.push(raw),
+    });
+
+    try {
+      const blocked = await realtimeCoordinator.handleIncomingClientEvent(
+        room,
+        { id: `evt_blk_${Date.now()}`, type: 'announcement.created', payload: { text: 'Spoof' } },
+        { id: 'student_a', name: 'Alice', role: 'student' }
+      );
+      assert.strictEqual(blocked, null, 'Student must not emit teacher-only announcement.created event');
+
+      const evtId = `evt_dm_${Date.now()}`;
+      const sent = await realtimeCoordinator.handleIncomingClientEvent(
+        room,
+        {
+          id: evtId,
+          type: 'message.created',
+          payload: {
+            message: {
+              id: 'msg_1',
+              senderId: 'spoofed_teacher',
+              senderName: 'FakeProf',
+              senderRole: 'teacher',
+              recipientType: 'direct',
+              recipientId: 'student_a',
+              text: 'Private help question',
+            },
+          },
+        },
+        { id: 'student_b', name: 'Bob', role: 'student' }
+      );
+      assert.ok(sent, 'Valid student message must broadcast');
+      assert.strictEqual(sent!.payload.message.senderId, 'student_b', 'Actor identity must overwrite spoofed senderId');
+      assert.strictEqual(sent!.payload.message.senderRole, 'student');
+
+      const dup = await realtimeCoordinator.handleIncomingClientEvent(
+        room,
+        { id: evtId, type: 'message.created', payload: { message: { text: 'Replay' } } },
+        { id: 'student_b', name: 'Bob', role: 'student' }
+      );
+      assert.strictEqual(dup, null, 'Duplicate event ID must be deduplicated');
+
+      assert.strictEqual(teacherMsgs.length, 1, 'Instructor must receive direct message');
+      assert.strictEqual(stuAMsgs.length, 1, 'Recipient student must receive direct message');
+      assert.strictEqual(stuBMsgs.length, 1, 'Sender student must receive direct message');
+
+      // Now send a DM from teacher to student_a only -> student_b must NOT receive it
+      await realtimeCoordinator.broadcast(
+        room,
+        'message.created',
+        {
+          message: {
+            id: 'msg_2',
+            senderId: 'teacher_1',
+            senderName: 'Prof',
+            senderRole: 'teacher',
+            recipientType: 'direct',
+            recipientId: 'student_a',
+            text: 'Feedback for Alice',
+          },
+        },
+        { id: 'teacher_1', name: 'Prof' }
+      );
+      assert.strictEqual(stuAMsgs.length, 2, 'Target student A must receive teacher DM');
+      assert.strictEqual(stuBMsgs.length, 1, 'Unrelated student B must NOT receive private DM');
+      console.log('  [PASS] 17. RealtimeCoordinator RBAC, identity stamping, deduplication & DM privacy verified');
+    } finally {
+      await unsubTeacher();
+      await unsubStuA();
+      await unsubStuB();
+    }
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (17/17).');
 }
 
 runTests().catch((err) => {
