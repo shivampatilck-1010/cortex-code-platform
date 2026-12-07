@@ -39,6 +39,23 @@ export function ExamPreviewModal({ classroomId, examId, onClose }: ExamPreviewMo
   const questions = exam?.questions || [];
   const currentQ = questions[activeQuestionIndex];
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'ArrowRight' && questions.length > 0) {
+        setActiveQuestionIndex((prev) => Math.min(questions.length - 1, prev + 1));
+      } else if (e.key === 'ArrowLeft' && questions.length > 0) {
+        setActiveQuestionIndex((prev) => Math.max(0, prev - 1));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [questions.length, onClose]);
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 cortex-modal-backdrop"

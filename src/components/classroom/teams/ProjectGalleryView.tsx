@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   Plus, 
@@ -8,8 +8,10 @@ import {
   Palette, 
   ArrowUpDown,
   BookOpen,
-  ExternalLink
+  ExternalLink,
+  Copy,
 } from 'lucide-react';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 import { ProjectCard, GalleryProjectCardData } from './ProjectCard';
 import { ThemeStudioModal } from './ThemeStudioModal';
 import { THEME_PRESETS } from './theme-presets';
@@ -53,6 +55,15 @@ export function ProjectGalleryView({
 
   // Theme Studio Modal State
   const [themeModalCard, setThemeModalCard] = useState<GalleryProjectCardData | null>(null);
+
+  useEffect(() => {
+    if (!selectedCardForDetails) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedCardForDetails(null);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [selectedCardForDetails]);
 
   const isTeacherOrAdmin = currentUserRole === 'teacher' || currentUserRole === 'admin';
   const formationMode = settings?.formationMode || 'teacher_controlled';
@@ -313,14 +324,31 @@ export function ProjectGalleryView({
                     </div>
                   </div>
                   {selectedCardForDetails.repo_url && (
-                    <a
-                      href={selectedCardForDetails.repo_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <div className="flex items-center space-x-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyTextSafely(selectedCardForDetails.repo_url || '');
+                          showToast(ok ? 'Repository URL copied' : 'Failed to copy URL');
+                        }}
+                        className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors cursor-pointer"
+                        title="Copy repository URL"
+                        aria-label="Copy repository URL"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      {/^https?:\/\//i.test(selectedCardForDetails.repo_url.trim()) && (
+                        <a
+                          href={selectedCardForDetails.repo_url.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.06] transition-colors"
+                          title="Open repository"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
