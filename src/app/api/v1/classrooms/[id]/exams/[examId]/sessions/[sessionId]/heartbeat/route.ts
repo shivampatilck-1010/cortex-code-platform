@@ -10,10 +10,14 @@ export async function POST(
     const { id, examId, sessionId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const exam = await classroomDb.getExam(examId);
     if (!exam || exam.classroomId !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
@@ -31,7 +35,9 @@ export async function POST(
     }
 
     const now = Date.now();
-    const remainingSeconds = Math.max(0, Math.floor((session.expiresAt - now) / 1000));
+    const remainingSeconds = Number.isFinite(session.expiresAt)
+      ? Math.max(0, Math.floor((session.expiresAt - now) / 1000))
+      : 0;
 
     // Update heartbeat timestamp on session with direct optimized write
     await classroomDb.touchSessionHeartbeat(sessionId, now);

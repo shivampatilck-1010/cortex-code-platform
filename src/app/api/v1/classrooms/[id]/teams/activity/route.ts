@@ -20,7 +20,8 @@ export async function GET(
 
     const { searchParams } = new URL(req.url);
     const teamId = searchParams.get('teamId') || undefined;
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50', 10)));
+    const parsedLimit = parseInt(searchParams.get('limit') || '50', 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(100, Math.max(1, parsedLimit)) : 50;
 
     const activities = await classroomDb.listProjectActivity(cid, teamId, limit);
     return NextResponse.json({ success: true, activities, activity: activities });

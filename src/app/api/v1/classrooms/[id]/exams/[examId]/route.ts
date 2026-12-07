@@ -13,11 +13,17 @@ export async function GET(
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const isTeacher =
+      auth.context?.isAdmin ||
+      auth.context?.isTeacher ||
       user.role === 'admin' ||
       auth.context?.membership?.role === 'teacher' ||
       (await classroomDb.getClassroom(id))?.teacherId === user.id;

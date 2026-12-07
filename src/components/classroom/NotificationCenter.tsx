@@ -190,9 +190,18 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
             return (
               <div
                 key={notif.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => {
                   if (isUnread) onMarkRead(notif.id);
                   if (onSelectNotification) onSelectNotification(notif);
+                }}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    if (isUnread) onMarkRead(notif.id);
+                    if (onSelectNotification) onSelectNotification(notif);
+                  }
                 }}
                 className={`px-4 py-3 flex items-start gap-3 transition-colors cursor-pointer group ${
                   isUnread

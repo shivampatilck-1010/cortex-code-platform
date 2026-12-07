@@ -14,11 +14,15 @@ export async function POST(
 ) {
   try {
     const { id, asgId } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
     const auth = await ClassroomAuth.verifyAccess(req, id);
 
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
+    }
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
     if (auth.context?.membership?.role !== 'student' && user.role !== 'student') {
       return NextResponse.json({ error: 'Only students can submit assignment work.' }, { status: 403 });
@@ -104,10 +108,18 @@ export async function POST(
 
     const now = Date.now();
 
-    // Rate Limiting (prune stale entries opportunistically to prevent unbounded growth)
+    // Rate Limiting (prune stale and capped entries opportunistically to prevent unbounded growth)
     if (rateLimits.size > 500) {
       for (const [k, ts] of rateLimits.entries()) {
         if (now - ts >= 60_000) rateLimits.delete(k);
+      }
+      if (rateLimits.size > 2000) {
+        const overflow = rateLimits.size - 2000;
+        let removed = 0;
+        for (const k of rateLimits.keys()) {
+          rateLimits.delete(k);
+          if (++removed >= overflow) break;
+        }
       }
     }
     const rateKey = `${id}_${asgId}_${user.id}`;

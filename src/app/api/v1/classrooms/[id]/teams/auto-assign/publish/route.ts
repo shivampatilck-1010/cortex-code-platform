@@ -47,12 +47,15 @@ export async function POST(
       return NextResponse.json({ error: 'Malformed preview token payload.' }, { status: 400 });
     }
 
-    if (previewData.cid !== cid) {
+    if (!previewData || typeof previewData !== 'object' || Array.isArray(previewData) || previewData.cid !== cid) {
       return NextResponse.json({ error: 'Preview token does not match this classroom.' }, { status: 400 });
+    }
+    if (!Array.isArray(previewData.teams)) {
+      return NextResponse.json({ error: 'Malformed preview token teams payload.' }, { status: 400 });
     }
 
     // Token expiry: 1 hour
-    if (Date.now() - previewData.issuedAt > 3600000) {
+    if (typeof previewData.issuedAt !== 'number' || !Number.isFinite(previewData.issuedAt) || Date.now() - previewData.issuedAt > 3600000) {
       return NextResponse.json({ error: 'Preview token expired. Please re-run the auto-assignment preview.' }, { status: 400 });
     }
 
