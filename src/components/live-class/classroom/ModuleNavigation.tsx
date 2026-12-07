@@ -60,8 +60,11 @@ const MODULES: ModuleConfig[] = [
 ];
 
 export const ModuleNavigation: React.FC = () => {
-  const { activeModule, setActiveModule, userRole } = useClassroom();
+  const { activeModule, setActiveModule, userRole, participants } = useClassroom();
   const { teacherActivity, followMode, setFollowMode, broadcastTeacherActivity, notifyStudentNavigation } = useFollowTeacher();
+  const studentCount = Array.isArray(participants)
+    ? participants.filter((p) => p.role !== 'teacher').length
+    : 0;
 
   const handleSelectModule = (modId: ClassroomModule) => {
     if (userRole === 'teacher') {
@@ -87,7 +90,9 @@ export const ModuleNavigation: React.FC = () => {
           return (
             <button
               key={mod.id}
+              type="button"
               onClick={() => handleSelectModule(mod.id)}
+              aria-current={isActive ? 'page' : undefined}
               className={`relative flex items-center space-x-2 px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap transition-all ${
                 isActive
                   ? 'bg-[#1D1F27] text-white border border-[#282A36] shadow-sm'
@@ -164,7 +169,9 @@ export const ModuleNavigation: React.FC = () => {
         ) : (
           <div className="flex items-center space-x-2 text-[11px] text-[#A1A1AA]">
             <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-            <span className="font-mono">Broadcasting to 4 students</span>
+            <span className="font-mono">
+              Broadcasting to {studentCount} {studentCount === 1 ? 'student' : 'students'}
+            </span>
           </div>
         )}
       </div>

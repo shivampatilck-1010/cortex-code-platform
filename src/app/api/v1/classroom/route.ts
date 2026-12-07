@@ -19,7 +19,10 @@ function buildUniqueParticipantEmail(name: string, participantId: string, domain
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+    }
     const { action, name, roomId, settings, existingId } = body;
     const authUser = await ClassroomAuth.authenticateRequest(req).catch(() => null);
 
@@ -55,12 +58,12 @@ export async function POST(req: NextRequest) {
 
       await classroomDb.createClassroom({
         id: room.roomId,
-        name: body.classroomName || `${name.trim()}'s Interactive Classroom`,
-        subject: body.subject || 'Computer Science & Algorithms',
-        description: body.description || 'Interactive collaborative coding lab with automated testing and live dual-workspace monitor.',
-        courseCode: body.courseCode || room.roomId.split('-')[1] || 'CS-LAB',
+        name: typeof body.classroomName === 'string' && body.classroomName.trim() ? body.classroomName.trim() : `${name.trim()}'s Interactive Classroom`,
+        subject: typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim() : 'Computer Science & Algorithms',
+        description: typeof body.description === 'string' && body.description.trim() ? body.description.trim() : 'Interactive collaborative coding lab with automated testing and live dual-workspace monitor.',
+        courseCode: typeof body.courseCode === 'string' && body.courseCode.trim() ? body.courseCode.trim() : (room.roomId.split('-')[1] || 'CS-LAB'),
         academicYear: '2026-2027',
-        section: body.section || 'Sec 01',
+        section: typeof body.section === 'string' && body.section.trim() ? body.section.trim() : 'Sec 01',
         teacherId: creatorId,
         teacherName: existingUser?.name || adminParticipant.name,
         joinCode: room.roomId,

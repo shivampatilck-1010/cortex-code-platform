@@ -211,6 +211,7 @@ export const ClassroomHeader: React.FC = () => {
                 key={id}
                 type="button"
                 onClick={() => handleSelectSurface(id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={
                   isActive
                     ? 'relative flex items-center space-x-1.5 px-3 h-12 whitespace-nowrap shrink-0 text-[13.5px] font-semibold tracking-[-0.01em] text-amber-400 cursor-pointer'

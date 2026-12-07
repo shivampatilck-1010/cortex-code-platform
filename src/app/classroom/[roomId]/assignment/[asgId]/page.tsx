@@ -30,8 +30,9 @@ export default function AssignmentDirectLaunchRedirect({
         }
       }
 
+      if (!rId || !aId) return;
       const search = typeof window !== 'undefined' ? window.location.search : '';
-      router.replace(`/classroom/${rId}/assignments/${aId}/solve${search}`);
+      router.replace(`/classroom/${encodeURIComponent(rId)}/assignments/${encodeURIComponent(aId)}/solve${search}`);
     };
 
     resolveAndRedirect();
