@@ -13,8 +13,10 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  UserMinus
+  UserMinus,
+  Download,
 } from 'lucide-react';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 import { 
   ClassroomTeamSettings, 
   ProjectTeam, 
@@ -400,6 +402,40 @@ export function TeamFormationStudioView({
           >
             <Users className="w-3.5 h-3.5" />
             <span>Auto-Assign</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const headers = ['Team Name', 'Project Title', 'Status', 'Member Name', 'Member Email', 'Team Role', 'Repository URL'];
+              const rows: unknown[][] = [];
+              teams.forEach((team) => {
+                const repo = (team as any).repoUrl || (team as any).repo_url || '';
+                if (!team.members || team.members.length === 0) {
+                  rows.push([team.name, team.projectTitle, team.status, '(Unassigned)', '', '', repo]);
+                } else {
+                  team.members.forEach((m) => {
+                    rows.push([
+                      team.name,
+                      team.projectTitle,
+                      team.status,
+                      m.userName || 'Student',
+                      m.userEmail || '',
+                      m.teamRole || 'member',
+                      repo,
+                    ]);
+                  });
+                }
+              });
+              downloadCsvFile(`teams_${classroomId}.csv`, headers, rows);
+              showToast(`Exported ${teams.length} project teams`);
+            }}
+            disabled={teams.length === 0}
+            className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] disabled:opacity-40 text-zinc-100 text-xs font-medium border border-white/[0.08] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            title="Export project teams roster CSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV</span>
           </button>
 
           <button

@@ -660,6 +660,36 @@ export const MeetingBottomBar: React.FC = () => {
                       </>
                     )}
                   </button>
+
+                  <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5">
+                    <p className="text-[11px] font-medium text-zinc-400">Keyboard shortcuts</p>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-zinc-300">
+                      <span className="flex justify-between">
+                        <span className="text-zinc-500">Mic</span>
+                        <kbd className="font-mono text-zinc-200">Alt+M</kbd>
+                      </span>
+                      <span className="flex justify-between">
+                        <span className="text-zinc-500">Camera</span>
+                        <kbd className="font-mono text-zinc-200">Alt+V</kbd>
+                      </span>
+                      <span className="flex justify-between">
+                        <span className="text-zinc-500">Hand</span>
+                        <kbd className="font-mono text-zinc-200">Alt+H</kbd>
+                      </span>
+                      <span className="flex justify-between">
+                        <span className="text-zinc-500">Chat</span>
+                        <kbd className="font-mono text-zinc-200">Alt+C</kbd>
+                      </span>
+                      <span className="flex justify-between">
+                        <span className="text-zinc-500">Run Code</span>
+                        <kbd className="font-mono text-zinc-200">Ctrl+Enter</kbd>
+                      </span>
+                      <span className="flex justify-between">
+                        <span className="text-zinc-500">Console</span>
+                        <kbd className="font-mono text-zinc-200">Ctrl+`</kbd>
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
