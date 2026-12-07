@@ -59,7 +59,10 @@ export async function POST(
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
 
     const validTypes: ExamQuestionType[] = [
       'mcq_single',
@@ -77,18 +80,25 @@ export async function POST(
       }, { status: 400 });
     }
 
-    const promptText = (body.promptText || '').trim();
+    const promptText = typeof body.promptText === 'string' ? body.promptText.trim() : '';
     if (!promptText) {
       return NextResponse.json({ error: 'Prompt text is required' }, { status: 400 });
     }
 
-    const points = body.points !== undefined ? parseFloat(body.points) : 1.0;
-    if (isNaN(points) || points <= 0) {
-      return NextResponse.json({ error: 'Points must be a positive number' }, { status: 400 });
+    const points = body.points !== undefined ? Number(body.points) : 1.0;
+    if (!Number.isFinite(points) || points <= 0) {
+      return NextResponse.json({ error: 'Points must be a positive finite number' }, { status: 400 });
+    }
+
+    const negativeMarks = body.negativeMarks !== undefined ? Math.abs(Number(body.negativeMarks)) : 0.0;
+    const numericalTolerance = body.numericalTolerance !== undefined ? Math.abs(Number(body.numericalTolerance)) : 0.0;
+    if (!Number.isFinite(negativeMarks) || !Number.isFinite(numericalTolerance)) {
+      return NextResponse.json({ error: 'negativeMarks and numericalTolerance must be finite numbers' }, { status: 400 });
     }
 
     const existingQuestions = await classroomDb.listExamQuestions(examId);
-    const sortOrder = body.sortOrder !== undefined ? parseInt(body.sortOrder, 10) : existingQuestions.length;
+    const parsedSortOrder = body.sortOrder !== undefined ? Number(body.sortOrder) : existingQuestions.length;
+    const sortOrder = Number.isFinite(parsedSortOrder) ? Math.floor(parsedSortOrder) : existingQuestions.length;
 
     const question = await classroomDb.createExamQuestion({
       examId,
@@ -102,8 +112,8 @@ export async function POST(
       initialCode: body.initialCode || null,
       language: body.language || null,
       points,
-      negativeMarks: body.negativeMarks !== undefined ? Math.abs(parseFloat(body.negativeMarks)) : 0.0,
-      numericalTolerance: body.numericalTolerance !== undefined ? Math.abs(parseFloat(body.numericalTolerance)) : 0.0,
+      negativeMarks,
+      numericalTolerance,
       sortOrder,
     });
 

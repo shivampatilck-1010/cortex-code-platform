@@ -42,7 +42,11 @@ export async function PUT(
       return NextResponse.json({ error: 'Forbidden: Only instructors can configure team settings.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const currentSettings = await classroomDb.getTeamSettings(cid);
     const updates: any = {};
 
     // Validate formationMode
@@ -63,17 +67,27 @@ export async function PUT(
       updates.joiningPolicy = body.joiningPolicy;
     }
 
-    // Validate minTeamSize & maxTeamSize
-    const minSize = typeof body.minTeamSize === 'number' ? body.minTeamSize : undefined;
-    const maxSize = typeof body.maxTeamSize === 'number' ? body.maxTeamSize : undefined;
+    // Validate minTeamSize & maxTeamSize against both request values and persisted settings
+    const minSize = body.minTeamSize !== undefined ? Number(body.minTeamSize) : undefined;
+    const maxSize = body.maxTeamSize !== undefined ? Number(body.maxTeamSize) : undefined;
 
     if (minSize !== undefined) {
-      if (minSize < 1) return NextResponse.json({ error: 'Minimum team size must be at least 1' }, { status: 400 });
-      updates.minTeamSize = minSize;
+      if (!Number.isFinite(minSize) || minSize < 1 || minSize > 50) {
+        return NextResponse.json({ error: 'Minimum team size must be between 1 and 50' }, { status: 400 });
+      }
+      updates.minTeamSize = Math.floor(minSize);
     }
     if (maxSize !== undefined) {
-      if (maxSize < (minSize || 1)) return NextResponse.json({ error: 'Maximum team size cannot be smaller than minimum team size' }, { status: 400 });
-      updates.maxTeamSize = maxSize;
+      if (!Number.isFinite(maxSize) || maxSize < 1 || maxSize > 50) {
+        return NextResponse.json({ error: 'Maximum team size must be between 1 and 50' }, { status: 400 });
+      }
+      updates.maxTeamSize = Math.floor(maxSize);
+    }
+
+    const effectiveMin = updates.minTeamSize ?? currentSettings.minTeamSize ?? 1;
+    const effectiveMax = updates.maxTeamSize ?? currentSettings.maxTeamSize ?? 6;
+    if (effectiveMax < effectiveMin) {
+      return NextResponse.json({ error: 'Maximum team size cannot be smaller than minimum team size' }, { status: 400 });
     }
 
     // Validate themePolicy

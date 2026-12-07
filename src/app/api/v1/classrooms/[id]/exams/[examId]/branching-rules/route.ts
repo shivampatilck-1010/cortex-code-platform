@@ -42,10 +42,13 @@ export async function POST(
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
 
     // Validate source question
-    if (!body.sourceQuestionId) {
+    if (!body.sourceQuestionId || typeof body.sourceQuestionId !== 'string') {
       return NextResponse.json({ error: 'sourceQuestionId is required' }, { status: 400 });
     }
     const sourceQ = await classroomDb.getExamQuestion(body.sourceQuestionId);
@@ -108,7 +111,7 @@ export async function POST(
       destinationId: body.destinationId || null,
       defaultDestinationType: defaultDestType,
       defaultDestinationId: body.defaultDestinationId || null,
-      priority: typeof body.priority === 'number' ? body.priority : 0,
+      priority: typeof body.priority === 'number' && Number.isFinite(body.priority) ? body.priority : 0,
     });
 
     // Run cycle validation
