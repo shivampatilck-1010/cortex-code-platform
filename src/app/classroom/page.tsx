@@ -1341,21 +1341,30 @@ export default function ClassroomHubPage() {
   // Handler: Export Analytics CSV
   const handleExportAnalyticsCSV = () => {
     if (!selectedClassroom) return;
-    const headers = ['Student Name', 'Accuracy Percent', 'Total Points', 'Rank'];
-    const rows = leaderboard.map((l) => [
-      '"' + (l.studentName || 'Student').replace(/"/g, '""') + '"',
-      l.accuracy ?? 0,
-      l.points ?? 0,
-      l.rank ?? 0,
-    ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const safeCell = (val: unknown) => {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Student Name', 'Accuracy Percent', 'Total Points', 'Rank'].map(safeCell);
+    const rows = leaderboard.map((l) =>
+      [
+        safeCell(l.studentName || 'Student'),
+        safeCell(l.accuracy ?? 0),
+        safeCell(l.points ?? 0),
+        safeCell(l.rank ?? 0),
+      ].join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `analytics_${selectedClassroom.id}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Handler: Remove Member

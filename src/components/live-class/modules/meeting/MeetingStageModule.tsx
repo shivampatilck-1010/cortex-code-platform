@@ -14,6 +14,7 @@ import {
   Check,
   MonitorUp,
   Hand,
+  Wifi,
 } from 'lucide-react';
 
 export const MeetingStageModule: React.FC = () => {
@@ -43,6 +44,8 @@ export const MeetingStageModule: React.FC = () => {
     pinnedParticipantId,
     setPinnedParticipantId,
     activeReactionByPeer,
+    isDataSaverMode,
+    toggleDataSaverMode,
     showToast,
   } = useClassroom();
 
@@ -144,14 +147,36 @@ export const MeetingStageModule: React.FC = () => {
   const raisedHandCount = allMeetingParticipants.filter((p) => p.isHandRaised).length;
 
   const handleCopyInvite = async () => {
+    const roomCode = classroomId || session.id || 'session';
+    const inviteUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomCode)}/live/session_main`;
     try {
-      const roomCode = classroomId || session.id || 'session';
-      const inviteUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomCode)}/live/session_main`;
-      await navigator.clipboard.writeText(inviteUrl);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(inviteUrl);
+      } else {
+        throw new Error('Clipboard unavailable');
+      }
       setCopiedLink(true);
       showToast('Joining link copied to clipboard');
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = inviteUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          setCopiedLink(true);
+          showToast('Joining link copied to clipboard');
+          setTimeout(() => setCopiedLink(false), 2000);
+          return;
+        }
+      } catch {
+        // Ignore fallback failure
+      }
       showToast('Failed to copy link');
     }
   };
@@ -160,6 +185,18 @@ export const MeetingStageModule: React.FC = () => {
     <div className="flex-1 flex flex-col h-full bg-[#090A0D] p-3 sm:p-4 overflow-hidden select-none relative">
       {/* Compact Top Floating Controls (Zero heavy header bar) */}
       <div className="absolute top-5 right-5 z-20 flex items-center space-x-2">
+        {isDataSaverMode && (
+          <button
+            type="button"
+            onClick={toggleDataSaverMode}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-medium backdrop-blur-md hover:bg-amber-400/25 transition cursor-pointer"
+            title="Click to resume remote cameras"
+          >
+            <Wifi className="w-3.5 h-3.5" />
+            <span>Data Saver</span>
+          </button>
+        )}
+
         {raisedHandCount > 0 && (
           <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-medium backdrop-blur-md">
             <Hand className="w-3.5 h-3.5" />
