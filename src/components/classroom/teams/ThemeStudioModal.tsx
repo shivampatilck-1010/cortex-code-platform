@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Check, Palette } from 'lucide-react';
 import { ThemePresetId } from '@/lib/classroom/models';
 import { THEME_PRESETS, ThemePresetDefinition } from './theme-presets';
@@ -32,6 +32,21 @@ export function ThemeStudioModal({
 }: ThemeStudioModalProps) {
   const [selectedPresetId, setSelectedPresetId] = useState<ThemePresetId>(currentPresetId || 'cortex_signature');
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedPresetId(currentPresetId || 'cortex_signature');
+    }
+  }, [isOpen, currentPresetId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, isSaving, onClose]);
 
   if (!isOpen) return null;
 

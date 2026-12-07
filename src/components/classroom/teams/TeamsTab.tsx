@@ -73,6 +73,17 @@ export function TeamsTab({
   });
   const [isSubmittingCreate, setIsSubmittingCreate] = useState(false);
 
+  useEffect(() => {
+    if (!isCreateTeamModalOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmittingCreate) {
+        setIsCreateTeamModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isCreateTeamModalOpen, isSubmittingCreate]);
+
   // Fetch full data bundle
   const loadData = useCallback(async () => {
     setIsLoading(true);

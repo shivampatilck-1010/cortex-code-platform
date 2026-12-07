@@ -20,6 +20,8 @@ import { evaluateAssignmentCodeWithSandbox } from '../src/components/live-class/
 import { getAuthoritativeIceServers } from '../src/lib/classroom/ice-servers';
 import { copyTextSafely } from '../src/lib/classroom/clipboard';
 import { escapeCsvCell, buildCsvContent } from '../src/lib/classroom/csv';
+import { sanitizeAnnouncementAttachments } from '../src/lib/classroom/announcements';
+import { ClassroomAuth } from '../src/lib/classroom/auth';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -631,7 +633,33 @@ async function runTests() {
     console.log('  [PASS] 12. Shared CSV serialization & formula injection defense verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (12/12).');
+  // 13. Announcement Attachment Sanitization & Internal Token Roundtrip
+  {
+    const sanitized = sanitizeAnnouncementAttachments([
+      { type: 'link', name: 'Bad JS', url: 'javascript:alert(1)' },
+      { type: 'image', name: 'Bad Data', url: 'data:text/html,<script>1</script>' },
+      { type: 'pdf', name: 'Syllabus', url: '/api/v1/classrooms/c1/announcements/attachment?file=syllabus.pdf' },
+      { type: 'link', name: 'Docs', url: 'https://example.com/guide' },
+    ]);
+    assert.strictEqual(sanitized.length, 2, 'Unsafe javascript:/data: attachment URLs must be stripped');
+    assert.strictEqual(sanitized[0].name, 'Syllabus');
+    assert.strictEqual(sanitized[1].url, 'https://example.com/guide');
+
+    const tok = ClassroomAuth.createInternalAuthToken({
+      id: 't_99',
+      name: 'Prof Ada',
+      email: 'ada@example.edu',
+      role: 'teacher',
+      classroomId: 'CS202',
+    });
+    const decoded = ClassroomAuth.verifyInternalAuthToken(tok);
+    assert.strictEqual(decoded?.userId, 't_99');
+    assert.strictEqual(decoded?.role, 'teacher');
+    assert.strictEqual(decoded?.classroomId, 'CS202');
+    console.log('  [PASS] 13. Announcement attachment sanitization & internal auth token verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (13/13).');
 }
 
 runTests().catch((err) => {

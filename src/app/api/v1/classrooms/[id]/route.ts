@@ -44,14 +44,17 @@ export async function PATCH(
       return NextResponse.json({ error: auth.error || 'Only teachers can modify classroom settings.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const existing = await classroomDb.getClassroom(id);
     if (!existing) {
       return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
     }
 
     if (body.action === 'restore') {
-      const restored = classroomDb.restoreClassroom(id);
+      const restored = await classroomDb.restoreClassroom(id);
       if (!restored) {
         return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
       }
@@ -66,15 +69,20 @@ export async function PATCH(
     }
 
     const updates: any = {};
-    if (body.name !== undefined) updates.name = body.name.trim();
-    if (body.subject !== undefined) updates.subject = body.subject.trim();
-    if (body.description !== undefined) updates.description = body.description.trim();
-    if (body.courseCode !== undefined) updates.courseCode = body.courseCode.trim();
-    if (body.academicYear !== undefined) updates.academicYear = body.academicYear.trim();
-    if (body.section !== undefined) updates.section = body.section.trim();
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || !body.name.trim()) {
+        return NextResponse.json({ error: 'Classroom name cannot be empty' }, { status: 400 });
+      }
+      updates.name = body.name.trim();
+    }
+    if (body.subject !== undefined && typeof body.subject === 'string') updates.subject = body.subject.trim();
+    if (body.description !== undefined && typeof body.description === 'string') updates.description = body.description.trim();
+    if (body.courseCode !== undefined && typeof body.courseCode === 'string') updates.courseCode = body.courseCode.trim();
+    if (body.academicYear !== undefined && typeof body.academicYear === 'string') updates.academicYear = body.academicYear.trim();
+    if (body.section !== undefined && typeof body.section === 'string') updates.section = body.section.trim();
     if (body.joinEnabled !== undefined) updates.joinEnabled = Boolean(body.joinEnabled);
 
-    if (body.settings !== undefined) {
+    if (body.settings !== undefined && body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)) {
       updates.settings = {
         ...existing.settings,
         ...body.settings,

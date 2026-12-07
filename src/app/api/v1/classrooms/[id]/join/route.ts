@@ -10,8 +10,10 @@ export async function POST(
   try {
     const { id } = await params;
     const user = await ClassroomAuth.getCurrentUser(req);
-    const body = await req.json().catch(() => ({}));
-    const { joincode } = body;
+    const rawBody = await req.json().catch(() => ({}));
+    const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
+    const rawJoinCode = body.joincode ?? body.joinCode ?? body.code;
+    const joincode = typeof rawJoinCode === 'string' ? rawJoinCode.trim() : '';
 
     let classroom = await classroomDb.getClassroom(id);
     if (!classroom && joincode) {
@@ -30,7 +32,7 @@ export async function POST(
       return NextResponse.json({ error: 'Joining is currently disabled for this classroom by the instructor.' }, { status: 400 });
     }
 
-    if (joincode && (classroom.joincode || '').toUpperCase() !== joincode.toUpperCase().trim()) {
+    if (joincode && (classroom.joincode || '').toUpperCase() !== joincode.toUpperCase()) {
       return NextResponse.json({ error: 'Invalid class code. Please check with your instructor.' }, { status: 400 });
     }
 

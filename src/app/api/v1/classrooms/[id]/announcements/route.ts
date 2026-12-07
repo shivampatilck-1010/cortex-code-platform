@@ -37,10 +37,13 @@ export async function POST(
     }
     const user = auth.context!.user;
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { title, content, isPinned, pinned, attachments } = body;
 
-    if (!title || !title.trim() || !content || !content.trim()) {
+    if (typeof title !== 'string' || !title.trim() || typeof content !== 'string' || !content.trim()) {
       return NextResponse.json({ error: 'Title and content are required' }, { status: 400 });
     }
 

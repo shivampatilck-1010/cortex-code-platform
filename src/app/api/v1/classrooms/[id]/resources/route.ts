@@ -36,19 +36,23 @@ export async function POST(
       return NextResponse.json({ error: auth.error || 'Teacher privileges required to upload resources.' }, { status });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+    }
     const { name, type, url, description, unit } = body;
 
-    if (!name || !url) {
+    if (typeof name !== 'string' || !name.trim() || typeof url !== 'string' || !url.trim()) {
       return NextResponse.json({ error: 'Name and URL are required for resources.' }, { status: 400 });
     }
 
-    const trimmedUrl = String(url).trim();
+    const trimmedUrl = url.trim();
     const lowerUrl = trimmedUrl.toLowerCase();
     if (
       lowerUrl.startsWith('javascript:') ||
       lowerUrl.startsWith('data:') ||
-      lowerUrl.startsWith('vbscript:')
+      lowerUrl.startsWith('vbscript:') ||
+      trimmedUrl.startsWith('//')
     ) {
       return NextResponse.json({ error: 'Disallowed URL scheme for resources.' }, { status: 400 });
     }
@@ -64,9 +68,9 @@ export async function POST(
       uploadedByName: user.name,
       name: name.trim(),
       type: type || 'pdf',
-      url: url.trim(),
-      description: (description || '').trim(),
-      unit: (unit || 'General Resources').trim(),
+      url: trimmedUrl,
+      description: typeof description === 'string' ? description.trim() : '',
+      unit: typeof unit === 'string' && unit.trim() ? unit.trim() : 'General Resources',
       createdAt: Date.now(),
     };
 
