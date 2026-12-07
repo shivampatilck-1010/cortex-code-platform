@@ -17,13 +17,23 @@ export async function GET(
     }
 
     const classroom = await classroomDb.getClassroom(id);
-    const isTeacher = classroom?.teacherId === user.id || auth.context?.membership?.role === 'teacher';
+    const isTeacher =
+      classroom?.teacherId === user.id ||
+      auth.context?.membership?.role === 'teacher' ||
+      Boolean(auth.context?.isTeacher) ||
+      user.role === 'admin';
 
     const assignmentId = req.nextUrl.searchParams.get('assignmentId');
     // Security: verify assignmentId belongs to this classroom (prevents cross-classroom IDOR)
     if (assignmentId) {
       const assignment = await classroomDb.getAssignment(assignmentId);
-      if (!assignment || assignment.classroomId !== id) {
+      const targetClassroomId = classroom?.id || id;
+      if (
+        !assignment ||
+        (assignment.classroomId !== id &&
+          assignment.classroomId !== targetClassroomId &&
+          assignment.classroomId.toUpperCase() !== targetClassroomId.toUpperCase())
+      ) {
         return NextResponse.json({ error: 'Assignment not found in this classroom.' }, { status: 404 });
       }
     }

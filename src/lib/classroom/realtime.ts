@@ -23,6 +23,18 @@ class RealtimeCoordinator {
   private subscribers: Map<string, Set<ClassroomSubscriber>> = new Map();
   private wsClients: Map<string, Set<WsClientSession>> = new Map();
   private processedEventIds: Set<string> = new Set();
+  private static readonly MAX_PROCESSED_EVENT_IDS = 5000;
+
+  private trackProcessedEventId(eventId: string) {
+    if (this.processedEventIds.has(eventId)) return;
+    if (this.processedEventIds.size >= RealtimeCoordinator.MAX_PROCESSED_EVENT_IDS) {
+      const oldest = this.processedEventIds.values().next().value;
+      if (oldest !== undefined) {
+        this.processedEventIds.delete(oldest);
+      }
+    }
+    this.processedEventIds.add(eventId);
+  }
 
   // SSE Subscriptions
   subscribe(classroomId: string, subscriber: ClassroomSubscriber): () => void {
@@ -92,8 +104,8 @@ class RealtimeCoordinator {
       payload,
     };
 
-    // 1. Deduplication cache tracking
-    this.processedEventIds.add(eventId);
+    // 1. Deduplication cache tracking (bounded LRU-style eviction)
+    this.trackProcessedEventId(eventId);
 
     // 2. Persistent storage in DB for ACID guarantees and replay
     await classroomDb.recordEvent(event);
@@ -226,7 +238,7 @@ class RealtimeCoordinator {
     }
 
     if (event.id) {
-      this.processedEventIds.add(event.id);
+      this.trackProcessedEventId(event.id);
     }
     return this.broadcast(norm, eventType, payload, { id: actor.id, name: actor.name }, event.id);
   }

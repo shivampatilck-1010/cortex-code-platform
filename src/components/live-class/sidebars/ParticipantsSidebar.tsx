@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useClassroom, formatInitials } from '@/context/ClassroomContext';
 import {
   X,
@@ -62,6 +62,22 @@ export const ParticipantsSidebar: React.FC = () => {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmRemoveTarget, setConfirmRemoveTarget] = useState<Participant | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const copiedInviteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedInviteTimerRef.current) clearTimeout(copiedInviteTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!confirmRemoveTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmRemoveTarget(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmRemoveTarget]);
 
   if (!isParticipantsOpen) return null;
 
@@ -90,7 +106,8 @@ export const ParticipantsSidebar: React.FC = () => {
     if (ok) {
       setCopiedInvite(true);
       showToast('Invite link copied');
-      setTimeout(() => setCopiedInvite(false), 2000);
+      if (copiedInviteTimerRef.current) clearTimeout(copiedInviteTimerRef.current);
+      copiedInviteTimerRef.current = setTimeout(() => setCopiedInvite(false), 2000);
     } else {
       showToast('Failed to copy link');
     }
@@ -181,8 +198,18 @@ export const ParticipantsSidebar: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter participants..."
-              className="w-full h-8 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/40"
+              className="w-full h-8 pl-8 pr-7 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/40"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="p-0.5 rounded-full text-zinc-500 hover:text-zinc-200 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                aria-label="Clear participant filter"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -357,7 +384,23 @@ export const ParticipantsSidebar: React.FC = () => {
 
       {/* Participant List */}
       <div className="flex-1 overflow-y-auto p-3 divide-y divide-white/[0.05]">
-        {sortedParticipants.map((p) => {
+        {sortedParticipants.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-zinc-500">
+            <Users className="w-6 h-6 text-zinc-700 mb-2" />
+            <p className="text-xs font-medium text-zinc-300">
+              {normalizedSearch ? 'No matching participants' : 'No participants yet'}
+            </p>
+            {normalizedSearch && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="mt-2 text-[11px] text-amber-400 hover:underline cursor-pointer"
+              >
+                Clear filter
+              </button>
+            )}
+          </div>
+        ) : sortedParticipants.map((p) => {
           const isSelf = p.id === currentUserId;
           const isPinned = pinnedParticipantId === p.id;
           return (

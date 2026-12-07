@@ -176,7 +176,10 @@ export async function POST(
 ) {
   try {
     const { roomId } = await params;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     const { action, participantId } = body;
 
     const room = ClassroomRoomManager.getRoom(roomId);

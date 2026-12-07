@@ -234,7 +234,7 @@ export default function SolveAssignmentPage({
 
         // Fetch user's prior submissions for this assignment
         fetch(
-          `/api/v1/classrooms/${roomId}/submissions?assignmentId=${encodeURIComponent(asgId)}`,
+          `/api/v1/classrooms/${encodeURIComponent(roomId)}/submissions?assignmentId=${encodeURIComponent(asgId)}`,
           { credentials: 'include' }
         )
           .then((r) => (r.ok ? r.json() : null))
@@ -301,10 +301,10 @@ export default function SolveAssignmentPage({
     let active = true;
 
     Promise.all([
-      fetch(`/api/v1/classrooms/${roomId}/assignments`, { credentials: 'include' })
+      fetch(`/api/v1/classrooms/${encodeURIComponent(roomId)}/assignments`, { credentials: 'include' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
-      fetch(`/api/v1/classrooms/${roomId}/submissions`, { credentials: 'include' })
+      fetch(`/api/v1/classrooms/${encodeURIComponent(roomId)}/submissions`, { credentials: 'include' })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       loadUserSessionAndPrivateData(false).catch(() => null),

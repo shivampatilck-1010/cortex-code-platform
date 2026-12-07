@@ -36,6 +36,15 @@ export const ChatSidebar: React.FC = () => {
     }
   }, [chatMessages.length, isChatOpen]);
 
+  useEffect(() => {
+    if (!showPollCreator) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPollCreator(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showPollCreator]);
+
   if (!isChatOpen) return null;
 
   const canStudentChat = userRole === 'teacher' || session.permissions.allowStudentChat;
@@ -87,14 +96,14 @@ export const ChatSidebar: React.FC = () => {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const pollOptionsParsed = pollOptionsText.split('\n').map((s) => s.trim()).filter(Boolean);
   const handleLaunchPoll = (e: React.FormEvent) => {
     e.preventDefault();
-    const opts = pollOptionsText.split('\n').map((s) => s.trim()).filter(Boolean);
-    if (!pollQuestion.trim() || opts.length < 2) return;
-    startPoll(pollQuestion, opts);
+    if (!pollQuestion.trim() || pollOptionsParsed.length < 2) return;
+    startPoll(pollQuestion, pollOptionsParsed);
     setShowPollCreator(false);
     setPollQuestion('');
   };
@@ -170,8 +179,18 @@ export const ChatSidebar: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search messages or sender..."
-              className="w-full h-8 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/40"
+              className="w-full h-8 pl-8 pr-7 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/40"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="p-0.5 rounded-full text-zinc-500 hover:text-zinc-200 absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                aria-label="Clear message search"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -262,7 +281,7 @@ export const ChatSidebar: React.FC = () => {
             </button>
             <button
               type="submit"
-              disabled={!pollQuestion.trim()}
+              disabled={!pollQuestion.trim() || pollOptionsParsed.length < 2}
               className="px-3 py-1 rounded-full bg-amber-400 text-black font-semibold text-[11px] hover:bg-amber-300 disabled:opacity-40 cursor-pointer"
             >
               Launch Poll
@@ -335,9 +354,19 @@ export const ChatSidebar: React.FC = () => {
         {filteredMessages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-zinc-500">
             <MessageSquare className="w-7 h-7 text-zinc-700 mb-2" />
-            <p className="text-xs font-medium text-zinc-300">No messages yet</p>
+            <p className="text-xs font-medium text-zinc-300">
+              {normalizedChatSearch
+                ? 'No matching messages'
+                : filter === 'questions'
+                  ? 'No questions yet'
+                  : 'No messages yet'}
+            </p>
             <p className="text-[11px] mt-1">
-              Messages sent here appear live for everyone in this call.
+              {normalizedChatSearch
+                ? 'Try clearing or adjusting your search query.'
+                : filter === 'questions'
+                  ? 'Messages marked as questions or ending in ? appear here sorted by upvotes.'
+                  : 'Messages sent here appear live for everyone in this call.'}
             </p>
           </div>
         ) : (

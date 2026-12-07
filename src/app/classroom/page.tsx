@@ -671,7 +671,9 @@ export default function ClassroomHubPage() {
     if (qAssignmentId) {
       const targetRoom = qClassroomId || selectedClassroom?.id || 'CLS_DEFAULT';
       const tokenQuery = qToken ? `?sebToken=${encodeURIComponent(qToken)}` : '';
-      router.push(`/classroom/${targetRoom}/assignments/${qAssignmentId}/solve${tokenQuery}`);
+      router.push(
+        `/classroom/${encodeURIComponent(targetRoom)}/assignments/${encodeURIComponent(qAssignmentId)}/solve${tokenQuery}`
+      );
       return;
     }
 

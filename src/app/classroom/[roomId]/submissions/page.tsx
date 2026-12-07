@@ -41,9 +41,11 @@ export default function SubmissionsDashboard() {
     fetchSubmissions();
   }, [roomId, router]);
 
+  const q = searchTerm.trim().toLowerCase();
   const filteredSubmissions = submissions.filter(sub => {
-    const matchesSearch = sub.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          sub.assignmentTitle.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = !q ||
+                          (sub.studentName || '').toLowerCase().includes(q) || 
+                          (sub.assignmentTitle || '').toLowerCase().includes(q);
     const matchesStatus = statusFilter === 'all' || 
                           (statusFilter === 'pending' && (!sub.grade || !sub.grade.releasedAt)) ||
                           (statusFilter === 'graded' && sub.grade?.releasedAt) ||
