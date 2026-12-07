@@ -193,7 +193,7 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
                     s.userEmail || '',
                     s.attemptNumber ?? 1,
                     s.status || '',
-                    s.totalScore ?? s.earnedPoints ?? 0,
+                    s.finalScore ?? s.autoScore ?? s.totalScore ?? s.earnedPoints ?? 0,
                     Array.isArray(s.integrityEvents) ? s.integrityEvents.length : 0,
                     s.submittedAt ? new Date(s.submittedAt).toISOString() : '',
                   ]);

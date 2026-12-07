@@ -22,22 +22,33 @@ export async function POST(
       return NextResponse.json({ error: 'Cannot add questions to a published or active examination' }, { status: 400 });
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { bankQuestionId, sectionId, pointsOverride, sortOrder } = body;
 
-    if (!bankQuestionId) {
+    if (typeof bankQuestionId !== 'string' || !bankQuestionId.trim()) {
       return NextResponse.json({ error: 'bankQuestionId is required' }, { status: 400 });
+    }
+    const parsedPoints = pointsOverride !== undefined ? Number(pointsOverride) : undefined;
+    if (parsedPoints !== undefined && (!Number.isFinite(parsedPoints) || parsedPoints <= 0)) {
+      return NextResponse.json({ error: 'pointsOverride must be a positive finite number' }, { status: 400 });
+    }
+    const parsedOrder = sortOrder !== undefined ? Number(sortOrder) : undefined;
+    if (parsedOrder !== undefined && !Number.isFinite(parsedOrder)) {
+      return NextResponse.json({ error: 'sortOrder must be a finite number' }, { status: 400 });
     }
 
     const user = await ClassroomAuth.getCurrentUser(req);
 
     // Immutable snapshot: copies question data completely into exam_questions
     const importedQuestion = await classroomDb.importQuestionBankItemToExam({
-      bankQuestionId,
+      bankQuestionId: bankQuestionId.trim(),
       examId,
       sectionId,
-      pointsOverride,
-      sortOrder,
+      pointsOverride: parsedPoints,
+      sortOrder: parsedOrder !== undefined ? Math.floor(parsedOrder) : undefined,
       teacherId: user.role === 'admin' ? undefined : user.id,
     });
 

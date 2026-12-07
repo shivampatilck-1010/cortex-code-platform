@@ -16,7 +16,11 @@ export async function GET(
     }
 
     const classroom = await classroomDb.getClassroom(id);
-    const isTeacher = auth.context?.membership?.role === 'teacher' || classroom?.teacherId === user.id;
+    const isTeacher =
+      user.role === 'admin' ||
+      Boolean(auth.context?.isTeacher) ||
+      auth.context?.membership?.role === 'teacher' ||
+      classroom?.teacherId === user.id;
 
     // Get all assignments for the classroom to form the columns
     let assignments = await classroomDb.listAssignments(id);
@@ -69,12 +73,14 @@ export async function GET(
         if (studentSubs.length > 0) {
           studentSubs.sort((a, b) => b.version - a.version);
           const latestSub = studentSubs[0];
+          const isReleased = Boolean(latestSub.grade?.releasedAt);
+          const canSeeScore = isTeacher || isReleased;
           scores[asg.id] = {
             submitted: true,
             submissionId: latestSub.id,
-            score: latestSub.score,
-            finalScore: latestSub.grade?.finalScore,
-            isGraded: !!latestSub.grade?.releasedAt,
+            score: canSeeScore ? latestSub.score : null,
+            finalScore: canSeeScore ? latestSub.grade?.finalScore : null,
+            isGraded: isReleased,
             isLate: latestSub.isLate
           };
         } else {

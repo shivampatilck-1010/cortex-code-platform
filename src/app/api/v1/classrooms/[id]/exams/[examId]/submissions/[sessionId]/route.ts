@@ -27,9 +27,14 @@ export async function GET(
     const responses = await classroomDb.listExamResponses(sessionId);
     const integrityEvents = await classroomDb.listExamIntegrityEvents(sessionId);
 
+    const { sebQuitPassword, sebQuitPasswordHash, ...safeExam } = exam as any;
+
     return NextResponse.json({
       session,
-      exam,
+      exam: {
+        ...safeExam,
+        hasQuitPassword: !!exam.hasQuitPassword || !!sebQuitPasswordHash,
+      },
       questions,
       responses,
       integrityEvents,
