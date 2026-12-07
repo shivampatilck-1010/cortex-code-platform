@@ -71,6 +71,22 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   isAnnouncement?: boolean;
+  upvoterIds?: string[];
+}
+
+export interface LivePollOption {
+  id: string;
+  label: string;
+  voterIds: string[];
+}
+
+export interface LivePoll {
+  id: string;
+  question: string;
+  options: LivePollOption[];
+  createdBy: string;
+  createdAt: number;
+  isOpen: boolean;
 }
 
 export type RealtimeEvent =

@@ -8,9 +8,9 @@ export async function DELETE(
 ) {
   try {
     const { id, resourceId } = await params;
-    const auth = await ClassroomAuth.verifyAccess(req, id);
-    if (!auth.authorized || auth.context?.membership?.role !== 'teacher') {
-      return NextResponse.json({ error: 'Only teachers can delete resources' }, { status: 403 });
+    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
+    if (!auth.authorized || !auth.context?.isTeacher) {
+      return NextResponse.json({ error: auth.error || 'Only teachers can delete resources' }, { status: 403 });
     }
 
     // Attempt to delete from R2 as well if possible (but the DB record deletion is primary)

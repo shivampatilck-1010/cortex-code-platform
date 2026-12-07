@@ -13,16 +13,44 @@ import JSZip from 'jszip';
 import { ClassroomSession, Participant } from '@/types/classroom';
 import { CodeFile } from '@/types/codestudio';
 
+export interface AttendanceRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  joinedAt: number;
+  lastSeenAt: number;
+}
+
 export interface LectureExportPayload {
   session: ClassroomSession;
   participants: Participant[];
   codeFiles?: CodeFile[];
   whiteboardPages?: Array<Record<string, unknown>>;
   chatMessages?: Array<{ sender: string; text: string; timestamp: number }>;
+  attendanceRecords?: AttendanceRecord[];
+  activePoll?: {
+    question: string;
+    options: Array<{ label: string; voterIds: string[] }>;
+  } | null;
 }
 
+const escapeCsv = (val: unknown): string => {
+  let s = String(val ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+};
+
 export async function exportLectureBundle(payload: LectureExportPayload): Promise<void> {
-  const { session, participants, codeFiles = [], whiteboardPages = [], chatMessages = [] } = payload;
+  const {
+    session,
+    participants,
+    codeFiles = [],
+    whiteboardPages = [],
+    chatMessages = [],
+    attendanceRecords = [],
+    activePoll = null,
+  } = payload;
   const zip = new JSZip();
 
   const courseCode = session.courseCode || session.id || 'CORTEX';
@@ -67,9 +95,47 @@ export async function exportLectureBundle(payload: LectureExportPayload): Promis
     notesMarkdown += `\n---\n\n`;
   }
 
+  // Concept poll results
+  if (activePoll) {
+    notesMarkdown += `## Live Concept Poll: ${activePoll.question}\n\n`;
+    activePoll.options.forEach((opt) => {
+      notesMarkdown += `- **${opt.label}**: ${opt.voterIds.length} vote(s)\n`;
+    });
+    notesMarkdown += `\n---\n\n`;
+  }
+
   notesMarkdown += `\n*Exported automatically via Cortex Lecture Exporter (100% Client-Side Web Architecture).*\n`;
 
   zip.file('LECTURE_NOTES.md', notesMarkdown);
+
+  // Attendance CSV (real join & duration tracking)
+  const effectiveAttendance: AttendanceRecord[] =
+    attendanceRecords.length > 0
+      ? attendanceRecords
+      : participants.map((p) => ({
+          id: p.id,
+          name: p.name,
+          email: p.email,
+          role: p.role,
+          joinedAt: session.startedAt || Date.now(),
+          lastSeenAt: Date.now(),
+        }));
+  const csvRows = [
+    ['Participant ID', 'Name', 'Email', 'Role', 'Joined At', 'Last Seen', 'Duration (min)'].map(escapeCsv).join(','),
+    ...effectiveAttendance.map((rec) => {
+      const mins = Math.max(1, Math.round((rec.lastSeenAt - rec.joinedAt) / 60000));
+      return [
+        escapeCsv(rec.id),
+        escapeCsv(rec.name),
+        escapeCsv(rec.email),
+        escapeCsv(rec.role),
+        escapeCsv(new Date(rec.joinedAt).toISOString()),
+        escapeCsv(new Date(rec.lastSeenAt).toISOString()),
+        escapeCsv(mins),
+      ].join(',');
+    }),
+  ];
+  zip.file('ATTENDANCE.csv', csvRows.join('\n'));
 
   // 2. Add Code Studio files directory
   if (codeFiles.length > 0) {

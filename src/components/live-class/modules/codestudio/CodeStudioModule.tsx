@@ -594,6 +594,53 @@ export const CodeStudioModule: React.FC = () => {
     return () => clearTimeout(timer);
   }, [teacherMode, isSplitView, studentTab, isFocusMode, isConsoleOpen, terminalHeight]);
 
+  const applyMinimalMonacoEdit = (editor: any, nextContent: string) => {
+    const model = editor?.getModel?.();
+    if (!model) {
+      editor?.setValue?.(nextContent);
+      return;
+    }
+    const oldContent: string = model.getValue();
+    if (oldContent === nextContent) return;
+
+    let prefixLen = 0;
+    const minLen = Math.min(oldContent.length, nextContent.length);
+    while (prefixLen < minLen && oldContent.charCodeAt(prefixLen) === nextContent.charCodeAt(prefixLen)) {
+      prefixLen++;
+    }
+
+    let oldEnd = oldContent.length;
+    let newEnd = nextContent.length;
+    while (
+      oldEnd > prefixLen &&
+      newEnd > prefixLen &&
+      oldContent.charCodeAt(oldEnd - 1) === nextContent.charCodeAt(newEnd - 1)
+    ) {
+      oldEnd--;
+      newEnd--;
+    }
+
+    const startPos = model.getPositionAt(prefixLen);
+    const endPos = model.getPositionAt(oldEnd);
+    const prevSelection = editor.getSelection?.();
+
+    editor.executeEdits('external', [
+      {
+        range: {
+          startLineNumber: startPos.lineNumber,
+          startColumn: startPos.column,
+          endLineNumber: endPos.lineNumber,
+          endColumn: endPos.column,
+        },
+        text: nextContent.slice(prefixLen, newEnd),
+        forceMoveMarkers: true,
+      },
+    ]);
+    if (prevSelection) {
+      editor.setSelection?.(prevSelection);
+    }
+  };
+
   // Synchronize teacher workspace editor on external updates / file switch
   useEffect(() => {
     if (!monacoTeachingRef.current || !isTeacher) return;
@@ -614,20 +661,7 @@ export const CodeStudioModule: React.FC = () => {
       activeTeachingFile.content !== teachingReportedValueRef.current
     ) {
       teachingReportedValueRef.current = activeTeachingFile.content;
-      const model = monacoTeachingRef.current.getModel();
-      const prevSelection = monacoTeachingRef.current.getSelection();
-      if (model) {
-        monacoTeachingRef.current.executeEdits('external', [{
-          range: model.getFullModelRange(),
-          text: activeTeachingFile.content,
-          forceMoveMarkers: true,
-        }]);
-        if (prevSelection) {
-          monacoTeachingRef.current.setSelection(prevSelection);
-        }
-      } else {
-        monacoTeachingRef.current.setValue(activeTeachingFile.content);
-      }
+      applyMinimalMonacoEdit(monacoTeachingRef.current, activeTeachingFile.content);
     }
   }, [teachingActiveFileId, activeTeachingFile?.content, isTeacher]);
 
@@ -651,20 +685,7 @@ export const CodeStudioModule: React.FC = () => {
       activeStudentFile.content !== studentReportedValueRef.current
     ) {
       studentReportedValueRef.current = activeStudentFile.content;
-      const model = monacoStudentRef.current.getModel();
-      const prevSelection = monacoStudentRef.current.getSelection();
-      if (model) {
-        monacoStudentRef.current.executeEdits('external', [{
-          range: model.getFullModelRange(),
-          text: activeStudentFile.content,
-          forceMoveMarkers: true,
-        }]);
-        if (prevSelection) {
-          monacoStudentRef.current.setSelection(prevSelection);
-        }
-      } else {
-        monacoStudentRef.current.setValue(activeStudentFile.content);
-      }
+      applyMinimalMonacoEdit(monacoStudentRef.current, activeStudentFile.content);
     }
   }, [studentActiveFileId, activeStudentFile?.content, isStudent]);
 

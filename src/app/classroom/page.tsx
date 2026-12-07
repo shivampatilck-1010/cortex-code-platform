@@ -305,7 +305,7 @@ export default function ClassroomHubPage() {
   // Assignment Filtering State (LeetCode-style Problem Catalog)
   const [asgSearchQuery, setAsgSearchQuery] = useState('');
   const [asgDifficultyFilter, setAsgDifficultyFilter] = useState<'all' | 'easy' | 'medium' | 'hard'>('all');
-  const [asgStatusFilter, setAsgStatusFilter] = useState<'all' | 'solved' | 'unsolved'>('all');
+  const [asgStatusFilter, setAsgStatusFilter] = useState<'all' | 'upcoming' | 'solved' | 'unsolved'>('all');
 
   // Classroom Archive Confirmation
   const [isConfirmArchiveOpen, setIsConfirmArchiveOpen] = useState(false);
@@ -999,6 +999,7 @@ export default function ClassroomHubPage() {
     if (!selectedClassroom?.id || !currentUserId || connectionState === 'CONNECTED') return;
 
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/messages`, {
           headers: getAuthHeaders(),
@@ -1014,7 +1015,7 @@ export default function ClassroomHubPage() {
           });
         }
       } catch {}
-    }, 5000);
+    }, 2500);
 
     return () => clearInterval(interval);
   }, [selectedClassroom?.id, currentUserId, connectionState]);
@@ -1535,7 +1536,9 @@ export default function ClassroomHubPage() {
 
   // Copy helpers
   const handleCopyJoinCode = (code: string) => {
-    navigator.clipboard.writeText(code);
+    try {
+      navigator.clipboard?.writeText(code)?.catch(() => {});
+    } catch {}
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
     showToast(`Copied code: ${code}`);
@@ -1544,7 +1547,9 @@ export default function ClassroomHubPage() {
   const handleCopyInviteLink = () => {
     if (!selectedClassroom) return;
     const url = typeof window !== 'undefined' ? `${window.location.origin}/classroom?join=${selectedClassroom.joincode}` : '';
-    navigator.clipboard.writeText(url);
+    try {
+      navigator.clipboard?.writeText(url)?.catch(() => {});
+    } catch {}
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
     showToast('Copied classroom invite link to clipboard');
@@ -1614,6 +1619,7 @@ export default function ClassroomHubPage() {
       if (asgStatusFilter !== 'all') {
         const mySub = submissions.find((s) => s.assignmentId === asg.id && s.studentId === currentUserId);
         const isSolved = mySub && (mySub.score >= 70 || mySub.status === 'completed');
+        if (asgStatusFilter === 'upcoming' && (!asg.dueAt || asg.dueAt <= Date.now())) return false;
         if (asgStatusFilter === 'solved' && !isSolved) return false;
         if (asgStatusFilter === 'unsolved' && isSolved) return false;
       }
@@ -2705,7 +2711,7 @@ export default function ClassroomHubPage() {
                     ))}
                     {currentUserRole === 'student' && (
                       <div className="border-l border-zinc-800 pl-2 ml-1 flex space-x-1">
-                        {(['all', 'solved', 'unsolved'] as const).map((st) => (
+                        {(['all', 'upcoming', 'solved', 'unsolved'] as const).map((st) => (
                           <button
                             key={st}
                             onClick={() => setAsgStatusFilter(st)}

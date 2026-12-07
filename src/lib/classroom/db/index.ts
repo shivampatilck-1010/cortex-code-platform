@@ -1938,6 +1938,13 @@ class ClassroomDatabase {
     return rows.map((r) => this.mapAssignment(r));
   }
 
+  async deleteAssignment(id: string): Promise<boolean> {
+    const db = await this.getDb();
+    if (!db) return false;
+    await db.prepare('DELETE FROM assignments WHERE id = ?').run(id);
+    return true;
+  }
+
   private mapAssignment(row: any): Assignment {
     let brandingTheme: AssessmentBrandingTheme | undefined = undefined;
     if (row.branding_theme_json) {

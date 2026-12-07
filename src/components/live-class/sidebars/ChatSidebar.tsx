@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useClassroom, formatInitials } from '@/context/ClassroomContext';
-import { X, Send, HelpCircle, MessageSquare, Lock, Unlock } from 'lucide-react';
+import { X, Send, HelpCircle, MessageSquare, Lock, Unlock, BarChart2, ThumbsUp, Check } from 'lucide-react';
 
 export const ChatSidebar: React.FC = () => {
   const {
@@ -13,12 +13,20 @@ export const ChatSidebar: React.FC = () => {
     currentUserId,
     chatMessages,
     sendChatMessage,
+    upvoteQuestion,
+    activePoll,
+    startPoll,
+    votePoll,
+    closePoll,
     toggleStudentChatLock,
   } = useClassroom();
 
   const [inputText, setInputText] = useState('');
   const [filter, setFilter] = useState<'all' | 'questions'>('all');
   const [isQuestionMode, setIsQuestionMode] = useState(false);
+  const [showPollCreator, setShowPollCreator] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptionsText, setPollOptionsText] = useState('Got it!\nNeed one more example\nStuck - please review');
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -39,12 +47,33 @@ export const ChatSidebar: React.FC = () => {
     setIsQuestionMode(false);
   };
 
-  const filteredMessages = chatMessages.filter((m) => {
-    if (filter === 'questions') {
-      return m.text.includes('?') || m.text.startsWith('[Q]') || m.text.startsWith('[QUESTION]');
-    }
-    return true;
-  });
+  const filteredMessages = chatMessages
+    .filter((m) => {
+      if (filter === 'questions') {
+        return m.text.includes('?') || m.text.startsWith('[Q]') || m.text.startsWith('[QUESTION]');
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (filter === 'questions') {
+        const diff = (b.upvoterIds?.length ?? 0) - (a.upvoterIds?.length ?? 0);
+        if (diff !== 0) return diff;
+      }
+      return a.timestamp - b.timestamp;
+    });
+
+  const handleLaunchPoll = (e: React.FormEvent) => {
+    e.preventDefault();
+    const opts = pollOptionsText.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!pollQuestion.trim() || opts.length < 2) return;
+    startPoll(pollQuestion, opts);
+    setShowPollCreator(false);
+    setPollQuestion('');
+  };
+
+  const totalPollVotes = activePoll
+    ? activePoll.options.reduce((acc, o) => acc + o.voterIds.length, 0)
+    : 0;
 
   return (
     <aside
@@ -118,7 +147,134 @@ export const ChatSidebar: React.FC = () => {
           <HelpCircle className="w-3 h-3" />
           <span>Questions</span>
         </button>
+        {userRole === 'teacher' && (
+          <button
+            type="button"
+            onClick={() => setShowPollCreator((v) => !v)}
+            className={`ml-auto inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
+              showPollCreator
+                ? 'bg-amber-400/20 text-amber-300 border border-amber-400/35'
+                : 'text-zinc-400 hover:text-amber-300 hover:bg-white/[0.06]'
+            }`}
+            title="Launch live concept poll"
+          >
+            <BarChart2 className="w-3 h-3" />
+            <span>Poll</span>
+          </button>
+        )}
       </div>
+
+      {/* Instructor Quick Poll Creator */}
+      {userRole === 'teacher' && showPollCreator && (
+        <form onSubmit={handleLaunchPoll} className="p-3 border-b border-white/[0.08] bg-[#141519] space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-amber-300">Launch Live Concept Poll</span>
+            <button
+              type="button"
+              onClick={() => {
+                startPoll('How well do you follow the current concept?', [
+                  'Got it!',
+                  'Need one more example',
+                  'Stuck - please review',
+                ]);
+                setShowPollCreator(false);
+              }}
+              className="text-[10px] px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 hover:bg-amber-400/25 transition cursor-pointer"
+            >
+              1-Click Pulse
+            </button>
+          </div>
+          <input
+            type="text"
+            value={pollQuestion}
+            onChange={(e) => setPollQuestion(e.target.value)}
+            placeholder="Ask a quick question..."
+            className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/60"
+          />
+          <textarea
+            rows={3}
+            value={pollOptionsText}
+            onChange={(e) => setPollOptionsText(e.target.value)}
+            placeholder="One option per line..."
+            className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/60 resize-none"
+          />
+          <div className="flex justify-end space-x-2">
+            <button
+              type="button"
+              onClick={() => setShowPollCreator(false)}
+              className="px-2.5 py-1 text-[11px] text-zinc-400 hover:text-white cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!pollQuestion.trim()}
+              className="px-3 py-1 rounded-full bg-amber-400 text-black font-semibold text-[11px] hover:bg-amber-300 disabled:opacity-40 cursor-pointer"
+            >
+              Launch Poll
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Active Live Poll Card */}
+      {activePoll && (
+        <div className="p-3 border-b border-white/[0.08] bg-[#121318] space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center space-x-1.5 text-[11px]">
+              <BarChart2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="font-semibold text-white">{activePoll.question}</span>
+            </div>
+            {userRole === 'teacher' && activePoll.isOpen && (
+              <button
+                type="button"
+                onClick={() => closePoll(activePoll.id)}
+                className="text-[10px] px-2 py-0.5 rounded bg-red-500/15 text-red-300 hover:bg-red-500/25 shrink-0 cursor-pointer"
+              >
+                End
+              </button>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            {activePoll.options.map((opt) => {
+              const count = opt.voterIds.length;
+              const pct = totalPollVotes > 0 ? Math.round((count / totalPollVotes) * 100) : 0;
+              const votedByMe = opt.voterIds.includes(currentUserId);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={!activePoll.isOpen}
+                  onClick={() => votePoll(activePoll.id, opt.id)}
+                  className={`relative w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] overflow-hidden transition cursor-pointer disabled:cursor-default ${
+                    votedByMe
+                      ? 'border-amber-400/50 bg-amber-400/10 text-white'
+                      : 'border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:border-white/[0.2]'
+                  }`}
+                >
+                  <div
+                    className="absolute inset-y-0 left-0 bg-amber-400/15 transition-all duration-300"
+                    style={{ width: `${pct}%` }}
+                  />
+                  <div className="relative flex items-center justify-between">
+                    <span className="flex items-center space-x-1.5">
+                      {votedByMe && <Check className="w-3 h-3 text-amber-400" />}
+                      <span>{opt.label}</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-zinc-400">
+                      {count} ({pct}%)
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-zinc-500">
+            <span>{totalPollVotes} response{totalPollVotes === 1 ? '' : 's'}</span>
+            <span>{activePoll.isOpen ? 'Live now' : 'Poll closed'}</span>
+          </div>
+        </div>
+      )}
 
       {/* Message Feed */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3 select-text">
@@ -161,9 +317,24 @@ export const ChatSidebar: React.FC = () => {
                     })}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-200 leading-relaxed break-words pl-6.5 bg-white/[0.03] rounded-xl px-3 py-2 border border-white/[0.05]">
-                  {cleanText}
-                </p>
+                <div className="text-xs text-zinc-200 leading-relaxed break-words pl-6.5 bg-white/[0.03] rounded-xl px-3 py-2 border border-white/[0.05] flex items-start justify-between gap-2">
+                  <p className="flex-1 min-w-0">{cleanText}</p>
+                  {isQuestion && (
+                    <button
+                      type="button"
+                      onClick={() => upvoteQuestion(msg.id)}
+                      className={`shrink-0 inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full text-[10px] border transition cursor-pointer ${
+                        msg.upvoterIds?.includes(currentUserId)
+                          ? 'bg-sky-500/20 border-sky-400/40 text-sky-300'
+                          : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
+                      }`}
+                      title="Upvote question"
+                    >
+                      <ThumbsUp className="w-2.5 h-2.5" />
+                      <span>{msg.upvoterIds?.length || 0}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })

@@ -442,7 +442,35 @@ function setupSocketHandlers(wss: any) {
           (other) => other.classroomId === clientMeta.classroomId && other.participantId === clientMeta.participantId
         );
         if (!stillOnline) {
-          roomObservedSubscriptions.get(clientMeta.classroomId)?.delete(clientMeta.participantId);
+          const obsMap = roomObservedSubscriptions.get(clientMeta.classroomId);
+          const prevStudent = obsMap?.get(clientMeta.participantId);
+          obsMap?.delete(clientMeta.participantId);
+          if (prevStudent) {
+            let stillObserved = false;
+            obsMap?.forEach((target) => {
+              if (target === prevStudent) stillObserved = true;
+            });
+            const statusMsg = JSON.stringify({
+              version: '1.0',
+              messageId: 'obs-' + Date.now(),
+              type: 'CLASSROOM_EVENT',
+              sessionId: clientMeta.classroomId,
+              timestamp: Date.now(),
+              payload: {
+                eventName: 'OBSERVE_STATUS_CHANGED',
+                data: { studentId: prevStudent, isObserved: stillObserved },
+              },
+            });
+            connectedClients.forEach((other) => {
+              if (
+                (other.classroomId === clientMeta.classroomId || other.roomId === clientMeta.classroomId) &&
+                other.participantId === prevStudent &&
+                other.ws.readyState === 1
+              ) {
+                try { other.ws.send(statusMsg); } catch {}
+              }
+            });
+          }
         }
       }
       if (clientMeta.unregisterRealtime) {
@@ -1001,8 +1029,27 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           if (bState !== 'broadcasting') {
             return;
           }
-          if (payload.data?.files) {
+          if (Array.isArray(payload.data?.files)) {
             roomPublishedTeacherFiles.set(roomKey, payload.data.files);
+          } else if (typeof payload.data?.fileId === 'string' && typeof payload.data?.content === 'string') {
+            const current = [...(roomPublishedTeacherFiles.get(roomKey) || [])];
+            const idx = current.findIndex((f: any) => f?.id === payload.data.fileId);
+            if (idx >= 0) {
+              current[idx] = {
+                ...current[idx],
+                ...(payload.data.fileName ? { name: payload.data.fileName } : {}),
+                ...(payload.data.language ? { language: payload.data.language } : {}),
+                content: payload.data.content,
+              };
+            } else {
+              current.push({
+                id: payload.data.fileId,
+                name: payload.data.fileName || payload.data.fileId,
+                language: payload.data.language || 'typescript',
+                content: payload.data.content,
+              });
+            }
+            roomPublishedTeacherFiles.set(roomKey, current);
           }
           if (payload.data?.activeFileId) {
             roomPublishedActiveFileId.set(roomKey, payload.data.activeFileId);
@@ -1103,21 +1150,88 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               other.participantId === studentId &&
               other.ws.readyState === 1
             ) {
-              try { other.ws.send(pullMsg); } catch {}
+              try {
+                other.ws.send(pullMsg);
+                other.ws.send(
+                  JSON.stringify({
+                    version: '1.0',
+                    messageId: 'obs-' + Date.now(),
+                    type: 'CLASSROOM_EVENT',
+                    sessionId: roomKey,
+                    timestamp: Date.now(),
+                    payload: {
+                      eventName: 'OBSERVE_STATUS_CHANGED',
+                      data: { studentId, isObserved: true },
+                    },
+                  })
+                );
+              } catch {}
             }
           });
           return;
         }
 
         if (eventName === 'OBSERVE_STUDENT_UNSUBSCRIBE') {
+          const prevStudent = roomObsMap.get(client.participantId);
           roomObsMap.delete(client.participantId);
+          if (prevStudent) {
+            let stillObserved = false;
+            roomObsMap.forEach((target) => {
+              if (target === prevStudent) stillObserved = true;
+            });
+            const obsMsg = JSON.stringify({
+              version: '1.0',
+              messageId: 'obs-' + Date.now(),
+              type: 'CLASSROOM_EVENT',
+              sessionId: roomKey,
+              timestamp: Date.now(),
+              payload: {
+                eventName: 'OBSERVE_STATUS_CHANGED',
+                data: { studentId: prevStudent, isObserved: stillObserved },
+              },
+            });
+            connectedClients.forEach((other) => {
+              if (
+                (other.classroomId === roomKey || other.roomId === roomKey) &&
+                other.participantId === prevStudent &&
+                other.ws.readyState === 1
+              ) {
+                try { other.ws.send(obsMsg); } catch {}
+              }
+            });
+          }
           return;
         }
 
         if (eventName === 'STUDENT_WORKSPACE_UPDATE') {
           const studentId = client.participantId;
-          const files = payload.data?.files || [];
-          const activeFileId = payload.data?.activeFileId || '';
+          const prevWs = roomWorkspaces.get(studentId);
+          let files: any[];
+          if (Array.isArray(payload.data?.files)) {
+            files = payload.data.files;
+          } else if (typeof payload.data?.fileId === 'string' && typeof payload.data?.content === 'string') {
+            const base = prevWs?.files ? [...prevWs.files] : [];
+            const idx = base.findIndex((f: any) => f?.id === payload.data.fileId);
+            if (idx >= 0) {
+              base[idx] = {
+                ...base[idx],
+                ...(payload.data.fileName ? { name: payload.data.fileName } : {}),
+                ...(payload.data.language ? { language: payload.data.language } : {}),
+                content: payload.data.content,
+              };
+            } else {
+              base.push({
+                id: payload.data.fileId,
+                name: payload.data.fileName || payload.data.fileId,
+                language: payload.data.language || 'typescript',
+                content: payload.data.content,
+              });
+            }
+            files = base;
+          } else {
+            files = prevWs?.files || [];
+          }
+          const activeFileId = payload.data?.activeFileId || prevWs?.activeFileId || '';
           roomWorkspaces.set(studentId, { files, activeFileId, timestamp: Date.now() });
 
           const streamMsg = JSON.stringify({
@@ -1131,6 +1245,14 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               data: {
                 studentId,
                 files,
+                ...(typeof payload.data?.fileId === 'string'
+                  ? {
+                      fileId: payload.data.fileId,
+                      fileName: payload.data.fileName,
+                      language: payload.data.language,
+                      content: payload.data.content,
+                    }
+                  : {}),
                 activeFileId,
                 timestamp: Date.now(),
               },

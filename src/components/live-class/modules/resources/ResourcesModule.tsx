@@ -11,6 +11,8 @@ import {
   Code2,
   Search,
   Loader2,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 
 interface ResourceItem {
@@ -66,7 +68,7 @@ function formatResourceDate(timestamp: number): string {
 }
 
 export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomId: propClassroomId }) => {
-  const { showToast, session, classroomId: contextClassroomId, liveSessionToken, userRole } = useClassroom();
+  const { showToast, session, classroomId: contextClassroomId, liveSessionToken, userRole, signalingClient } = useClassroom();
   const params = useParams();
   const routeRoomId = typeof params?.roomId === 'string' ? params.roomId : undefined;
   const roomId = propClassroomId || contextClassroomId || session?.id || routeRoomId || '';
@@ -75,6 +77,12 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newUrl, setNewUrl] = useState('');
+  const [newCategory, setNewCategory] = useState<'Slides' | 'Code' | 'Cheatsheet' | 'Notes'>('Slides');
+  const [newDescription, setNewDescription] = useState('');
+  const [isSavingResource, setIsSavingResource] = useState(false);
 
   const categories = ['All', 'Slides', 'Code', 'Cheatsheet', 'Notes'];
 
@@ -126,6 +134,89 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
       isMounted = false;
     };
   }, [roomId, liveSessionToken]);
+
+  useEffect(() => {
+    if (!signalingClient) return;
+    const unsub = signalingClient.onMessage((envelope) => {
+      if (envelope?.type !== 'CLASSROOM_EVENT') return;
+      const evt = envelope.payload?.eventName;
+      const d = envelope.payload?.data;
+      if (evt === 'RESOURCE_ADDED' && d?.resource) {
+        setResources((prev) => (prev.some((r) => r.id === d.resource.id) ? prev : [d.resource, ...prev]));
+      } else if (evt === 'RESOURCE_DELETED' && d?.resourceId) {
+        setResources((prev) => prev.filter((r) => r.id !== d.resourceId));
+      }
+    });
+    return () => { unsub(); };
+  }, [signalingClient]);
+
+  const handleAddResource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!roomId || !newTitle.trim() || !newUrl.trim() || isSavingResource) return;
+    setIsSavingResource(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (liveSessionToken) {
+        headers['Authorization'] = `Bearer ${liveSessionToken}`;
+      }
+      const res = await fetch(`/api/v1/classrooms/${roomId}/resources`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: newTitle.trim(),
+          url: newUrl.trim(),
+          type: newCategory === 'Code' ? 'code' : newCategory === 'Notes' ? 'notes' : 'pdf',
+          unit: newCategory,
+          description: newDescription.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.resource) {
+        showToast(data?.error || `Failed to publish resource (${res.status})`);
+        return;
+      }
+      const r: ClassroomResource = data.resource;
+      const mapped: ResourceItem = {
+        id: r.id,
+        title: r.name,
+        category: mapTypeToCategory(r.type, r.unit),
+        size: (r.type || 'file').toUpperCase(),
+        updatedAt: formatResourceDate(r.createdAt),
+        description: r.description || 'Classroom course material.',
+        url: r.url,
+      };
+      setResources((prev) => [mapped, ...prev]);
+      signalingClient?.emitClassroomEvent('RESOURCE_ADDED', { resource: mapped });
+      setNewTitle('');
+      setNewUrl('');
+      setNewDescription('');
+      setShowAddForm(false);
+      showToast(`Published resource: ${mapped.title}`);
+    } catch {
+      showToast('Network error while publishing resource');
+    } finally {
+      setIsSavingResource(false);
+    }
+  };
+
+  const handleDeleteResource = async (resourceId: string) => {
+    if (!roomId || userRole !== 'teacher') return;
+    setResources((prev) => prev.filter((r) => r.id !== resourceId));
+    const headers: Record<string, string> = {};
+    if (liveSessionToken) {
+      headers['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
+    try {
+      const res = await fetch(`/api/v1/classrooms/${roomId}/resources/${resourceId}`, {
+        method: 'DELETE',
+        headers,
+      });
+      if (res.ok) {
+        signalingClient?.emitClassroomEvent('RESOURCE_DELETED', { resourceId });
+        showToast('Resource removed');
+      }
+    } catch {}
+  };
 
   const filteredResources = resources.filter((res) => {
     const matchesCategory = categoryFilter === 'All' || res.category === categoryFilter;
@@ -221,36 +312,105 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-[#282A36] bg-[#111216] flex items-center justify-between">
+        <div className="p-4 rounded-xl border border-[#282A36] bg-[#111216] flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-white">Course Repository</h3>
             <p className="text-xs text-[#A1A1AA] mt-0.5">
               Supplementary papers, algorithmic proofs, and starter repositories.
             </p>
           </div>
-          <button
-            onClick={() => {
-              const repoResource = resources.find((r) => /github\.com|gitlab\.com|bitbucket\.org/i.test(r.url));
-              if (repoResource?.url) {
-                window.open(repoResource.url, '_blank', 'noopener,noreferrer');
-                return;
-              }
-              if (roomId) {
-                window.open(`/classroom?classroomId=${encodeURIComponent(roomId)}&tab=teams`, '_blank', 'noopener,noreferrer');
-                return;
-              }
-              showToast(
-                userRole === 'teacher'
-                  ? 'Upload a repository link resource in the classroom hub to share it here.'
-                  : 'No course repository link has been published by the instructor yet.'
-              );
-            }}
-            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#1D1F27] text-xs text-white transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-[#06B6D4]" />
-            <span>Course Repository</span>
-          </button>
+          <div className="flex items-center space-x-2">
+            {userRole === 'teacher' && (
+              <button
+                onClick={() => setShowAddForm((v) => !v)}
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#A855F7] hover:bg-[#9333EA] text-xs font-semibold text-white transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Resource</span>
+              </button>
+            )}
+            <button
+              onClick={() => {
+                const repoResource = resources.find((r) => /github\.com|gitlab\.com|bitbucket\.org/i.test(r.url));
+                if (repoResource?.url) {
+                  window.open(repoResource.url, '_blank', 'noopener,noreferrer');
+                  return;
+                }
+                if (roomId) {
+                  window.open(`/classroom?classroomId=${encodeURIComponent(roomId)}&tab=teams`, '_blank', 'noopener,noreferrer');
+                  return;
+                }
+                showToast(
+                  userRole === 'teacher'
+                    ? 'Add a repository link resource using Add Resource to share it here.'
+                    : 'No course repository link has been published by the instructor yet.'
+                );
+              }}
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#1D1F27] text-xs text-white transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-[#06B6D4]" />
+              <span>Course Repository</span>
+            </button>
+          </div>
         </div>
+
+        {userRole === 'teacher' && showAddForm && (
+          <form onSubmit={handleAddResource} className="p-4 rounded-xl border border-[#A855F7]/40 bg-[#111216] space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input
+                type="text"
+                required
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                placeholder="Resource title (e.g. Week 4 Slides)"
+                className="bg-[#15161C] border border-[#282A36] rounded-lg px-3 py-1.5 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-[#A855F7]"
+              />
+              <input
+                type="text"
+                required
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                placeholder="https://github.com/... or https://..."
+                className="bg-[#15161C] border border-[#282A36] rounded-lg px-3 py-1.5 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-[#A855F7]"
+              />
+              <select
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value as any)}
+                className="bg-[#15161C] border border-[#282A36] rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#A855F7]"
+              >
+                <option value="Slides">Slides</option>
+                <option value="Code">Code</option>
+                <option value="Cheatsheet">Cheatsheet</option>
+                <option value="Notes">Notes</option>
+              </select>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+                placeholder="Short description (optional)"
+                className="flex-1 bg-[#15161C] border border-[#282A36] rounded-lg px-3 py-1.5 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-[#A855F7]"
+              />
+              <div className="flex items-center space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="px-3 py-1.5 rounded-lg border border-[#282A36] text-xs text-[#A1A1AA] hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingResource}
+                  className="px-3 py-1.5 rounded-lg bg-[#A855F7] hover:bg-[#9333EA] text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {isSavingResource ? 'Publishing...' : 'Publish Live'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
 
         {isLoading ? (
           <div className="p-8 text-center text-[#71717A] text-xs font-mono flex items-center justify-center space-x-2">
@@ -294,13 +454,25 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
                   </div>
                 </div>
 
-                <button
-                  onClick={() => handleDownload(res)}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#15161C] hover:bg-[#1D1F27] border border-[#282A36] text-xs font-medium text-white transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#06B6D4]" />
-                  <span className="hidden sm:inline">Download</span>
-                </button>
+                <div className="flex items-center space-x-2 shrink-0">
+                  <button
+                    onClick={() => handleDownload(res)}
+                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#15161C] hover:bg-[#1D1F27] border border-[#282A36] text-xs font-medium text-white transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#06B6D4]" />
+                    <span className="hidden sm:inline">Download</span>
+                  </button>
+                  {userRole === 'teacher' && (
+                    <button
+                      onClick={() => handleDeleteResource(res.id)}
+                      className="p-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#7F1D1D]/30 text-[#EF4444] transition-colors"
+                      title="Delete resource"
+                      aria-label="Delete resource"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

@@ -56,6 +56,10 @@ export const ClassroomHeader: React.FC = () => {
     callJoinedAt,
     exitFullscreen,
     showToast,
+    mediaStats,
+    chatMessages,
+    activePoll,
+    getAttendanceSnapshot,
   } = useClassroom();
 
   const { followMode, teacherActivity, returnToTeacher, broadcastTeacherActivity, notifyStudentNavigation } =
@@ -85,9 +89,19 @@ export const ClassroomHeader: React.FC = () => {
   const handleExportNotes = async () => {
     setIsExporting(true);
     try {
-      showToast('Packaging lecture notes & code bundle...');
-      await exportLectureBundle({ session, participants });
-      showToast('Lecture bundle downloaded');
+      showToast('Packaging lecture notes, attendance CSV & code bundle...');
+      await exportLectureBundle({
+        session,
+        participants,
+        chatMessages: chatMessages.map((m) => ({
+          sender: m.senderName,
+          text: m.text,
+          timestamp: m.timestamp,
+        })),
+        attendanceRecords: getAttendanceSnapshot(),
+        activePoll: activePoll ? { question: activePoll.question, options: activePoll.options } : null,
+      });
+      showToast('Lecture & attendance bundle downloaded');
     } catch {
       showToast('Failed to export lecture bundle');
     } finally {
@@ -138,10 +152,27 @@ export const ClassroomHeader: React.FC = () => {
 
         <div
           className="hidden sm:inline-flex items-center space-x-1.5 text-[11px] text-zinc-400 tabular-nums"
-          title={`Signaling status: ${connectionStatus}`}
+          title={
+            mediaStats.quality !== 'idle'
+              ? `WebRTC: ${mediaStats.quality.toUpperCase()}${mediaStats.rttMs !== null ? ` · ${mediaStats.rttMs}ms RTT` : ''}${mediaStats.bitrateKbps !== null ? ` · ${mediaStats.bitrateKbps} kbps out` : ''}${mediaStats.packetLossPct !== null ? ` · ${mediaStats.packetLossPct}% loss` : ''}`
+              : `Signaling status: ${connectionStatus}`
+          }
         >
-          <span className={`w-1.5 h-1.5 rounded-full ${statusDotColor}`} />
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              mediaStats.quality === 'poor'
+                ? 'bg-red-400'
+                : mediaStats.quality === 'fair'
+                ? 'bg-amber-400'
+                : statusDotColor
+            }`}
+          />
           <span>{connectionStatus === 'connected' ? elapsedText : connectionStatus === 'reconnecting' ? 'Reconnecting' : 'Offline'}</span>
+          {mediaStats.rttMs !== null && connectionStatus === 'connected' && (
+            <span className="text-[10px] font-mono text-zinc-500 hidden md:inline">
+              {mediaStats.rttMs}ms
+            </span>
+          )}
         </div>
       </div>
 

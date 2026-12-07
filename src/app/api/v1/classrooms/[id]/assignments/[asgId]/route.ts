@@ -187,3 +187,35 @@ export async function PATCH(
     return NextResponse.json({ error: err?.message || 'Failed to update assignment' }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string; asgId: string }> }
+) {
+  try {
+    const { id, asgId } = await params;
+    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
+    if (!auth.authorized) {
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher access required' }, { status });
+    }
+
+    const assignment = await classroomDb.getAssignment(asgId);
+    if (!assignment || (assignment.classroomId !== id && assignment.classroomId !== id.toUpperCase().trim() && assignment.classroomId.toLowerCase() !== id.toLowerCase().trim())) {
+      return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
+    }
+
+    await classroomDb.deleteAssignment(asgId);
+
+    realtimeCoordinator.broadcast(
+      id,
+      'assignment.deleted',
+      { assignmentId: asgId },
+      { id: auth.context!.user.id, name: auth.context!.user.name }
+    );
+
+    return NextResponse.json({ success: true, deletedId: asgId });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Failed to delete assignment' }, { status: 500 });
+  }
+}

@@ -471,7 +471,48 @@ async function runTests() {
     console.log('  [PASS] 7. Whiteboard 60fps stroke point batching verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Mic Hardware tests PASSED (7/7).');
+  // 8. Live Polls, Q&A Upvotes, Resource & Assignment Broadcast Forwarding in DO
+  {
+    const classroomId = 'CLS-POLL-QA';
+    const doRoom = new ClassroomRoomDO({ storage: new MockStorage() } as any, {} as any);
+    const tWs = createMockWs({ userId: 't_1', displayName: 'Prof', role: 'teacher', classroomId });
+    const sWs = createMockWs({ userId: 's_1', displayName: 'Student', role: 'student', classroomId });
+    (doRoom as any).sessions.set(tWs, tWs.deserializeAttachment());
+    (doRoom as any).sessions.set(sWs, sWs.deserializeAttachment());
+    (doRoom as any).initialized = true;
+
+    sWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      tWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'LIVE_POLL_STARTED',
+          data: { id: 'poll_1', question: 'Ready for lab?', options: [{ id: 'o1', label: 'Yes', voterIds: [] }], isOpen: true },
+        },
+      })
+    );
+    const pollEvt = parseEvents(sWs).find((e) => e.payload?.eventName === 'LIVE_POLL_STARTED');
+    assert.strictEqual(pollEvt?.payload?.data?.question, 'Ready for lab?');
+
+    tWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      sWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: { eventName: 'CHAT_UPVOTE', data: { messageId: 'chat_1', voterId: 's_1' } },
+      })
+    );
+    const upvoteEvt = parseEvents(tWs).find((e) => e.payload?.eventName === 'CHAT_UPVOTE');
+    assert.strictEqual(upvoteEvt?.payload?.data?.messageId, 'chat_1');
+    console.log('  [PASS] 8. Live Polls & Q&A Upvotes signaling verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Mic Hardware tests PASSED (8/8).');
 }
 
 runTests().catch((err) => {

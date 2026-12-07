@@ -16,7 +16,7 @@ import {
   loadSubmissions,
   saveSubmissions,
 } from './assignmentPersistence';
-import { evaluateAssignmentCode } from './assignmentEvaluator';
+import { evaluateAssignmentCodeWithSandbox } from './assignmentEvaluator';
 import { AssignmentModal } from './AssignmentModal';
 import { GradingDrawer } from './GradingDrawer';
 import {
@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 
 export const AssignmentsModule: React.FC = () => {
-  const { setActiveModule, showToast, userRole, session, currentUserId, currentUserName, currentUserEmail, liveSessionToken } = useClassroom();
+  const { setActiveModule, showToast, userRole, session, currentUserId, currentUserName, currentUserEmail, liveSessionToken, signalingClient } = useClassroom();
   const classroomId = session?.id || '';
   const [isLoadingServerAssignments, setIsLoadingServerAssignments] = useState(false);
 
@@ -114,6 +114,73 @@ export const AssignmentsModule: React.FC = () => {
 
     return () => { isMounted = false; };
   }, [classroomId, liveSessionToken]);
+
+  // Load real classroom submissions from backend for grading & student status
+  useEffect(() => {
+    if (!classroomId || typeof window === 'undefined') return;
+    let isMounted = true;
+    const headers: Record<string, string> = {};
+    if (liveSessionToken) {
+      headers['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
+    fetch(`/api/v1/classrooms/${classroomId}/submissions`, { headers })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isMounted || !Array.isArray(data?.submissions)) return;
+        const mapped: AssignmentSubmission[] = data.submissions.map((s: any) => ({
+          id: s.id,
+          assignmentId: s.assignmentId,
+          studentId: s.studentId,
+          studentName: s.studentName || 'Student',
+          studentEmail: s.studentEmail || '',
+          attemptNumber: s.attemptNumber || 1,
+          code: s.code || '',
+          language: s.language || 'C++17',
+          testResults: Array.isArray(s.testResults) ? s.testResults : [],
+          status: s.grade?.releasedAt ? 'graded' : 'submitted',
+          score: s.grade?.finalScore ?? s.score ?? 0,
+          maxScore: s.maxScore || 100,
+          teacherFeedback: s.feedback?.content || undefined,
+          rubricScores: s.grade?.rubricScores || undefined,
+          submittedAt: s.submittedAt || Date.now(),
+          gradedAt: s.grade?.releasedAt || s.grade?.gradedAt || undefined,
+        }));
+        if (mapped.length > 0) {
+          setSubmissions(mapped);
+        }
+      })
+      .catch(() => {});
+    return () => { isMounted = false; };
+  }, [classroomId, liveSessionToken]);
+
+  // Real-time assignment/submission/grade sync across classroom peers
+  useEffect(() => {
+    if (!signalingClient) return;
+    const unsub = signalingClient.onMessage((envelope) => {
+      if (envelope?.type !== 'CLASSROOM_EVENT') return;
+      const evt = envelope.payload?.eventName;
+      const d = envelope.payload?.data;
+      if (!evt || !d) return;
+      if (evt === 'ASSIGNMENT_CREATED' && d.assignment) {
+        setAssignments((prev) => (prev.some((a) => a.id === d.assignment.id) ? prev : [d.assignment, ...prev]));
+      } else if (evt === 'ASSIGNMENT_UPDATED' && d.assignment) {
+        setAssignments((prev) => prev.map((a) => (a.id === d.assignment.id ? d.assignment : a)));
+      } else if (evt === 'ASSIGNMENT_DELETED' && d.assignmentId) {
+        setAssignments((prev) => prev.filter((a) => a.id !== d.assignmentId));
+      } else if (evt === 'ASSIGNMENT_SUBMITTED' && d.submission) {
+        setSubmissions((prev) => (prev.some((s) => s.id === d.submission.id) ? prev : [d.submission, ...prev]));
+      } else if (evt === 'ASSIGNMENT_GRADED' && d.submissionId) {
+        setSubmissions((prev) =>
+          prev.map((s) =>
+            s.id === d.submissionId
+              ? { ...s, score: d.score, teacherFeedback: d.feedback, rubricScores: d.rubricScores, status: 'graded', gradedAt: Date.now() }
+              : s
+          )
+        );
+      }
+    });
+    return () => { unsub(); };
+  }, [signalingClient]);
 
   // Active assignment object
   const selectedAssignment = useMemo(() => {
@@ -214,7 +281,7 @@ export const AssignmentsModule: React.FC = () => {
     setIsRunningTests(true);
 
     try {
-      const outcome = await evaluateAssignmentCode(selectedAssignment, currentCode);
+      const outcome = await evaluateAssignmentCodeWithSandbox(selectedAssignment, currentCode);
       const results = outcome.results;
 
       setTestResultsMap((prev) => ({
@@ -324,6 +391,9 @@ export const AssignmentsModule: React.FC = () => {
 
       // Preserve attempt history locally once accepted (or in offline sandbox mode)
       setSubmissions((prev) => [newSub, ...prev]);
+      if (signalingClient) {
+        signalingClient.emitClassroomEvent('ASSIGNMENT_SUBMITTED', { submission: newSub });
+      }
       showToast(`Assignment submitted successfully (Attempt #${attemptNumber})`);
     } catch (err: any) {
       showToast(err?.message || 'Network error while submitting assignment');
@@ -378,12 +448,14 @@ export const AssignmentsModule: React.FC = () => {
             const err = await res.json().catch(() => ({}));
             showToast(err?.error || `Failed to persist assignment edit (${res.status})`);
           } else {
+            signalingClient?.emitClassroomEvent('ASSIGNMENT_UPDATED', { assignment: saved });
             showToast(`Updated assignment: ${saved.title}`);
           }
         } catch {
           showToast('Saved locally; server unreachable');
         }
       } else {
+        signalingClient?.emitClassroomEvent('ASSIGNMENT_UPDATED', { assignment: saved });
         showToast(`Updated assignment: ${saved.title}`);
       }
     } else {
@@ -413,10 +485,12 @@ export const AssignmentsModule: React.FC = () => {
           if (res.ok) {
             const data = await res.json().catch(() => null);
             const serverId = data?.assignment?.id;
+            const finalSaved = serverId && serverId !== saved.id ? { ...saved, id: serverId } : saved;
             if (serverId && serverId !== saved.id) {
-              setAssignments((prev) => prev.map((a) => (a.id === saved.id ? { ...a, id: serverId } : a)));
+              setAssignments((prev) => prev.map((a) => (a.id === saved.id ? finalSaved : a)));
               setSelectedAssignmentId(serverId);
             }
+            signalingClient?.emitClassroomEvent('ASSIGNMENT_CREATED', { assignment: finalSaved });
             showToast(`Created new assignment: ${saved.title}`);
           } else {
             const err = await res.json().catch(() => ({}));
@@ -426,6 +500,7 @@ export const AssignmentsModule: React.FC = () => {
           showToast('Created locally; server unreachable');
         }
       } else {
+        signalingClient?.emitClassroomEvent('ASSIGNMENT_CREATED', { assignment: saved });
         showToast(`Created new assignment: ${saved.title}`);
       }
     }
@@ -434,7 +509,7 @@ export const AssignmentsModule: React.FC = () => {
   };
 
   // Teacher Delete Assignment
-  const handleDeleteAssignment = (id: string) => {
+  const handleDeleteAssignment = async (id: string) => {
     if (assignments.length <= 1) {
       showToast('Cannot delete the last remaining assignment.');
       return;
@@ -446,11 +521,23 @@ export const AssignmentsModule: React.FC = () => {
       setSelectedAssignmentId(remaining[0]?.id || '');
     }
     setAssignmentToDelete(null);
+
+    if (classroomId && userRole === 'teacher') {
+      const headers: Record<string, string> = {};
+      if (liveSessionToken) {
+        headers['Authorization'] = `Bearer ${liveSessionToken}`;
+      }
+      fetch(`/api/v1/classrooms/${classroomId}/assignments/${id}`, {
+        method: 'DELETE',
+        headers,
+      }).catch(() => {});
+    }
+    signalingClient?.emitClassroomEvent('ASSIGNMENT_DELETED', { assignmentId: id });
     showToast(`Deleted assignment: ${toDelete?.title || id}`);
   };
 
   // Teacher Save Grade & Feedback
-  const handleSaveGrade = (
+  const handleSaveGrade = async (
     submissionId: string,
     score: number,
     feedback: string,
@@ -471,6 +558,29 @@ export const AssignmentsModule: React.FC = () => {
         return s;
       })
     );
+
+    if (classroomId && userRole === 'teacher') {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (liveSessionToken) {
+        headers['Authorization'] = `Bearer ${liveSessionToken}`;
+      }
+      fetch(`/api/v1/classrooms/${classroomId}/submissions/${submissionId}/grade`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          finalScore: score,
+          feedbackText: feedback,
+          rubricScores,
+          isDraft: false,
+        }),
+      }).catch(() => {});
+    }
+    signalingClient?.emitClassroomEvent('ASSIGNMENT_GRADED', {
+      submissionId,
+      score,
+      feedback,
+      rubricScores,
+    });
     showToast('Student grade and qualitative feedback saved');
   };
 

@@ -453,3 +453,96 @@ export const evaluateAssignmentCode = async (
       : `${results.filter((r) => !r.passed).length} test cases failed validation.`,
   };
 };
+
+function mapLanguageForExecuteApi(lang: string): { id: string; filename: string } {
+  const lower = (lang || '').toLowerCase();
+  if (lower.includes('python') || lower === 'py') return { id: 'python', filename: 'main.py' };
+  if (lower.includes('c++') || lower.includes('cpp')) return { id: 'cpp', filename: 'main.cpp' };
+  if (lower.includes('rust') || lower === 'rs') return { id: 'rust', filename: 'main.rs' };
+  if (lower.includes('typescript') || lower === 'ts') return { id: 'typescript', filename: 'main.ts' };
+  if (lower.includes('java')) return { id: 'java', filename: 'Main.java' };
+  return { id: 'javascript', filename: 'main.js' };
+}
+
+/**
+ * Attempts real sandboxed code execution via /api/v1/execute for full programs,
+ * transparently falling back to local evaluateAssignmentCode for partial function snippets or offline mode.
+ */
+export async function evaluateAssignmentCodeWithSandbox(
+  assignment: Assignment,
+  code: string,
+  options?: EvaluationOptions
+): Promise<EvaluationOutcome> {
+  const langLower = (assignment.starterLanguage || '').toLowerCase();
+  const isFullProgram =
+    /int\s+main\s*\(|if\s+__name__\s*==|fn\s+main\s*\(|public\s+static\s+void\s+main|console\.log\(|process\.stdin|sys\.stdin|input\(|std::cin|cin\s*>>/.test(
+      code
+    );
+
+  if (typeof fetch === 'undefined' || !isFullProgram || assignment.testCases.length === 0) {
+    return evaluateAssignmentCode(assignment, code, options);
+  }
+
+  const mapped = mapLanguageForExecuteApi(langLower);
+  const startTime = Date.now();
+  const results: TestResult[] = [];
+  let allPassed = true;
+  let backendAvailable = true;
+
+  for (const tc of assignment.testCases) {
+    try {
+      const res = await fetch('/api/v1/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: mapped.id,
+          stdin: tc.input || '',
+          files: [{ name: mapped.filename, content: code }],
+        }),
+      });
+
+      if (!res.ok) {
+        backendAvailable = false;
+        break;
+      }
+
+      const data = await res.json();
+      const exec = data?.result || data;
+      const stdout = String(exec?.stdout ?? '').trim();
+      const stderr = String(exec?.stderr ?? exec?.compileOutput ?? '').trim();
+      const exitCode = typeof exec?.exitCode === 'number' ? exec.exitCode : 0;
+      const expected = String(tc.expectedOutput ?? '').trim();
+      const runtimeMs = typeof exec?.executionTimeMs === 'number' ? exec.executionTimeMs : Date.now() - startTime;
+
+      const passed = exitCode === 0 && (expected === '' || stdout === expected || stdout.includes(expected));
+      if (!passed) allPassed = false;
+
+      results.push({
+        id: tc.id,
+        passed,
+        input: tc.input,
+        expectedOutput: tc.expectedOutput,
+        actualOutput: stdout || stderr || (passed ? tc.expectedOutput : 'No output'),
+        runtimeMs,
+        error: passed ? undefined : stderr || `Expected "${expected}", got "${stdout}"`,
+        errorType: exitCode !== 0 ? (stderr.toLowerCase().includes('error') ? 'syntax_error' : 'runtime_error') : passed ? undefined : 'runtime_error',
+      });
+    } catch {
+      backendAvailable = false;
+      break;
+    }
+  }
+
+  if (!backendAvailable || results.length !== assignment.testCases.length) {
+    return evaluateAssignmentCode(assignment, code, options);
+  }
+
+  const duration = Date.now() - startTime;
+  return {
+    passedAll: allPassed,
+    results,
+    summaryMessage: allPassed
+      ? `All ${results.length} test suites passed via sandbox execution (${duration}ms)`
+      : `${results.filter((r) => !r.passed).length} test cases failed sandbox execution.`,
+  };
+}

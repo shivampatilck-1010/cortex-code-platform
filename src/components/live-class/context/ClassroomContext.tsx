@@ -6,6 +6,7 @@ import type {
   ParticipantLeftPayload,
   ClassroomEventPayload,
   ChatMessage,
+  LivePoll,
 } from '@/components/live-class/types/realtime';
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import {
@@ -111,13 +112,32 @@ interface ClassroomContextValue {
   pinnedParticipantId: string | null;
   setPinnedParticipantId: (id: string | null) => void;
 
-  // Live Chat & Reactions
+  // Live Chat, Q&A Upvotes, Live Polls & Reactions
   chatMessages: ChatMessage[];
   unreadChatCount: number;
   sendChatMessage: (text: string, isQuestion?: boolean, isAnnouncement?: boolean) => void;
+  upvoteQuestion: (messageId: string) => void;
   markChatRead: () => void;
+  activePoll: LivePoll | null;
+  startPoll: (question: string, options: string[]) => void;
+  votePoll: (pollId: string, optionId: string) => void;
+  closePoll: (pollId: string) => void;
   activeReactionByPeer: Map<string, ParticipantReaction>;
   sendReaction: (type: ParticipantReaction['type'], label: string) => void;
+  mediaStats: {
+    rttMs: number | null;
+    packetLossPct: number | null;
+    bitrateKbps: number | null;
+    quality: 'excellent' | 'fair' | 'poor' | 'idle';
+  };
+  getAttendanceSnapshot: () => Array<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    joinedAt: number;
+    lastSeenAt: number;
+  }>;
 
   // Real Web Media API Streams and Devices
   localVideoStream: MediaStream | null;
@@ -355,7 +375,49 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   // Chat & Reactions
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [activePoll, setActivePoll] = useState<LivePoll | null>(null);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [mediaStats, setMediaStats] = useState<{
+    rttMs: number | null;
+    packetLossPct: number | null;
+    bitrateKbps: number | null;
+    quality: 'excellent' | 'fair' | 'poor' | 'idle';
+  }>({ rttMs: null, packetLossPct: null, bitrateKbps: null, quality: 'idle' });
+  const prevBytesSampleRef = useRef<{ bytes: number; timestamp: number } | null>(null);
+  const attendanceLogRef = useRef<
+    Map<string, { id: string; name: string; email: string; role: string; joinedAt: number; lastSeenAt: number }>
+  >(new Map());
+
+  useEffect(() => {
+    const now = Date.now();
+    participants.forEach((p) => {
+      if (!p.id) return;
+      const existing = attendanceLogRef.current.get(p.id);
+      if (existing) {
+        existing.name = p.name || existing.name;
+        existing.email = p.email || existing.email;
+        existing.role = p.role || existing.role;
+        existing.lastSeenAt = now;
+      } else {
+        attendanceLogRef.current.set(p.id, {
+          id: p.id,
+          name: p.name || 'Participant',
+          email: p.email || '',
+          role: p.role || 'student',
+          joinedAt: now,
+          lastSeenAt: now,
+        });
+      }
+    });
+  }, [participants]);
+
+  const getAttendanceSnapshot = useCallback(() => {
+    const now = Date.now();
+    return Array.from(attendanceLogRef.current.values()).map((entry) => ({
+      ...entry,
+      lastSeenAt: participantsRef.current.some((p) => p.id === entry.id) ? now : entry.lastSeenAt,
+    }));
+  }, []);
   const [activeReactionByPeer, setActiveReactionByPeer] = useState<Map<string, ParticipantReaction>>(
     () => new Map()
   );
@@ -1082,6 +1144,62 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
     return () => clearInterval(interval);
   }, [updateAdaptiveVideoBitrates]);
+
+  // Periodic WebRTC getStats() Connection Quality Telemetry
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const timer = setInterval(async () => {
+      if (peerConnectionsRef.current.size === 0) {
+        setMediaStats((prev) => (prev.quality === 'idle' ? prev : { rttMs: null, packetLossPct: null, bitrateKbps: null, quality: 'idle' }));
+        prevBytesSampleRef.current = null;
+        return;
+      }
+      let bestRtt: number | null = null;
+      let totalLost = 0;
+      let totalRecv = 0;
+      let totalBytesSent = 0;
+      let sampleTs = Date.now();
+
+      for (const pc of peerConnectionsRef.current.values()) {
+        if (pc.connectionState === 'closed' || typeof pc.getStats !== 'function') continue;
+        try {
+          const stats = await pc.getStats();
+          stats.forEach((report: any) => {
+            if (report.type === 'candidate-pair' && report.state === 'succeeded' && typeof report.currentRoundTripTime === 'number') {
+              const rtt = Math.round(report.currentRoundTripTime * 1000);
+              if (bestRtt === null || rtt > bestRtt) bestRtt = rtt;
+            }
+            if (report.type === 'outbound-rtp' && typeof report.bytesSent === 'number') {
+              totalBytesSent += report.bytesSent;
+              if (typeof report.timestamp === 'number') sampleTs = report.timestamp;
+            }
+            if (report.type === 'inbound-rtp') {
+              if (typeof report.packetsLost === 'number') totalLost += Math.max(0, report.packetsLost);
+              if (typeof report.packetsReceived === 'number') totalRecv += Math.max(0, report.packetsReceived);
+            }
+          });
+        } catch {}
+      }
+
+      let bitrateKbps: number | null = null;
+      if (prevBytesSampleRef.current && totalBytesSent >= prevBytesSampleRef.current.bytes) {
+        const dtSec = Math.max(0.5, (sampleTs - prevBytesSampleRef.current.timestamp) / 1000);
+        bitrateKbps = Math.round(((totalBytesSent - prevBytesSampleRef.current.bytes) * 8) / (dtSec * 1000));
+      }
+      prevBytesSampleRef.current = { bytes: totalBytesSent, timestamp: sampleTs };
+
+      const packetLossPct = totalRecv > 0 ? Number(((totalLost / (totalRecv + totalLost)) * 100).toFixed(1)) : 0;
+      const quality: 'excellent' | 'fair' | 'poor' =
+        (bestRtt !== null && bestRtt > 350) || packetLossPct > 5
+          ? 'poor'
+          : (bestRtt !== null && bestRtt > 150) || packetLossPct > 1.5
+          ? 'fair'
+          : 'excellent';
+
+      setMediaStats({ rttMs: bestRtt, packetLossPct, bitrateKbps, quality });
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Session Authentication Effect
   useEffect(() => {
@@ -1864,6 +1982,107 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     [session.permissions.allowStudentChat, appendChatMessage, showToast]
   );
 
+  const toggleQuestionUpvoteLocally = useCallback((messageId: string, voterId: string) => {
+    setChatMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const current = Array.isArray(m.upvoterIds) ? m.upvoterIds : [];
+        const exists = current.includes(voterId);
+        return {
+          ...m,
+          upvoterIds: exists ? current.filter((id) => id !== voterId) : [...current, voterId],
+        };
+      })
+    );
+  }, []);
+
+  const upvoteQuestion = useCallback(
+    (messageId: string) => {
+      const voterId = currentUserIdRef.current;
+      if (!voterId) return;
+      toggleQuestionUpvoteLocally(messageId, voterId);
+      try {
+        signalingClientRef.current?.emitClassroomEvent('CHAT_UPVOTE', { messageId, voterId });
+      } catch {}
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'CHAT_UPVOTE', payload: { messageId, voterId } });
+        ch.close();
+      } catch {}
+    },
+    [toggleQuestionUpvoteLocally]
+  );
+
+  const applyPollVoteLocally = useCallback((pollId: string, optionId: string, voterId: string) => {
+    setActivePoll((prev) => {
+      if (!prev || prev.id !== pollId || !prev.isOpen) return prev;
+      return {
+        ...prev,
+        options: prev.options.map((opt) => {
+          const withoutVoter = opt.voterIds.filter((id) => id !== voterId);
+          return opt.id === optionId ? { ...opt, voterIds: [...withoutVoter, voterId] } : { ...opt, voterIds: withoutVoter };
+        }),
+      };
+    });
+  }, []);
+
+  const startPoll = useCallback(
+    (question: string, optionLabels: string[]) => {
+      if (userRoleRef.current !== 'teacher') return;
+      const cleanOpts = optionLabels.map((o) => o.trim()).filter(Boolean).slice(0, 6);
+      if (!question.trim() || cleanOpts.length < 2) return;
+      const poll: LivePoll = {
+        id: `poll_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        question: question.trim(),
+        options: cleanOpts.map((label, idx) => ({ id: `opt_${idx + 1}`, label, voterIds: [] })),
+        createdBy: currentUserNameRef.current || 'Instructor',
+        createdAt: Date.now(),
+        isOpen: true,
+      };
+      setActivePoll(poll);
+      try {
+        signalingClientRef.current?.emitClassroomEvent('LIVE_POLL_STARTED', poll);
+      } catch {}
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'LIVE_POLL_STARTED', payload: poll });
+        ch.close();
+      } catch {}
+      showToast('Live concept poll launched');
+    },
+    [showToast]
+  );
+
+  const votePoll = useCallback(
+    (pollId: string, optionId: string) => {
+      const voterId = currentUserIdRef.current;
+      if (!voterId) return;
+      applyPollVoteLocally(pollId, optionId, voterId);
+      try {
+        signalingClientRef.current?.emitClassroomEvent('LIVE_POLL_VOTE', { pollId, optionId, voterId });
+      } catch {}
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'LIVE_POLL_VOTE', payload: { pollId, optionId, voterId } });
+        ch.close();
+      } catch {}
+    },
+    [applyPollVoteLocally]
+  );
+
+  const closePoll = useCallback((pollId: string) => {
+    if (userRoleRef.current !== 'teacher') return;
+    setActivePoll((prev) => (prev && prev.id === pollId ? { ...prev, isOpen: false } : prev));
+    try {
+      signalingClientRef.current?.emitClassroomEvent('LIVE_POLL_CLOSED', { pollId });
+    } catch {}
+    try {
+      const ch = new BroadcastChannel('cortex_classroom_control');
+      ch.postMessage({ type: 'LIVE_POLL_CLOSED', payload: { pollId } });
+      ch.close();
+    } catch {}
+  }, []);
+
   // Moderation actions
   const muteAllStudents = useCallback(() => {
     setParticipants((prev) =>
@@ -2484,7 +2703,25 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           text: data.text,
           timestamp: data.timestamp || Date.now(),
           isAnnouncement: Boolean(data.isAnnouncement),
+          upvoterIds: Array.isArray(data.upvoterIds) ? data.upvoterIds : [],
         });
+      } else if (eventName === 'CHAT_UPVOTE' && data?.messageId && (data?.voterId || senderId)) {
+        const voter = data.voterId || senderId;
+        if (voter && voter !== myId) {
+          toggleQuestionUpvoteLocally(data.messageId, voter);
+        }
+      } else if (eventName === 'LIVE_POLL_STARTED' && data?.id && Array.isArray(data?.options)) {
+        setActivePoll(data);
+        if (userRoleRef.current !== 'teacher') {
+          showToast(`New live poll: ${data.question}`);
+        }
+      } else if (eventName === 'LIVE_POLL_VOTE' && data?.pollId && data?.optionId && (data?.voterId || senderId)) {
+        const voter = data.voterId || senderId;
+        if (voter && voter !== myId) {
+          applyPollVoteLocally(data.pollId, data.optionId, voter);
+        }
+      } else if (eventName === 'LIVE_POLL_CLOSED' && data?.pollId) {
+        setActivePoll((prev) => (prev && prev.id === data.pollId ? { ...prev, isOpen: false } : prev));
       } else if (eventName === 'CLASS_REACTION' && data?.reaction) {
         const pid = data.participantId || senderId;
         if (pid && pid !== myId) {
@@ -3164,9 +3401,16 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         chatMessages,
         unreadChatCount,
         sendChatMessage,
+        upvoteQuestion,
         markChatRead,
+        activePoll,
+        startPoll,
+        votePoll,
+        closePoll,
         activeReactionByPeer,
         sendReaction,
+        mediaStats,
+        getAttendanceSnapshot,
         isImmersive,
         isFullscreen,
         toggleFullscreen,
