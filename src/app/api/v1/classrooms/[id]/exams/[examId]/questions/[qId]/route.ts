@@ -70,22 +70,39 @@ export async function PUT(
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+
+    if (body.promptText !== undefined && (typeof body.promptText !== 'string' || !body.promptText.trim())) {
+      return NextResponse.json({ error: 'Prompt text cannot be empty' }, { status: 400 });
+    }
+    const parsedPoints = body.points !== undefined ? Number(body.points) : undefined;
+    if (parsedPoints !== undefined && (!Number.isFinite(parsedPoints) || parsedPoints <= 0)) {
+      return NextResponse.json({ error: 'Points must be a positive finite number' }, { status: 400 });
+    }
+    const parsedNeg = body.negativeMarks !== undefined ? Math.abs(Number(body.negativeMarks)) : undefined;
+    const parsedTol = body.numericalTolerance !== undefined ? Math.abs(Number(body.numericalTolerance)) : undefined;
+    const parsedOrder = body.sortOrder !== undefined ? Number(body.sortOrder) : undefined;
+    if ((parsedNeg !== undefined && !Number.isFinite(parsedNeg)) || (parsedTol !== undefined && !Number.isFinite(parsedTol)) || (parsedOrder !== undefined && !Number.isFinite(parsedOrder))) {
+      return NextResponse.json({ error: 'Numeric grading fields must be finite numbers' }, { status: 400 });
+    }
 
     const updated = await classroomDb.updateExamQuestion(qId, {
       sectionId: body.sectionId !== undefined ? body.sectionId : undefined,
       questionType: body.questionType !== undefined ? body.questionType : undefined,
-      promptText: body.promptText !== undefined ? String(body.promptText).trim() : undefined,
+      promptText: body.promptText !== undefined ? body.promptText.trim() : undefined,
       promptMediaUrl: body.promptMediaUrl !== undefined ? body.promptMediaUrl : undefined,
       options: body.options !== undefined ? body.options : undefined,
       correctAnswer: body.correctAnswer !== undefined ? body.correctAnswer : undefined,
       testCases: body.testCases !== undefined ? body.testCases : undefined,
       initialCode: body.initialCode !== undefined ? body.initialCode : undefined,
       language: body.language !== undefined ? body.language : undefined,
-      points: body.points !== undefined ? parseFloat(body.points) : undefined,
-      negativeMarks: body.negativeMarks !== undefined ? Math.abs(parseFloat(body.negativeMarks)) : undefined,
-      numericalTolerance: body.numericalTolerance !== undefined ? Math.abs(parseFloat(body.numericalTolerance)) : undefined,
-      sortOrder: body.sortOrder !== undefined ? parseInt(body.sortOrder, 10) : undefined,
+      points: parsedPoints,
+      negativeMarks: parsedNeg,
+      numericalTolerance: parsedTol,
+      sortOrder: parsedOrder !== undefined ? Math.floor(parsedOrder) : undefined,
     });
 
     return NextResponse.json({ question: updated });

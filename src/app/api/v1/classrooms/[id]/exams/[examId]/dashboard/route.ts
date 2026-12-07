@@ -9,14 +9,13 @@ export async function GET(
 ) {
   try {
     const { id, examId } = await params;
-    const auth = await ClassroomAuth.verifyAccess(req, id);
+    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Authorization required' }, { status: 403 });
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
     }
 
     const user = await ClassroomAuth.getCurrentUser(req);
-    const roleParam = req.headers.get('x-cortex-role') || (user?.role === 'admin' ? 'department_dean' : user?.role === 'teacher' ? 'faculty_lead' : 'student');
-    const effectiveRole = roleParam as AuditRole;
+    const effectiveRole: AuditRole = user?.role === 'admin' ? 'department_dean' : 'faculty_lead';
 
     const rbac = authorizeRbacRequest(
       {

@@ -20,10 +20,23 @@ export async function PATCH(
       return NextResponse.json({ error: 'Announcement not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const updates: any = {};
-    if (body.title !== undefined) updates.title = body.title.trim();
-    if (body.content !== undefined) updates.content = body.content.trim();
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string' || !body.title.trim()) {
+        return NextResponse.json({ error: 'Announcement title cannot be empty' }, { status: 400 });
+      }
+      updates.title = body.title.trim();
+    }
+    if (body.content !== undefined) {
+      if (typeof body.content !== 'string' || !body.content.trim()) {
+        return NextResponse.json({ error: 'Announcement content cannot be empty' }, { status: 400 });
+      }
+      updates.content = body.content.trim();
+    }
     if (body.pinned !== undefined) updates.pinned = Boolean(body.pinned);
     if (body.attachments !== undefined) {
       updates.attachments = sanitizeAnnouncementAttachments(body.attachments);

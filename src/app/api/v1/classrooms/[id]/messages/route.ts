@@ -19,7 +19,8 @@ export async function GET(
     const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
     const isTeacher = Boolean(auth.context?.isTeacher);
     const url = new URL(req.url);
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
+    const parsedLimit = Number(url.searchParams.get('limit') || '100');
+    const limit = Number.isFinite(parsedLimit) ? Math.min(500, Math.max(1, Math.floor(parsedLimit))) : 100;
 
     const messages = await classroomDb.listMessages(id, user.id, isTeacher, limit);
     return NextResponse.json({ messages });
@@ -56,11 +57,17 @@ export async function POST(
       return NextResponse.json({ error: 'Student messaging is currently disabled by the instructor.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { id: clientMsgId, content, recipientType, recipientId } = body;
 
-    if (!content || !content.trim()) {
+    if (typeof content !== 'string' || !content.trim()) {
       return NextResponse.json({ error: 'Message content is required' }, { status: 400 });
+    }
+    if (content.length > 8000) {
+      return NextResponse.json({ error: 'Message exceeds maximum 8000 character length' }, { status: 400 });
     }
 
     // If direct message from student to student, check allowStudentMessaging

@@ -30,10 +30,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: Only teachers or administrators can create classrooms.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+    }
     const { name, subject, description, settings } = body;
 
-    if (!name || !name.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return NextResponse.json({ error: 'Classroom name is required' }, { status: 400 });
     }
 
@@ -43,11 +46,15 @@ export async function POST(req: NextRequest) {
     const newClassroom: Classroom = {
       id: classroomId,
       name: name.trim(),
-      coursecode: body.coursecode || body.code || 'CS-NEW',
-      academicYear: body.academicYear || '2024-2025',
-      section: body.section || 'Sec 01',
-      subject: subject || 'Computer Science',
-      description: description || '',
+      coursecode: typeof body.coursecode === 'string' && body.coursecode.trim()
+        ? body.coursecode.trim()
+        : typeof body.code === 'string' && body.code.trim()
+          ? body.code.trim()
+          : 'CS-NEW',
+      academicYear: typeof body.academicYear === 'string' && body.academicYear.trim() ? body.academicYear.trim() : '2024-2025',
+      section: typeof body.section === 'string' && body.section.trim() ? body.section.trim() : 'Sec 01',
+      subject: typeof subject === 'string' && subject.trim() ? subject.trim() : 'Computer Science',
+      description: typeof description === 'string' ? description.trim() : '',
       teacherId: user.id,
       teacherName: user.name,
       joincode: joinCode,
@@ -59,7 +66,7 @@ export async function POST(req: NextRequest) {
         allowCodeSharing: true,
         leaderboardEnabled: true,
         defaultAIPolicy: 'hints_only',
-        ...(settings || {}),
+        ...(settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}),
       },
       createdAt: Date.now(),
       updatedAt: Date.now(),
