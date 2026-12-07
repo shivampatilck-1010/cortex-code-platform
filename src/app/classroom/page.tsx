@@ -180,7 +180,7 @@ export default function ClassroomHubPage() {
         headers: getAuthHeaders(),
         body: JSON.stringify({ name: trimmedName }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.user) {
         if (typeof showToast !== 'undefined') showToast(data?.error || 'Failed to update profile');
         return;
@@ -257,7 +257,7 @@ export default function ClassroomHubPage() {
     e.preventDefault();
     if (!selectedClassroom) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/resources`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/resources`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -265,7 +265,7 @@ export default function ClassroomHubPage() {
           unit: 'General'
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.resource) {
         setIsCreateResourceModalOpen(false);
         setNewResourceForm({ name: '', type: 'link', url: '', description: '' });
@@ -435,7 +435,7 @@ export default function ClassroomHubPage() {
       const res = await fetch('/api/v1/classrooms', {
         headers: getAuthHeaders(),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (Array.isArray(data.classrooms)) {
         setClassrooms(data.classrooms);
         if (data.classrooms.length > 0 && !selectedClassroom) {
@@ -461,7 +461,7 @@ export default function ClassroomHubPage() {
       const res = await fetch('/api/v1/notifications', {
         headers: getAuthHeaders(),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (Array.isArray(data.notifications)) {
         setNotifications(data.notifications);
       } else {
@@ -1033,7 +1033,7 @@ export default function ClassroomHubPage() {
     e.preventDefault();
     if (!selectedClassroom || !newAnnTitle || !newAnnContent) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/announcements`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/announcements`, {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -1043,7 +1043,7 @@ export default function ClassroomHubPage() {
           attachments: newAnnAttachments,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setNewAnnTitle('');
         setNewAnnContent('');
@@ -1063,17 +1063,20 @@ export default function ClassroomHubPage() {
     e.preventDefault();
     if (!selectedClassroom || !editingAnnouncement) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/announcements/${editingAnnouncement.id}`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          title: editAnnTitle,
-          content: editAnnContent,
-          pinned: editAnnPinned,
-          attachments: editAnnAttachments,
-        }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/announcements/${encodeURIComponent(editingAnnouncement.id)}`,
+        {
+          method: 'PATCH',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            title: editAnnTitle,
+            content: editAnnContent,
+            pinned: editAnnPinned,
+            attachments: editAnnAttachments,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.announcement) {
         setAnnouncements((prev) => prev.map((a) => a.id === data.announcement.id ? data.announcement : a));
         setEditingAnnouncement(null);
@@ -1090,12 +1093,15 @@ export default function ClassroomHubPage() {
   const handleTogglePin = async (ann: Announcement) => {
     if (!selectedClassroom) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/announcements/${ann.id}`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ pinned: !ann.pinned }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/announcements/${encodeURIComponent(ann.id)}`,
+        {
+          method: 'PATCH',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ pinned: !ann.pinned }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.announcement) {
         setAnnouncements((prev) => prev.map((a) => a.id === data.announcement.id ? data.announcement : a));
         showToast(data.announcement.pinned ? 'Announcement pinned to top' : 'Announcement unpinned');
@@ -1255,20 +1261,22 @@ export default function ClassroomHubPage() {
   // Handler: Create Classroom
   const handleCreateClassroom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createClassForm.name) return;
+    if (!createClassForm.name.trim()) return;
     try {
       const res = await fetch('/api/v1/classrooms', {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify(createClassForm),
       });
-      const data = await res.json();
-      if (data.classroom) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.classroom) {
         setIsCreateClassModalOpen(false);
         showToast(`Created ${data.classroom.name}`);
         setCreateClassForm({ name: '', subject: 'Computer Science', coursecode: 'CS-301', section: 'Sec 01', description: '' });
         await fetchClassrooms();
         setSelectedClassroom(data.classroom);
+      } else {
+        showToast(data.error || 'Failed to create classroom');
       }
     } catch (err) {
       showToast('Failed to create classroom');
@@ -1285,7 +1293,7 @@ export default function ClassroomHubPage() {
         headers: getAuthHeaders(),
         body: JSON.stringify({ joinCode: joincodeInput.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.classroom) {
         setIsJoinClassModalOpen(false);
         setJoinCodeInput('');
@@ -1304,11 +1312,11 @@ export default function ClassroomHubPage() {
   const handleRegenerateCode = async () => {
     if (!selectedClassroom) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/code`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/code`, {
         method: 'POST',
         headers: getAuthHeaders(),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.joinCode) {
         setSelectedClassroom((prev) => prev ? { ...prev, joincode: data.joinCode } : null);
         setClassrooms((prev) => prev.map((c) => c.id === selectedClassroom.id ? { ...c, joincode: data.joinCode } : c));
@@ -1325,12 +1333,15 @@ export default function ClassroomHubPage() {
   const handleSuspendMember = async (member: any, action: 'suspend' | 'restore') => {
     if (!selectedClassroom) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/members/${member.userId}`, {
-        method: 'PATCH',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ action }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/members/${encodeURIComponent(member.userId)}`,
+        {
+          method: 'PATCH',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ action }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
       if (data.success) {
         setMembers((prev) =>
           prev.map((m) => (m.userId === member.userId ? { ...m, status: data.member?.status || (action === 'suspend' ? 'suspended' : 'active') } : m))
@@ -1383,11 +1394,14 @@ export default function ClassroomHubPage() {
   const handleRemoveMember = async () => {
     if (!selectedClassroom || !memberToRemove) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/members/${memberToRemove.userId}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/members/${encodeURIComponent(memberToRemove.userId)}`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setMembers((prev) => prev.filter((m) => m.userId !== memberToRemove.userId));
         showToast(`Removed ${memberToRemove.userName} from classroom`);
@@ -1406,7 +1420,7 @@ export default function ClassroomHubPage() {
     if (!selectedClassroom) return;
     try {
       setIsSavingSettings(true);
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}`, {
         method: 'PATCH',
         headers: getAuthHeaders(),
         body: JSON.stringify({
@@ -1425,7 +1439,7 @@ export default function ClassroomHubPage() {
           },
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.classroom) {
         setSelectedClassroom(data.classroom);
         setClassrooms((prev) => prev.map((c) => c.id === data.classroom.id ? data.classroom : c));
@@ -1441,15 +1455,14 @@ export default function ClassroomHubPage() {
   };
 
   // Handler: Archive Classroom
-  // Handler: Archive Classroom
   const handleArchiveClassroom = async () => {
     if (!selectedClassroom) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setIsConfirmArchiveOpen(false);
         setSelectedClassroom((prev) => prev ? { ...prev, status: 'archived', joinEnabled: false } : null);
@@ -1469,11 +1482,11 @@ export default function ClassroomHubPage() {
   const handleDeleteClassroom = async () => {
     if (!selectedClassroom) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}?permanent=true`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}?permanent=true`, {
         method: 'DELETE',
         headers: getAuthHeaders(),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setIsConfirmDeleteOpen(false);
         setClassrooms((prev) => prev.filter((c) => c.id !== selectedClassroom.id));
@@ -1534,15 +1547,18 @@ export default function ClassroomHubPage() {
     if (!selectedClassroom || !selectedAssignment) return;
     try {
       setIsSubmittingCode(true);
-      const res = await fetch(`/api/v1/classrooms/${selectedClassroom.id}/assignments/${selectedAssignment.id}/submit`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          code: studentCodeInput,
-          language: selectedAssignment.language,
-        }),
-      });
-      const data = await res.json();
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(selectedClassroom.id)}/assignments/${encodeURIComponent(selectedAssignment.id)}/submit`,
+        {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            code: studentCodeInput,
+            language: selectedAssignment.language,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.submission) {
         setLastSubmissionResult(data);
         showToast(`AutoGrader Completed: ${data.submission.score}/${data.submission.maxScore} pts`);
@@ -1571,7 +1587,7 @@ export default function ClassroomHubPage() {
 
   const handleCopyInviteLink = async () => {
     if (!selectedClassroom) return;
-    const url = typeof window !== 'undefined' ? `${window.location.origin}/classroom?join=${selectedClassroom.joincode}` : '';
+    const url = typeof window !== 'undefined' ? `${window.location.origin}/classroom?join=${encodeURIComponent(selectedClassroom.joincode || '')}` : '';
     const ok = await copyTextSafely(url);
     if (ok) {
       setCopiedLink(true);

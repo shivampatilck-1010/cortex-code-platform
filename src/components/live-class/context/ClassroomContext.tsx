@@ -946,6 +946,16 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           }
         };
 
+        pc.onconnectionstatechange = () => {
+          if (pc!.connectionState === 'connected') {
+            applySettledVideoEncodings();
+          } else if (pc!.connectionState === 'failed') {
+            try {
+              (pc as any).restartIce?.();
+            } catch {}
+          }
+        };
+
         peerConnectionsRef.current.set(peerId, pc);
 
         if (!deferAttachLocalTracks) {
