@@ -54,7 +54,7 @@ export async function POST(
       classroomId: id,
       authorId: user.id,
       authorName: user.name,
-      authorRole: user.role === 'student' ? 'student' : 'teacher',
+      authorRole: auth.context?.isTeacher || auth.context?.isAdmin ? 'teacher' : 'student',
       title: title.trim(),
       content: content.trim(),
       pinned: Boolean(isPinned ?? pinned ?? false),

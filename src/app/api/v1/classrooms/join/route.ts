@@ -40,8 +40,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Joining is currently disabled for this classroom by the instructor.' }, { status: 400 });
     }
 
-    // Check if user is already an active member
+    // Check if user is already an active member or currently suspended
     const existing = await classroomDb.getMember(classroom.id, user.id);
+    if (existing && existing.status === 'suspended') {
+      const isExpired = existing.suspensionExpiresAt && Date.now() >= existing.suspensionExpiresAt;
+      if (!isExpired) {
+        return NextResponse.json({ error: 'Your access to this classroom is currently suspended.' }, { status: 403 });
+      }
+    }
     if (existing && existing.status === 'active') {
       return NextResponse.json({
         success: true,

@@ -9,7 +9,10 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = await ClassroomAuth.authenticateRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required. Please log in to join a classroom.' }, { status: 401 });
+    }
     const rawBody = await req.json().catch(() => ({}));
     const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
     const rawJoinCode = body.joincode ?? body.joinCode ?? body.code;
@@ -36,8 +39,14 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid class code. Please check with your instructor.' }, { status: 400 });
     }
 
-    // Check if user is already an active member
+    // Check if user is already an active member or currently suspended
     const existing = await classroomDb.getMember(classroom.id, user.id);
+    if (existing && existing.status === 'suspended') {
+      const isExpired = existing.suspensionExpiresAt && Date.now() >= existing.suspensionExpiresAt;
+      if (!isExpired) {
+        return NextResponse.json({ error: 'Your access to this classroom is currently suspended.' }, { status: 403 });
+      }
+    }
     if (existing && existing.status === 'active') {
       return NextResponse.json({
         error: 'You are already an active member of this classroom.',

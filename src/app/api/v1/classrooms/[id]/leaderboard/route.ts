@@ -19,7 +19,7 @@ export async function GET(
       return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
     }
 
-    if (!classroom.settings.leaderboardEnabled) {
+    if (!classroom.settings?.leaderboardEnabled) {
       return NextResponse.json({ error: 'Leaderboard is disabled by the instructor.', disabled: true }, { status: 403 });
     }
 

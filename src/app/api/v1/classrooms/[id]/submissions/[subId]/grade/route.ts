@@ -10,15 +10,19 @@ export async function POST(
 ) {
   try {
     const { id, subId } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
 
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required to grade.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required to grade.' }, { status });
+    }
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
 
     const submission = await classroomDb.getSubmission(subId);
-    if (!submission || submission.classroomId !== id) {
+    if (!submission || (submission.classroomId || '').toUpperCase().trim() !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
     }
 
@@ -38,6 +42,11 @@ export async function POST(
       return NextResponse.json({ error: 'Grade score and adjustment must be finite numbers' }, { status: 400 });
     }
 
+    const safeMaxScore =
+      typeof submission.maxScore === 'number' && Number.isFinite(submission.maxScore)
+        ? Math.max(0, submission.maxScore)
+        : 100;
+
     const grade: Grade = {
       id: `grd_${subId}`,
       submissionId: subId,
@@ -45,25 +54,31 @@ export async function POST(
       assignmentId: submission.assignmentId,
       automaticScore: submission.grade?.automaticScore ?? baseScore,
       manualAdjustment: adjustment,
-      finalScore: Math.min(submission.maxScore, Math.max(0, computedFinal)),
+      finalScore: Math.min(safeMaxScore, Math.max(0, computedFinal)),
       gradedBy: user.id,
       gradedByName: user.name,
       gradedAt: Date.now(),
       releasedAt: isDraft ? undefined : Date.now(),
-      rubricScores: rubricScores || submission.grade?.rubricScores,
+      rubricScores:
+        rubricScores && typeof rubricScores === 'object' && !Array.isArray(rubricScores)
+          ? rubricScores
+          : submission.grade?.rubricScores,
     };
 
     await classroomDb.saveGrade(grade);
 
+    const safeFeedbackText = typeof feedbackText === 'string' ? feedbackText.trim() : '';
+    const safePrivateNotes = typeof privateNotes === 'string' ? privateNotes.trim() : '';
+
     let feedbackRecord: Feedback | undefined;
-    if ((feedbackText && feedbackText.trim()) || (privateNotes && privateNotes.trim())) {
+    if (safeFeedbackText || safePrivateNotes) {
       feedbackRecord = {
         id: `fbk_${subId}`,
         submissionId: subId,
         authorId: user.id,
         authorName: user.name,
-        content: feedbackText?.trim() || '',
-        privateNotes: privateNotes?.trim() || '',
+        content: safeFeedbackText,
+        privateNotes: safePrivateNotes,
         createdAt: submission.feedback?.createdAt || Date.now(),
         updatedAt: Date.now(),
       };

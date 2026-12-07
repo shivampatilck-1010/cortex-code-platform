@@ -11,6 +11,11 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const auth = await ClassroomAuth.verifyAccess(req, id);
+    if (!auth.authorized) {
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
+    }
     const session = await classroomDb.getActiveLiveSession(id);
     return NextResponse.json({ session });
   } catch (err: any) {
@@ -24,18 +29,27 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
     const auth = await ClassroomAuth.verifyAccess(req, id);
 
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
+    }
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
     const classroom = await classroomDb.getClassroom(id);
     if (classroom?.status === 'archived') {
       return NextResponse.json({ error: 'Archived classrooms cannot run live coding sessions.' }, { status: 409 });
     }
-    const isTeacher = classroom?.teacherId === user.id || auth.context?.membership?.role === 'teacher';
+    const isTeacher = Boolean(
+      auth.context?.isAdmin ||
+      auth.context?.isTeacher ||
+      classroom?.teacherId === user.id ||
+      auth.context?.membership?.role === 'teacher'
+    );
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
@@ -85,7 +99,7 @@ export async function POST(
         return NextResponse.json({ error: 'No active live session found' }, { status: 400 });
       }
 
-      if (!isTeacher && !classroom?.settings.allowCodeSharing) {
+      if (!isTeacher && !classroom?.settings?.allowCodeSharing) {
         return NextResponse.json({ error: 'Code sharing is not enabled for students.' }, { status: 403 });
       }
       if (sharedcode !== undefined && typeof sharedcode !== 'string') {

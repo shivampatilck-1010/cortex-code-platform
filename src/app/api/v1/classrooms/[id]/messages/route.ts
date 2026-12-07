@@ -80,7 +80,7 @@ export async function POST(
 
     const member = await classroomDb.getMember(id, user.id);
     const role: ClassroomMemberRole =
-      (member?.role as ClassroomMemberRole) || (user.role === 'teacher' ? 'teacher' : 'student');
+      (member?.role as ClassroomMemberRole) || (isTeacher ? 'teacher' : 'student');
 
     const safeClientId =
       typeof clientMsgId === 'string' && /^msg_[a-zA-Z0-9_]{6,48}$/.test(clientMsgId)
