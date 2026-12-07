@@ -11,6 +11,8 @@ import {
   AlertCircle,
   User,
   Clock,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface GradingDrawerProps {
@@ -61,6 +63,15 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
       setSelectedSubId(assignmentSubmissions[0].id);
     }
   }, [assignmentSubmissions, selectedSubId]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -115,11 +126,21 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
     }, 2500);
   };
 
+  const selectedSubIndex = assignmentSubmissions.findIndex((s) => s.id === (selectedSubmission?.id || selectedSubId));
+  const prevSub = selectedSubIndex > 0 ? assignmentSubmissions[selectedSubIndex - 1] : null;
+  const nextSub =
+    selectedSubIndex >= 0 && selectedSubIndex < assignmentSubmissions.length - 1
+      ? assignmentSubmissions[selectedSubIndex + 1]
+      : null;
+
   return (
     <div
       role="dialog"
       aria-label="Student Submissions & Grading Drawer"
       aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm"
     >
       <div className="w-full max-w-3xl bg-[#111216] border-l border-[#282A36] h-full flex flex-col shadow-2xl text-white">
@@ -134,13 +155,40 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
               {assignment.title} ({assignment.points} Max Points)
             </p>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close grading drawer"
-            className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-[#282A36] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center space-x-2">
+            {assignmentSubmissions.length > 1 && (
+              <div className="flex items-center space-x-1 bg-[#111216] border border-[#282A36] rounded-lg px-1.5 py-0.5">
+                <button
+                  type="button"
+                  disabled={!prevSub}
+                  onClick={() => prevSub && setSelectedSubId(prevSub.id)}
+                  className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                  title="Previous student submission"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[11px] font-mono text-zinc-400 px-1">
+                  {selectedSubIndex >= 0 ? `${selectedSubIndex + 1}/${assignmentSubmissions.length}` : assignmentSubmissions.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={!nextSub}
+                  onClick={() => nextSub && setSelectedSubId(nextSub.id)}
+                  className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                  title="Next student submission"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            <button
+              onClick={onClose}
+              aria-label="Close grading drawer"
+              className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-[#282A36] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {assignmentSubmissions.length === 0 ? (
