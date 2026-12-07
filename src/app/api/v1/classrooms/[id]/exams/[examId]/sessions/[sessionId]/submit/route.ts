@@ -52,7 +52,7 @@ export async function POST(
 
     // Idempotent Resubmission Handling: return 200 OK if session is already submitted
     if (session.status === 'submitted') {
-      const showImmediate = exam.showResultsImmediately === true;
+      const showImmediate = exam.showResultsImmediately === true || exam.status === 'results_published' || !!session.isPublished;
       const effectiveScore = session.finalScore ?? session.autoScore ?? 0;
       return NextResponse.json({
         success: true,
@@ -64,7 +64,7 @@ export async function POST(
           submittedAt: session.submittedAt,
           autoScore: showImmediate ? session.autoScore : null,
           finalScore: showImmediate ? session.finalScore : null,
-          score: effectiveScore,
+          score: showImmediate ? effectiveScore : null,
           totalMarks: exam.totalMarks,
           passingMarks: exam.passingMarks,
           passed: showImmediate && effectiveScore !== undefined && effectiveScore !== null
@@ -88,7 +88,8 @@ export async function POST(
 
     // The 30-second grace period permits only final network delivery, not additional answering time.
     // Accept final batch responses ONLY if received within valid examination time (now <= session.expiresAt).
-    const body = await req.json().catch(() => ({}));
+    const rawBody = await req.json().catch(() => ({}));
+    const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
     const canAcceptFinalAnswers = now <= session.expiresAt;
     if (canAcceptFinalAnswers && body.finalResponses && typeof body.finalResponses === 'object') {
       for (const [qId, respVal] of Object.entries(body.finalResponses)) {
@@ -190,7 +191,7 @@ export async function POST(
       // Concurrent submission race condition recovery
       const reloadedSession = await classroomDb.getExamSession(sessionId);
       if (reloadedSession && reloadedSession.status === 'submitted') {
-        const showImmediate = exam.showResultsImmediately === true;
+        const showImmediate = exam.showResultsImmediately === true || exam.status === 'results_published' || !!reloadedSession.isPublished;
         const score = reloadedSession.finalScore ?? reloadedSession.autoScore ?? 0;
         return NextResponse.json({
           success: true,
@@ -202,7 +203,7 @@ export async function POST(
             submittedAt: reloadedSession.submittedAt,
             autoScore: showImmediate ? reloadedSession.autoScore : null,
             finalScore: showImmediate ? reloadedSession.finalScore : null,
-            score,
+            score: showImmediate ? score : null,
             totalMarks: exam.totalMarks,
             passingMarks: exam.passingMarks,
           },
@@ -211,7 +212,7 @@ export async function POST(
       return NextResponse.json({ error: 'Cannot submit a session that has already been submitted or completed' }, { status: 400 });
     }
 
-    const showImmediate = exam.showResultsImmediately === true;
+    const showImmediate = exam.showResultsImmediately === true || exam.status === 'results_published' || !!updatedSession?.isPublished;
 
     return NextResponse.json({
       success: true,
@@ -222,7 +223,7 @@ export async function POST(
         submittedAt: updatedSession?.submittedAt,
         autoScore: showImmediate ? updatedSession?.autoScore : null,
         finalScore: showImmediate ? updatedSession?.finalScore : null,
-        score: effectiveScore,
+        score: showImmediate ? effectiveScore : null,
         totalMarks: exam.totalMarks,
         passingMarks: exam.passingMarks,
         passed: showImmediate && finalScore !== null ? finalScore >= exam.passingMarks : null,

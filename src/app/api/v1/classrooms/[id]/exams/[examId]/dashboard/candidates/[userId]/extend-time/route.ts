@@ -28,8 +28,12 @@ export async function POST(
       return NextResponse.json({ error: 'No active in-progress session found for this candidate' }, { status: 404 });
     }
 
-    const body = await req.json();
-    const additionalMinutes = parseInt(body.additionalMinutes, 10);
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const parsedMinutes = Number(body.additionalMinutes);
+    const additionalMinutes = Number.isFinite(parsedMinutes) ? Math.floor(parsedMinutes) : NaN;
     if (isNaN(additionalMinutes) || additionalMinutes <= 0 || additionalMinutes > 120) {
       return NextResponse.json({ error: 'additionalMinutes must be between 1 and 120' }, { status: 400 });
     }

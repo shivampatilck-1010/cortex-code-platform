@@ -29,7 +29,10 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized session event' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const validEventTypes: ExamIntegrityEventType[] = [
       'fullscreen_exit',
       'window_blur',
@@ -43,11 +46,15 @@ export async function POST(
       return NextResponse.json({ error: `Invalid eventType '${eventType}'` }, { status: 400 });
     }
 
+    const details = body.details && typeof body.details === 'object' && !Array.isArray(body.details)
+      ? body.details
+      : {};
+
     const event = await classroomDb.createExamIntegrityEvent({
       sessionId,
       eventType,
       timestamp: Date.now(),
-      details: body.details || {},
+      details,
     });
 
     return NextResponse.json({ success: true, event });

@@ -134,14 +134,20 @@ export async function PUT(
       }, { status: 403 });
     }
 
-    const body = await req.json();
-    const questionId = body.questionId;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const questionId = typeof body.questionId === 'string' ? body.questionId.trim() : '';
     if (!questionId) {
       return NextResponse.json({ error: 'questionId is required' }, { status: 400 });
     }
 
-    // Verify timestamp integrity: client timestamp cannot be in the future
+    // Verify timestamp integrity: client timestamp cannot be in the future or non-finite
     const clientTimestamp = body.clientTimestamp !== undefined ? body.clientTimestamp : body.updatedAt;
+    if (clientTimestamp !== undefined && (typeof clientTimestamp !== 'number' || !Number.isFinite(clientTimestamp))) {
+      return NextResponse.json({ error: 'clientTimestamp must be a finite number' }, { status: 400 });
+    }
     if (typeof clientTimestamp === 'number' && clientTimestamp > now + 1000) {
       return NextResponse.json({
         error: 'Client timestamp cannot be in the future',
