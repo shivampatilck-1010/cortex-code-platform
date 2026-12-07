@@ -147,6 +147,7 @@ class ClassroomDatabase {
   private dbPath: string = '';
   private initialized: boolean = false;
   private auditAppendMutex: Promise<any> = Promise.resolve();
+  private submissionSlotMutexes: Map<string, Promise<any>> = new Map();
 
   constructor() {}
 
@@ -2057,6 +2058,47 @@ class ClassroomDatabase {
     }
 
     return sub;
+  }
+
+  /**
+   * Atomically reserves the next assignment attempt slot per (assignmentId, studentId)
+   * and writes an initial 'running' submission record before test execution starts.
+   */
+  async reserveAssignmentAttempt(params: {
+    assignmentId: string;
+    studentId: string;
+    attemptsAllowed: number;
+    submissionSeed: Omit<Submission, 'version'>;
+  }): Promise<{ allowed: boolean; version: number; submission?: Submission }> {
+    const key = `${params.assignmentId}::${params.studentId}`;
+    const prior = this.submissionSlotMutexes.get(key) || Promise.resolve();
+
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prior.then(() => gate, () => gate);
+    this.submissionSlotMutexes.set(key, tail);
+
+    try {
+      await prior.catch(() => {});
+      const studentPrior = await this.getStudentSubmission(params.assignmentId, params.studentId);
+      const nextVersion = (studentPrior?.version || 0) + 1;
+      if (params.attemptsAllowed > 0 && nextVersion > params.attemptsAllowed) {
+        return { allowed: false, version: nextVersion };
+      }
+      const reserved: Submission = {
+        ...params.submissionSeed,
+        version: nextVersion,
+      };
+      await this.saveSubmission(reserved);
+      return { allowed: true, version: nextVersion, submission: reserved };
+    } finally {
+      release();
+      if (this.submissionSlotMutexes.get(key) === tail) {
+        this.submissionSlotMutexes.delete(key);
+      }
+    }
   }
 
   async getSubmission(id: string): Promise<Submission | null> {
@@ -4882,6 +4924,7 @@ class ClassroomDatabase {
     let submittedCount = 0;
     let expiredCount = 0;
     let requiresAttentionCount = 0;
+    let highRiskCount = 0;
 
     for (const student of assignedStudents) {
       const sess = sessionMap.get(student.user_id);
@@ -4901,6 +4944,9 @@ class ClassroomDatabase {
           connectionState: 'not_started',
           integrityEventCount: 0,
           flaggedQuestionCount: 0,
+          heartbeatStale: false,
+          anomalyScore: 0,
+          riskLevel: 'low',
           autoScore: 0,
           manualScore: null,
           finalScore: null,
@@ -4925,6 +4971,13 @@ class ClassroomDatabase {
 
         const eventsCount = integrityMap.get(sess.id) || 0;
         const flaggedCount = flaggedMap.get(sess.id) || 0;
+        const heartbeatStale = sess.status === 'in_progress' && (connState === 'stale' || connState === 'disconnected');
+        const anomalyScore = Math.min(
+          100,
+          eventsCount * 20 + (heartbeatStale ? (connState === 'disconnected' ? 35 : 20) : 0)
+        );
+        const riskLevel: 'low' | 'medium' | 'high' =
+          anomalyScore >= 60 ? 'high' : anomalyScore >= 25 ? 'medium' : 'low';
 
         let displayStatus: 'not_started' | 'in_progress' | 'submitted' | 'timed_out' | 'cancelled' = sess.status as any;
         if (sess.status === 'in_progress' && remainingSeconds === 0) {
@@ -4938,8 +4991,9 @@ class ClassroomDatabase {
           expiredCount++;
         }
 
-        const needsAttention = eventsCount >= 2 || connState === 'stale' || (sess.status === 'submitted' && sess.manualScore === null);
+        const needsAttention = eventsCount >= 2 || heartbeatStale || riskLevel === 'high' || (sess.status === 'submitted' && sess.manualScore === null);
         if (needsAttention) requiresAttentionCount++;
+        if (riskLevel === 'high') highRiskCount++;
 
         candidates.push({
           userId: student.user_id,
@@ -4955,6 +5009,9 @@ class ClassroomDatabase {
           connectionState: connState,
           integrityEventCount: eventsCount,
           flaggedQuestionCount: flaggedCount,
+          heartbeatStale,
+          anomalyScore,
+          riskLevel,
           autoScore: sess.autoScore,
           manualScore: sess.manualScore,
           finalScore: sess.finalScore,
@@ -4981,6 +5038,7 @@ class ClassroomDatabase {
         submitted: submittedCount,
         expired: expiredCount,
         requiresAttention: requiresAttentionCount,
+        highRiskCount,
         lastUpdated: now,
       },
       candidates,

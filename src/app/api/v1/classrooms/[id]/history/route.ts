@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { applyPagination, parsePaginationQuery } from '@/lib/classroom/pagination';
 
 export async function GET(
   req: NextRequest,
@@ -19,8 +20,15 @@ export async function GET(
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
+    const sinceRaw = Number(req.nextUrl?.searchParams?.get('sinceSequence') || '0');
+    const sinceSequence = Number.isFinite(sinceRaw) && sinceRaw >= 0 ? Math.floor(sinceRaw) : 0;
+    const { limit, offset } = parsePaginationQuery(req.nextUrl?.searchParams || new URL(req.url).searchParams, {
+      defaultLimit: 500,
+      maxLimit: 1000,
+    });
+
     const isInstructor = Boolean(auth.context?.isTeacher || auth.context?.isAdmin);
-    const allEvents = await classroomDb.getEventsSince(id, 0);
+    const allEvents = await classroomDb.getEventsSince(id, sinceSequence);
 
     const events = allEvents.filter((ev) => {
       // 1. Direct message privacy: only sender, recipient, and instructors
@@ -37,7 +45,8 @@ export async function GET(
       return true;
     });
 
-    return NextResponse.json({ events });
+    const paged = applyPagination(events, limit, offset);
+    return NextResponse.json({ events: paged.items, pagination: paged.pagination });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to get history' }, { status: 500 });
   }

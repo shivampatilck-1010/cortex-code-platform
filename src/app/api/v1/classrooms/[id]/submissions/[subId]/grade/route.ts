@@ -3,12 +3,17 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { Grade, Feedback } from '@/lib/classroom/models';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; subId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, subId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
 
@@ -66,6 +71,20 @@ export async function POST(
     };
 
     await classroomDb.saveGrade(grade);
+
+    const priorFinal = submission.grade?.finalScore ?? baseScore;
+    await classroomDb
+      .appendLockdownAuditEntry({
+        actorId: user.id,
+        actorRole: auth.context?.isAdmin ? 'department_dean' : 'faculty_lead',
+        action: 'ASSIGNMENT_GRADE_OVERRIDE',
+        resourceType: 'submission',
+        resourceId: subId,
+        targetStudentId: submission.studentId,
+        outcome: 'GRANTED',
+        reason: `Grade updated ${priorFinal} -> ${grade.finalScore}/${safeMaxScore} (${isDraft ? 'draft' : 'released'})`,
+      })
+      .catch(() => {});
 
     const safeFeedbackText = typeof feedbackText === 'string' ? feedbackText.trim() : '';
     const safePrivateNotes = typeof privateNotes === 'string' ? privateNotes.trim() : '';

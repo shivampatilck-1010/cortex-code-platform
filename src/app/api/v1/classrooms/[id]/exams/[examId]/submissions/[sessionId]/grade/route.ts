@@ -1,16 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import {
+  CLASSROOM_LIMITS,
+  validateBoundedArray,
+  verifySameOriginRequest,
+} from '@/lib/classroom/security';
 
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; examId: string; sessionId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId, sessionId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);
@@ -28,6 +38,11 @@ export async function PUT(
       return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
     }
     const { questionGrades, manualScore, finalScore, teacherFeedback, isPublished } = body;
+
+    const qgLimit = validateBoundedArray(questionGrades, CLASSROOM_LIMITS.MAX_QUESTION_GRADES, 'questionGrades');
+    if (!qgLimit.valid) {
+      return NextResponse.json({ error: qgLimit.error }, { status: 400 });
+    }
 
     if (finalScore !== undefined && (typeof finalScore !== 'number' || !Number.isFinite(finalScore))) {
       return NextResponse.json({ error: 'finalScore must be a finite number' }, { status: 400 });
@@ -91,6 +106,23 @@ export async function PUT(
     }
 
     const updatedSession = await classroomDb.updateExamSession(sessionId, sessionUpdates);
+
+    const actingUser = auth.context?.user;
+    if (actingUser) {
+      await classroomDb
+        .appendLockdownAuditEntry({
+          actorId: actingUser.id,
+          actorRole: auth.context?.isAdmin ? 'department_dean' : 'faculty_lead',
+          action: 'EXAM_GRADE_OVERRIDE',
+          resourceType: 'exam_session',
+          resourceId: sessionId,
+          targetStudentId: session.userId,
+          targetExamId: examId,
+          outcome: 'GRANTED',
+          reason: `Exam score updated ${session.finalScore ?? session.autoScore ?? 0} -> ${calculatedFinalScore}`,
+        })
+        .catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

@@ -784,6 +784,9 @@ export interface CandidateSessionInfo {
   connectionState: 'active' | 'stale' | 'disconnected' | 'not_started';
   integrityEventCount: number;
   flaggedQuestionCount: number;
+  heartbeatStale?: boolean;
+  anomalyScore?: number;
+  riskLevel?: 'low' | 'medium' | 'high';
   autoScore: number;
   manualScore?: number | null;
   finalScore?: number | null;
@@ -808,6 +811,7 @@ export interface ExamLiveDashboardData {
     submitted: number;
     expired: number;
     requiresAttention: number;
+    highRiskCount?: number;
     lastUpdated: number;
   };
   candidates: CandidateSessionInfo[];

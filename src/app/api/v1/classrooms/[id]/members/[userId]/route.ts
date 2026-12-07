@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; userId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, userId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -27,6 +32,19 @@ export async function DELETE(
     }
 
     await classroomDb.removeMember(id, userId);
+
+    await classroomDb
+      .appendLockdownAuditEntry({
+        actorId: actingUser.id,
+        actorRole: auth.context?.isAdmin ? 'department_dean' : 'faculty_lead',
+        action: 'CLASSROOM_MEMBER_REMOVED',
+        resourceType: 'classroom_member',
+        resourceId: `${id.toUpperCase().trim()}_${userId}`,
+        targetStudentId: userId,
+        outcome: 'GRANTED',
+        reason: `Removed member ${member.userName} from classroom ${id}`,
+      })
+      .catch(() => {});
 
     // Broadcast authoritative student.removed event
     realtimeCoordinator.broadcast(
@@ -66,6 +84,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; userId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, userId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -148,6 +170,19 @@ export async function PATCH(
         createdAt: Date.now(),
       });
     }
+
+    await classroomDb
+      .appendLockdownAuditEntry({
+        actorId: actingUser.id,
+        actorRole: auth.context?.isAdmin ? 'department_dean' : 'faculty_lead',
+        action: action === 'suspend' ? 'CLASSROOM_MEMBER_SUSPENDED' : 'CLASSROOM_MEMBER_RESTORED',
+        resourceType: 'classroom_member',
+        resourceId: `${id.toUpperCase().trim()}_${userId}`,
+        targetStudentId: userId,
+        outcome: 'GRANTED',
+        reason: `${action === 'suspend' ? 'Suspended' : 'Restored'} member ${member.userName} in classroom ${id}`,
+      })
+      .catch(() => {});
 
     realtimeCoordinator.broadcast(
       id,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { applyPagination, parsePaginationQuery } from '@/lib/classroom/pagination';
 
 export async function GET(
   req: NextRequest,
@@ -10,7 +11,8 @@ export async function GET(
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);
@@ -19,10 +21,15 @@ export async function GET(
     }
 
     const sessions = await classroomDb.listExamSessions(examId);
+    const { limit, offset } = parsePaginationQuery(req.nextUrl.searchParams, {
+      defaultLimit: 200,
+      maxLimit: 1000,
+    });
+    const pagedSessions = applyPagination(sessions, limit, offset);
 
-    // Enrich sessions with integrity event counts
+    // Enrich only paginated sessions with integrity event counts
     const enrichedSessions = await Promise.all(
-      sessions.map(async (sess) => {
+      pagedSessions.items.map(async (sess) => {
         const events = await classroomDb.listExamIntegrityEvents(sess.id);
         const responses = await classroomDb.listExamResponses(sess.id);
         return {
@@ -34,7 +41,7 @@ export async function GET(
       })
     );
 
-    return NextResponse.json({ submissions: enrichedSessions });
+    return NextResponse.json({ submissions: enrichedSessions, pagination: pagedSessions.pagination });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to list submissions' }, { status: 500 });
   }

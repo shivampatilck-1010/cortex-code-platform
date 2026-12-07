@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { applyPagination, parsePaginationQuery } from '@/lib/classroom/pagination';
 
 export async function GET(
   req: NextRequest,
@@ -10,7 +11,8 @@ export async function GET(
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
     const classroom = await classroomDb.getClassroom(id);
@@ -51,7 +53,13 @@ export async function GET(
       members = members.filter((m) => m.role === 'teacher' || m.role === 'ta');
     }
 
-    return NextResponse.json({ members });
+    const { limit, offset } = parsePaginationQuery(req.nextUrl.searchParams, {
+      defaultLimit: 200,
+      maxLimit: 1000,
+    });
+    const paged = applyPagination(members, limit, offset);
+
+    return NextResponse.json({ members: paged.items, pagination: paged.pagination });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to list members' }, { status: 500 });
   }

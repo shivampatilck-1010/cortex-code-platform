@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { Submission } from '@/lib/classroom/models';
+import { applyPagination, parsePaginationQuery } from '@/lib/classroom/pagination';
 
 export async function GET(
   req: NextRequest,
@@ -63,7 +64,13 @@ export async function GET(
       });
     }
 
-    return NextResponse.json({ submissions });
+    const { limit, offset } = parsePaginationQuery(req.nextUrl.searchParams, {
+      defaultLimit: 200,
+      maxLimit: 1000,
+    });
+    const paged = applyPagination(submissions, limit, offset);
+
+    return NextResponse.json({ submissions: paged.items, pagination: paged.pagination });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to list submissions' }, { status: 500 });
   }

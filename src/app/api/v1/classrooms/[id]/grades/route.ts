@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { applyPagination, parsePaginationQuery } from '@/lib/classroom/pagination';
 
 export async function GET(
   req: NextRequest,
@@ -100,9 +101,16 @@ export async function GET(
       };
     });
 
+    const { limit, offset } = parsePaginationQuery(req.nextUrl.searchParams, {
+      defaultLimit: 200,
+      maxLimit: 500,
+    });
+    const pagedRows = applyPagination(rows, limit, offset);
+
     return NextResponse.json({
       assignments: assignments.map(a => ({ id: a.id, title: a.title, maxMarks: a.maxMarks })),
-      rows
+      rows: pagedRows.items,
+      pagination: pagedRows.pagination,
     });
 
   } catch (err: any) {

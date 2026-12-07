@@ -129,18 +129,48 @@ export async function POST(
       return NextResponse.json({ error: 'The deadline has passed and late submissions are not permitted.' }, { status: 400 });
     }
 
-    const studentPrior = await classroomDb.getStudentSubmission(asgId, user.id);
-    const version = (studentPrior?.version || 0) + 1;
+    const submissionId = `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const snapshotJson = JSON.stringify([{ name: 'main', content: code, language: resolvedLanguage }]);
 
-    if (assignment.attemptsAllowed > 0 && version > assignment.attemptsAllowed) {
+    // Atomically reserve attempt slot before execution to block concurrent duplicate clicks
+    const reservation = await classroomDb.reserveAssignmentAttempt({
+      assignmentId: asgId,
+      studentId: user.id,
+      attemptsAllowed: assignment.attemptsAllowed || 0,
+      submissionSeed: {
+        id: submissionId,
+        assignmentId: asgId,
+        assignmentTitle: assignment.title,
+        classroomId: id,
+        studentId: user.id || '',
+        studentName: user.name,
+        code,
+        language: resolvedLanguage,
+        status: 'running',
+        submittedAt: now,
+        executionStartedAt: now,
+        score: 0,
+        maxScore: assignment.maxMarks,
+        isLate,
+        testResults: [],
+        similarityScore: 0,
+        ...(body.projectId ? { projectId: body.projectId } : {}),
+        snapshotJson,
+      },
+    });
+
+    if (!reservation.allowed || !reservation.submission) {
       return NextResponse.json({ error: 'Maximum attempts reached.' }, { status: 400 });
     }
+
+    const version = reservation.version;
 
     // 1. Broadcast submission started
     realtimeCoordinator.broadcast(
       id,
       'submission.started',
       {
+        submissionId,
         assignmentId: asgId,
         studentId: user.id || '',
         studentName: user.name,
@@ -149,93 +179,120 @@ export async function POST(
       { id: user.id, name: user.name }
     );
 
-    // 2. Execute Automated Test Suite
-    const executionStart = Date.now();
-    const testOutcome = await runAssignmentTestCases(code, resolvedLanguage, assignment.testCases || []);
-    const executionComplete = Date.now();
+    const finalizeSubmission = async () => {
+      const executionStart = Date.now();
+      let testOutcome;
+      try {
+        testOutcome = await runAssignmentTestCases(code, resolvedLanguage, assignment.testCases || []);
+      } catch (execErr) {
+        const failedSub: Submission = {
+          ...reservation.submission!,
+          status: 'failed',
+          executionStartedAt: executionStart,
+          executionCompletedAt: Date.now(),
+        };
+        await classroomDb.saveSubmission(failedSub).catch(() => {});
+        throw execErr;
+      }
+      const executionComplete = Date.now();
 
-    // 3. Compute score with late penalties if applicable
-    let finalCalculatedScore = testOutcome.score;
-    if (isLate && assignment.latePenaltyPercent > 0) {
-      finalCalculatedScore = Math.max(0, finalCalculatedScore * (1 - assignment.latePenaltyPercent / 100));
-    }
+      let finalCalculatedScore = testOutcome.score;
+      if (isLate && assignment.latePenaltyPercent > 0) {
+        finalCalculatedScore = Math.max(0, finalCalculatedScore * (1 - assignment.latePenaltyPercent / 100));
+      }
 
-    // 4. Calculate similarity against other student submissions
-    const existingSubs = await classroomDb.listSubmissions(asgId);
-    let maxSim = 0;
-    let mostSimilarStudent = '';
-    for (const priorSub of existingSubs) {
-      if (priorSub.studentId !== user.id) {
-        const sim = calculateCodeSimilarity(code, priorSub.code || '');
-        if (sim > maxSim) {
-          maxSim = sim;
-          mostSimilarStudent = priorSub.studentName;
+      // Cap similarity comparisons to recent 150 submissions to bound CPU time on large classes
+      const existingSubs = (await classroomDb.listSubmissions(asgId)).slice(0, 150);
+      let maxSim = 0;
+      let mostSimilarStudent = '';
+      for (const priorSub of existingSubs) {
+        if (priorSub.studentId !== user.id) {
+          const sim = calculateCodeSimilarity(code, priorSub.code || '');
+          if (sim > maxSim) {
+            maxSim = sim;
+            mostSimilarStudent = priorSub.studentName;
+          }
         }
       }
-    }
 
-    // 5. Persist Submission
-    const submissionId = `sub_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-
-    const submission: Submission = {
-      id: submissionId,
-      assignmentId: asgId,
-      assignmentTitle: assignment.title,
-      classroomId: id,
-      studentId: user.id || '',
-      studentName: user.name,
-      code,
-      language: resolvedLanguage,
-      version,
-      status: 'completed',
-      submittedAt: now,
-      executionStartedAt: executionStart,
-      executionCompletedAt: executionComplete,
-      score: Math.round(finalCalculatedScore),
-      maxScore: assignment.maxMarks,
-      isLate,
-      testResults: testOutcome.results,
-      similarityScore: maxSim,
-      similarStudentName: maxSim >= 50 ? mostSimilarStudent : undefined,
-      ...(body.projectId ? { projectId: body.projectId } : {}),
-      snapshotJson: JSON.stringify([{ name: 'main', content: code, language: resolvedLanguage }]),
-
-      grade: {
-        id: `grd_${submissionId}`,
-        submissionId,
-        studentId: user.id || '',
+      const submission: Submission = {
+        id: submissionId,
         assignmentId: asgId,
-        automaticScore: Math.round(finalCalculatedScore),
-        manualAdjustment: 0,
-        finalScore: Math.round(finalCalculatedScore),
-        gradedBy: 'system',
-        gradedByName: 'Cortex AutoGrader',
-        gradedAt: executionComplete,
-        releasedAt: executionComplete,
-      },
+        assignmentTitle: assignment.title,
+        classroomId: id,
+        studentId: user.id || '',
+        studentName: user.name,
+        code,
+        language: resolvedLanguage,
+        version,
+        status: 'completed',
+        submittedAt: now,
+        executionStartedAt: executionStart,
+        executionCompletedAt: executionComplete,
+        score: Math.round(finalCalculatedScore),
+        maxScore: assignment.maxMarks,
+        isLate,
+        testResults: testOutcome.results,
+        similarityScore: maxSim,
+        similarStudentName: maxSim >= 50 ? mostSimilarStudent : undefined,
+        ...(body.projectId ? { projectId: body.projectId } : {}),
+        snapshotJson,
+
+        grade: {
+          id: `grd_${submissionId}`,
+          submissionId,
+          studentId: user.id || '',
+          assignmentId: asgId,
+          automaticScore: Math.round(finalCalculatedScore),
+          manualAdjustment: 0,
+          finalScore: Math.round(finalCalculatedScore),
+          gradedBy: 'system',
+          gradedByName: 'Cortex AutoGrader',
+          gradedAt: executionComplete,
+          releasedAt: executionComplete,
+        },
+      };
+
+      await classroomDb.saveSubmission(submission);
+
+      realtimeCoordinator.broadcast(
+        id,
+        'submission.completed',
+        {
+          submission: {
+            id: submission.id,
+            assignmentId: submission.assignmentId,
+            studentId: submission.studentId,
+            studentName: submission.studentName,
+            score: submission.score,
+            maxScore: submission.maxScore,
+            status: submission.status,
+            submittedAt: submission.submittedAt,
+            isLate: submission.isLate,
+          },
+        },
+        { id: user.id, name: user.name }
+      );
+
+      return { submission, testOutcome };
     };
 
-    await classroomDb.saveSubmission(submission);
-
-    // 6. Broadcast Real-Time Update to Teacher and Class
-    realtimeCoordinator.broadcast(
-      id,
-      'submission.completed',
-      {
-        submission: {
-          id: submission.id,
-          assignmentId: submission.assignmentId,
-          studentId: submission.studentId,
-          studentName: submission.studentName,
-          score: submission.score,
-          maxScore: submission.maxScore,
-          status: submission.status,
-          submittedAt: submission.submittedAt,
-          isLate: submission.isLate,
+    const runAsync = req.nextUrl.searchParams.get('async') === 'true' || body.async === true;
+    if (runAsync) {
+      void finalizeSubmission().catch((err) => {
+        console.error('[SubmissionAsyncWorker] Background evaluation failed:', err);
+      });
+      return NextResponse.json(
+        {
+          success: true,
+          async: true,
+          submission: reservation.submission,
         },
-      },
-      { id: user.id, name: user.name }
-    );
+        { status: 202 }
+      );
+    }
+
+    const { submission, testOutcome } = await finalizeSubmission();
 
     return NextResponse.json({
       success: true,

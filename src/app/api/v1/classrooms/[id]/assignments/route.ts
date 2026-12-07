@@ -4,12 +4,21 @@ import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { Assignment, sanitizeBrandingTheme } from '@/lib/classroom/models';
 import { hashQuitPassword } from '@/lib/classroom/seb-security';
+import {
+  CLASSROOM_LIMITS,
+  validateBoundedArray,
+  verifySameOriginRequest,
+} from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
@@ -72,6 +81,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
 
@@ -127,6 +140,14 @@ export async function POST(
 
     if (typeof title !== 'string' || !title.trim()) {
       return NextResponse.json({ error: 'Assignment title is required' }, { status: 400 });
+    }
+    const tcCheck = validateBoundedArray(testCases, CLASSROOM_LIMITS.MAX_TEST_CASES, 'testCases');
+    if (!tcCheck.valid) {
+      return NextResponse.json({ error: tcCheck.error }, { status: 400 });
+    }
+    const rubricCheck = validateBoundedArray(rubric, CLASSROOM_LIMITS.MAX_RUBRIC_ITEMS, 'rubric');
+    if (!rubricCheck.valid) {
+      return NextResponse.json({ error: rubricCheck.error }, { status: 400 });
     }
 
     const numericMaxMarks = maxMarks !== undefined ? Number(maxMarks) : 100;
