@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Search, Filter, CheckCircle2, Clock, XCircle, Award } from 'lucide-react';
+import { ArrowLeft, Search, CheckCircle2, Clock, Download } from 'lucide-react';
 import { Submission } from '@/lib/classroom/models';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
 
@@ -45,9 +45,46 @@ export default function SubmissionsDashboard() {
                           sub.assignmentTitle.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || 
                           (statusFilter === 'pending' && (!sub.grade || !sub.grade.releasedAt)) ||
-                          (statusFilter === 'graded' && sub.grade?.releasedAt);
+                          (statusFilter === 'graded' && sub.grade?.releasedAt) ||
+                          (statusFilter === 'late' && Boolean(sub.isLate));
     return matchesSearch && matchesStatus;
   });
+
+  const pendingCount = submissions.filter((s) => !s.grade?.releasedAt).length;
+  const gradedCount = submissions.filter((s) => Boolean(s.grade?.releasedAt)).length;
+  const lateCount = submissions.filter((s) => Boolean(s.isLate)).length;
+
+  const handleExportSubmissionsCsv = () => {
+    const safeCell = (val: unknown) => {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Student', 'Assignment', 'Language', 'Submitted At', 'Attempt', 'Auto Score', 'Final Score', 'Status', 'Late'].map(safeCell);
+    const rows = filteredSubmissions.map((s) =>
+      [
+        safeCell(s.studentName),
+        safeCell(s.assignmentTitle),
+        safeCell(s.language),
+        safeCell(new Date(s.submittedAt).toISOString()),
+        safeCell(`V${s.version}`),
+        safeCell(s.score),
+        safeCell(s.grade ? s.grade.finalScore : ''),
+        safeCell(s.grade?.releasedAt ? 'Graded' : 'Needs Review'),
+        safeCell(s.isLate ? 'Yes' : 'No'),
+      ].join(',')
+    );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `submissions_${roomId}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) return <div className="p-8 text-white">Loading submissions...</div>;
   if (error) return <div className="p-8 text-red-400">Error: {error}</div>;
@@ -64,6 +101,29 @@ export default function SubmissionsDashboard() {
               <h1 className="text-2xl font-bold text-white">Submissions Dashboard</h1>
               <p className="text-sm text-[#737373]">Review and grade all student submissions for this classroom</p>
             </div>
+          </div>
+
+          <div className="flex items-center space-x-3">
+            <span className="hidden sm:inline-flex items-center space-x-2 text-xs text-zinc-400 bg-[#13141a] border border-[#272a38] px-3 py-1.5 rounded-lg">
+              <span>Pending: <strong className="text-amber-400">{pendingCount}</strong></span>
+              <span>·</span>
+              <span>Graded: <strong className="text-emerald-400">{gradedCount}</strong></span>
+              {lateCount > 0 && (
+                <>
+                  <span>·</span>
+                  <span>Late: <strong className="text-red-400">{lateCount}</strong></span>
+                </>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={handleExportSubmissionsCsv}
+              disabled={filteredSubmissions.length === 0}
+              className="px-3.5 py-2 bg-[#1f212a] hover:bg-[#272a38] disabled:opacity-40 text-white text-xs font-medium rounded-lg transition inline-flex items-center space-x-2 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
           </div>
         </div>
 
@@ -86,6 +146,7 @@ export default function SubmissionsDashboard() {
             <option value="all">All Statuses</option>
             <option value="pending">Needs Review</option>
             <option value="graded">Graded</option>
+            <option value="late">Late Only</option>
           </select>
         </div>
 

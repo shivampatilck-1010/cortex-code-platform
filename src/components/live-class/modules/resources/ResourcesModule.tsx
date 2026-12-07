@@ -260,8 +260,8 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
       }
     } catch (err: any) {
       console.warn('[ResourcesModule] Direct download failed, falling back to window.open:', err);
-      if (typeof window !== 'undefined' && res.url) {
-        window.open(res.url, '_blank', 'noopener,noreferrer');
+      if (typeof window !== 'undefined' && res.url && /^(https?:\/\/|\/)/i.test(res.url.trim())) {
+        window.open(res.url.trim(), '_blank', 'noopener,noreferrer');
       }
     }
   };
