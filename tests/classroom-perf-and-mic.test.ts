@@ -33,6 +33,26 @@ import {
   verifyAndConsumeSebLaunchToken,
 } from '../src/lib/classroom/seb-security';
 import { realtimeCoordinator } from '../src/lib/classroom/realtime';
+import {
+  signPurposePayload,
+  verifyPurposePayload,
+  verifySameOriginRequest,
+  validateBoundedArray,
+  CLASSROOM_LIMITS,
+} from '../src/lib/classroom/security';
+import { rateLimiter } from '../src/lib/classroom/rate-limiter';
+import {
+  getAssetsBucket,
+  extractStorageKeyFromUrl,
+  deleteStorageObjectsByUrls,
+} from '../src/lib/classroom/storage';
+import { parsePaginationQuery, applyPagination } from '../src/lib/classroom/pagination';
+import {
+  resolveLiveMediaTransport,
+  createSfuParticipantSession,
+  inspectIceServerDiagnostics,
+} from '../src/lib/classroom/sfu-adapter';
+import { classroomDb } from '../src/lib/classroom/db';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -55,6 +75,7 @@ function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live'
 
 class MockStorage {
   private map = new Map<string, any>();
+  public alarmAt: number | null = null;
   async get(key: string) {
     return this.map.get(key);
   }
@@ -63,6 +84,9 @@ class MockStorage {
   }
   async delete(key: string) {
     this.map.delete(key);
+  }
+  async setAlarm(ts: number) {
+    this.alarmAt = ts;
   }
 }
 
@@ -1114,7 +1138,549 @@ async function runTests() {
     console.log('  [PASS] 19. Exam grader edge cases, empty-object safety & anti-forgery verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (19/19).');
+  // 20. Security hardening: domain-separated HMAC subkeys, key rotation, CSRF & bounded arrays
+  {
+    const savedEnv = { ...process.env };
+    try {
+      process.env.CORTEX_SESSION_SECRET = 'master-rotation-secret-v1';
+      delete process.env.CORTEX_SESSION_SECRET_PREVIOUS;
+
+      const liveToken = signPurposePayload('live_session', {
+        sub: 'u_rot_1',
+        exp: Date.now() + 60_000,
+      });
+      const verifiedLive = verifyPurposePayload('live_session', liveToken);
+      assert.strictEqual(verifiedLive?.sub, 'u_rot_1');
+      assert.strictEqual(
+        verifyPurposePayload('team_preview', liveToken),
+        null,
+        'Domain-separated HMAC subkeys must reject cross-purpose token reuse'
+      );
+
+      // Rotate active signing secret while preserving previous key verification
+      process.env.CORTEX_SESSION_SECRET_PREVIOUS = 'master-rotation-secret-v1';
+      process.env.CORTEX_SESSION_SECRET = 'master-rotation-secret-v2';
+      const verifiedDuringRotation = verifyPurposePayload('live_session', liveToken);
+      assert.strictEqual(
+        verifiedDuringRotation?.sub,
+        'u_rot_1',
+        'Previous signing key must remain accepted during rotation window'
+      );
+
+      const teamToken = signPurposePayload('team_preview', { batchId: 'batch_1', exp: Date.now() + 60_000 });
+      assert.strictEqual(verifyPurposePayload('team_preview', teamToken)?.batchId, 'batch_1');
+      assert.strictEqual(verifyPurposePayload('live_session', teamToken), null);
+
+      const csrfBlocked = verifySameOriginRequest({
+        headers: new Headers({ origin: 'https://evil.example', host: 'app.cortex.local' }),
+      });
+      assert.strictEqual(csrfBlocked.ok, false, 'Cross-origin request must be blocked');
+
+      const csrfAllowed = verifySameOriginRequest({
+        headers: new Headers({ origin: 'https://app.cortex.local', host: 'app.cortex.local' }),
+      });
+      assert.strictEqual(csrfAllowed.ok, true, 'Same-origin request must be allowed');
+
+      assert.strictEqual(validateBoundedArray([1, 2], 2, 'items').valid, true);
+      assert.strictEqual(validateBoundedArray([1, 2, 3], 2, 'items').valid, false);
+      assert.strictEqual(validateBoundedArray('bad-shape', 2, 'items').valid, false);
+      assert.ok(CLASSROOM_LIMITS.MAX_TEST_CASES > 0 && CLASSROOM_LIMITS.MAX_SELECTED_USER_IDS > 0);
+      console.log('  [PASS] 20. Security subkey separation, key rotation, CSRF & array bounds verified');
+    } finally {
+      process.env = savedEnv;
+    }
+  }
+
+  // 21. Distributed SQLite/D1 atomic rate limiter enforcement
+  {
+    const rlKey = `test_rl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    try {
+      const results = await Promise.all(
+        [1, 2, 3, 4].map(() => rateLimiter.checkDistributed(rlKey, 3, 60_000))
+      );
+      const allowedCount = results.filter((r) => r.allowed).length;
+      const deniedCount = results.filter((r) => !r.allowed).length;
+      assert.strictEqual(allowedCount, 3, 'Distributed rate limiter must allow up to maxRequests');
+      assert.strictEqual(deniedCount, 1, 'Distributed rate limiter must reject the 4th concurrent call');
+      const denied = results.find((r) => !r.allowed)!;
+      assert.ok(denied.retryAfterSec >= 1, 'Denied result must include positive retryAfterSec');
+      console.log('  [PASS] 21. Distributed atomic SQLite rate limiter verified');
+    } finally {
+      const db = await (classroomDb as any).getDb().catch(() => null);
+      if (db) {
+        await db.prepare('DELETE FROM rate_limits WHERE key = ?').run(rlKey).catch(() => {});
+      }
+    }
+  }
+
+  // 22. R2/storage URL key extraction, path traversal defense & orphan blob cleanup
+  {
+    assert.strictEqual(
+      extractStorageKeyFromUrl('/api/v1/classrooms/cls_cs101/resources/file?key=classrooms%2Fcs101%2Fnotes.pdf', 'CS101'),
+      'classrooms/cs101/notes.pdf'
+    );
+    assert.strictEqual(
+      extractStorageKeyFromUrl('/api/v1/classrooms/cls_cs101/resources/file?key=classrooms%2Fcs101%2F..%2Fsecret.txt', 'CS101'),
+      null,
+      'Path traversal keys must be rejected'
+    );
+    assert.strictEqual(
+      extractStorageKeyFromUrl('/api/v1/classrooms/cls_cs101/resources/file?key=classrooms%2Fother%2Fhijack.pdf', 'CS101'),
+      null,
+      'Cross-classroom storage keys must be rejected'
+    );
+
+    const bucket = getAssetsBucket();
+    const orphanKey = `classrooms/cleanup_test/orphan_${Date.now()}.txt`;
+    const foreignKey = `classrooms/other_keep/keep_${Date.now()}.txt`;
+    await bucket.put(orphanKey, new TextEncoder().encode('orphan'));
+    await bucket.put(foreignKey, new TextEncoder().encode('foreign'));
+
+    try {
+      const deletedCount = await deleteStorageObjectsByUrls(
+        [
+          `/api/files?key=${encodeURIComponent(orphanKey)}`,
+          `/api/files?key=${encodeURIComponent(foreignKey)}`,
+          null,
+        ],
+        'CLEANUP_TEST'
+      );
+      assert.strictEqual(deletedCount, 1, 'Must delete only same-classroom storage object');
+      assert.strictEqual(await bucket.get(orphanKey), null, 'Orphaned blob must be removed');
+      assert.notStrictEqual(await bucket.get(foreignKey), null, 'Cross-classroom blob must remain untouched');
+      console.log('  [PASS] 22. Storage key validation & orphaned R2 blob cleanup verified');
+    } finally {
+      await bucket.delete(orphanKey).catch(() => {});
+      await bucket.delete(foreignKey).catch(() => {});
+    }
+  }
+
+  // 23. Pagination helpers, atomic submission slots, team activity aggregation, audit hash chain & proctor risk scoring
+  {
+    const parsedPage = parsePaginationQuery(new URLSearchParams('limit=9999&offset=-5'), {
+      defaultLimit: 50,
+      maxLimit: 100,
+    });
+    assert.deepStrictEqual(parsedPage, { limit: 100, offset: 0 });
+    const paged = applyPagination([10, 20, 30, 40, 50], 2, 2);
+    assert.deepStrictEqual(paged.items, [30, 40]);
+    assert.deepStrictEqual(paged.pagination, {
+      total: 5,
+      limit: 2,
+      offset: 2,
+      hasMore: true,
+    });
+
+    const prevDbPath = process.env.CORTEX_DB_PATH;
+    process.env.CORTEX_DB_PATH = ':memory:';
+    const isoDb = new (classroomDb.constructor as new () => typeof classroomDb)();
+    try {
+      const now = Date.now();
+      await isoDb.createUser({
+        id: 'iso_t1',
+        name: 'Prof Iso',
+        email: 'prof.iso@test.edu',
+        role: 'teacher',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      await isoDb.createUser({
+        id: 'iso_s1',
+        name: 'Stu Iso',
+        email: 'stu.iso@test.edu',
+        role: 'student',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      });
+      await isoDb.createClassroom({
+        id: 'CLS_ISO',
+        name: 'Iso Systems',
+        subject: 'CS',
+        description: 'Isolated DB test',
+        coursecode: 'CS-ISO',
+        academicYear: '2026',
+        section: 'A',
+        teacherId: 'iso_t1',
+        teacherName: 'Prof Iso',
+        joincode: 'ISO123',
+        joinEnabled: true,
+        status: 'active',
+        settings: {},
+        createdAt: now,
+        updatedAt: now,
+      });
+      await isoDb.createAssignment({
+        id: 'asg_iso',
+        classroomId: 'CLS_ISO',
+        title: 'Atomic Lab',
+        description: 'Atomic slot test',
+        instructions: 'Return x',
+        type: 'coding',
+        language: 'python',
+        starterCode: '',
+        difficulty: 'Intermediate',
+        attemptsAllowed: 2,
+        maxMarks: 100,
+        dueAt: now + 86_400_000,
+        publishedAt: now,
+        allowLateSubmission: false,
+        latePenaltyPercent: 0,
+        autoGrade: true,
+        manualGrade: false,
+        aiPolicy: 'disabled',
+        plagiarismPolicy: 'disabled',
+        status: 'published',
+        createdBy: 'iso_t1',
+        createdAt: now,
+        updatedAt: now,
+        testCases: [],
+      });
+
+      const slotResults = await Promise.all(
+        [1, 2, 3].map((idx) =>
+          isoDb.reserveAssignmentAttempt({
+            assignmentId: 'asg_iso',
+            studentId: 'iso_s1',
+            attemptsAllowed: 2,
+            submissionSeed: {
+              id: `sub_iso_${idx}`,
+              assignmentId: 'asg_iso',
+              assignmentTitle: 'Atomic Lab',
+              classroomId: 'CLS_ISO',
+              studentId: 'iso_s1',
+              studentName: 'Stu Iso',
+              code: `print(${idx})`,
+              language: 'python',
+              status: 'running',
+              submittedAt: now + idx,
+              score: 0,
+              maxScore: 100,
+              isLate: false,
+              testResults: [],
+            },
+          })
+        )
+      );
+      const grantedSlots = slotResults.filter((r: any) => r.allowed);
+      const deniedSlots = slotResults.filter((r: any) => !r.allowed);
+      assert.strictEqual(grantedSlots.length, 2, 'Concurrent attempt slots must honor attemptsAllowed=2');
+      assert.strictEqual(deniedSlots.length, 1, '3rd concurrent attempt must be denied atomically');
+      assert.deepStrictEqual(
+        grantedSlots.map((s: any) => s.version).sort((a: number, b: number) => a - b),
+        [1, 2]
+      );
+
+      const t1 = await isoDb.createTeam({
+        id: 'team_iso_1',
+        classroomId: 'CLS_ISO',
+        name: 'Team One',
+        projectTitle: 'Compiler',
+        createdBy: 'iso_t1',
+      });
+      await isoDb.recordProjectActivity({
+        classroomId: 'CLS_ISO',
+        teamId: t1.id,
+        actorUserId: 'iso_s1',
+        actorName: 'Stu Iso',
+        eventType: 'commit_pushed',
+        details: { sha: 'abc123' },
+      });
+      const latestMap = await isoDb.getLatestProjectActivityByTeam('CLS_ISO');
+      assert.strictEqual(latestMap.size, 1);
+      assert.strictEqual(latestMap.get(t1.id)?.eventType, 'commit_pushed');
+
+      await isoDb.appendLockdownAuditEntry({
+        actorId: 'iso_t1',
+        actorRole: 'teacher',
+        action: 'ASSIGNMENT_GRADE_OVERRIDE',
+        resourceType: 'submission',
+        resourceId: 'sub_iso_1',
+        outcome: 'GRANTED',
+        reason: 'Manual rubric verification',
+      });
+      await isoDb.appendLockdownAuditEntry({
+        actorId: 'iso_t1',
+        actorRole: 'teacher',
+        action: 'CLASSROOM_MEMBER_SUSPENDED',
+        resourceType: 'membership',
+        resourceId: 'iso_s1',
+        outcome: 'GRANTED',
+        reason: 'Proctoring escalation',
+      });
+      const validAudit = await isoDb.verifyLockdownAuditLogIntegrity();
+      assert.strictEqual(validAudit.valid, true);
+      assert.strictEqual(validAudit.totalEntries, 2);
+
+      // Mutating row 1 must break cryptographic audit chain detection
+      const rawIsoDb = await (isoDb as any).getDb();
+      await rawIsoDb.prepare("UPDATE lockdown_audit_log SET reason = 'tampered' WHERE sequence_num = 1").run();
+      const tamperedAudit = await isoDb.verifyLockdownAuditLogIntegrity();
+      assert.strictEqual(tamperedAudit.valid, false);
+      assert.strictEqual(tamperedAudit.tamperedIndex, 0);
+
+      // Exam live dashboard anomaly & stale heartbeat risk scoring
+      const exam = await isoDb.createExam({
+        id: 'exam_iso',
+        classroomId: 'CLS_ISO',
+        title: 'Midterm Iso',
+        createdBy: 'iso_t1',
+        status: 'published',
+        durationMinutes: 60,
+        securityLevel: 'standard',
+      });
+      await isoDb.addMember({
+        id: 'mem_iso_s1',
+        classroomId: 'CLS_ISO',
+        userId: 'iso_s1',
+        userName: 'Stu Iso',
+        userEmail: 'stu.iso@test.edu',
+        role: 'student',
+        status: 'active',
+        joinedAt: now,
+        lastActiveAt: now,
+        isOnline: true,
+      });
+      const sess = await isoDb.createExamSession({
+        id: 'sess_iso_1',
+        examId: exam.id,
+        userId: 'iso_s1',
+        status: 'in_progress',
+        startedAt: now - 300_000,
+        expiresAt: now + 3_300_000,
+        lastHeartbeatAt: now - 180_000,
+      });
+      await isoDb.createExamIntegrityEvent({
+        sessionId: sess.id,
+        eventType: 'tab_hidden',
+        details: { source: 'test' },
+      });
+      await isoDb.createExamIntegrityEvent({
+        sessionId: sess.id,
+        eventType: 'fullscreen_exit',
+        details: { source: 'test' },
+      });
+
+      const dash = await isoDb.getExamLiveDashboardData('CLS_ISO', exam.id);
+      assert.ok((dash.metrics.highRiskCount ?? 0) >= 1, 'Expected high-risk anomaly escalation on stale + flagged session');
+      const cand = dash.candidates.find((c) => c.userId === 'iso_s1');
+      assert.ok(cand?.heartbeatStale, 'Stale heartbeat (>120s) must be flagged');
+      assert.ok((cand?.anomalyScore ?? 0) >= 60, 'Anomaly score must reflect integrity events + disconnect penalty');
+      assert.strictEqual(cand?.riskLevel, 'high');
+      console.log('  [PASS] 23. Pagination, atomic attempts, audit hash chain & proctor risk scoring verified');
+    } finally {
+      (isoDb as any).db?.sqlite?.close?.();
+      if (prevDbPath === undefined) {
+        delete process.env.CORTEX_DB_PATH;
+      } else {
+        process.env.CORTEX_DB_PATH = prevDbPath;
+      }
+    }
+  }
+
+  // 24. SFU transport adapter & TURN ICE server diagnostics
+  {
+    const savedEnv = { ...process.env };
+    try {
+      delete process.env.CORTEX_SFU_PROVIDER;
+      delete process.env.CORTEX_SFU_ENDPOINT;
+      const meshFallback = resolveLiveMediaTransport({ classroomId: 'CS101', activePeerCount: 14 });
+      assert.strictEqual(meshFallback.recommendedTopology, 'mesh');
+      assert.strictEqual(meshFallback.sfuConfigured, false);
+
+      process.env.CORTEX_SFU_PROVIDER = 'cloudflare_calls';
+      process.env.CORTEX_SFU_ENDPOINT = 'https://rtc.live.cloudflare.com';
+      process.env.CORTEX_SFU_APP_ID = 'cf_app_test';
+      process.env.CORTEX_SFU_APP_SECRET = 'cf_secret_test';
+      process.env.CORTEX_SFU_MESH_THRESHOLD = '4';
+
+      const smallRoom = resolveLiveMediaTransport({ classroomId: 'CS101', activePeerCount: 3 });
+      assert.strictEqual(smallRoom.recommendedTopology, 'mesh');
+      assert.strictEqual(smallRoom.sfuConfigured, true);
+
+      const largeRoom = resolveLiveMediaTransport({ classroomId: 'CS101', activePeerCount: 9 });
+      assert.strictEqual(largeRoom.recommendedTopology, 'sfu');
+      assert.strictEqual(largeRoom.provider, 'cloudflare_calls');
+
+      const sfuJoin = createSfuParticipantSession({
+        classroomId: 'CS101',
+        userId: 'usr_t1',
+        userName: 'Prof Ada',
+        role: 'teacher',
+        activePeerCount: 9,
+      });
+      assert.strictEqual(sfuJoin.topology, 'sfu');
+      assert.strictEqual(sfuJoin.roomName, 'cls_CS101');
+      assert.ok(sfuJoin.token && sfuJoin.token.length > 10);
+
+      const stunDiag = inspectIceServerDiagnostics({
+        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+        ttlSeconds: 3600,
+        expiresAt: Date.now() + 3_600_000,
+        isTurnConfigured: false,
+        mode: 'stun-only',
+      });
+      assert.strictEqual(stunDiag.stunServerCount, 1);
+      assert.strictEqual(stunDiag.turnServerCount, 0);
+      assert.ok(stunDiag.warnings.length > 0);
+
+      const turnDiag = inspectIceServerDiagnostics({
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'turn:turn.example.com:3478', username: 'u', credential: 'c' },
+        ],
+        ttlSeconds: 3600,
+        expiresAt: Date.now() + 3_600_000,
+        isTurnConfigured: true,
+        mode: 'stun-and-turn',
+      });
+      assert.strictEqual(turnDiag.turnServerCount, 1);
+      assert.strictEqual(turnDiag.warnings.length, 0);
+      console.log('  [PASS] 24. SFU transport threshold escalation & TURN diagnostics verified');
+    } finally {
+      process.env = savedEnv;
+    }
+  }
+
+  // 25. Durable Object alarm() D1 persistence with zero active WebSockets
+  {
+    const alarmRoomId = `CLS_ALARM_${Date.now()}`;
+    const storage = new MockStorage();
+    const d1Operations: Array<{ sql: string; args: any[] }> = [];
+    const mockD1 = {
+      prepare(sql: string) {
+        return {
+          bind(...args: any[]) {
+            return {
+              async run() {
+                d1Operations.push({ sql, args });
+                if (sql.startsWith('UPDATE live_sessions')) {
+                  return { meta: { changes: 0 } };
+                }
+                return { meta: { changes: 1 } };
+              },
+            };
+          },
+        };
+      },
+    };
+    const doRoom = new ClassroomRoomDO({ storage } as any, { DB: mockD1 } as any);
+    const postRes = await doRoom.fetch(
+      new Request('https://do.local/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'broadcast',
+          eventType: 'code.update',
+          classroomId: alarmRoomId,
+          actor: { id: 'usr_alarm_t1', name: 'Prof Alarm' },
+          payload: { files: [{ id: 'a1', name: 'alarm.ts', language: 'typescript', content: 'export const a = 1;' }], activeFileId: 'a1' },
+        }),
+      })
+    );
+    assert.strictEqual(postRes.status, 200);
+    assert.ok(typeof storage.alarmAt === 'number' && storage.alarmAt > Date.now(), 'DO must schedule alarm on dirty state');
+    assert.strictEqual(await storage.get('meta:lastRoomId'), alarmRoomId);
+
+    // Even with zero open WebSockets, alarm() must resolve lastRoomId and flush snapshot to D1
+    await doRoom.alarm();
+    const insertCall = d1Operations.find((op) => op.sql.includes('INSERT INTO live_sessions') && op.args.includes(alarmRoomId));
+    assert.ok(insertCall, 'alarm() must flush live session snapshot to env.DB even with 0 connected sockets');
+    const serializedState = insertCall!.args.find((a) => typeof a === 'string' && a.includes('recentEvents'));
+    assert.ok(serializedState, 'Flushed D1 snapshot must include state_json payload');
+    console.log('  [PASS] 25. Durable Object alarm() D1 snapshot recovery with zero connected sockets verified');
+  }
+
+  // 26. Multi-peer authenticated DO WebRTC signaling + Poll + Code Studio integration smoke
+  {
+    const e2eRoomId = `CLS_INT_${Date.now()}`;
+    const storage = new MockStorage();
+    const doRoom = new ClassroomRoomDO({ storage } as any, {} as any);
+    const teacherToken = ClassroomAuth.createLiveSessionToken({
+      userId: 't_e2e',
+      userName: 'Prof E2E',
+      userEmail: 't@e2e.test',
+      classroomId: e2eRoomId,
+      role: 'teacher',
+      durationMs: 60_000,
+    });
+    const studentToken = ClassroomAuth.createLiveSessionToken({
+      userId: 's_e2e',
+      userName: 'Stu E2E',
+      userEmail: 's@e2e.test',
+      classroomId: e2eRoomId,
+      role: 'student',
+      durationMs: 60_000,
+    });
+    const tAuth = ClassroomAuth.verifyLiveSessionToken(tokenOr(teacherToken), { expectedClassroomId: e2eRoomId });
+    const sAuth = ClassroomAuth.verifyLiveSessionToken(tokenOr(studentToken), { expectedClassroomId: e2eRoomId });
+    function tokenOr(v: string) { return v; }
+    assert.ok(tAuth && sAuth, 'Authenticated live session tokens must verify');
+
+    const teacherWs = createMockWs({ userId: tAuth!.userId, displayName: tAuth!.userName, role: 'teacher', classroomId: e2eRoomId });
+    const studentWs = createMockWs({ userId: sAuth!.userId, displayName: sAuth!.userName, role: 'student', classroomId: e2eRoomId });
+    const bystanderWs = createMockWs({ userId: 'bystander_1', displayName: 'Bystander', role: 'student', classroomId: e2eRoomId });
+    doRoom.sessions.set(teacherWs, teacherWs.deserializeAttachment());
+    doRoom.sessions.set(studentWs, studentWs.deserializeAttachment());
+    doRoom.sessions.set(bystanderWs, bystanderWs.deserializeAttachment());
+    (doRoom as any).initialized = true;
+
+    // Teacher sends WebRTC offer targeted specifically at s_e2e
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: e2eRoomId,
+        payload: {
+          eventName: 'WEBRTC_OFFER',
+          data: { targetUserId: 's_e2e', sdp: { type: 'offer', sdp: 'v=0...' } },
+        },
+      })
+    );
+    // Student responds with WebRTC answer targeted at t_e2e
+    await doRoom.webSocketMessage(
+      studentWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: e2eRoomId,
+        payload: {
+          eventName: 'WEBRTC_ANSWER',
+          data: { targetUserId: 't_e2e', sdp: { type: 'answer', sdp: 'v=0...' } },
+        },
+      })
+    );
+    // Teacher broadcasts live poll + Code Studio update
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: e2eRoomId,
+        payload: {
+          eventName: 'LIVE_POLL_STARTED',
+          data: { id: 'poll_int_1', question: 'Ready?', options: [{ id: 'opt1', label: 'Yes', voterIds: [] }], isOpen: true },
+        },
+      })
+    );
+
+    const studentSignals = parseEvents(studentWs).filter((e) => e.payload?.eventName === 'WEBRTC_OFFER');
+    const teacherSignals = parseEvents(teacherWs).filter((e) => e.payload?.eventName === 'WEBRTC_ANSWER');
+    const bystanderSignals = parseEvents(bystanderWs).filter(
+      (e) => e.payload?.eventName === 'WEBRTC_OFFER' || e.payload?.eventName === 'WEBRTC_ANSWER'
+    );
+    const studentPolls = parseEvents(studentWs).filter((e) => e.payload?.eventName === 'LIVE_POLL_STARTED');
+    assert.strictEqual(studentSignals.length, 1, 'Student must receive targeted WebRTC offer');
+    assert.strictEqual(studentSignals[0].payload.data.senderId, 't_e2e', 'DO must stamp authenticated senderId');
+    assert.strictEqual(teacherSignals.length, 1, 'Teacher must receive targeted WebRTC answer');
+    assert.strictEqual(bystanderSignals.length, 0, 'Unicast WebRTC signal must never leak to bystanders');
+    assert.strictEqual(studentPolls.length, 1, 'Student must receive live poll broadcast');
+    console.log('  [PASS] 26. Two-peer authenticated DO WebRTC signaling & Poll integration smoke verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (26/26).');
 }
 
 runTests().catch((err) => {
