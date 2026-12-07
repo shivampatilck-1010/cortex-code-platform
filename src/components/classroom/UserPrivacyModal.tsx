@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Shield, Eye, Lock, X } from 'lucide-react';
 import { UserPrivacySettings } from '@/lib/classroom/types';
 
@@ -17,6 +17,15 @@ export const UserPrivacyModal: React.FC<UserPrivacyModalProps> = ({
   privacy,
   onUpdatePrivacy,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const safePrivacy: UserPrivacySettings = privacy || {
@@ -28,7 +37,12 @@ export const UserPrivacyModal: React.FC<UserPrivacyModalProps> = ({
   const isPublic = safePrivacy.workspaceVisibility === 'public';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 select-none">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 select-none"
+    >
       <div className="bg-[#14151e] border border-[#2b2e40] rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#242634] pb-3">
@@ -40,7 +54,7 @@ export const UserPrivacyModal: React.FC<UserPrivacyModalProps> = ({
               Workspace Privacy Settings
             </h3>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-[#737373] hover:text-white hover:bg-[#111111] transition">
+          <button type="button" onClick={onClose} aria-label="Close workspace privacy settings" className="p-1 rounded-lg text-[#737373] hover:text-white hover:bg-[#111111] transition">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -79,6 +93,9 @@ export const UserPrivacyModal: React.FC<UserPrivacyModalProps> = ({
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={safePrivacy.allowCollaboration}
+              aria-label="Allow Collaboration Requests"
               onClick={() => onUpdatePrivacy({ allowCollaboration: !safePrivacy.allowCollaboration })}
               className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 p-0.5 ${
                 safePrivacy.allowCollaboration ? 'bg-[#ff9100]' : 'bg-[#2a2d3c]'
@@ -98,6 +115,9 @@ export const UserPrivacyModal: React.FC<UserPrivacyModalProps> = ({
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={safePrivacy.requireDownloadPermission}
+              aria-label="Require Download Approval"
               onClick={() => onUpdatePrivacy({ requireDownloadPermission: !safePrivacy.requireDownloadPermission })}
               className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 p-0.5 ${
                 safePrivacy.requireDownloadPermission ? 'bg-[#ff9100]' : 'bg-[#2a2d3c]'

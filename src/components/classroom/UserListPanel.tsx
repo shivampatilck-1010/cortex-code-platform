@@ -14,7 +14,8 @@ import {
   Download,
   Eye,
   SlidersHorizontal,
-  ChevronRight
+  ChevronRight,
+  X,
 } from 'lucide-react';
 import { ClassroomParticipant, ClassroomRole } from '@/lib/classroom/types';
 
@@ -90,10 +91,21 @@ export const UserListPanel: React.FC<UserListPanelProps> = ({
           <input
             type="text"
             placeholder="Search users or language..."
+            aria-label="Search classroom users or language"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 bg-[#16171d] text-xs text-[#E5E5E5] placeholder-gray-500 border border-[#262832] rounded-md focus:outline-none focus:border-[#ff9100] transition"
+            className="w-full pl-8 pr-7 py-1.5 bg-[#16171d] text-xs text-[#E5E5E5] placeholder-gray-500 border border-[#262832] rounded-md focus:outline-none focus:border-[#ff9100] transition"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              aria-label="Clear user search"
+              className="absolute right-2 top-2 text-gray-400 hover:text-white transition"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Mini stats */}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Shield,
   Download,
@@ -39,12 +39,27 @@ export function CortexLockdownTeacherInfoModal({ onClose }: CortexLockdownTeache
     }
   };
 
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B0C10]/85 backdrop-blur-sm flex items-center justify-center p-4 font-sans select-none overflow-y-auto">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-[#0B0C10]/85 backdrop-blur-sm flex items-center justify-center p-4 font-sans select-none overflow-y-auto"
+    >
       <div className="bg-[#121316] border border-[#262832] rounded-2xl max-w-xl w-full p-5 sm:p-7 space-y-5 shadow-2xl relative text-left">
         {/* Close Button */}
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close Cortex Lockdown info"
           className="absolute top-4 right-4 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1c24] transition"
         >
           <X className="w-5 h-5" />

@@ -124,6 +124,14 @@ export function CortexLockdownPrepModal({
     runReadinessVerification();
   }, [classroomId, examId]);
 
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
+
   const allPassed = osPassed && displayPassed && networkPassed && grantToken;
 
   const handleLaunchClick = () => {
@@ -142,11 +150,18 @@ export function CortexLockdownPrepModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B0C10]/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 select-none font-sans overflow-y-auto">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-[#0B0C10]/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 select-none font-sans overflow-y-auto"
+    >
       <div className="bg-[#121316] border border-[#262832] rounded-2xl max-w-2xl w-full p-5 sm:p-7 space-y-6 shadow-2xl relative">
         {/* Close Button */}
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Return to Classroom"
           className="absolute top-4 right-4 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1c24] transition"
           title="Return to Classroom"
         >

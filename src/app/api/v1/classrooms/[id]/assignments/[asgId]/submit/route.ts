@@ -78,12 +78,19 @@ export async function POST(
       }
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { code, language } = body;
 
-    if (!code || typeof code !== 'string') {
+    if (typeof code !== 'string' || code.trim().length === 0) {
       return NextResponse.json({ error: 'Submission code is required' }, { status: 400 });
     }
+    if (code.length > 512_000) {
+      return NextResponse.json({ error: 'Submission code exceeds the 512 KB limit' }, { status: 413 });
+    }
+    const resolvedLanguage = typeof language === 'string' && language.trim() ? language.trim() : assignment.language;
 
     // Verify student is not suspended from this classroom
     const memberRecord = await classroomDb.getMember(id, user.id);
@@ -97,7 +104,12 @@ export async function POST(
 
     const now = Date.now();
 
-    // Rate Limiting
+    // Rate Limiting (prune stale entries opportunistically to prevent unbounded growth)
+    if (rateLimits.size > 500) {
+      for (const [k, ts] of rateLimits.entries()) {
+        if (now - ts >= 60_000) rateLimits.delete(k);
+      }
+    }
     const rateKey = `${id}_${asgId}_${user.id}`;
     const lastSub = rateLimits.get(rateKey);
     if (lastSub && now - lastSub < 5000) {
@@ -106,7 +118,6 @@ export async function POST(
         message: 'Please wait a few seconds before submitting again.' 
       }, { status: 429 });
     }
-    rateLimits.set(rateKey, now);
 
     const isLate = now > assignment.dueAt;
 
@@ -120,6 +131,8 @@ export async function POST(
     if (assignment.attemptsAllowed > 0 && version > assignment.attemptsAllowed) {
       return NextResponse.json({ error: 'Maximum attempts reached.' }, { status: 400 });
     }
+
+    rateLimits.set(rateKey, now);
 
     // 1. Broadcast submission started
     realtimeCoordinator.broadcast(
@@ -136,7 +149,7 @@ export async function POST(
 
     // 2. Execute Automated Test Suite
     const executionStart = Date.now();
-    const testOutcome = await runAssignmentTestCases(code, language || assignment.language, assignment.testCases || []);
+    const testOutcome = await runAssignmentTestCases(code, resolvedLanguage, assignment.testCases || []);
     const executionComplete = Date.now();
 
     // 3. Compute score with late penalties if applicable
@@ -170,7 +183,7 @@ export async function POST(
       studentId: user.id || '',
       studentName: user.name,
       code,
-      language: language || assignment.language,
+      language: resolvedLanguage,
       version,
       status: 'completed',
       submittedAt: now,
@@ -183,7 +196,7 @@ export async function POST(
       similarityScore: maxSim,
       similarStudentName: maxSim >= 50 ? mostSimilarStudent : undefined,
       ...(body.projectId ? { projectId: body.projectId } : {}),
-      snapshotJson: JSON.stringify([{ name: 'main', content: code, language: language || assignment.language }]),
+      snapshotJson: JSON.stringify([{ name: 'main', content: code, language: resolvedLanguage }]),
 
       grade: {
         id: `grd_${submissionId}`,

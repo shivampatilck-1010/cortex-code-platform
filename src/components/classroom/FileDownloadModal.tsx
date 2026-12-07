@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Download, Check, X, FileCode } from 'lucide-react';
 import { FileDownloadRequest, FileDownloadDecision } from '@/lib/classroom/types';
 
@@ -13,6 +13,17 @@ export const FileDownloadModal: React.FC<FileDownloadModalProps> = ({
   request,
   onRespond,
 }) => {
+  useEffect(() => {
+    if (!request) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onRespond(request.id, 'denied');
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [request, onRespond]);
+
   if (!request) return null;
 
   return (

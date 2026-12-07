@@ -16,7 +16,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Authentication required. Please log in to join a classroom.' }, { status: 401 });
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+    }
     const rawCode = body.joinCode || body.code || body.classroomId || body.roomId || body.courseCode;
 
     if (!rawCode || typeof rawCode !== 'string' || !rawCode.trim()) {

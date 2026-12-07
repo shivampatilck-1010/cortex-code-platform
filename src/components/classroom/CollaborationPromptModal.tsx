@@ -40,6 +40,20 @@ export const CollaborationPromptModal: React.FC<CollaborationPromptModalProps> =
     return () => clearInterval(timer);
   }, [request?.id]);
 
+  useEffect(() => {
+    if (!request) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || isResponding !== null) return;
+      if (onDismiss) {
+        onDismiss(request.id, request.fromId);
+      } else {
+        onDecline(request.id, request.fromId);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [request, isResponding, onDismiss, onDecline]);
+
   if (!request) return null;
 
   const handleDecline = async () => {
