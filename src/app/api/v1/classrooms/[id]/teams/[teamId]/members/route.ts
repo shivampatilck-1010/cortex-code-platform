@@ -36,15 +36,21 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden: Classroom team membership is locked.' }, { status: 403 });
     }
 
-    const body = await req.json();
-    const userIdsToAdd: string[] = Array.isArray(body.userIds)
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const rawUserIds: unknown[] = Array.isArray(body.userIds)
       ? body.userIds
       : body.userId
       ? [body.userId]
       : [];
+    const userIdsToAdd = Array.from(
+      new Set(rawUserIds.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).map((u) => u.trim()))
+    );
 
     if (userIdsToAdd.length === 0) {
-      return NextResponse.json({ error: 'At least one userId must be provided' }, { status: 400 });
+      return NextResponse.json({ error: 'At least one valid userId must be provided' }, { status: 400 });
     }
 
     // Role check and mode enforcement
@@ -68,9 +74,11 @@ export async function POST(
       }
     }
 
-    // Capacity check
-    const currentMemberCount = team.members?.length || 0;
-    if (currentMemberCount + userIdsToAdd.length > settings.maxTeamSize) {
+    // Capacity check (excluding members already present in this team)
+    const existingMemberIds = new Set((team.members || []).map((m) => m.userId));
+    const netAdditions = userIdsToAdd.filter((uid) => !existingMemberIds.has(uid));
+    const currentMemberCount = existingMemberIds.size;
+    if (currentMemberCount + netAdditions.length > settings.maxTeamSize) {
       return NextResponse.json({
         error: `Team capacity exceeded. Maximum allowed team size is ${settings.maxTeamSize} members (currently has ${currentMemberCount}).`,
       }, { status: 400 });
@@ -111,8 +119,9 @@ export async function POST(
         }
       }
 
-      // 3. Add member
-      const requestedRole: TeamMemberRole = (body.teamRole as TeamMemberRole) || 'member';
+      // 3. Add member (only teachers/admins or existing leaders can assign leader role)
+      const requestedRole: TeamMemberRole =
+        body.teamRole === 'leader' && (isTeacherOrAdmin || isLeader) ? 'leader' : 'member';
       const added = await classroomDb.addTeamMember({
         teamId,
         userId: targetUserId,

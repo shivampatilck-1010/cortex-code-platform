@@ -22,6 +22,7 @@ import { copyTextSafely } from '../src/lib/classroom/clipboard';
 import { escapeCsvCell, buildCsvContent } from '../src/lib/classroom/csv';
 import { sanitizeAnnouncementAttachments } from '../src/lib/classroom/announcements';
 import { ClassroomAuth } from '../src/lib/classroom/auth';
+import { sanitizeExamForStudent } from '../src/lib/classroom/exam-sanitizer';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -659,7 +660,66 @@ async function runTests() {
     console.log('  [PASS] 13. Announcement attachment sanitization & internal auth token verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (13/13).');
+  // 14. Exam Sanitizer Secret Redaction & Deterministic Shuffling
+  {
+    const rawExam: any = {
+      id: 'ex_sec_1',
+      classroomId: 'CS101',
+      title: 'Midterm',
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      sebQuitPassword: 'plaintext-password',
+      sebQuitPasswordHash: 'hash-val',
+      sebBrowserExamKey: 'bek-secret',
+      sebConfigKey: 'cfg-secret',
+      hasQuitPassword: true,
+      questions: [
+        {
+          id: 'q1',
+          questionType: 'mcq_single',
+          prompt: '2+2?',
+          points: 5,
+          correctAnswer: 'opt_b',
+          options: [
+            { id: 'opt_a', text: '3', isCorrect: false },
+            { id: 'opt_b', text: '4', isCorrect: true },
+          ],
+        },
+        {
+          id: 'q2',
+          questionType: 'coding',
+          prompt: 'Echo',
+          points: 10,
+          testCases: [
+            { id: 'tc1', input: 'hi', expectedOutput: 'hi', isHidden: false, points: 5 },
+            { id: 'tc2', input: 'secret-in', expectedOutput: 'secret-out', isHidden: true, points: 5 },
+          ],
+        },
+      ],
+    };
+
+    const view1 = sanitizeExamForStudent(rawExam, 'student_42');
+    const view2 = sanitizeExamForStudent(rawExam, 'student_42');
+    assert.strictEqual((view1 as any).sebQuitPassword, undefined);
+    assert.strictEqual((view1 as any).sebQuitPasswordHash, undefined);
+    assert.strictEqual((view1 as any).sebBrowserExamKey, undefined);
+    assert.strictEqual((view1 as any).sebConfigKey, undefined);
+    assert.deepStrictEqual(
+      view1.questions?.map((q) => q.id),
+      view2.questions?.map((q) => q.id),
+      'Deterministic shuffle must stay consistent across page reloads for the same student'
+    );
+    const q1View = view1.questions?.find((q) => q.id === 'q1');
+    assert.strictEqual(q1View?.correctAnswer, undefined, 'correctAnswer must be redacted');
+    assert.strictEqual((q1View?.options?.[0] as any).isCorrect, undefined, 'Option isCorrect must be stripped');
+    const q2View = view1.questions?.find((q) => q.id === 'q2');
+    const hiddenTc = q2View?.testCases?.find((tc) => tc.id === 'tc2');
+    assert.strictEqual(hiddenTc?.input, '[HIDDEN TEST CASE]');
+    assert.strictEqual(hiddenTc?.expectedOutput, '[HIDDEN TEST CASE]');
+    console.log('  [PASS] 14. Exam sanitizer SEB secret redaction, hidden test cases & deterministic shuffle verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (14/14).');
 }
 
 runTests().catch((err) => {

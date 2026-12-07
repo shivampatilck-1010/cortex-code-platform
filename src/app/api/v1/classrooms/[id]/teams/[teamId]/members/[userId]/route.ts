@@ -106,7 +106,10 @@ export async function PATCH(
       return NextResponse.json({ error: 'Forbidden: Only instructors or team leaders can change member roles.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const newRole: TeamMemberRole = body.role || body.teamRole;
     if (newRole !== 'leader' && newRole !== 'member') {
       return NextResponse.json({ error: 'Invalid role. Must be "leader" or "member".' }, { status: 400 });

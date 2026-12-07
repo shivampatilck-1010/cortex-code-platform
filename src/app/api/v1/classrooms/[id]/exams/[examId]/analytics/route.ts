@@ -51,7 +51,7 @@ export async function GET(
         'Question ID,Max Points,Attempts,Correct Count,Avg Earned Points,Accuracy Rate (%)',
         ...analytics.questionPerformance.map(
           (q) =>
-            `${q.questionId},${q.maxPoints},${q.attemptCount},${q.correctCount},${q.averageEarnedPoints},${q.accuracyRate}`
+            `${escapeCsvCell(q.questionId)},${q.maxPoints},${q.attemptCount},${q.correctCount},${q.averageEarnedPoints},${q.accuracyRate}`
         ),
       ];
 
@@ -59,7 +59,9 @@ export async function GET(
         status: 200,
         headers: {
           'Content-Type': 'text/csv; charset=utf-8',
-          'Content-Disposition': `attachment; filename="exam_analytics_${examId}.csv"`,
+          'Content-Disposition': `attachment; filename="exam_analytics_${encodeURIComponent(examId)}.csv"`,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
         },
       });
     }

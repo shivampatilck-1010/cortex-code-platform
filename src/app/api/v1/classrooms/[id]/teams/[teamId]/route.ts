@@ -62,30 +62,48 @@ export async function PATCH(
       return NextResponse.json({ error: 'Forbidden: Team is locked by the instructor.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const updates: any = {};
 
-    if (body.name !== undefined) updates.name = body.name.trim();
-    if (body.projectTitle !== undefined) updates.projectTitle = body.projectTitle.trim();
-    if (body.description !== undefined) updates.description = body.description.trim();
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || !body.name.trim()) {
+        return NextResponse.json({ error: 'Team name cannot be empty' }, { status: 400 });
+      }
+      updates.name = body.name.trim();
+    }
+    if (body.projectTitle !== undefined && typeof body.projectTitle === 'string') {
+      updates.projectTitle = body.projectTitle.trim();
+    }
+    if (body.description !== undefined && typeof body.description === 'string') {
+      updates.description = body.description.trim();
+    }
 
     // Teacher-only fields
     if (isTeacherOrAdmin) {
-      if (body.status !== undefined) updates.status = body.status;
+      if (body.status !== undefined) {
+        const VALID_STATUSES = ['forming', 'active', 'archived'];
+        if (!VALID_STATUSES.includes(body.status)) {
+          return NextResponse.json({ error: 'Invalid team status' }, { status: 400 });
+        }
+        updates.status = body.status;
+      }
       if (body.isLocked !== undefined) updates.isLocked = Boolean(body.isLocked);
     }
 
     const updated = await classroomDb.updateTeam(teamId, updates);
 
     // Record activity
-    if (body.name && body.name !== team.name) {
+    if (updates.name && updates.name !== team.name) {
       await classroomDb.recordProjectActivity({
         classroomId: cid,
         teamId,
         actorUserId: user.id,
         actorName: user.name,
         eventType: 'team.renamed',
-        details: { oldName: team.name, newName: body.name },
+        details: { oldName: team.name, newName: updates.name },
       });
     }
 

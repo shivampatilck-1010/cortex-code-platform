@@ -19,7 +19,8 @@ export async function POST(
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 
-    const body = await req.json().catch(() => ({}));
+    const rawBody = await req.json().catch(() => ({}));
+    const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
     const targetStatus: ExamStatus = body.status || (exam.status === 'draft' ? 'published' : 'draft');
 
     const allowed = VALID_EXAM_TRANSITIONS[exam.status] || [];
@@ -30,7 +31,14 @@ export async function POST(
     }
 
     const updated = await classroomDb.updateExam(examId, { status: targetStatus });
-    return NextResponse.json({ exam: updated, status: targetStatus });
+    const { sebQuitPasswordHash, sebQuitPassword, ...safeExam } = (updated || {}) as any;
+    return NextResponse.json({
+      exam: {
+        ...safeExam,
+        hasQuitPassword: !!updated?.hasQuitPassword || !!sebQuitPasswordHash,
+      },
+      status: targetStatus,
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to toggle publish status' }, { status: 500 });
   }

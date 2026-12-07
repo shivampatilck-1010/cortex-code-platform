@@ -33,10 +33,17 @@ export function ProjectActivityTimeline({
   const getActionMeta = (eventType: string) => {
     switch (eventType) {
       case 'TEAM_CREATED':
+      case 'team.created':
         return {
           icon: Users,
           color: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
           title: 'Project Team Created',
+        };
+      case 'team.renamed':
+        return {
+          icon: Users,
+          color: 'text-amber-300 bg-amber-500/10 border-amber-500/20',
+          title: 'Project Team Renamed',
         };
       case 'MEMBERS_AUTO_ASSIGNED':
         return {
@@ -45,46 +52,60 @@ export function ProjectActivityTimeline({
           title: 'Automated Team Balancing Executed',
         };
       case 'MEMBER_ADDED':
+      case 'member.assigned':
+      case 'member.moved':
         return {
           icon: UserPlus,
           color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-          title: 'Student Assigned to Team',
+          title: eventType === 'member.moved' ? 'Student Moved Between Teams' : 'Student Assigned to Team',
         };
       case 'MEMBER_REMOVED':
+      case 'member.removed':
         return {
           icon: UserMinus,
           color: 'text-rose-400 bg-rose-500/10 border-rose-500/20',
           title: 'Member Removed from Team',
         };
       case 'MEMBER_ROLE_UPDATED':
+      case 'leader.changed':
         return {
           icon: ShieldCheck,
           color: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
-          title: 'Team Member Role Updated',
+          title: eventType === 'leader.changed' ? 'Team Leadership Updated' : 'Team Member Role Updated',
         };
       case 'THEME_UPDATED':
+      case 'theme.changed':
+      case 'theme.proposed':
         return {
           icon: Palette,
           color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20',
-          title: 'Theme Studio Preset Changed',
+          title: eventType === 'theme.proposed' ? 'Theme Preset Proposed' : 'Theme Studio Preset Changed',
         };
       case 'SETTINGS_UPDATED':
+      case 'membership.locked':
+      case 'membership.unlocked':
         return {
           icon: Settings,
           color: 'text-zinc-300 bg-zinc-500/10 border-zinc-500/20',
-          title: 'Formation Settings Modified',
+          title:
+            eventType === 'membership.locked'
+              ? 'Team Membership Locked'
+              : eventType === 'membership.unlocked'
+                ? 'Team Membership Unlocked'
+                : 'Formation Settings Modified',
         };
       case 'TEAM_ARCHIVED':
+      case 'status.changed':
         return {
           icon: Archive,
           color: 'text-orange-400 bg-orange-500/10 border-orange-500/20',
-          title: 'Project Team Archived',
+          title: 'Team Status Updated',
         };
       default:
         return {
           icon: Activity,
           color: 'text-zinc-400 bg-zinc-500/10 border-zinc-500/20',
-          title: eventType.replace(/_/g, ' '),
+          title: eventType.replace(/[._]/g, ' '),
         };
     }
   };

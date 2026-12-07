@@ -35,7 +35,10 @@ export async function POST(
       return NextResponse.json({ error: 'Team not found in this classroom' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const themePreset: ThemePresetId = body.themePreset || body.theme_preset_id;
     const action: 'apply' | 'approve' | 'propose' = body.action || 'apply';
 

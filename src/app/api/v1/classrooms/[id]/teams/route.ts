@@ -74,11 +74,24 @@ export async function POST(
       }
     }
 
-    const body = await req.json();
-    const name = (body.name || '').trim();
-    const projectTitle = (body.projectTitle || body.project_title || name).trim();
-    const description = (body.description || '').trim();
-    const themePreset = ((body.themePreset || body.theme_preset_id) as ThemePresetId) || 'cortex_signature';
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const projectTitle = (
+      typeof body.projectTitle === 'string' && body.projectTitle.trim()
+        ? body.projectTitle
+        : typeof body.project_title === 'string' && body.project_title.trim()
+          ? body.project_title
+          : name
+    ).trim();
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    const VALID_PRESETS = new Set<ThemePresetId>([
+      'cortex_signature', 'aurora', 'neural', 'circuit', 'midnight', 'ocean', 'emerald', 'paper',
+    ]);
+    const rawPreset = body.themePreset || body.theme_preset_id;
+    const themePreset: ThemePresetId = VALID_PRESETS.has(rawPreset) ? rawPreset : 'cortex_signature';
 
     if (!name) {
       return NextResponse.json({ error: 'Team name is required' }, { status: 400 });
