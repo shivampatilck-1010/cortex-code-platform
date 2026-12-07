@@ -33,19 +33,27 @@ export function ResourceBranchingCard({ resource, role, onDelete }: Props) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
+  const openSafeResource = () => {
+    const raw = (resource.url || '').trim();
+    if (/^(https?:\/\/|\/)/i.test(raw)) {
+      window.open(raw, '_blank', 'noopener,noreferrer');
+    }
+    setIsOpen(false);
+  };
+
   // Define available actions
   const actions: ActionNode[] = [
     {
       id: 'view',
       label: 'View',
       icon: Eye,
-      onClick: (e) => { e.stopPropagation(); window.open(resource.url, '_blank'); setIsOpen(false); }
+      onClick: (e) => { e.stopPropagation(); openSafeResource(); }
     },
     {
       id: 'download',
       label: 'Download',
       icon: Download,
-      onClick: (e) => { e.stopPropagation(); window.open(resource.url, '_blank'); setIsOpen(false); }
+      onClick: (e) => { e.stopPropagation(); openSafeResource(); }
     }
   ];
 
