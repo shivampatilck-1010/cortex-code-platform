@@ -499,8 +499,8 @@ export default function AssignmentBuilderPage({
       });
       
       const data = await res.json();
-      if (data.success || data.assignment) {
-        router.push(`/classroom`);
+      if (res.ok && (data.success || data.assignment)) {
+        router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}&tab=assignments` : '/classroom');
       } else {
         showNotice(data.error || "Failed to publish assignment", "error");
       }
@@ -546,8 +546,8 @@ export default function AssignmentBuilderPage({
       <header className="h-16 shrink-0 bg-black/90 backdrop-blur border-b border-[#252830] px-6 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center space-x-4">
           <button 
-            onClick={() => router.push(`/classroom`)} 
-            className="p-2 hover:bg-[#1e2026] text-zinc-400 hover:text-white rounded-lg transition"
+            onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}&tab=assignments` : '/classroom')} 
+            className="p-2 hover:bg-[#1e2026] text-zinc-400 hover:text-white rounded-lg transition cursor-pointer"
             title="Back to Classroom"
           >
             <ArrowLeft className="w-5 h-5" />
