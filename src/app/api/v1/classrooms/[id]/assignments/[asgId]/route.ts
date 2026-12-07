@@ -104,14 +104,25 @@ export async function GET(
       });
     }
 
+    const safeAssignment = isTeacher
+      ? assignment
+      : {
+          ...assignment,
+          sebQuitPassword: null,
+          sebQuitPasswordHash: null,
+          sebConfigKey: null,
+          sebBrowserExamKey: null,
+          hasQuitPassword: false,
+        };
+
     return NextResponse.json({
-      assignment,
-      id: assignment.id,
-      title: assignment.title,
-      securityLevel: assignment.securityLevel || 'standard',
-      instructions: assignment.instructions,
-      starterCode: assignment.starterCode || (assignment as any).startercode || '',
-      testCases: assignment.testCases,
+      assignment: safeAssignment,
+      id: safeAssignment.id,
+      title: safeAssignment.title,
+      securityLevel: safeAssignment.securityLevel || 'standard',
+      instructions: safeAssignment.instructions,
+      starterCode: safeAssignment.starterCode || (safeAssignment as any).startercode || '',
+      testCases: safeAssignment.testCases,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to get assignment' }, { status: 500 });
@@ -135,7 +146,24 @@ export async function PATCH(
       return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
     }
 
-    const updates = await req.json();
+    const updates = await req.json().catch(() => null);
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+
+    // Validate numeric fields so non-finite values cannot corrupt assignment scoring
+    for (const numField of ['maxMarks', 'maxScore', 'attemptsAllowed', 'latePenaltyPercent', 'durationMinutes'] as const) {
+      if (updates[numField] !== undefined) {
+        const val = Number(updates[numField]);
+        if (!Number.isFinite(val) || val < 0) {
+          return NextResponse.json({ error: `${numField} must be a non-negative finite number` }, { status: 400 });
+        }
+        updates[numField] = val;
+      }
+    }
+    if (updates.latePenaltyPercent !== undefined && updates.latePenaltyPercent > 100) {
+      return NextResponse.json({ error: 'latePenaltyPercent must be between 0 and 100' }, { status: 400 });
+    }
 
     // Mass assignment prevention: explicit writable field allowlist
     const allowedFields = [

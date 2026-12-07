@@ -3,6 +3,7 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { Exam, ExamStatus, ExamSecurityLevel } from '@/lib/classroom/models';
 import { sanitizeExamForStudent } from '@/lib/classroom/exam-sanitizer';
+import { hashQuitPassword } from '@/lib/classroom/seb-security';
 
 export async function GET(
   req: NextRequest,
@@ -24,8 +25,15 @@ export async function GET(
     const allExams = await classroomDb.listExams(id);
 
     if (isTeacher) {
-      // Teachers receive full list of exams with administrative metadata
-      return NextResponse.json({ exams: allExams });
+      // Teachers receive full list of exams with SEB password hash secrets stripped
+      const safeExams = allExams.map((exam) => {
+        const { sebQuitPasswordHash, sebQuitPassword, ...safeExam } = exam as any;
+        return {
+          ...safeExam,
+          hasQuitPassword: !!exam.hasQuitPassword || !!sebQuitPasswordHash,
+        };
+      });
+      return NextResponse.json({ exams: safeExams });
     }
 
     // Students only receive active/published/ended exams they are assigned to
@@ -84,35 +92,41 @@ export async function POST(
       return NextResponse.json({ error: auth.error || 'Teacher authorization required to create examinations' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
 
     // Field validation
-    const title = (body.title || '').trim();
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
     if (!title || title.length < 3) {
       return NextResponse.json({ error: 'Title is required and must be at least 3 characters' }, { status: 400 });
     }
 
-    const durationMinutes = parseInt(body.durationMinutes, 10);
-    if (isNaN(durationMinutes) || durationMinutes < 5 || durationMinutes > 600) {
+    const durationMinutes = Number(body.durationMinutes);
+    if (!Number.isFinite(durationMinutes) || durationMinutes < 5 || durationMinutes > 600) {
       return NextResponse.json({ error: 'Duration must be between 5 and 600 minutes' }, { status: 400 });
     }
 
     const now = Date.now();
-    const startTime = body.startTime ? parseInt(body.startTime, 10) : now;
-    const endTime = body.endTime ? parseInt(body.endTime, 10) : now + durationMinutes * 60 * 1000 * 2;
+    const startTime = body.startTime !== undefined ? Number(body.startTime) : now;
+    const endTime = body.endTime !== undefined ? Number(body.endTime) : now + Math.round(durationMinutes) * 60 * 1000 * 2;
 
-    if (endTime <= startTime) {
-      return NextResponse.json({ error: 'End time must be after start time' }, { status: 400 });
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
+      return NextResponse.json({ error: 'End time must be a valid timestamp after start time' }, { status: 400 });
     }
 
-    const totalMarks = body.totalMarks !== undefined ? parseFloat(body.totalMarks) : 100;
-    const passingMarks = body.passingMarks !== undefined ? parseFloat(body.passingMarks) : 40;
-    if (passingMarks > totalMarks) {
-      return NextResponse.json({ error: 'Passing marks cannot exceed total marks' }, { status: 400 });
+    const totalMarks = body.totalMarks !== undefined ? Number(body.totalMarks) : 100;
+    const passingMarks = body.passingMarks !== undefined ? Number(body.passingMarks) : 40;
+    if (!Number.isFinite(totalMarks) || totalMarks <= 0) {
+      return NextResponse.json({ error: 'Total marks must be a positive finite number' }, { status: 400 });
+    }
+    if (!Number.isFinite(passingMarks) || passingMarks < 0 || passingMarks > totalMarks) {
+      return NextResponse.json({ error: 'Passing marks must be between 0 and total marks' }, { status: 400 });
     }
 
-    const attemptsAllowed = body.attemptsAllowed !== undefined ? parseInt(body.attemptsAllowed, 10) : 1;
-    if (isNaN(attemptsAllowed) || attemptsAllowed < 1 || attemptsAllowed > 10) {
+    const attemptsAllowed = body.attemptsAllowed !== undefined ? Number(body.attemptsAllowed) : 1;
+    if (!Number.isFinite(attemptsAllowed) || attemptsAllowed < 1 || attemptsAllowed > 10) {
       return NextResponse.json({ error: 'Attempts allowed must be between 1 and 10' }, { status: 400 });
     }
 
@@ -128,21 +142,24 @@ export async function POST(
       ? body.assignedStudentIds.map((s: any) => String(s).trim()).filter(Boolean)
       : [];
 
+    const rawQuitPw = typeof body.sebQuitPassword === 'string' && body.sebQuitPassword.trim() ? body.sebQuitPassword.trim() : null;
+    const quitPwHash = body.sebQuitPasswordHash || (rawQuitPw ? hashQuitPassword(rawQuitPw) : null);
+
     const exam = await classroomDb.createExam({
       classroomId: id,
       title,
-      description: (body.description || '').trim(),
-      durationMinutes,
+      description: typeof body.description === 'string' ? body.description.trim() : '',
+      durationMinutes: Math.round(durationMinutes),
       startTime,
       endTime,
       totalMarks,
       passingMarks,
-      attemptsAllowed,
+      attemptsAllowed: Math.floor(attemptsAllowed),
       securityLevel,
       sebConfigKey: body.sebConfigKey || null,
       sebBrowserExamKey: body.sebBrowserExamKey || null,
-      sebQuitPassword: body.sebQuitPassword || null,
-      sebQuitPasswordHash: body.sebQuitPasswordHash || null,
+      sebQuitPassword: null,
+      sebQuitPasswordHash: quitPwHash,
       sebAllowReload: !!body.sebAllowReload,
       sebShowReloadWarning: body.sebShowReloadWarning !== false,
       brandingTheme: body.brandingTheme !== undefined ? body.brandingTheme : undefined,

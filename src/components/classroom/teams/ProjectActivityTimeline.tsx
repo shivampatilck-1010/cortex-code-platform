@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   Activity, 
   Users, 
@@ -11,7 +11,9 @@ import {
   ShieldCheck, 
   Archive, 
   RefreshCw,
-  Clock
+  Clock,
+  Search,
+  X
 } from 'lucide-react';
 import { ProjectActivityRecord } from '@/lib/classroom/models';
 
@@ -26,6 +28,8 @@ export function ProjectActivityTimeline({
   isLoading,
   onRefresh,
 }: ProjectActivityTimelineProps) {
+  const [searchTerm, setSearchTerm] = useState('');
+
   const getActionMeta = (eventType: string) => {
     switch (eventType) {
       case 'TEAM_CREATED':
@@ -104,9 +108,20 @@ export function ProjectActivityTimeline({
     }
   };
 
+  const filteredActivity = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return activity || [];
+    return (activity || []).filter((item) => {
+      const metaTitle = getActionMeta(item.eventType).title.toLowerCase();
+      const actor = (item.actorName || item.actorUserId || '').toLowerCase();
+      const detailsStr = item.details ? JSON.stringify(item.details).toLowerCase() : '';
+      return metaTitle.includes(q) || actor.includes(q) || detailsStr.includes(q) || (item.teamId || '').toLowerCase().includes(q);
+    });
+  }, [activity, searchTerm]);
+
   return (
     <div className="bg-[#111216] border border-[#282A36] rounded-xl p-5 space-y-4">
-      <div className="flex items-center justify-between border-b border-[#282A36] pb-3">
+      <div className="flex items-center justify-between border-b border-[#282A36] pb-3 gap-3 flex-wrap">
         <div className="flex items-center space-x-2.5">
           <div className="w-8 h-8 rounded-lg bg-[#FF9100]/10 border border-[#FF9100]/30 flex items-center justify-center text-[#FF9100]">
             <Activity className="w-4 h-4" />
@@ -117,15 +132,41 @@ export function ProjectActivityTimeline({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="p-1.5 rounded-lg text-[#8A8F98] hover:text-white hover:bg-white/5 transition flex items-center gap-1.5 text-xs disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span className="hidden sm:inline">Refresh</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {(activity?.length ?? 0) >= 4 && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-[#666]" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Filter activity..."
+                aria-label="Filter project activity log"
+                className="pl-8 pr-7 py-1 bg-[#16171d] border border-[#282A36] rounded-lg text-xs text-white placeholder-[#666] focus:outline-none focus:border-[#FF9100]"
+              />
+              {searchTerm && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  aria-label="Clear activity filter"
+                  className="absolute right-2 top-1.5 text-[#888] hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isLoading}
+            className="p-1.5 rounded-lg text-[#8A8F98] hover:text-white hover:bg-white/5 transition flex items-center gap-1.5 text-xs disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
       </div>
 
       {(activity?.length ?? 0) === 0 ? (
@@ -134,9 +175,13 @@ export function ProjectActivityTimeline({
           <p className="text-sm">No project activity recorded yet</p>
           <p className="text-xs text-[#666] mt-0.5">Events will appear here as teams form and interact</p>
         </div>
+      ) : filteredActivity.length === 0 ? (
+        <div className="py-10 text-center text-[#8A8F98]">
+          <p className="text-sm">No matching activity events for &ldquo;{searchTerm}&rdquo;</p>
+        </div>
       ) : (
         <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#282A36]">
-          {(activity || []).map((item) => {
+          {filteredActivity.map((item) => {
             const meta = getActionMeta(item.eventType);
             const Icon = meta.icon;
 

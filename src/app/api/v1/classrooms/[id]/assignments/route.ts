@@ -45,6 +45,11 @@ export async function GET(
         });
         return {
           ...assignment,
+          sebQuitPassword: null,
+          sebQuitPasswordHash: null,
+          sebConfigKey: null,
+          sebBrowserExamKey: null,
+          hasQuitPassword: false,
           testCases: sanitizedTestCases
         };
       });
@@ -76,7 +81,10 @@ export async function POST(
       return NextResponse.json({ error: 'Archived classrooms are read-only.' }, { status: 409 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const {
       title,
       description,
@@ -107,8 +115,21 @@ export async function POST(
       brandingTheme,
     } = body;
 
-    if (!title || !title.trim()) {
+    if (typeof title !== 'string' || !title.trim()) {
       return NextResponse.json({ error: 'Assignment title is required' }, { status: 400 });
+    }
+
+    const numericMaxMarks = maxMarks !== undefined ? Number(maxMarks) : 100;
+    const numericAttempts = attemptsAllowed !== undefined ? Number(attemptsAllowed) : 3;
+    const numericPenalty = latePenaltyPercent !== undefined ? Number(latePenaltyPercent) : 10;
+    if (!Number.isFinite(numericMaxMarks) || numericMaxMarks <= 0) {
+      return NextResponse.json({ error: 'maxMarks must be a positive number' }, { status: 400 });
+    }
+    if (!Number.isFinite(numericAttempts) || numericAttempts < 0) {
+      return NextResponse.json({ error: 'attemptsAllowed must be a non-negative number' }, { status: 400 });
+    }
+    if (!Number.isFinite(numericPenalty) || numericPenalty < 0 || numericPenalty > 100) {
+      return NextResponse.json({ error: 'latePenaltyPercent must be between 0 and 100' }, { status: 400 });
     }
 
     const assignmentId = `asg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -119,19 +140,21 @@ export async function POST(
       id: assignmentId,
       classroomId: id,
       title: title.trim(),
-      description: description || '',
-      instructions: instructions || 'Complete the task according to the specifications provided.',
+      description: typeof description === 'string' ? description : '',
+      instructions: typeof instructions === 'string' && instructions.trim() ? instructions : 'Complete the task according to the specifications provided.',
       type: (type as any) || 'code',
-      language: language || 'cpp',
-      startercode: starterCode || '// Write your solution here\n',
-      starterCode: starterCode || '// Write your solution here\n',
-      difficulty: difficulty || 'Intermediate',
-      maxMarks: maxMarks || 100,
-      dueAt: dueAt || Date.now() + 7 * 24 * 3600 * 1000,
+      language: typeof language === 'string' && language.trim() ? language.trim() : 'cpp',
+      startercode: typeof starterCode === 'string' ? starterCode : '// Write your solution here\n',
+      starterCode: typeof starterCode === 'string' ? starterCode : '// Write your solution here\n',
+      difficulty: (difficulty === 'Beginner' || difficulty === 'Intermediate' || difficulty === 'Advanced'
+        ? difficulty
+        : 'Intermediate') as Assignment['difficulty'],
+      maxMarks: Math.round(numericMaxMarks),
+      dueAt: typeof dueAt === 'number' && Number.isFinite(dueAt) ? dueAt : Date.now() + 7 * 24 * 3600 * 1000,
       publishedAt: Date.now(),
-      attemptsAllowed: attemptsAllowed || 3,
+      attemptsAllowed: Math.floor(numericAttempts),
       allowLateSubmission: allowLateSubmission !== undefined ? Boolean(allowLateSubmission) : true,
-      latePenaltyPercent: latePenaltyPercent !== undefined ? Number(latePenaltyPercent) : 10,
+      latePenaltyPercent: Math.round(numericPenalty),
       autoGrade: autoGrade !== undefined ? Boolean(autoGrade) : true,
       manualGrade: manualGrade !== undefined ? Boolean(manualGrade) : false,
       aiPolicy: (aiPolicy as any) || 'hints_only',

@@ -3,6 +3,7 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { VALID_EXAM_TRANSITIONS, ExamStatus, ExamSecurityLevel } from '@/lib/classroom/models';
 import { sanitizeExamForStudent } from '@/lib/classroom/exam-sanitizer';
+import { hashQuitPassword } from '@/lib/classroom/seb-security';
 
 export async function GET(
   req: NextRequest,
@@ -27,7 +28,7 @@ export async function GET(
     }
 
     if (isTeacher) {
-      const { sebQuitPasswordHash, ...safeExam } = exam;
+      const { sebQuitPasswordHash, sebQuitPassword, ...safeExam } = exam as any;
       return NextResponse.json({
         exam: {
           ...safeExam,
@@ -94,7 +95,10 @@ export async function PUT(
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
 
     // Validate state transition if status is changing
     if (body.status && body.status !== existing.status) {
@@ -109,29 +113,57 @@ export async function PUT(
     }
 
     // Validate timing if updated
-    const startTime = body.startTime !== undefined ? parseInt(body.startTime, 10) : existing.startTime;
-    const endTime = body.endTime !== undefined ? parseInt(body.endTime, 10) : existing.endTime;
+    const startTime = body.startTime !== undefined ? Number(body.startTime) : existing.startTime;
+    const endTime = body.endTime !== undefined ? Number(body.endTime) : existing.endTime;
 
-    if (endTime <= startTime) {
-      return NextResponse.json({ error: 'End time must be after start time' }, { status: 400 });
+    if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) {
+      return NextResponse.json({ error: 'End time must be a valid timestamp after start time' }, { status: 400 });
     }
 
-    const totalMarks = body.totalMarks !== undefined ? parseFloat(body.totalMarks) : existing.totalMarks;
-    const passingMarks = body.passingMarks !== undefined ? parseFloat(body.passingMarks) : existing.passingMarks;
+    const totalMarks = body.totalMarks !== undefined ? Number(body.totalMarks) : existing.totalMarks;
+    const passingMarks = body.passingMarks !== undefined ? Number(body.passingMarks) : existing.passingMarks;
 
-    if (passingMarks > totalMarks) {
+    if (!Number.isFinite(totalMarks) || totalMarks <= 0) {
+      return NextResponse.json({ error: 'Total marks must be a positive finite number' }, { status: 400 });
+    }
+    if (!Number.isFinite(passingMarks) || passingMarks < 0 || passingMarks > totalMarks) {
       return NextResponse.json({ error: 'Passing marks cannot exceed total marks' }, { status: 400 });
     }
 
+    let durationMinutes: number | undefined = undefined;
+    if (body.durationMinutes !== undefined) {
+      durationMinutes = Number(body.durationMinutes);
+      if (!Number.isFinite(durationMinutes) || durationMinutes < 5 || durationMinutes > 600) {
+        return NextResponse.json({ error: 'Duration must be between 5 and 600 minutes' }, { status: 400 });
+      }
+      durationMinutes = Math.round(durationMinutes);
+    }
+
+    let attemptsAllowed: number | undefined = undefined;
+    if (body.attemptsAllowed !== undefined) {
+      attemptsAllowed = Number(body.attemptsAllowed);
+      if (!Number.isFinite(attemptsAllowed) || attemptsAllowed < 1 || attemptsAllowed > 10) {
+        return NextResponse.json({ error: 'Attempts allowed must be between 1 and 10' }, { status: 400 });
+      }
+      attemptsAllowed = Math.floor(attemptsAllowed);
+    }
+
+    if (body.title !== undefined && (typeof body.title !== 'string' || body.title.trim().length < 3)) {
+      return NextResponse.json({ error: 'Title must be at least 3 characters' }, { status: 400 });
+    }
+
+    const rawQuitPw = typeof body.sebQuitPassword === 'string' && body.sebQuitPassword.trim() ? body.sebQuitPassword.trim() : undefined;
+    const nextQuitPwHash = rawQuitPw ? hashQuitPassword(rawQuitPw) : body.sebQuitPasswordHash;
+
     const updated = await classroomDb.updateExam(examId, {
-      title: body.title !== undefined ? String(body.title).trim() : undefined,
+      title: body.title !== undefined ? body.title.trim() : undefined,
       description: body.description !== undefined ? String(body.description).trim() : undefined,
-      durationMinutes: body.durationMinutes !== undefined ? parseInt(body.durationMinutes, 10) : undefined,
+      durationMinutes,
       startTime,
       endTime,
       totalMarks,
       passingMarks,
-      attemptsAllowed: body.attemptsAllowed !== undefined ? parseInt(body.attemptsAllowed, 10) : undefined,
+      attemptsAllowed,
       securityLevel: body.securityLevel !== undefined ? body.securityLevel : undefined,
       status: body.status !== undefined ? body.status : undefined,
       shuffleQuestions: body.shuffleQuestions !== undefined ? !!body.shuffleQuestions : undefined,
@@ -140,14 +172,14 @@ export async function PUT(
       assignedStudentIds: body.assignedStudentIds !== undefined ? body.assignedStudentIds : undefined,
       sebConfigKey: body.sebConfigKey !== undefined ? body.sebConfigKey : undefined,
       sebBrowserExamKey: body.sebBrowserExamKey !== undefined ? body.sebBrowserExamKey : undefined,
-      sebQuitPassword: body.sebQuitPassword !== undefined ? body.sebQuitPassword : undefined,
-      sebQuitPasswordHash: body.sebQuitPasswordHash !== undefined ? body.sebQuitPasswordHash : undefined,
+      sebQuitPassword: rawQuitPw ? null : undefined,
+      sebQuitPasswordHash: nextQuitPwHash !== undefined ? nextQuitPwHash : undefined,
       sebAllowReload: body.sebAllowReload !== undefined ? !!body.sebAllowReload : undefined,
       sebShowReloadWarning: body.sebShowReloadWarning !== undefined ? !!body.sebShowReloadWarning : undefined,
       brandingTheme: body.brandingTheme !== undefined ? body.brandingTheme : undefined,
     });
 
-    const { sebQuitPasswordHash, ...safeExam } = (updated || {}) as any;
+    const { sebQuitPasswordHash, sebQuitPassword, ...safeExam } = (updated || {}) as any;
     return NextResponse.json({
       exam: {
         ...safeExam,
