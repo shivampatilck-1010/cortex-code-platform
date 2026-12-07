@@ -68,7 +68,7 @@ export async function POST(
       id: attId,
       type: ALLOWED_IMAGE_MIMES.has(file.type) ? 'image' : 'pdf',
       name: file.name || sanitizedName,
-      url: `/api/v1/classrooms/${id}/announcements/attachment?key=${encodeURIComponent(objectKey)}`,
+      url: `/api/v1/classrooms/${encodeURIComponent(id)}/announcements/attachment?key=${encodeURIComponent(objectKey)}`,
       mimeType: file.type,
       sizeBytes: file.size,
     };

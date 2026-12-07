@@ -8,7 +8,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const user = await ClassroomAuth.getCurrentUser(req);
+  const auth = await ClassroomAuth.verifyAccess(req, id);
+  if (!auth.authorized || !auth.context?.user) {
+    const status = auth.error?.includes('Authentication required') ? 401 : 403;
+    return new Response(JSON.stringify({ error: auth.error || 'Access denied' }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  const user = auth.context.user;
   const classroom = await classroomDb.getClassroom(id);
 
   if (!classroom) {
@@ -20,7 +29,8 @@ export async function GET(
 
   const subscriberId = `sub_${user.id}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   const sinceSeqParam = req.nextUrl.searchParams.get('sinceSequence');
-  const lastClientSeq = sinceSeqParam ? parseInt(sinceSeqParam, 10) : 0;
+  const parsedSeq = sinceSeqParam ? parseInt(sinceSeqParam, 10) : 0;
+  const lastClientSeq = Number.isFinite(parsedSeq) && parsedSeq > 0 ? parsedSeq : 0;
 
   let unsubscribe: (() => void) | null = null;
   let keepAliveTimer: any = null;

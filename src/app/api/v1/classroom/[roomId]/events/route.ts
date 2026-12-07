@@ -256,7 +256,11 @@ export async function GET(
       unsubscribe = ClassroomRoomManager.subscribe(normRoomId, (event: ClassroomEventMessage) => {
         try {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-        } catch (e) {
+        } catch {
+          if (keepAliveTimer) {
+            clearInterval(keepAliveTimer);
+            keepAliveTimer = null;
+          }
           if (unsubscribe) unsubscribe();
         }
       });

@@ -19,7 +19,13 @@ export async function GET(
 
     const searchParams = req.nextUrl.searchParams;
     const key = searchParams.get('key');
-    if (!key || key.includes('..') || !key.startsWith(`classrooms/${id}/announcements/`)) {
+    if (
+      !key ||
+      key.includes('..') ||
+      key.includes('\\') ||
+      (!key.startsWith(`classrooms/${id}/announcements/`) &&
+        !key.startsWith(`classrooms/${id.toUpperCase()}/announcements/`))
+    ) {
       return NextResponse.json({ error: 'Invalid or unauthorized attachment key' }, { status: 400 });
     }
 
@@ -35,9 +41,9 @@ export async function GET(
     headers.set('x-content-type-options', 'nosniff');
     headers.set('cache-control', 'private, max-age=3600');
 
-    const filename = key.split('/').pop() || 'attachment';
+    const filename = (key.split('/').pop() || 'attachment').replace(/["\\\r\n;/]/g, '_');
     const disposition = searchParams.get('download') === '1' ? 'attachment' : 'inline';
-    headers.set('content-disposition', `${disposition}; filename="${filename.replace(/"/g, '')}"`);
+    headers.set('content-disposition', `${disposition}; filename="${filename}"`);
 
     return new NextResponse(object.body, { headers });
   } catch (err: any) {

@@ -45,6 +45,21 @@ export async function consumeTokenNonce(
     return false; // Replay detected in database (unique constraint failed)
   }
 
+  // Evict expired or oldest entries if cache exceeds bound to prevent unbounded memory growth
+  if (memoryRegistry.size >= 5000) {
+    for (const [key, rec] of memoryRegistry.entries()) {
+      if (rec.expiresAt <= now) {
+        memoryRegistry.delete(key);
+      }
+    }
+    if (memoryRegistry.size >= 5000) {
+      const oldestKey = memoryRegistry.keys().next().value;
+      if (oldestKey !== undefined) {
+        memoryRegistry.delete(oldestKey);
+      }
+    }
+  }
+
   // Update in-memory cache
   memoryRegistry.set(nonce, {
     nonce,

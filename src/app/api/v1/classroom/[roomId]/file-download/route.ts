@@ -27,12 +27,15 @@ export async function GET(
       requesterId
     );
 
+    const safeName = (fileName || 'download.txt').replace(/["\\\r\n;/]/g, '_');
+
     // Return the downloaded file content as an attachment
     return new NextResponse(content, {
       status: 200,
       headers: {
         'Content-Type': 'text/plain; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': `attachment; filename="${safeName}"`,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
       },
     });
