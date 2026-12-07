@@ -928,7 +928,65 @@ async function runTests() {
     }
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (17/17).');
+  // 18. Live session & internal auth token context-binding and tamper resistance
+  {
+    const { ClassroomAuth } = await import('../src/lib/classroom/auth');
+
+    const token = ClassroomAuth.createLiveSessionToken({
+      userId: 'usr_alpha',
+      userName: 'Alpha User',
+      userEmail: 'alpha@cortex.edu',
+      classroomId: 'cls_room_42',
+      role: 'student',
+      durationMs: 60_000,
+    });
+
+    const verifiedSame = ClassroomAuth.verifyLiveSessionToken(token, {
+      expectedClassroomId: 'CLS_ROOM_42',
+      expectedUserId: 'usr_alpha',
+    });
+    assert.ok(verifiedSame, 'Live session token should verify cleanly with matching normalized classroomId & userId');
+    assert.strictEqual(verifiedSame!.classroomId, 'CLS_ROOM_42');
+    assert.strictEqual(verifiedSame!.role, 'student');
+
+    assert.strictEqual(
+      ClassroomAuth.verifyLiveSessionToken(token, { expectedClassroomId: 'CLS_OTHER' }),
+      null,
+      'Live session token must fail when bound classroomId does not match'
+    );
+    assert.strictEqual(
+      ClassroomAuth.verifyLiveSessionToken(token, { expectedUserId: 'usr_beta' }),
+      null,
+      'Live session token must fail when bound userId does not match'
+    );
+    assert.strictEqual(
+      ClassroomAuth.verifyLiveSessionToken(`${token}tamper`),
+      null,
+      'Tampered live session token signature must be rejected'
+    );
+    assert.strictEqual(
+      ClassroomAuth.verifyLiveSessionToken('malformed-token'),
+      null,
+      'Malformed token without separator must return null'
+    );
+
+    const internalB64 = ClassroomAuth.createInternalAuthToken({
+      id: 'teacher_99',
+      name: 'Prof. Ada',
+      email: 'ada@cortex.edu',
+      role: 'teacher',
+      classroomId: 'CLS_ROOM_42',
+    });
+    const decodedInternal = ClassroomAuth.verifyInternalAuthToken(internalB64);
+    assert.ok(decodedInternal);
+    assert.strictEqual(decodedInternal!.userId, 'teacher_99');
+    assert.strictEqual(decodedInternal!.role, 'teacher');
+    assert.strictEqual(ClassroomAuth.verifyInternalAuthToken('not-valid-json!'), null);
+
+    console.log('  [PASS] 18. ClassroomAuth live session token binding & tamper defense verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (18/18).');
 }
 
 runTests().catch((err) => {

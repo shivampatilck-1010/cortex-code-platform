@@ -13,11 +13,17 @@ export async function GET(
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const isTeacher =
+      auth.context?.isAdmin ||
+      auth.context?.isTeacher ||
       user.role === 'admin' ||
       auth.context?.membership?.role === 'teacher' ||
       (await classroomDb.getClassroom(id))?.teacherId === user.id;
@@ -62,7 +68,7 @@ export async function GET(
         ...sanitized,
         studentState: {
           attemptsCount: sessions.length,
-          attemptsRemaining: Math.max(0, exam.attemptsAllowed - sessions.length),
+          attemptsRemaining: Math.max(0, (Number.isFinite(exam.attemptsAllowed) ? exam.attemptsAllowed : 1) - sessions.length),
           activeSessionId: activeSession ? activeSession.id : null,
           hasActiveSession: !!activeSession,
           latestSessionStatus: latestSession ? latestSession.status : null,
@@ -86,10 +92,14 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required to create examinations' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required to create examinations' }, { status });
+    }
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
     const body = await req.json().catch(() => null);

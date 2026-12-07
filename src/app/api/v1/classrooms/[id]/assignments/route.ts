@@ -13,12 +13,18 @@ export async function GET(
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
-    
-    const user = await ClassroomAuth.getCurrentUser(req);
+
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const classroom = await classroomDb.getClassroom(id);
     const isTeacher =
+      auth.context?.isAdmin ||
+      auth.context?.isTeacher ||
       user.role === 'admin' ||
       auth.context?.membership?.role === 'teacher' ||
       classroom?.teacherId === user.id;
@@ -67,11 +73,15 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
 
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required to create assignments.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required to create assignments.' }, { status });
+    }
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
     const classroom = await classroomDb.getClassroom(id);
     if (!classroom) {
@@ -182,7 +192,9 @@ export async function POST(
       hasQuitPassword: Boolean(quitPwHash),
       sebAllowReload: sebAllowReload !== undefined ? Boolean(sebAllowReload) : false,
       sebShowReloadWarning: sebShowReloadWarning !== undefined ? Boolean(sebShowReloadWarning) : true,
-      durationMinutes: typeof durationMinutes === 'number' ? durationMinutes : 0,
+      durationMinutes: typeof durationMinutes === 'number' && Number.isFinite(durationMinutes) && durationMinutes >= 0
+        ? Math.floor(durationMinutes)
+        : 0,
       brandingTheme: sanitizeBrandingTheme(brandingTheme),
       createdAt: Date.now(),
       updatedAt: Date.now(),
