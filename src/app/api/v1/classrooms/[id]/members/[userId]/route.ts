@@ -67,17 +67,20 @@ export async function PATCH(
 ) {
   try {
     const { id, userId } = await params;
-    const body = await req.json();
+    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
+    if (!auth.authorized) {
+      return NextResponse.json({ error: auth.error || 'Only teachers can manage student status.' }, { status: 403 });
+    }
+
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
+    }
     const { action, suspensionDurationMs } = body;
 
     // Validate action
     if (!action || !['suspend', 'restore'].includes(action)) {
       return NextResponse.json({ error: 'Invalid action. Must be "suspend" or "restore".' }, { status: 400 });
-    }
-
-    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
-    if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Only teachers can manage student status.' }, { status: 403 });
     }
 
     const actingUser = auth.context!.user;

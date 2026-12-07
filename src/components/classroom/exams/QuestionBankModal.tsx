@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Plus,
@@ -107,11 +107,27 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   };
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isFormOpen) setIsFormOpen(false);
+        else onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFormOpen, onClose]);
+
+  useEffect(() => {
     fetchQuestions();
   }, [selectedSubject, selectedTopic, selectedDifficulty, selectedType, includeArchived]);
 
-  // Handle Search Debounce
+  // Handle Search Debounce (skip initial mount since filter effect already fetches)
+  const didMountSearchRef = useRef(false);
   useEffect(() => {
+    if (!didMountSearchRef.current) {
+      didMountSearchRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchQuestions();
     }, 300);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Exam, ExamSecurityLevel, ExamStatus, AssessmentThemePreset } from '@/lib/classroom/models';
 import { THEME_PRESETS, validateHexColor, hashQuitPassword } from '@/lib/classroom/seb-client';
@@ -56,6 +56,14 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
