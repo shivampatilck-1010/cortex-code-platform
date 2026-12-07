@@ -13,6 +13,7 @@ import {
   Loader2,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react';
 
 interface ResourceItem {
@@ -99,7 +100,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
       headers['Authorization'] = `Bearer ${liveSessionToken}`;
     }
 
-    fetch(`/api/v1/classrooms/${roomId}/resources`, { headers })
+    fetch(`/api/v1/classrooms/${encodeURIComponent(roomId)}/resources`, { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted) return;
@@ -159,7 +160,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
       if (liveSessionToken) {
         headers['Authorization'] = `Bearer ${liveSessionToken}`;
       }
-      const res = await fetch(`/api/v1/classrooms/${roomId}/resources`, {
+      const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(roomId)}/resources`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -201,21 +202,34 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
 
   const handleDeleteResource = async (resourceId: string) => {
     if (!roomId || userRole !== 'teacher') return;
-    setResources((prev) => prev.filter((r) => r.id !== resourceId));
+    let previousResources: ResourceItem[] = [];
+    setResources((prev) => {
+      previousResources = prev;
+      return prev.filter((r) => r.id !== resourceId);
+    });
     const headers: Record<string, string> = {};
     if (liveSessionToken) {
       headers['Authorization'] = `Bearer ${liveSessionToken}`;
     }
     try {
-      const res = await fetch(`/api/v1/classrooms/${roomId}/resources/${resourceId}`, {
-        method: 'DELETE',
-        headers,
-      });
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(roomId)}/resources/${encodeURIComponent(resourceId)}`,
+        {
+          method: 'DELETE',
+          headers,
+        }
+      );
       if (res.ok) {
         signalingClient?.emitClassroomEvent('RESOURCE_DELETED', { resourceId });
         showToast('Resource removed');
+      } else {
+        setResources(previousResources);
+        showToast('Failed to remove resource');
       }
-    } catch {}
+    } catch {
+      setResources(previousResources);
+      showToast('Network error removing resource');
+    }
   };
 
   const filteredResources = resources.filter((res) => {
@@ -227,15 +241,17 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
   });
 
   const handleDownload = async (res: ResourceItem) => {
-    if (!res.url) {
-      showToast(`No download link available for: ${res.title}`);
+    const rawUrl = (res.url || '').trim();
+    const isSafeUrl = Boolean(rawUrl) && (/^https?:\/\//i.test(rawUrl) || (rawUrl.startsWith('/') && !rawUrl.startsWith('//')));
+    if (!isSafeUrl) {
+      showToast(`No valid download link available for: ${res.title}`);
       return;
     }
     showToast(`Downloading resource: ${res.title}`);
 
     try {
-      if (res.url.startsWith('/') || (typeof window !== 'undefined' && res.url.startsWith(window.location.origin))) {
-        const response = await fetch(res.url);
+      if (rawUrl.startsWith('/') || (typeof window !== 'undefined' && rawUrl.startsWith(window.location.origin))) {
+        const response = await fetch(rawUrl);
         if (!response.ok) {
           throw new Error(`Server returned ${response.status}`);
         }
@@ -247,10 +263,10 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        window.URL.revokeObjectURL(objectUrl);
+        setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
       } else {
         const link = document.createElement('a');
-        link.href = res.url;
+        link.href = rawUrl;
         link.download = res.title.replace(/[/\\?%*:|"<>]/g, '_');
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -260,8 +276,8 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
       }
     } catch (err: any) {
       console.warn('[ResourcesModule] Direct download failed, falling back to window.open:', err);
-      if (typeof window !== 'undefined' && res.url && /^(https?:\/\/|\/)/i.test(res.url.trim())) {
-        window.open(res.url.trim(), '_blank', 'noopener,noreferrer');
+      if (typeof window !== 'undefined') {
+        window.open(rawUrl, '_blank', 'noopener,noreferrer');
       }
     }
   };
@@ -290,9 +306,19 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search lectures, code, and cheatsheets..."
-              className="w-full bg-[#15161C] border border-[#282A36] rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-[#A855F7]"
+              className="w-full bg-[#15161C] border border-[#282A36] rounded-lg pl-8 pr-7 py-1.5 text-xs text-white placeholder-[#71717A] focus:outline-none focus:border-[#A855F7]"
               aria-label="Search resources"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="p-0.5 rounded-full text-[#71717A] hover:text-white absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                aria-label="Clear resource search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center space-x-1 overflow-x-auto no-scrollbar">

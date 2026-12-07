@@ -25,7 +25,10 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
   const [confirmEnd, setConfirmEnd] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setConfirmEnd(false);
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -49,7 +52,12 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
       }}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 select-none"
     >
-      <div className="bg-[#14151e] border border-[#2b2e40] rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Admin Control Center"
+        className="bg-[#14151e] border border-[#2b2e40] rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#242634] pb-3">
           <div className="flex items-center space-x-2">
@@ -60,7 +68,12 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
               Admin Control Center
             </h3>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-[#737373] hover:text-white hover:bg-[#111111] transition">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Admin Control Center"
+            className="p-1 rounded-lg text-[#737373] hover:text-white hover:bg-[#111111] transition"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -75,6 +88,9 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={Boolean(settings.userToUserCollaboration)}
+              aria-label="Toggle student collaboration"
               onClick={() => onUpdateSettings({ userToUserCollaboration: !settings.userToUserCollaboration })}
               className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 p-0.5 ${
                 settings.userToUserCollaboration ? 'bg-[#ff9100]' : 'bg-[#2a2d3c]'
@@ -94,6 +110,9 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={Boolean(settings.codeExecutionEnabled)}
+              aria-label="Toggle cloud code execution"
               onClick={() => onUpdateSettings({ codeExecutionEnabled: !settings.codeExecutionEnabled })}
               className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 p-0.5 ${
                 settings.codeExecutionEnabled ? 'bg-[#ff9100]' : 'bg-[#2a2d3c]'
@@ -113,6 +132,9 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={Boolean(settings.fileDownloadsAllowed)}
+              aria-label="Toggle file downloads"
               onClick={() => onUpdateSettings({ fileDownloadsAllowed: !settings.fileDownloadsAllowed })}
               className={`w-11 h-6 rounded-full transition-colors relative flex-shrink-0 p-0.5 ${
                 settings.fileDownloadsAllowed ? 'bg-[#ff9100]' : 'bg-[#2a2d3c]'

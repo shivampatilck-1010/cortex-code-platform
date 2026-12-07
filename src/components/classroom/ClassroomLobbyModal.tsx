@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import { 
   Users, 
@@ -78,6 +78,22 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !onClose) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -118,8 +134,18 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in select-none">
-      <div className="bg-[#121318] border border-[#262834] rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col">
+    <div
+      onClick={(e) => {
+        if (onClose && e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in select-none"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={defaultRoomId ? 'Classroom Invitation' : 'Cortex Classroom'}
+        className="bg-[#121318] border border-[#262834] rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col"
+      >
         {/* Header */}
         <div className="p-5 border-b border-[#20222d] flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
@@ -206,7 +232,8 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                         const ok = await copyTextSafely(createdInfo.roomId);
                         if (ok) {
                           setCopiedId(true);
-                          setTimeout(() => setCopiedId(false), 1500);
+                          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                          copyTimerRef.current = setTimeout(() => setCopiedId(false), 1500);
                         }
                       }}
                       className="px-2.5 py-1 rounded bg-[#22242f] hover:bg-[#2c2f3d] text-xs text-[#E5E5E5] transition flex items-center space-x-1"
@@ -228,7 +255,8 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                         const ok = await copyTextSafely(createdInfo.inviteUrl);
                         if (ok) {
                           setCopiedLink(true);
-                          setTimeout(() => setCopiedLink(false), 1500);
+                          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                          copyTimerRef.current = setTimeout(() => setCopiedLink(false), 1500);
                         }
                       }}
                       className="px-2.5 py-1 rounded bg-[#ff9100] hover:bg-[#e08000] text-xs font-bold text-black transition flex items-center space-x-1 flex-shrink-0"
@@ -278,7 +306,7 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                     } catch {}
                     if (createdInfo) {
                       try {
-                        await fetch(`/api/v1/classroom/${createdInfo.roomId}`, {
+                        await fetch(`/api/v1/classroom/${encodeURIComponent(createdInfo.roomId)}`, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ action: 'start_classroom', participantId: createdInfo.participantId || '' }),
@@ -289,7 +317,7 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                       if (onEnterRoom) {
                         onEnterRoom(createdInfo.roomId);
                       } else {
-                        window.location.href = `/classroom/${createdInfo.roomId}`;
+                        window.location.href = `/classroom/${encodeURIComponent(createdInfo.roomId)}`;
                       }
                     }
                     if (onClose) onClose();
@@ -323,7 +351,8 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                         const ok = await copyTextSafely(roomId);
                         if (ok) {
                           setCopiedId(true);
-                          setTimeout(() => setCopiedId(false), 1500);
+                          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                          copyTimerRef.current = setTimeout(() => setCopiedId(false), 1500);
                         }
                       }}
                       className="px-2 py-0.5 rounded bg-[#212330] hover:bg-[#2c3042] text-[11px] text-[#A3A3A3] transition flex items-center space-x-1"

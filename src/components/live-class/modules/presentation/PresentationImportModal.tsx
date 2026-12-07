@@ -40,8 +40,13 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!isOpen) {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape') {
         onClose();
       }
     };
@@ -129,7 +134,12 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+    >
       <div
         className="w-full max-w-lg rounded-xl border border-[#282A36] bg-[#111216] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         role="dialog"

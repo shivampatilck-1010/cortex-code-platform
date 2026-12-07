@@ -169,8 +169,18 @@ export const ClassroomChatDrawer: React.FC<ClassroomChatDrawerProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search messages or sender..."
-              className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#15161c] border border-[#242633] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#ff9100]/50"
+              className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#15161c] border border-[#242633] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#ff9100]/50"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="p-0.5 rounded-full text-zinc-500 hover:text-white absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                aria-label="Clear message search"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -183,12 +193,18 @@ export const ClassroomChatDrawer: React.FC<ClassroomChatDrawerProps> = ({
               <MessageSquare className="w-5 h-5 opacity-40" />
             </div>
             <p className="text-xs font-medium text-[#737373]">
-              {activeTab === 'announcements' ? 'No announcements posted yet.' : 'No messages yet.'}
+              {normalizedSearch
+                ? 'No matching messages.'
+                : activeTab === 'announcements'
+                  ? 'No announcements posted yet.'
+                  : 'No messages yet.'}
             </p>
             <p className="text-[11px] text-gray-600">
-              {activeTab === 'announcements'
-                ? 'Admin announcements will be pinned here.'
-                : 'Say hello or ask questions to start collaborating!'}
+              {normalizedSearch
+                ? 'Try clearing or adjusting your search query.'
+                : activeTab === 'announcements'
+                  ? 'Admin announcements will be pinned here.'
+                  : 'Say hello or ask questions to start collaborating!'}
             </p>
           </div>
         ) : (
