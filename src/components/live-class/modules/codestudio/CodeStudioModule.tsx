@@ -38,6 +38,7 @@ import {
   AlertTriangle,
   Lock,
   Plus,
+  HelpCircle,
   Trash2,
   X,
   Edit2,
@@ -102,6 +103,7 @@ const initialStudentFiles: CodeFile[] = [
 export const CodeStudioModule: React.FC = () => {
   const {
     userRole,
+    session,
     currentUserId,
     currentUserName,
     participants,
@@ -188,6 +190,8 @@ export const CodeStudioModule: React.FC = () => {
   const studentReportedValueRef = useRef<string>('');
   const prevTeachingFileIdRef = useRef<string>('');
   const prevStudentFileIdRef = useRef<string>('');
+  const [helpQueueIds, setHelpQueueIds] = useState<string[]>([]);
+  const [helpRequested, setHelpRequested] = useState<boolean>(false);
   const debounceBroadcastTimerRef = useRef<any>(null);
   const debounceStudentUpdateTimerRef = useRef<any>(null);
 
@@ -539,6 +543,12 @@ export const CodeStudioModule: React.FC = () => {
             setExecutionResult(data.result);
             setIsConsoleOpen(true);
           }
+        } else if (eventName === 'STUDENT_HELP_REQUEST' && isTeacher) {
+          const sid = data?.studentId || envelope.payload?.senderId;
+          if (sid) {
+            setHelpQueueIds((prev) => (prev.includes(sid) ? prev : [...prev, sid]));
+            showToast(`${data?.studentName || 'A student'} requested code review help (${data?.fileName || 'workspace'})`);
+          }
         }
       });
 
@@ -688,6 +698,16 @@ export const CodeStudioModule: React.FC = () => {
       applyMinimalMonacoEdit(monacoStudentRef.current, activeStudentFile.content);
     }
   }, [studentActiveFileId, activeStudentFile?.content, isStudent]);
+
+  // Export bridge for ClassroomHeader lecture bundle zip
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const roomKey = session?.id || 'live';
+    const exportList = isTeacher ? teachingFiles : studentFiles;
+    try {
+      window.localStorage.setItem(`cortex_codestudio_export_${roomKey}`, JSON.stringify(exportList));
+    } catch {}
+  }, [teachingFiles, studentFiles, isTeacher, session?.id]);
 
   // --- Teacher Code Change Handler ---
   const handleTeachingCodeChange = (value: string | undefined) => {
@@ -843,6 +863,7 @@ export const CodeStudioModule: React.FC = () => {
   // --- Student Observation Operations (Teacher Only) ---
   const handleSelectStudentForObservation = (studentId: string) => {
     if (!isTeacher) return;
+    setHelpQueueIds((prev) => prev.filter((id) => id !== studentId));
     if (observedStudentId === studentId) return;
 
     // Unsubscribe previous student if any
@@ -1299,7 +1320,9 @@ export const CodeStudioModule: React.FC = () => {
               <button
                 onClick={() => {
                   setTeacherMode('observe');
-                  if (!observedStudentId && (studentParticipants?.length ?? 0) > 0) {
+                  if (helpQueueIds.length > 0) {
+                    handleSelectStudentForObservation(helpQueueIds[0]);
+                  } else if (!observedStudentId && (studentParticipants?.length ?? 0) > 0) {
                     handleSelectStudentForObservation(studentParticipants[0].id);
                   }
                 }}
@@ -1311,6 +1334,11 @@ export const CodeStudioModule: React.FC = () => {
               >
                 <Eye className="w-3.5 h-3.5 text-zinc-400" />
                 <span>Observe</span>
+                {helpQueueIds.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-black text-[10px] font-bold">
+                    {helpQueueIds.length}
+                  </span>
+                )}
               </button>
 
               <button
@@ -1469,6 +1497,33 @@ export const CodeStudioModule: React.FC = () => {
                   <Activity className={`w-3.5 h-3.5 text-sky-400 ${isTracing ? 'animate-spin' : ''}`} />
                   <span>{isTracing ? 'Tracing...' : 'Trace'}</span>
                 </button>
+                {isStudent && (
+                  <button
+                    onClick={() => {
+                      const next = !helpRequested;
+                      setHelpRequested(next);
+                      if (next) {
+                        signalingClient?.emitClassroomEvent('STUDENT_HELP_REQUEST', {
+                          studentId: currentUserId,
+                          studentName: participants.find((p) => p.id === currentUserId)?.name || 'Student',
+                          fileName: currentEditorFile?.name || 'main',
+                        });
+                        showToast('Instructor notified that you need help in Code Studio');
+                      } else {
+                        showToast('Help request cleared');
+                      }
+                    }}
+                    className={`hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-xs font-medium transition cursor-pointer ${
+                      helpRequested
+                        ? 'bg-amber-400/20 border-amber-400/50 text-amber-300'
+                        : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/[0.08] text-zinc-300'
+                    }`}
+                    title="Request instructor to inspect your Code Studio workspace"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-amber-400" />
+                    <span>{helpRequested ? 'Help Sent' : 'Help'}</span>
+                  </button>
+                )}
               </>
             )
           )}

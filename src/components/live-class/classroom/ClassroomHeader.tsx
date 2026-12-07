@@ -89,10 +89,31 @@ export const ClassroomHeader: React.FC = () => {
   const handleExportNotes = async () => {
     setIsExporting(true);
     try {
-      showToast('Packaging lecture notes, attendance CSV & code bundle...');
+      showToast('Packaging lecture notes, attendance CSV, whiteboard & code bundle...');
+      let codeFiles: any[] = [];
+      let whiteboardPages: any[] = [];
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const roomKey = classroomId || session.id || 'live';
+        try {
+          const rawCode = window.localStorage.getItem(`cortex_codestudio_export_${roomKey}`);
+          if (rawCode) {
+            const parsedCode = JSON.parse(rawCode);
+            if (Array.isArray(parsedCode)) codeFiles = parsedCode;
+          }
+        } catch {}
+        try {
+          const rawWb = window.localStorage.getItem(`cortex_whiteboard_${roomKey}`);
+          if (rawWb) {
+            const parsedWb = JSON.parse(rawWb);
+            if (Array.isArray(parsedWb?.pages)) whiteboardPages = parsedWb.pages;
+          }
+        } catch {}
+      }
       await exportLectureBundle({
         session,
         participants,
+        codeFiles,
+        whiteboardPages,
         chatMessages: chatMessages.map((m) => ({
           sender: m.senderName,
           text: m.text,

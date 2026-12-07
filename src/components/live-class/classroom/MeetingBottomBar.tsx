@@ -102,6 +102,32 @@ export const MeetingBottomBar: React.FC = () => {
       if (e.key === 'Escape') {
         setOpenMenu(null);
         setShowLeaveConfirm(false);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable ||
+        Boolean(target?.closest('.monaco-editor'))
+      ) {
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'm') {
+          e.preventDefault();
+          toggleMicrophone();
+        } else if (k === 'v') {
+          e.preventDefault();
+          toggleCamera();
+        } else if (k === 'h') {
+          e.preventDefault();
+          toggleHandRaise();
+        } else if (k === 'c') {
+          e.preventDefault();
+          setIsChatOpen(!isChatOpen);
+        }
       }
     };
     window.addEventListener('mousedown', onPointerDown);
@@ -110,7 +136,7 @@ export const MeetingBottomBar: React.FC = () => {
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [toggleMicrophone, toggleCamera, toggleHandRaise, setIsChatOpen, isChatOpen]);
 
   const roomCode = classroomId || session.id || 'session';
   const activeCount = (Array.isArray(participants) ? participants : []).filter(
