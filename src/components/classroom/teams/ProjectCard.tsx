@@ -186,13 +186,13 @@ export function ProjectCard({
             · {new Date(card.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
           </span>
 
-          {card.repo_url && (
+          {card.repo_url && /^https?:\/\//i.test(card.repo_url.trim()) && (
             <a
-              href={card.repo_url}
+              href={card.repo_url.trim()}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              title={card.repo_url}
+              title={card.repo_url.trim()}
               className="hidden sm:inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-100 transition-colors shrink-0"
             >
               <ExternalLink className="w-3 h-3" />

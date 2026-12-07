@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Save, Send, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Save, Send, AlertTriangle, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { Submission } from '@/lib/classroom/models';
 import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
@@ -14,6 +14,7 @@ export default function SubmissionReviewPage() {
   const router = useRouter();
 
   const [submission, setSubmission] = useState<Submission | null>(null);
+  const [siblingIds, setSiblingIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,18 +47,29 @@ export default function SubmissionReviewPage() {
       }
     };
     fetchSubmission();
+    // Fetch sibling submissions for Prev/Next grading navigation
+    fetch(`/api/v1/classrooms/${roomId}/submissions`, { headers: getClassroomAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.submissions)) {
+          setSiblingIds(d.submissions.map((s: any) => s.id).filter(Boolean));
+        }
+      })
+      .catch(() => {});
   }, [roomId, submissionId]);
 
-  const saveGrade = async (isDraft: boolean) => {
+  const saveGrade = useCallback(async (isDraft: boolean) => {
     if (!submission) return;
+    const clampedScore = Math.max(0, Math.min(submission.maxScore, Number.isFinite(finalScore) ? finalScore : 0));
+    setFinalScore(clampedScore);
     setSaving(true);
     try {
-      const manualAdjustment = finalScore - submission.score;
+      const manualAdjustment = clampedScore - submission.score;
       const res = await fetch(`/api/v1/classrooms/${roomId}/submissions/${submissionId}/grade`, {
         method: 'POST',
         headers: getClassroomAuthHeaders(),
         body: JSON.stringify({
-          finalScore,
+          finalScore: clampedScore,
           manualAdjustment,
           feedbackText: feedback,
           privateNotes,
@@ -83,7 +95,20 @@ export default function SubmissionReviewPage() {
     } finally {
       setSaving(false);
     }
-  };
+  }, [submission, finalScore, roomId, submissionId, feedback, privateNotes]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!saving && submission) {
+          saveGrade(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [saveGrade, saving, submission]);
 
   if (loading) return <div className="p-8 text-white">Loading submission...</div>;
   if (error || !submission) return <div className="p-8 text-red-400">Error: {error}</div>;
@@ -101,6 +126,36 @@ export default function SubmissionReviewPage() {
           </div>
         </div>
         <div className="flex items-center space-x-3">
+          {siblingIds.length > 1 && (() => {
+            const idx = siblingIds.indexOf(submissionId);
+            const prevId = idx > 0 ? siblingIds[idx - 1] : null;
+            const nextId = idx >= 0 && idx < siblingIds.length - 1 ? siblingIds[idx + 1] : null;
+            return (
+              <div className="flex items-center space-x-1 mr-2 bg-[#0a0a0f] border border-[#272a38] rounded px-1.5 py-0.5">
+                <button
+                  type="button"
+                  disabled={!prevId}
+                  onClick={() => prevId && router.push(`/classroom/${roomId}/submissions/${prevId}`)}
+                  className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                  title="Previous submission"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[11px] font-mono text-zinc-400 px-1">
+                  {idx >= 0 ? `${idx + 1}/${siblingIds.length}` : siblingIds.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={!nextId}
+                  onClick={() => nextId && router.push(`/classroom/${roomId}/submissions/${nextId}`)}
+                  className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                  title="Next submission"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })()}
           {submission.grade?.releasedAt ? (
             <span className="flex items-center space-x-1 text-emerald-400 text-xs font-medium mr-4">
               <CheckCircle2 className="w-4 h-4" />
@@ -165,7 +220,20 @@ export default function SubmissionReviewPage() {
               </h2>
               <div className="flex items-center space-x-4 p-4 bg-[#0a0a0f] border border-[#272a38] rounded-lg">
                 <div className="flex-1">
-                  <div className="text-xs text-[#737373] mb-1">Auto-grader Score</div>
+                  <div className="text-xs text-[#737373] mb-1 flex items-center gap-2">
+                    <span>Auto-grader Score</span>
+                    {finalScore !== submission.score && (
+                      <button
+                        type="button"
+                        onClick={() => setFinalScore(submission.score)}
+                        className="inline-flex items-center gap-1 text-[10px] text-amber-400 hover:text-amber-300 cursor-pointer"
+                        title="Reset to auto-grader score"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                  </div>
                   <div className="font-mono text-emerald-400 font-bold">{submission.score}</div>
                 </div>
                 <div className="flex items-center space-x-2">
@@ -175,7 +243,14 @@ export default function SubmissionReviewPage() {
                     min={0}
                     max={submission.maxScore}
                     value={finalScore}
-                    onChange={(e) => setFinalScore(Number(e.target.value))}
+                    onChange={(e) => {
+                      const raw = Number(e.target.value);
+                      if (Number.isNaN(raw)) {
+                        setFinalScore(0);
+                      } else {
+                        setFinalScore(Math.max(0, Math.min(submission.maxScore, raw)));
+                      }
+                    }}
                     className="w-20 bg-[#1f212a] border border-[#272a38] text-white text-center font-mono font-bold py-1.5 rounded focus:outline-none focus:border-[#ff9100]"
                   />
                 </div>

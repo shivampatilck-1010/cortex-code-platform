@@ -41,7 +41,7 @@ const escapeCsv = (val: unknown): string => {
   return `"${s.replace(/"/g, '""')}"`;
 };
 
-export async function exportLectureBundle(payload: LectureExportPayload): Promise<void> {
+export async function buildLectureBundleZip(payload: LectureExportPayload): Promise<{ zip: JSZip; filename: string }> {
   const {
     session,
     participants,
@@ -61,7 +61,9 @@ export async function exportLectureBundle(payload: LectureExportPayload): Promis
   // 1. Generate LECTURE_NOTES.md
   let notesMarkdown = `# ${courseCode}: ${title}\n\n`;
   notesMarkdown += `**Session Date:** ${timestamp}  \n`;
-  notesMarkdown += `**Instructor:** ${session.teacher.name} (${session.teacher.email})  \n`;
+  const teacherName = session.teacher?.name || (session as any).instructorName || 'Instructor';
+  const teacherEmail = session.teacher?.email ? ` (${session.teacher.email})` : '';
+  notesMarkdown += `**Instructor:** ${teacherName}${teacherEmail}  \n`;
   notesMarkdown += `**Platform:** Cortex Universal Code Platform  \n\n`;
   notesMarkdown += `---\n\n`;
 
@@ -167,12 +169,18 @@ export async function exportLectureBundle(payload: LectureExportPayload): Promis
     }
   }
 
+  return { zip, filename: `${courseCode}_Lecture_Notes_${dateStr}.zip` };
+}
+
+export async function exportLectureBundle(payload: LectureExportPayload): Promise<void> {
+  const { zip, filename } = await buildLectureBundleZip(payload);
+
   // 4. Generate and trigger download
   const blob = await zip.generateAsync({ type: 'blob' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${courseCode}_Lecture_Notes_${dateStr}.zip`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   setTimeout(() => {

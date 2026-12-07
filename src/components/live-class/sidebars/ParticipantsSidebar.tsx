@@ -22,6 +22,8 @@ import {
   UserX,
   MessageSquareOff,
   MessageSquare,
+  Download,
+  Search,
 } from 'lucide-react';
 import type { Participant } from '@/types/classroom';
 
@@ -51,11 +53,13 @@ export const ParticipantsSidebar: React.FC = () => {
     blockStudentMic,
     blockStudentCamera,
     removeAndBlockStudent,
+    getAttendanceSnapshot,
     showToast,
   } = useClassroom();
 
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmRemoveTarget, setConfirmRemoveTarget] = useState<Participant | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   if (!isParticipantsOpen) return null;
 
@@ -63,24 +67,90 @@ export const ParticipantsSidebar: React.FC = () => {
     (p) => p.connectionStatus !== 'disconnected'
   );
   const raisedHands = safeParticipants.filter((p) => p.isHandRaised);
-  const sortedParticipants = [...safeParticipants].sort((a, b) => {
-    if (a.isHandRaised !== b.isHandRaised) return a.isHandRaised ? -1 : 1;
-    if (a.role !== b.role) return a.role === 'teacher' ? -1 : 1;
-    return a.name.localeCompare(b.name);
-  });
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const sortedParticipants = [...safeParticipants]
+    .filter((p) =>
+      !normalizedSearch
+        ? true
+        : p.name.toLowerCase().includes(normalizedSearch) ||
+          (p.email && p.email.toLowerCase().includes(normalizedSearch))
+    )
+    .sort((a, b) => {
+      if (a.isHandRaised !== b.isHandRaised) return a.isHandRaised ? -1 : 1;
+      if (a.role !== b.role) return a.role === 'teacher' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
 
   const handleCopyInvite = async () => {
+    const code = classroomId || session.id || 'session';
+    const url = `${window.location.origin}/classroom/${encodeURIComponent(code)}/live/session_main`;
     try {
-      const code = classroomId || session.id || 'session';
-      await navigator.clipboard.writeText(
-        `${window.location.origin}/classroom/${encodeURIComponent(code)}/live/session_main`
-      );
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
       setCopiedInvite(true);
       showToast('Invite link copied');
       setTimeout(() => setCopiedInvite(false), 2000);
     } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          setCopiedInvite(true);
+          showToast('Invite link copied');
+          setTimeout(() => setCopiedInvite(false), 2000);
+          return;
+        }
+      } catch {
+        // ignore fallback failure
+      }
       showToast('Failed to copy link');
     }
+  };
+
+  const handleExportAttendanceCsv = () => {
+    const records = getAttendanceSnapshot();
+    if (records.length === 0) {
+      showToast('No attendance records captured yet');
+      return;
+    }
+    const safeCell = (val: unknown) => {
+      const s = String(val ?? '');
+      const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    };
+    const header = ['Name', 'Email', 'Role', 'Joined At', 'Last Seen At', 'Duration (mins)'];
+    const rows = records.map((r) => {
+      const mins = Math.max(1, Math.round((r.lastSeenAt - r.joinedAt) / 60000));
+      return [
+        safeCell(r.name),
+        safeCell(r.email || ''),
+        safeCell(r.role),
+        safeCell(new Date(r.joinedAt).toISOString()),
+        safeCell(new Date(r.lastSeenAt).toISOString()),
+        safeCell(mins),
+      ].join(',');
+    });
+    const csv = [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const code = (classroomId || session.courseCode || 'session').replace(/[^a-zA-Z0-9_-]/g, '_');
+    a.href = url;
+    a.download = `attendance_${code}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Exported attendance for ${records.length} participant${records.length === 1 ? '' : 's'}`);
   };
 
   return (
@@ -106,26 +176,51 @@ export const ParticipantsSidebar: React.FC = () => {
         </button>
       </div>
 
-      {/* Add / Invite Action (Instructor Only) */}
+      {/* Add / Invite & Attendance Export (Instructor Only) */}
       {userRole === 'teacher' && (
-        <div className="p-3 border-b border-white/[0.06]">
+        <div className="p-3 border-b border-white/[0.06] flex items-center gap-2">
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="w-full inline-flex items-center justify-center space-x-2 py-2 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-zinc-200 transition cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center space-x-1.5 py-2 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-zinc-200 transition cursor-pointer"
           >
             {copiedInvite ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-emerald-300">Invite link copied</span>
+                <span className="text-emerald-300">Copied link</span>
               </>
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Copy joining link</span>
+                <span>Copy link</span>
               </>
             )}
           </button>
+          <button
+            type="button"
+            onClick={handleExportAttendanceCsv}
+            className="inline-flex items-center justify-center space-x-1.5 py-2 px-3 rounded-full bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 text-xs font-medium text-amber-200 transition cursor-pointer"
+            title="Download live attendance CSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Attendance</span>
+          </button>
+        </div>
+      )}
+
+      {/* Search Filter for Larger Classes */}
+      {safeParticipants.length >= 4 && (
+        <div className="px-3 pt-2.5 pb-1">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter participants..."
+              className="w-full h-8 pl-8 pr-3 rounded-lg bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-400/40"
+            />
+          </div>
         </div>
       )}
 

@@ -15,6 +15,8 @@ import { ClassroomRoomDO } from '../src/lib/classroom/durable-object';
 import { CollaborationClient } from '../src/lib/classroom/collab-sync';
 import { uint8ArrayToBase64 } from '../src/lib/classroom/protocol';
 import { createStrokePointBatcher } from '../src/lib/classroom/whiteboard-sync';
+import { buildLectureBundleZip } from '../src/lib/classroom/lectureExport';
+import { evaluateAssignmentCodeWithSandbox } from '../src/components/live-class/modules/assignments/assignmentEvaluator';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -512,7 +514,85 @@ async function runTests() {
     console.log('  [PASS] 8. Live Polls & Q&A Upvotes signaling verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Mic Hardware tests PASSED (8/8).');
+  // 9. Lecture Bundle ZIP Export (ATTENDANCE.csv formula escaping, Polls, Code, Whiteboard)
+  {
+    const now = Date.now();
+    const { zip } = await buildLectureBundleZip({
+      session: {
+        id: 'cs101',
+        courseCode: 'CS101',
+        title: 'Systems Lab',
+        instructorName: 'Prof',
+        activeModule: 'code',
+        startedAt: now - 600_000,
+        isRecording: false,
+        permissions: {
+          allowStudentMicrophone: true,
+          allowStudentCamera: true,
+          allowStudentScreenShare: false,
+          allowStudentChat: true,
+          allowStudentCodeEdit: false,
+          allowStudentWhiteboard: false,
+        },
+      } as any,
+      participants: [{ id: 't1', name: 'Prof', role: 'teacher', isMuted: false, isVideoOff: false } as any],
+      codeFiles: [{ id: 'f1', name: 'main.py', path: '/main.py', content: 'print(42)', language: 'python' } as any],
+      whiteboardPages: [{ id: 'page_1', objects: [{ type: 'rect', x: 10, y: 20 }] }],
+      attendanceRecords: [
+        { id: 's1', name: '=CMD()', email: 's1@test.edu', role: 'student', joinedAt: now - 300_000, lastSeenAt: now },
+      ],
+      activePoll: {
+        question: 'Ready for quiz?',
+        options: [
+          { label: 'Yes', voterIds: ['s1', 's2'] },
+          { label: 'No', voterIds: [] },
+        ],
+      },
+    });
+
+    const csv = await zip.file('ATTENDANCE.csv')?.async('string');
+    assert.ok(csv, 'ATTENDANCE.csv must be generated');
+    assert.ok(csv!.includes(`"'=CMD()"`), 'Formula injection must be neutralized with leading apostrophe');
+    const notes = await zip.file('LECTURE_NOTES.md')?.async('string');
+    assert.ok(notes?.includes('Ready for quiz?'), 'LECTURE_NOTES.md must include poll summary');
+    assert.ok(zip.file('code/main.py'), 'code/main.py must be included');
+    assert.ok(zip.file('whiteboard/whiteboard_data.json'), 'whiteboard_data.json must be included');
+    console.log('  [PASS] 9. Lecture Bundle ZIP export (ATTENDANCE.csv, Polls, Code, Whiteboard) verified');
+  }
+
+  // 10. Assignment Sandbox Evaluator routing & fallback
+  {
+    const savedFetch = globalThis.fetch;
+    try {
+      (globalThis as any).fetch = async () => ({
+        ok: true,
+        json: async () => ({ stdout: '7\n', stderr: '', exitCode: 0, executionTimeMs: 18 }),
+      });
+      const res = await evaluateAssignmentCodeWithSandbox(
+        {
+          id: 'asg_1',
+          title: 'Add Two',
+          description: 'Read int and add 2',
+          language: 'python',
+          difficulty: 'Easy',
+          points: 10,
+          dueDate: 'Today',
+          status: 'active',
+          starterCode: '',
+          testCases: [{ id: 'tc1', input: '5', expectedOutput: '7', isHidden: false }],
+        } as any,
+        'x = int(input())\nprint(x + 2)'
+      );
+      assert.strictEqual(res.passedAll, true);
+      assert.strictEqual(res.results[0].passed, true);
+      assert.strictEqual(res.results[0].actualOutput, '7');
+      console.log('  [PASS] 10. Assignment sandbox evaluator verified');
+    } finally {
+      (globalThis as any).fetch = savedFetch;
+    }
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (10/10).');
 }
 
 runTests().catch((err) => {
