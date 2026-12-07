@@ -17,6 +17,7 @@ import {
   Shield,
   Volume2,
   AlertCircle,
+  Wifi,
 } from 'lucide-react';
 
 interface PreJoinLobbyProps {
@@ -36,6 +37,8 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
     setIsSettingsOpen,
     joinCall,
     setActiveModule,
+    isDataSaverMode,
+    toggleDataSaverMode,
     showToast,
   } = useClassroom();
 
@@ -288,14 +291,29 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
                   )}
                   <span>{deviceState.isVideoOff ? 'Cam off' : 'Cam ready'}</span>
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setIsSettingsOpen(true)}
-                  className="inline-flex items-center space-x-1 text-zinc-300 hover:text-white transition-colors cursor-pointer"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Setup</span>
-                </button>
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={toggleDataSaverMode}
+                    className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full border text-[11px] transition-colors cursor-pointer ${
+                      isDataSaverMode
+                        ? 'bg-amber-400/15 border-amber-400/35 text-amber-300'
+                        : 'bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-white'
+                    }`}
+                    title="Pause remote cameras to save bandwidth (keeps audio & screen share)"
+                  >
+                    <Wifi className="w-3 h-3" />
+                    <span>{isDataSaverMode ? 'Data Saver ON' : 'Data Saver'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsSettingsOpen(true)}
+                    className="inline-flex items-center space-x-1 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Setup</span>
+                  </button>
+                </div>
               </div>
             </div>
 

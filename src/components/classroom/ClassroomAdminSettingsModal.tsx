@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Settings, Shield, Megaphone, Power, X, Send } from 'lucide-react';
 import { ClassroomSettings } from '@/lib/classroom/types';
 
@@ -24,6 +24,15 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
   const [announcement, setAnnouncement] = useState('');
   const [confirmEnd, setConfirmEnd] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSendAnnouncement = (e: React.FormEvent) => {
@@ -34,7 +43,12 @@ export const ClassroomAdminSettingsModal: React.FC<ClassroomAdminSettingsModalPr
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 select-none">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200 select-none"
+    >
       <div className="bg-[#14151e] border border-[#2b2e40] rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#242634] pb-3">
