@@ -22,20 +22,28 @@ export async function POST(
       return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { finalScore, manualAdjustment, feedbackText, privateNotes, rubricScores, isDraft } = body;
 
     const adjustment = manualAdjustment !== undefined ? Number(manualAdjustment) : 0;
+    const baseScore = typeof submission.score === 'number' && Number.isFinite(submission.score) ? submission.score : 0;
     const computedFinal = finalScore !== undefined
       ? Number(finalScore)
-      : submission.score + adjustment;
+      : baseScore + adjustment;
+
+    if (!Number.isFinite(adjustment) || !Number.isFinite(computedFinal)) {
+      return NextResponse.json({ error: 'Grade score and adjustment must be finite numbers' }, { status: 400 });
+    }
 
     const grade: Grade = {
       id: `grd_${subId}`,
       submissionId: subId,
       studentId: submission.studentId,
       assignmentId: submission.assignmentId,
-      automaticScore: submission.grade?.automaticScore ?? submission.score,
+      automaticScore: submission.grade?.automaticScore ?? baseScore,
       manualAdjustment: adjustment,
       finalScore: Math.min(submission.maxScore, Math.max(0, computedFinal)),
       gradedBy: user.id,

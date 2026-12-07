@@ -23,8 +23,18 @@ export async function PUT(
       return NextResponse.json({ error: 'Session not found' }, { status: 404 });
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const { questionGrades, manualScore, finalScore, teacherFeedback, isPublished } = body;
+
+    if (finalScore !== undefined && (typeof finalScore !== 'number' || !Number.isFinite(finalScore))) {
+      return NextResponse.json({ error: 'finalScore must be a finite number' }, { status: 400 });
+    }
+    if (manualScore !== undefined && (typeof manualScore !== 'number' || !Number.isFinite(manualScore))) {
+      return NextResponse.json({ error: 'manualScore must be a finite number' }, { status: 400 });
+    }
 
     // Existing responses
     const currentResponses = await classroomDb.listExamResponses(sessionId);
@@ -33,7 +43,10 @@ export async function PUT(
     // If itemized grades provided, update each response
     if (Array.isArray(questionGrades)) {
       for (const qg of questionGrades) {
-        if (!qg.questionId) continue;
+        if (!qg || !qg.questionId) continue;
+        if (qg.earnedPoints !== undefined && (typeof qg.earnedPoints !== 'number' || !Number.isFinite(qg.earnedPoints))) {
+          return NextResponse.json({ error: 'earnedPoints must be a finite number' }, { status: 400 });
+        }
         const existing = responseMap.get(qg.questionId);
         await classroomDb.saveExamResponse({
           id: existing?.id,
@@ -56,10 +69,11 @@ export async function PUT(
     if (typeof finalScore === 'number') {
       calculatedFinalScore = Math.max(0, Math.round(finalScore * 100) / 100);
     } else if (typeof manualScore === 'number') {
-      calculatedFinalScore = Math.max(0, Math.round(((session.autoScore || 0) + manualScore) * 100) / 100);
+      const autoBase = typeof session.autoScore === 'number' && Number.isFinite(session.autoScore) ? session.autoScore : 0;
+      calculatedFinalScore = Math.max(0, Math.round((autoBase + manualScore) * 100) / 100);
     } else {
       // Sum all question earned points
-      const totalEarned = updatedResponses.reduce((sum, r) => sum + (r.earnedPoints || 0), 0);
+      const totalEarned = updatedResponses.reduce((sum, r) => sum + (Number.isFinite(r.earnedPoints) ? (r.earnedPoints || 0) : 0), 0);
       calculatedFinalScore = Math.max(0, Math.round(totalEarned * 100) / 100);
     }
 

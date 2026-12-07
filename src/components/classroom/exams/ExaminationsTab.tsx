@@ -20,9 +20,11 @@ import {
   Shield,
   Trash2,
   MoreHorizontal,
+  Copy,
 } from 'lucide-react';
 import { Exam, ExamStatus } from '@/lib/classroom/models';
 import { getSebProtocolUri } from '@/lib/classroom/seb-client';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 import { ExamBuilderModal } from './ExamBuilderModal';
 import { ExamQuestionsManagerModal } from './ExamQuestionsManagerModal';
 import { ExamPreviewModal } from './ExamPreviewModal';
@@ -111,6 +113,7 @@ export function ExaminationsTab({
   const [selectedLiveDashboardExamId, setSelectedLiveDashboardExamId] = useState<string | null>(null);
 
   const [isLockdownInfoOpen, setIsLockdownInfoOpen] = useState(false);
+  const [copiedExamId, setCopiedExamId] = useState<string | null>(null);
 
   const fetchExams = async () => {
     try {
@@ -664,6 +667,31 @@ export function ExaminationsTab({
                       >
                         <Edit3 className="w-3.5 h-3.5 text-zinc-400" />
                         <span>Edit Settings</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (typeof window === 'undefined') return;
+                          const url = `${window.location.origin}/classroom/${encodeURIComponent(classroomId)}/exam/${encodeURIComponent(exam.id)}`;
+                          const ok = await copyTextSafely(url);
+                          if (ok) {
+                            setCopiedExamId(exam.id);
+                            setTimeout(() => {
+                              setCopiedExamId((prev) => (prev === exam.id ? null : prev));
+                              setOpenMenuExamId((prev) => (prev === exam.id ? null : prev));
+                            }, 650);
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-left text-zinc-200 hover:bg-white/[0.06] flex items-center gap-2.5 transition-colors"
+                      >
+                        {copiedExamId === exam.id ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                        )}
+                        <span className={copiedExamId === exam.id ? 'text-emerald-300' : ''}>
+                          {copiedExamId === exam.id ? 'Link Copied' : 'Copy Exam Link'}
+                        </span>
                       </button>
 
                       <button

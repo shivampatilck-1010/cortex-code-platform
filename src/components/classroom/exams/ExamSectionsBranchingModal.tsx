@@ -63,6 +63,14 @@ export function ExamSectionsBranchingModal({
   const [validationResult, setValidationResult] = useState<{ valid: boolean; errors: string[] } | null>(null);
   const [isValidating, setIsValidating] = useState(false);
 
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
+
   const fetchData = async () => {
     try {
       setIsLoading(true);
