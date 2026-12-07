@@ -227,19 +227,33 @@ export async function POST(
       }
     }
 
-    // Check attempts limit
-    const completedAttempts = sessions.filter((s) => s.status === 'submitted' || s.status === 'timed_out');
-    if (completedAttempts.length >= exam.attemptsAllowed) {
+    // Check attempts limit (count submitted, timed_out, cancelled, and terminated sessions)
+    const completedAttempts = sessions.filter(
+      (s) =>
+        s.status === 'submitted' ||
+        s.status === 'timed_out' ||
+        s.status === 'cancelled' ||
+        (s.status as string) === 'terminated'
+    );
+    const maxAttempts = typeof exam.attemptsAllowed === 'number' && Number.isFinite(exam.attemptsAllowed)
+      ? exam.attemptsAllowed
+      : 1;
+    if (completedAttempts.length >= maxAttempts) {
       return NextResponse.json({
-        error: `You have reached the maximum allowed attempts (${exam.attemptsAllowed}) for this examination`,
+        error: `You have reached the maximum allowed attempts (${maxAttempts}) for this examination`,
         attemptsUsed: completedAttempts.length,
-        attemptsAllowed: exam.attemptsAllowed,
+        attemptsAllowed: maxAttempts,
       }, { status: 400 });
     }
 
     // Compute absolute expiration
-    const durationMs = exam.durationMinutes * 60 * 1000;
-    const expiresAt = Math.min(now + durationMs, exam.endTime);
+    const safeDurationMin =
+      typeof exam.durationMinutes === 'number' && Number.isFinite(exam.durationMinutes) && exam.durationMinutes > 0
+        ? exam.durationMinutes
+        : 60;
+    const durationMs = safeDurationMin * 60 * 1000;
+    const endCap = typeof exam.endTime === 'number' && Number.isFinite(exam.endTime) ? exam.endTime : now + durationMs;
+    const expiresAt = Math.min(now + durationMs, endCap);
     const attemptNumber = completedAttempts.length + 1;
 
     // Generate authoritative attempt-level randomization
