@@ -56,6 +56,7 @@ import {
   Sparkles,
   Wifi,
   WifiOff,
+  Download,
 } from 'lucide-react';
 
 const initialTeachingFiles: CodeFile[] = [
@@ -1602,16 +1603,40 @@ export const CodeStudioModule: React.FC = () => {
             </span>
           </div>
 
-          {/* Copy to My Workspace Action */}
+          {/* Copy to My Workspace & Download Actions */}
           {(broadcastTeachingFiles?.length ?? 0) > 0 && (
-            <button
-              onClick={() => setCopyModalOpen(true)}
-              className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-md bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold text-xs shadow-sm transition"
-              title="Copy this code into your workspace without modifying instructor code"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>Copy to My Workspace</span>
-            </button>
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const file = activeTeachingFile || broadcastTeachingFiles[0];
+                  if (!file) return;
+                  const blob = new Blob([file.content || ''], { type: 'text/plain;charset=utf-8' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = file.name || 'code.txt';
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                  showToast(`Downloaded ${file.name}`);
+                }}
+                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-200 font-medium text-xs transition cursor-pointer"
+                title="Download active instructor file"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Download</span>
+              </button>
+              <button
+                onClick={() => setCopyModalOpen(true)}
+                className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-md bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold text-xs shadow-sm transition cursor-pointer"
+                title="Copy this code into your workspace without modifying instructor code"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy to My Workspace</span>
+              </button>
+            </div>
           )}
         </div>
       )}

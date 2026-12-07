@@ -1338,6 +1338,44 @@ export default function ClassroomHubPage() {
     }
   };
 
+  // Handler: Export Roster CSV
+  const handleExportRosterCSV = () => {
+    if (!selectedClassroom) return;
+    const safeCell = (val: unknown) => {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Name', 'Email', 'Role', 'Joined At'].map(safeCell);
+    const seen = new Set<string>();
+    const rows = members
+      .filter((m) => {
+        const key = m.userEmail || m.userId;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((m) =>
+        [
+          safeCell(m.userName || 'Student'),
+          safeCell(m.userEmail || ''),
+          safeCell(m.role || 'student'),
+          safeCell(m.joinedAt ? new Date(m.joinedAt).toISOString() : ''),
+        ].join(',')
+      );
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `roster_${selectedClassroom.id}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rows.length} classroom members`);
+  };
+
   // Handler: Export Analytics CSV
   const handleExportAnalyticsCSV = () => {
     if (!selectedClassroom) return;
@@ -2585,6 +2623,17 @@ export default function ClassroomHubPage() {
                     <span className="px-3 py-1.5 rounded-xl bg-[#0A0A0A] border border-[#525252] text-xs font-mono text-[#E5E5E5]">
                       {new Set(members.map(m => m.userEmail || m.userId)).size} Enrolled
                     </span>
+                    {currentUserRole === 'teacher' && (
+                      <button
+                        type="button"
+                        onClick={handleExportRosterCSV}
+                        className="px-3 py-1.5 rounded-xl bg-[#0A0A0A] hover:bg-[#212121] border border-[#525252] text-xs font-medium text-white inline-flex items-center space-x-1.5 transition cursor-pointer"
+                        title="Download enrolled roster CSV"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export CSV</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
