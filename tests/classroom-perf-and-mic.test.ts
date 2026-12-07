@@ -19,6 +19,7 @@ import { buildLectureBundleZip } from '../src/lib/classroom/lectureExport';
 import { evaluateAssignmentCodeWithSandbox } from '../src/components/live-class/modules/assignments/assignmentEvaluator';
 import { getAuthoritativeIceServers } from '../src/lib/classroom/ice-servers';
 import { copyTextSafely } from '../src/lib/classroom/clipboard';
+import { escapeCsvCell, buildCsvContent } from '../src/lib/classroom/csv';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -620,7 +621,17 @@ async function runTests() {
     }
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (11/11).');
+  // 12. Shared CSV Formula Neutralization & RFC 4180 Serialization
+  {
+    assert.strictEqual(escapeCsvCell('=1+1'), `"'=1+1"`);
+    assert.strictEqual(escapeCsvCell('+cmd'), `"'${'+cmd'}"`);
+    assert.strictEqual(escapeCsvCell('Alice "A"'), `"Alice ""A"""`);
+    const csv = buildCsvContent(['Name', 'Formula'], [['Bob', '@SUM(A1)']]);
+    assert.strictEqual(csv, `"Name","Formula"\n"Bob","'@SUM(A1)"`);
+    console.log('  [PASS] 12. Shared CSV serialization & formula injection defense verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (12/12).');
 }
 
 runTests().catch((err) => {

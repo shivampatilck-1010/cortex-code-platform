@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
 import { ParticipantVideoTile } from './ParticipantVideoTile';
 import { Participant } from '@/types/classroom';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 import {
   Grid,
   Layout,
@@ -149,34 +150,12 @@ export const MeetingStageModule: React.FC = () => {
   const handleCopyInvite = async () => {
     const roomCode = classroomId || session.id || 'session';
     const inviteUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomCode)}/live/session_main`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(inviteUrl);
-      } else {
-        throw new Error('Clipboard unavailable');
-      }
+    const ok = await copyTextSafely(inviteUrl);
+    if (ok) {
       setCopiedLink(true);
       showToast('Joining link copied to clipboard');
       setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = inviteUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        if (ok) {
-          setCopiedLink(true);
-          showToast('Joining link copied to clipboard');
-          setTimeout(() => setCopiedLink(false), 2000);
-          return;
-        }
-      } catch {
-        // Ignore fallback failure
-      }
+    } else {
       showToast('Failed to copy link');
     }
   };

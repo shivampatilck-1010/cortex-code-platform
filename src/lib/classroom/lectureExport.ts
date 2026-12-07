@@ -12,6 +12,7 @@
 import JSZip from 'jszip';
 import { ClassroomSession, Participant } from '@/types/classroom';
 import { CodeFile } from '@/types/codestudio';
+import { escapeCsvCell } from '@/lib/classroom/csv';
 
 export interface AttendanceRecord {
   id: string;
@@ -35,11 +36,7 @@ export interface LectureExportPayload {
   } | null;
 }
 
-const escapeCsv = (val: unknown): string => {
-  let s = String(val ?? '');
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-};
+const escapeCsv = escapeCsvCell;
 
 export async function buildLectureBundleZip(payload: LectureExportPayload): Promise<{ zip: JSZip; filename: string }> {
   const {

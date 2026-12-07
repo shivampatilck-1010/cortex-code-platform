@@ -1825,23 +1825,23 @@ export const WhiteboardModule: React.FC = () => {
           setIsFullscreen(false);
           setIsFullscreenFallback(false);
         }
-      } else if (e.key === 'v' || e.key === 'V') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'v' || e.key === 'V')) {
         setSelectedTool('select');
-      } else if (e.key === 'p' || e.key === 'P') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'p' || e.key === 'P')) {
         setSelectedTool('pen');
-      } else if (e.key === 'e' || e.key === 'E') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'e' || e.key === 'E')) {
         setSelectedTool('eraser');
-      } else if (e.key === 't' || e.key === 'T') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 't' || e.key === 'T')) {
         setSelectedTool('text');
-      } else if (e.key === 'h' || e.key === 'H') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'h' || e.key === 'H')) {
         setSelectedTool('pan');
-      } else if (e.key === 'r' || e.key === 'R') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'r' || e.key === 'R')) {
         setSelectedTool('rectangle');
-      } else if (e.key === 'a' || e.key === 'A') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'a' || e.key === 'A')) {
         setSelectedTool('arrow');
-      } else if (e.key === 'c' || e.key === 'C') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'c' || e.key === 'C')) {
         setSelectedTool('elbow-connector');
-      } else if (e.key === 'f' || e.key === 'F') {
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'f' || e.key === 'F')) {
         setSelectedTool('flow-process');
       }
     };

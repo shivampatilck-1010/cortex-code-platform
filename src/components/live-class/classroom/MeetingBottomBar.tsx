@@ -37,6 +37,7 @@ import {
   BellOff,
 } from 'lucide-react';
 import { exportLectureBundle } from '@/lib/classroom/lectureExport';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 
 const REACTION_OPTIONS: Array<{
   type: ParticipantReaction['type'];
@@ -162,34 +163,12 @@ export const MeetingBottomBar: React.FC = () => {
 
   const handleCopyJoiningLink = async () => {
     const shareUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomCode)}/live/session_main`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-      } else {
-        throw new Error('Clipboard unavailable');
-      }
+    const ok = await copyTextSafely(shareUrl);
+    if (ok) {
       setCopiedLink(true);
       showToast('Joining link copied to clipboard');
       setTimeout(() => setCopiedLink(false), 2000);
-    } catch {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = shareUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        if (ok) {
-          setCopiedLink(true);
-          showToast('Joining link copied to clipboard');
-          setTimeout(() => setCopiedLink(false), 2000);
-          return;
-        }
-      } catch {
-        // Ignore fallback failure
-      }
+    } else {
       showToast('Failed to copy joining link');
     }
   };

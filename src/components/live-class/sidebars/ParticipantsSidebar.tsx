@@ -26,6 +26,8 @@ import {
   Search,
 } from 'lucide-react';
 import type { Participant } from '@/types/classroom';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 
 export const ParticipantsSidebar: React.FC = () => {
   const {
@@ -84,34 +86,12 @@ export const ParticipantsSidebar: React.FC = () => {
   const handleCopyInvite = async () => {
     const code = classroomId || session.id || 'session';
     const url = `${window.location.origin}/classroom/${encodeURIComponent(code)}/live/session_main`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(url);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
+    const ok = await copyTextSafely(url);
+    if (ok) {
       setCopiedInvite(true);
       showToast('Invite link copied');
       setTimeout(() => setCopiedInvite(false), 2000);
-    } catch {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = url;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        if (ok) {
-          setCopiedInvite(true);
-          showToast('Invite link copied');
-          setTimeout(() => setCopiedInvite(false), 2000);
-          return;
-        }
-      } catch {
-        // ignore fallback failure
-      }
+    } else {
       showToast('Failed to copy link');
     }
   };
@@ -122,34 +102,17 @@ export const ParticipantsSidebar: React.FC = () => {
       showToast('No attendance records captured yet');
       return;
     }
-    const safeCell = (val: unknown) => {
-      const s = String(val ?? '');
-      const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${neutralized.replace(/"/g, '""')}"`;
-    };
     const header = ['Name', 'Email', 'Role', 'Joined At', 'Last Seen At', 'Duration (mins)'];
-    const rows = records.map((r) => {
-      const mins = Math.max(1, Math.round((r.lastSeenAt - r.joinedAt) / 60000));
-      return [
-        safeCell(r.name),
-        safeCell(r.email || ''),
-        safeCell(r.role),
-        safeCell(new Date(r.joinedAt).toISOString()),
-        safeCell(new Date(r.lastSeenAt).toISOString()),
-        safeCell(mins),
-      ].join(',');
-    });
-    const csv = [header.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const rows = records.map((r) => [
+      r.name,
+      r.email || '',
+      r.role,
+      new Date(r.joinedAt).toISOString(),
+      new Date(r.lastSeenAt).toISOString(),
+      Math.max(1, Math.round((r.lastSeenAt - r.joinedAt) / 60000)),
+    ]);
     const code = (classroomId || session.courseCode || 'session').replace(/[^a-zA-Z0-9_-]/g, '_');
-    a.href = url;
-    a.download = `attendance_${code}_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`attendance_${code}_${new Date().toISOString().slice(0, 10)}.csv`, header, rows);
     showToast(`Exported attendance for ${records.length} participant${records.length === 1 ? '' : 's'}`);
   };
 

@@ -19,6 +19,7 @@ import {
   AlertCircle,
   Wifi,
 } from 'lucide-react';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 
 interface PreJoinLobbyProps {
   roomId: string;
@@ -60,34 +61,12 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
 
   const handleCopyInvite = async () => {
     const shareUrl = `${window.location.origin}/classroom/${encodeURIComponent(roomId)}/live/session_main`;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
+    const ok = await copyTextSafely(shareUrl);
+    if (ok) {
       setCopiedLink(true);
       showToast('Meeting link copied to clipboard');
       setTimeout(() => setCopiedLink(false), 2200);
-    } catch {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = shareUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        const copied = document.execCommand('copy');
-        document.body.removeChild(ta);
-        if (copied) {
-          setCopiedLink(true);
-          showToast('Meeting link copied to clipboard');
-          setTimeout(() => setCopiedLink(false), 2200);
-          return;
-        }
-      } catch {
-        // Ignore fallback failure
-      }
+    } else {
       showToast('Unable to copy link automatically');
     }
   };

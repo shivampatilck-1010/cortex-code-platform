@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { escapeCsvCell } from '@/lib/classroom/csv';
 
 export async function GET(
   req: NextRequest,
@@ -29,8 +30,8 @@ export async function GET(
     if (format === 'csv') {
       const csvLines = [
         'Metric,Value',
-        `Examination Title,"${analytics.examTitle.replace(/"/g, '""')}"`,
-        `Classroom ID,${analytics.classroomId}`,
+        `Examination Title,${escapeCsvCell(analytics.examTitle)}`,
+        `Classroom ID,${escapeCsvCell(analytics.classroomId)}`,
         `Total Candidates,${analytics.totalCandidates}`,
         `Started Count,${analytics.startedCount}`,
         `Submitted Count,${analytics.submittedCount}`,
