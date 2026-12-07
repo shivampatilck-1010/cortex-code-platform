@@ -147,7 +147,7 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
       if (videoTrack) {
         videoTrack.addEventListener('ended', () => {
           stopRecording();
-        });
+        }, { once: true });
       }
 
       // Determine best supported MIME type with comprehensive Safari/WebKit & Chromium/Firefox compatibility
@@ -191,6 +191,7 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
 
         recorder.onstop = () => {
           const recordedChunks = recordedChunksRef.current;
+          recordedChunksRef.current = [];
           if (recordedChunks.length > 0) {
             const effectiveMime = recorder.mimeType || mimeType || 'video/webm';
             const finalBlob = new Blob(recordedChunks, { type: effectiveMime });
@@ -200,17 +201,18 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
             const url = URL.createObjectURL(finalBlob);
             const a = document.createElement('a');
             const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            const safeRoom = (roomId || 'lecture').replace(/[^a-zA-Z0-9_-]/g, '_');
             const isMp4 = effectiveMime.toLowerCase().includes('mp4');
             const ext = isMp4 ? 'mp4' : 'webm';
             a.href = url;
-            a.download = `cortex_lecture_${roomId}_${dateStr}.${ext}`;
+            a.download = `cortex_lecture_${safeRoom}_${dateStr}.${ext}`;
             a.style.display = 'none';
             document.body.appendChild(a);
             a.click();
             setTimeout(() => {
-              document.body.removeChild(a);
+              if (a.parentNode) a.parentNode.removeChild(a);
               URL.revokeObjectURL(url);
-            }, 100);
+            }, 1000);
 
             onNotification?.(`Lecture recording saved (${(finalBlob.size / (1024 * 1024)).toFixed(1)} MB)`);
           }

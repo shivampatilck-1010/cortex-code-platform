@@ -398,18 +398,22 @@ export class ClassroomRealtimeClient {
     }
   }
 
+  private trackSeenEventId(id: string) {
+    if (this.seenEventIds.has(id)) return;
+    if (this.seenEventIds.size >= 2000) {
+      const first = this.seenEventIds.values().next().value;
+      if (first) this.seenEventIds.delete(first);
+    }
+    this.seenEventIds.add(id);
+  }
+
   private processEvent(event: ClassroomRealtimeEvent) {
     // 1. Duplicate-event protection
     if (event.id && this.seenEventIds.has(event.id)) {
       return;
     }
     if (event.id) {
-      this.seenEventIds.add(event.id);
-      // Keep set bounded
-      if (this.seenEventIds.size > 2000) {
-        const first = this.seenEventIds.values().next().value;
-        if (first) this.seenEventIds.delete(first);
-      }
+      this.trackSeenEventId(event.id);
     }
 
     // 2. Monotonic sequence tracking & Gap detection
@@ -452,7 +456,7 @@ export class ClassroomRealtimeClient {
 
   public sendEvent(eventType: ClassroomEventType | string, payload: any = {}) {
     const eventId = `evt_client_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    this.seenEventIds.add(eventId);
+    this.trackSeenEventId(eventId);
 
     this.sendRaw({
       type: 'event',

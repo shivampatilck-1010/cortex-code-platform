@@ -16,7 +16,11 @@ export async function GET(
     }
 
     const classroom = await classroomDb.getClassroom(id);
-    const isTeacher = classroom?.teacherId === user.id || auth.context?.membership?.role === 'teacher';
+    const isTeacher =
+      classroom?.teacherId === user.id ||
+      auth.context?.membership?.role === 'teacher' ||
+      Boolean(auth.context?.isTeacher) ||
+      user.role === 'admin';
 
     const analytics = await classroomDb.getClassroomAnalytics(id);
     const studentProgress = !isTeacher ? await classroomDb.getStudentProgress(id, user.id) : undefined;

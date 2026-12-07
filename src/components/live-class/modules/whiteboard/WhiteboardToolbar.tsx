@@ -115,20 +115,32 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
   const activePageIndex = doc.pages.findIndex((p) => p.id === doc.activePageId);
   const currentPageNum = activePageIndex >= 0 ? activePageIndex + 1 : 1;
 
-  // Auto-close popovers on click outside
+  // Auto-close popovers on click outside or Escape
   useEffect(() => {
+    const closeAllPopovers = () => {
+      setExportMenuOpen(false);
+      setBgMenuOpen(false);
+      setShapesMenuOpen(false);
+      setConnectorsMenuOpen(false);
+      setFlowMenuOpen(false);
+    };
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!target.closest('[data-popover]')) {
-        setExportMenuOpen(false);
-        setBgMenuOpen(false);
-        setShapesMenuOpen(false);
-        setConnectorsMenuOpen(false);
-        setFlowMenuOpen(false);
+        closeAllPopovers();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeAllPopovers();
       }
     };
     window.addEventListener('click', handleOutsideClick);
-    return () => window.removeEventListener('click', handleOutsideClick);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('click', handleOutsideClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const handleTitleSubmit = () => {
