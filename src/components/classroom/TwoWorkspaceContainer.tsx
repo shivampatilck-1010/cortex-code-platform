@@ -26,6 +26,7 @@ import { executeInCloudSandbox } from '@/lib/execution/engine';
 import { ExecutionResult } from '@/lib/execution/types';
 import { CollaborationClient } from '@/lib/classroom/collab-sync';
 import { bindMonacoToYDoc, ActiveBinding } from '@/lib/classroom/yjs-binding';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 
 interface TwoWorkspaceContainerProps {
   userA?: ClassroomParticipant | null;
@@ -272,11 +273,13 @@ export const TwoWorkspaceContainer: React.FC<TwoWorkspaceContainerProps> = ({
           onRequestViewAccess={onRequestViewAccess}
           onDownloadFile={onDownloadFile}
           onEditorReady={(ed) => { editorARef.current = ed; }}
-          onCopyOutput={() => {
+          onCopyOutput={async () => {
             if (resultA?.stdout) {
-              navigator.clipboard.writeText(resultA.stdout);
-              setCopiedA(true);
-              setTimeout(() => setCopiedA(false), 1200);
+              const ok = await copyTextSafely(resultA.stdout);
+              if (ok) {
+                setCopiedA(true);
+                setTimeout(() => setCopiedA(false), 1200);
+              }
             }
           }}
         />
@@ -344,11 +347,13 @@ export const TwoWorkspaceContainer: React.FC<TwoWorkspaceContainerProps> = ({
           onRequestViewAccess={onRequestViewAccess}
           onDownloadFile={onDownloadFile}
           onEditorReady={(ed) => { editorBRef.current = ed; }}
-          onCopyOutput={() => {
+          onCopyOutput={async () => {
             if (resultB?.stdout) {
-              navigator.clipboard.writeText(resultB.stdout);
-              setCopiedB(true);
-              setTimeout(() => setCopiedB(false), 1200);
+              const ok = await copyTextSafely(resultB.stdout);
+              if (ok) {
+                setCopiedB(true);
+                setTimeout(() => setCopiedB(false), 1200);
+              }
             }
           }}
         />

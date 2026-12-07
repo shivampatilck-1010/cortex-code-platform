@@ -70,6 +70,7 @@ import {
 import { ClassroomRealtimeClient, ConnectionState } from '@/lib/classroom/realtime-client';
 import { ClassroomRealtimeEvent } from '@/lib/classroom/protocol';
 import { ResourceBranchingCard } from '@/components/classroom/ResourceBranchingCard';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 import {
   AnnouncementAttachmentEditor,
   AnnouncementAttachmentList,
@@ -1586,24 +1587,28 @@ export default function ClassroomHubPage() {
   };
 
   // Copy helpers
-  const handleCopyJoinCode = (code: string) => {
-    try {
-      navigator.clipboard?.writeText(code)?.catch(() => {});
-    } catch {}
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-    showToast(`Copied code: ${code}`);
+  const handleCopyJoinCode = async (code: string) => {
+    const ok = await copyTextSafely(code);
+    if (ok) {
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+      showToast(`Copied code: ${code}`);
+    } else {
+      showToast('Unable to copy code automatically');
+    }
   };
 
-  const handleCopyInviteLink = () => {
+  const handleCopyInviteLink = async () => {
     if (!selectedClassroom) return;
     const url = typeof window !== 'undefined' ? `${window.location.origin}/classroom?join=${selectedClassroom.joincode}` : '';
-    try {
-      navigator.clipboard?.writeText(url)?.catch(() => {});
-    } catch {}
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-    showToast('Copied classroom invite link to clipboard');
+    const ok = await copyTextSafely(url);
+    if (ok) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+      showToast('Copied classroom invite link to clipboard');
+    } else {
+      showToast('Unable to copy invite link automatically');
+    }
   };
 
   // Sorted Announcements (Pinned first, then newest)

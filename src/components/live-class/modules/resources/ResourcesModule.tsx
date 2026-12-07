@@ -331,7 +331,14 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
             )}
             <button
               onClick={() => {
-                const repoResource = resources.find((r) => /github\.com|gitlab\.com|bitbucket\.org/i.test(r.url));
+                const repoResource = resources.find((r) => {
+                  try {
+                    const parsed = new URL(r.url);
+                    return /^(https?:)$/i.test(parsed.protocol) && /(^|\.)(github\.com|gitlab\.com|bitbucket\.org)$/i.test(parsed.hostname);
+                  } catch {
+                    return false;
+                  }
+                });
                 if (repoResource?.url) {
                   window.open(repoResource.url, '_blank', 'noopener,noreferrer');
                   return;

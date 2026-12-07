@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ClassroomRole } from '@/lib/classroom/types';
 import { requestBrowserFullscreen } from '@/lib/classroom/useClassroomFullscreen';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 
 interface ClassroomLobbyModalProps {
   isOpen: boolean;
@@ -201,10 +202,12 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                       {createdInfo.roomId}
                     </span>
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(createdInfo.roomId);
-                        setCopiedId(true);
-                        setTimeout(() => setCopiedId(false), 1500);
+                      onClick={async () => {
+                        const ok = await copyTextSafely(createdInfo.roomId);
+                        if (ok) {
+                          setCopiedId(true);
+                          setTimeout(() => setCopiedId(false), 1500);
+                        }
                       }}
                       className="px-2.5 py-1 rounded bg-[#22242f] hover:bg-[#2c2f3d] text-xs text-[#E5E5E5] transition flex items-center space-x-1"
                     >
@@ -221,10 +224,12 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                       {createdInfo.inviteUrl}
                     </span>
                     <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(createdInfo.inviteUrl);
-                        setCopiedLink(true);
-                        setTimeout(() => setCopiedLink(false), 1500);
+                      onClick={async () => {
+                        const ok = await copyTextSafely(createdInfo.inviteUrl);
+                        if (ok) {
+                          setCopiedLink(true);
+                          setTimeout(() => setCopiedLink(false), 1500);
+                        }
                       }}
                       className="px-2.5 py-1 rounded bg-[#ff9100] hover:bg-[#e08000] text-xs font-bold text-black transition flex items-center space-x-1 flex-shrink-0"
                     >
@@ -314,10 +319,12 @@ export const ClassroomLobbyModal: React.FC<ClassroomLobbyModalProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(roomId);
-                        setCopiedId(true);
-                        setTimeout(() => setCopiedId(false), 1500);
+                      onClick={async () => {
+                        const ok = await copyTextSafely(roomId);
+                        if (ok) {
+                          setCopiedId(true);
+                          setTimeout(() => setCopiedId(false), 1500);
+                        }
                       }}
                       className="px-2 py-0.5 rounded bg-[#212330] hover:bg-[#2c3042] text-[11px] text-[#A3A3A3] transition flex items-center space-x-1"
                     >
