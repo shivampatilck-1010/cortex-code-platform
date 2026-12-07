@@ -57,11 +57,26 @@ function slugify(text: string): string {
  */
 export async function exportPageToPNG(page: WhiteboardPage, pageIndex: number): Promise<void> {
   const canvas = renderPageToCanvas(page);
-  const dataUrl = canvas.toDataURL('image/png');
   const num = String(pageIndex + 1).padStart(2, '0');
   const slug = slugify(page.title);
   const filename = `cortex-whiteboard-page-${num}-${slug}.png`;
+
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      downloadFile(url, filename);
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+  }
+
+  const dataUrl = canvas.toDataURL('image/png');
   downloadFile(dataUrl, filename);
+  canvas.width = 0;
+  canvas.height = 0;
 }
 
 /**
@@ -73,6 +88,8 @@ export async function exportAllPagesToZIP(doc: WhiteboardDocument): Promise<void
   doc.pages.forEach((page, idx) => {
     const canvas = renderPageToCanvas(page);
     const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
     const base64Data = dataUrl.split(',')[1];
     const num = String(idx + 1).padStart(2, '0');
     const slug = slugify(page.title);
@@ -107,6 +124,8 @@ export async function exportDocumentToPDF(doc: WhiteboardDocument): Promise<void
 
     const canvas = renderPageToCanvas(page);
     const dataUrl = canvas.toDataURL('image/png');
+    canvas.width = 0;
+    canvas.height = 0;
     pdf.addImage(dataUrl, 'PNG', 0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
   });
 

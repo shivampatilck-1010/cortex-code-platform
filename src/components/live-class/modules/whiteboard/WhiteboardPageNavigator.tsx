@@ -74,6 +74,20 @@ export const WhiteboardPageNavigator: React.FC<WhiteboardPageNavigatorProps> = (
   const [editTitle, setEditTitle] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (editingPageId) {
+        setEditingPageId(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, editingPageId, onClose]);
+
   if (!isOpen) return null;
 
   const startRename = (page: WhiteboardPage) => {

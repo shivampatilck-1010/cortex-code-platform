@@ -77,7 +77,7 @@ export const SlideThumbnailList: React.FC<SlideThumbnailListProps> = ({
                 {/* Action Buttons (visible on hover or when active) */}
                 <div
                   className={`flex items-center space-x-0.5 transition-opacity ${
-                    isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                    isActive ? 'opacity-100' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
                   }`}
                   onClick={(e) => e.stopPropagation()}
                 >

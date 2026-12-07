@@ -67,10 +67,31 @@ export const RemoteAudioSink: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remoteStreams, remoteScreenStreams, streamRevision]);
 
-  const handleUnlockAudio = () => {
+  const handleUnlockAudio = React.useCallback(() => {
     setAutoplayBlocked(false);
     setUnlockSignal((n) => n + 1);
-  };
+  }, []);
+
+  const handleAutoplayBlocked = React.useCallback(() => {
+    setAutoplayBlocked(true);
+  }, []);
+
+  useEffect(() => {
+    if (audioStreams.length === 0 && autoplayBlocked) {
+      setAutoplayBlocked(false);
+    }
+  }, [audioStreams.length, autoplayBlocked]);
+
+  useEffect(() => {
+    if (!autoplayBlocked || audioStreams.length === 0 || typeof window === 'undefined') return;
+    const onGesture = () => handleUnlockAudio();
+    window.addEventListener('pointerdown', onGesture, { once: true, passive: true });
+    window.addEventListener('keydown', onGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onGesture);
+      window.removeEventListener('keydown', onGesture);
+    };
+  }, [autoplayBlocked, audioStreams.length, handleUnlockAudio]);
 
   return (
     <>
@@ -79,7 +100,7 @@ export const RemoteAudioSink: React.FC = () => {
           key={key}
           stream={stream}
           outputDeviceId={deviceState.audioOutputDeviceId}
-          onAutoplayBlocked={() => setAutoplayBlocked(true)}
+          onAutoplayBlocked={handleAutoplayBlocked}
           unlockSignal={unlockSignal}
         />
       ))}

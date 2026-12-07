@@ -44,12 +44,12 @@ export const AssignmentsModule: React.FC = () => {
 
   // State: Assignments and Submissions with localStorage persistence
   const [assignments, setAssignments] = useState<Assignment[]>(() => {
-    const loaded = loadAssignments();
+    const loaded = loadAssignments(classroomId);
     return loaded && loaded.length > 0 ? loaded : DEFAULT_ASSIGNMENTS;
   });
 
   const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(() => {
-    const loaded = loadSubmissions();
+    const loaded = loadSubmissions(classroomId);
     return loaded && loaded.length > 0 ? loaded : [];
   });
 
@@ -221,13 +221,13 @@ export const AssignmentsModule: React.FC = () => {
 
   // Synchronize localStorage on assignments changes
   useEffect(() => {
-    saveAssignments(assignments);
-  }, [assignments]);
+    saveAssignments(assignments, classroomId);
+  }, [assignments, classroomId]);
 
   // Synchronize localStorage on submissions changes
   useEffect(() => {
-    saveSubmissions(submissions);
-  }, [submissions]);
+    saveSubmissions(submissions, classroomId);
+  }, [submissions, classroomId]);
 
   // Initialize starter code when new assignment selected if not present
   useEffect(() => {
