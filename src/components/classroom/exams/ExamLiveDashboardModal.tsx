@@ -117,7 +117,7 @@ export function ExamLiveDashboardModal({
     fetchDashboardData();
   }, [classroomId, examId]);
 
-  // Periodic polling effect
+  // Periodic polling effect (skips hidden tabs to save bandwidth/server load)
   useEffect(() => {
     if (!autoPoll) {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -125,11 +125,24 @@ export function ExamLiveDashboardModal({
     }
 
     pollIntervalRef.current = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       fetchDashboardData(true);
     }, 8000);
 
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        fetchDashboardData(true);
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
     };
   }, [autoPoll, classroomId, examId]);
 
@@ -157,6 +170,7 @@ export function ExamLiveDashboardModal({
   // Teacher Action: Grant Time Extension
   const handleGrantTimeExtension = async () => {
     if (!extendingUserId) return;
+    const clampedMinutes = Math.max(1, Math.min(120, Math.floor(Number(extensionMinutes) || 0)));
     setIsSubmittingExtension(true);
     const candidateName = data?.candidates?.find((c) => c.userId === extendingUserId)?.name || extendingUserId;
 
@@ -166,14 +180,14 @@ export function ExamLiveDashboardModal({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ additionalMinutes: extensionMinutes }),
+          body: JSON.stringify({ additionalMinutes: clampedMinutes }),
         }
       );
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.error || 'Failed to extend time');
       }
-      showBanner('success', `Granted ${extensionMinutes} minutes extension to ${candidateName}.`);
+      showBanner('success', `Granted ${clampedMinutes} minutes extension to ${candidateName}.`);
       setExtendingUserId(null);
       fetchDashboardData(true);
     } catch (err: any) {

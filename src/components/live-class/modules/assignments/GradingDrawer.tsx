@@ -67,11 +67,23 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!selectedSubmission) return;
+        if (score >= 0 && score <= assignment.points) {
+          onSaveGrade(selectedSubmission.id, score, feedback, rubricScores);
+          setSavedSuccess(true);
+          setTimeout(() => setSavedSuccess(false), 2500);
+        } else {
+          setScoreError(`Please provide a valid score between 0 and ${assignment.points}`);
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, selectedSubmission, score, assignment.points, feedback, rubricScores, onSaveGrade]);
 
   if (!isOpen) return null;
 

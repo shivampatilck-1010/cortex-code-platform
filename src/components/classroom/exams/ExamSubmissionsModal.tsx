@@ -55,6 +55,22 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
     fetchSubmissions();
   }, [classroomId, examId]);
 
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (selectedIntegrityEvents) {
+        setSelectedIntegrityEvents(null);
+      } else if (activeGradingSession) {
+        setActiveGradingSession(null);
+        setGradingDetails(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [selectedIntegrityEvents, activeGradingSession, onClose]);
+
   const openGradingView = async (session: any) => {
     setActiveGradingSession(session);
     setIsGradingLoading(true);
@@ -105,6 +121,7 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
         body: JSON.stringify({
           questionGrades,
           teacherFeedback,
+          isPublished: true,
         }),
       });
 
@@ -113,6 +130,18 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
         throw new Error(data.error || 'Failed to save grades');
       }
 
+      const saved = await res.json().catch(() => null);
+      if (saved?.session) {
+        setGradingDetails((prev) =>
+          prev
+            ? {
+                ...prev,
+                session: saved.session,
+                responses: saved.responses || prev.responses,
+              }
+            : prev
+        );
+      }
       setGradingSaveSuccess(true);
       await fetchSubmissions();
       setTimeout(() => setGradingSaveSuccess(false), 3000);
@@ -292,10 +321,12 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
                             step="0.5"
                             value={mark.points}
                             onChange={(e) => {
-                              const val = parseFloat(e.target.value) || 0;
+                              const raw = parseFloat(e.target.value);
+                              const maxAllowed = Math.max(0, (Number(q.points) || 0) * 2);
+                              const clamped = Number.isFinite(raw) ? Math.max(0, Math.min(maxAllowed, raw)) : 0;
                               setItemizedMarks((prev) => ({
                                 ...prev,
-                                [q.id]: { ...mark, points: val },
+                                [q.id]: { ...mark, points: clamped },
                               }));
                             }}
                             className="w-full bg-[#181a20] border border-[#2c2f3a] rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#FF9100]"
@@ -478,7 +509,12 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
 
           {/* Integrity Events Inspector Modal */}
           {selectedIntegrityEvents && (
-            <div className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4">
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelectedIntegrityEvents(null);
+              }}
+              className="fixed inset-0 z-60 bg-black/75 flex items-center justify-center p-4"
+            >
               <div className="bg-[#121318] border border-[#2b2e38] rounded-xl max-w-lg w-full p-4 space-y-3 shadow-2xl">
                 <div className="flex items-center justify-between border-b border-[#252832] pb-2">
                   <h4 className="text-xs font-bold text-white flex items-center gap-1.5">

@@ -161,8 +161,8 @@ export function TeamsTab({
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          user_ids: [currentUserId],
-          role: 'member',
+          userIds: [currentUserId],
+          teamRole: 'member',
         }),
       });
       const data = await res.json();
