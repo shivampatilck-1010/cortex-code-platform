@@ -51,6 +51,15 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [isResizingDock, setIsResizingDock] = useState(false);
   const fileExplorerRef = useRef<HTMLDivElement>(null);
+  const hasHydratedRef = useRef<boolean>(false);
+  const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const lastPersistedPrefsRef = useRef<{
+    sidebarWidth?: number;
+    dockHeight?: number;
+    sidebarOpen?: boolean;
+    sidebarTab?: SidebarTab;
+  }>({});
+  const hasDeepLinkRef = useRef<boolean>(false);
 
   // Derived legacy boolean for backward compatibility
   const isExplorerCollapsed = !isSidebarOpen;
@@ -65,6 +74,7 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   );
 
   const toggleSidebarTab = useCallback((tab: SidebarTab) => {
+    hasDeepLinkRef.current = false;
     if (tab === 'practice' || tab === 'benchmark') {
       setActiveSidebarTab(tab);
       setIsSidebarOpen(true);
@@ -91,11 +101,16 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   // Cloud persistence for signed-in users, falling back to localStorage for guests
   useEffect(() => {
     let active = true;
-    const hasDeepLink =
-      typeof window !== 'undefined' &&
-      (new URLSearchParams(window.location.search).has('lesson') ||
-        new URLSearchParams(window.location.search).has('course') ||
-        new URLSearchParams(window.location.search).has('challenge'));
+    const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const hasDeepLink = Boolean(
+      sp &&
+        (sp.has('lesson') ||
+          sp.has('course') ||
+          sp.has('challenge') ||
+          sp.has('tab') ||
+          sp.has('benchRoom'))
+    );
+    hasDeepLinkRef.current = hasDeepLink;
 
     loadUserSessionAndPrivateData()
       .then((snapshot) => {
@@ -104,18 +119,23 @@ export function useIdeLayout(): UseIdeLayoutReturn {
           const prefs = snapshot.data.preferences;
           if (typeof prefs.sidebarWidth === 'number' && prefs.sidebarWidth >= 160 && prefs.sidebarWidth <= 600) {
             setSidebarWidth(prefs.sidebarWidth);
+            lastPersistedPrefsRef.current.sidebarWidth = prefs.sidebarWidth;
           }
           if (typeof prefs.dockHeight === 'number' && prefs.dockHeight >= 120 && prefs.dockHeight <= 800) {
             setDockHeight(prefs.dockHeight);
+            lastPersistedPrefsRef.current.dockHeight = prefs.dockHeight;
           }
           if (!hasDeepLink) {
             if (prefs.sidebarTab && ['files', 'search', 'benchmark', 'practice'].includes(prefs.sidebarTab)) {
               setActiveSidebarTab(prefs.sidebarTab as SidebarTab);
+              lastPersistedPrefsRef.current.sidebarTab = prefs.sidebarTab as SidebarTab;
             }
             if (typeof prefs.sidebarOpen === 'boolean') {
               setIsSidebarOpen(prefs.sidebarOpen);
+              lastPersistedPrefsRef.current.sidebarOpen = prefs.sidebarOpen;
             }
           }
+          setIsHydrated(true);
           return;
         }
         try {
@@ -124,6 +144,7 @@ export function useIdeLayout(): UseIdeLayoutReturn {
             const val = parseInt(savedWidth, 10);
             if (!isNaN(val) && val >= 160 && val <= 600) {
               setSidebarWidth(val);
+              lastPersistedPrefsRef.current.sidebarWidth = val;
             }
           }
 
@@ -132,6 +153,7 @@ export function useIdeLayout(): UseIdeLayoutReturn {
             const val = parseInt(savedDock, 10);
             if (!isNaN(val) && val >= 120 && val <= 800) {
               setDockHeight(val);
+              lastPersistedPrefsRef.current.dockHeight = val;
             }
           }
 
@@ -139,22 +161,33 @@ export function useIdeLayout(): UseIdeLayoutReturn {
             const savedTab = localStorage.getItem('cortex_active_sidebar_tab') as SidebarTab;
             if (savedTab && ['files', 'search', 'benchmark', 'practice'].includes(savedTab)) {
               setActiveSidebarTab(savedTab);
+              lastPersistedPrefsRef.current.sidebarTab = savedTab;
             } else if (savedTab === 'learn') {
               setActiveSidebarTab('files');
+              lastPersistedPrefsRef.current.sidebarTab = 'files';
               localStorage.setItem('cortex_active_sidebar_tab', 'files');
             }
 
             const savedSidebarOpen = localStorage.getItem('cortex_sidebar_open');
             const savedCollapsed = localStorage.getItem('cortex_file_explorer_collapsed');
             if (savedSidebarOpen !== null) {
-              setIsSidebarOpen(savedSidebarOpen === 'true');
+              const openVal = savedSidebarOpen === 'true';
+              setIsSidebarOpen(openVal);
+              lastPersistedPrefsRef.current.sidebarOpen = openVal;
             } else if (savedCollapsed !== null) {
-              setIsSidebarOpen(savedCollapsed !== 'true');
+              const openVal = savedCollapsed !== 'true';
+              setIsSidebarOpen(openVal);
+              lastPersistedPrefsRef.current.sidebarOpen = openVal;
             }
           }
         } catch {}
+        setIsHydrated(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) {
+          setIsHydrated(true);
+        }
+      });
 
     const handleToggleFileExplorer = () => {
       toggleSidebarTabRef.current('files');
@@ -195,6 +228,9 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   }, [isSidebarOpen, activeSidebarTab]);
 
   useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    if (lastPersistedPrefsRef.current.sidebarWidth === sidebarWidth) return;
+    lastPersistedPrefsRef.current.sidebarWidth = sidebarWidth;
     if (getCachedPrivateDataSnapshot()?.authenticated) {
       void patchUserPrivateData({ preferences: { sidebarWidth } });
       return;
@@ -205,6 +241,9 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   }, [sidebarWidth]);
 
   useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    if (lastPersistedPrefsRef.current.dockHeight === dockHeight) return;
+    lastPersistedPrefsRef.current.dockHeight = dockHeight;
     if (getCachedPrivateDataSnapshot()?.authenticated) {
       void patchUserPrivateData({ preferences: { dockHeight } });
       return;
@@ -215,6 +254,15 @@ export function useIdeLayout(): UseIdeLayoutReturn {
   }, [dockHeight]);
 
   useEffect(() => {
+    if (!hasHydratedRef.current || hasDeepLinkRef.current) return;
+    if (
+      lastPersistedPrefsRef.current.sidebarOpen === isSidebarOpen &&
+      lastPersistedPrefsRef.current.sidebarTab === activeSidebarTab
+    ) {
+      return;
+    }
+    lastPersistedPrefsRef.current.sidebarOpen = isSidebarOpen;
+    lastPersistedPrefsRef.current.sidebarTab = activeSidebarTab;
     if (getCachedPrivateDataSnapshot()?.authenticated) {
       void patchUserPrivateData({ preferences: { sidebarOpen: isSidebarOpen, sidebarTab: activeSidebarTab } });
       return;
@@ -225,6 +273,12 @@ export function useIdeLayout(): UseIdeLayoutReturn {
       localStorage.setItem('cortex_active_sidebar_tab', activeSidebarTab);
     } catch {}
   }, [isSidebarOpen, activeSidebarTab]);
+
+  useEffect(() => {
+    if (isHydrated) {
+      hasHydratedRef.current = true;
+    }
+  }, [isHydrated]);
 
   const startResizingSidebar = useCallback((e: React.MouseEvent) => {
     e.preventDefault();

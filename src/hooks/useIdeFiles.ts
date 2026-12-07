@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import { ProjectFile } from '@/lib/execution/types';
 import { LanguageConfig, SUPPORTED_LANGUAGES, getLanguageConfig } from '@/config/languages';
 import { detectLanguage, detectLanguageFromFilename } from '@/lib/editor/language-detector';
@@ -93,6 +93,10 @@ export function getStarterContentForFile(filename: string, langConfig?: Language
     return getLanguageConfig(extLangId).starterCode || '';
   }
 
+  if (!ext && !extLangId) {
+    return '';
+  }
+
   if (dotIdx !== -1 && !langConfig) {
     return '';
   }
@@ -181,11 +185,18 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
 
   const [fileLanguageOverrides, setFileLanguageOverrides] = useState<Record<string, string>>({});
-  const lastFetchTimestampRef = useRef<Record<string, string>>({});
-  const saveDebounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const lastFetchTimestampRef = useRef<Record<string, number>>({});
+  const saveDebounceTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      saveDebounceTimeoutsRef.current.forEach((timer) => clearTimeout(timer));
+      saveDebounceTimeoutsRef.current.clear();
+    };
+  }, []);
 
   const activeFile = useMemo(() => {
-    return files.find((f) => f.id === activeFileId) || files[0] || null;
+    return files.find((f) => f.id === activeFileId) || files.find((f) => !f.isFolder) || null;
   }, [files, activeFileId]);
 
   const handleSelectFile = useCallback((fileId: string) => {
@@ -202,42 +213,87 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
   }, [files, fileLanguageOverrides, currentLang.id]);
 
   const handleContentChange = useCallback((newContent: string) => {
+    const targetFileId = activeFileId;
     setFiles((prev) =>
-      prev.map((f) => (f.id === activeFileId ? { ...f, content: newContent } : f))
+      prev.map((f) => (f.id === targetFileId ? { ...f, content: newContent } : f))
     );
     setSaveStatus('saving');
 
-    if (saveDebounceTimeoutRef.current) {
-      clearTimeout(saveDebounceTimeoutRef.current);
+    const existingTimeout = saveDebounceTimeoutsRef.current.get(targetFileId);
+    if (existingTimeout) {
+      clearTimeout(existingTimeout);
     }
 
-    saveDebounceTimeoutRef.current = setTimeout(async () => {
-      if (projectId && activeFileId) {
+    const timeoutId = setTimeout(async () => {
+      saveDebounceTimeoutsRef.current.delete(targetFileId);
+      if (projectId && targetFileId) {
         try {
-          await fetch(`/api/v1/projects/${projectId}/files/${activeFileId}`, {
+          const res = await fetch(`/api/v1/projects/${projectId}/files/${targetFileId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content: newContent }),
+            body: JSON.stringify({
+              content: newContent,
+              expectedUpdatedAt: lastFetchTimestampRef.current[targetFileId],
+            }),
           });
-        } catch {}
+          if (res.status === 409) {
+            setSaveStatus('conflict');
+            return;
+          }
+          if (!res.ok) {
+            setSaveStatus('error');
+            return;
+          }
+          const data = await res.json().catch(() => null);
+          if (typeof data?.file?.updatedAt === 'number') {
+            lastFetchTimestampRef.current[targetFileId] = data.file.updatedAt;
+          }
+        } catch {
+          setSaveStatus('error');
+          return;
+        }
       }
       setSaveStatus('saved');
     }, 800);
+
+    saveDebounceTimeoutsRef.current.set(targetFileId, timeoutId);
   }, [activeFileId, projectId]);
 
   const handleForceSave = useCallback(async () => {
-    if (saveDebounceTimeoutRef.current) {
-      clearTimeout(saveDebounceTimeoutRef.current);
+    if (activeFileId) {
+      const existingTimeout = saveDebounceTimeoutsRef.current.get(activeFileId);
+      if (existingTimeout) {
+        clearTimeout(existingTimeout);
+        saveDebounceTimeoutsRef.current.delete(activeFileId);
+      }
     }
     setSaveStatus('saving');
     if (projectId && activeFileId && activeFile) {
       try {
-        await fetch(`/api/v1/projects/${projectId}/files/${activeFileId}`, {
+        const res = await fetch(`/api/v1/projects/${projectId}/files/${activeFileId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: activeFile.content }),
+          body: JSON.stringify({
+            content: activeFile.content,
+            expectedUpdatedAt: lastFetchTimestampRef.current[activeFileId],
+          }),
         });
-      } catch {}
+        if (res.status === 409) {
+          setSaveStatus('conflict');
+          return;
+        }
+        if (!res.ok) {
+          setSaveStatus('error');
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (typeof data?.file?.updatedAt === 'number') {
+          lastFetchTimestampRef.current[activeFileId] = data.file.updatedAt;
+        }
+      } catch {
+        setSaveStatus('error');
+        return;
+      }
     }
     setSaveStatus('saved');
   }, [projectId, activeFileId, activeFile]);
@@ -246,9 +302,10 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
     async (name: string, isFolder?: boolean, parentFolderId?: string) => {
       const parent = parentFolderId ? files.find((f) => f.id === parentFolderId) : null;
       const parentPath = parent ? parent.path.replace(/\/$/, '') : '';
-      const detectedLangId = detectLanguage(name, '');
+      const extLangId = detectLanguageFromFilename(name);
+      const detectedLangId = extLangId || 'plaintext';
       const detectedLang = getLanguageConfig(detectedLangId);
-      const starter = getStarterContentForFile(name, detectedLang);
+      const starter = extLangId ? getStarterContentForFile(name, detectedLang) : getStarterContentForFile(name);
       const initialContent = isFolder ? '' : starter;
       const path = parent ? `${parentPath}/${name}` : `/${name}`;
 
@@ -257,7 +314,13 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
           const res = await fetch(`/api/v1/projects/${projectId}/files`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, path, content: initialContent, isFolder }),
+            body: JSON.stringify({
+              name,
+              path,
+              content: initialContent,
+              isFolder,
+              parentId: parentFolderId,
+            }),
           });
           if (res.ok) {
             const data = await res.json();
@@ -266,7 +329,9 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
             if (newF.updatedAt) lastFetchTimestampRef.current[newF.id] = newF.updatedAt;
             if (!isFolder) {
               setActiveFileId(newF.id);
-              setCurrentLang(detectedLang);
+              if (extLangId) {
+                setCurrentLang(detectedLang);
+              }
             }
             return;
           }
@@ -286,7 +351,9 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
       setFiles((prev) => [...prev, newF]);
       if (!isFolder) {
         setActiveFileId(newF.id);
-        setCurrentLang(detectedLang);
+        if (extLangId) {
+          setCurrentLang(detectedLang);
+        }
       }
     },
     [files, projectId]
@@ -294,23 +361,51 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
 
   const handleDeleteFile = useCallback(
     async (id: string) => {
-      if (projectId) {
-        try {
-          await fetch(`/api/v1/projects/${projectId}/files/${id}`, { method: 'DELETE' });
-        } catch (e) {
-          console.error(e);
+      const targetFile = files.find((f) => f.id === id);
+      const targetPrefix =
+        targetFile?.isFolder && targetFile.path
+          ? `${targetFile.path.replace(/\/$/, '')}/`
+          : null;
+
+      const toDeleteSet = new Set<string>([id]);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const f of files) {
+          if (toDeleteSet.has(f.id)) continue;
+          if (
+            (f.parentId && toDeleteSet.has(f.parentId)) ||
+            (targetPrefix && f.path && f.path.startsWith(targetPrefix))
+          ) {
+            toDeleteSet.add(f.id);
+            added = true;
+          }
         }
       }
+      const toDelete = Array.from(toDeleteSet);
 
-      const getDescendantIds = (targetId: string): string[] => {
-        const children = files.filter((f) => f.parentId === targetId);
-        return [targetId, ...children.flatMap((c) => getDescendantIds(c.id))];
-      };
+      for (const delId of toDeleteSet) {
+        const pendingTimer = saveDebounceTimeoutsRef.current.get(delId);
+        if (pendingTimer) {
+          clearTimeout(pendingTimer);
+          saveDebounceTimeoutsRef.current.delete(delId);
+        }
+        delete lastFetchTimestampRef.current[delId];
+      }
 
-      const toDelete = getDescendantIds(id);
-      setFiles((prev) => prev.filter((f) => !toDelete.includes(f.id)));
-      if (toDelete.includes(activeFileId)) {
-        const remaining = files.filter((f) => !toDelete.includes(f.id) && !f.isFolder);
+      if (projectId) {
+        await Promise.allSettled(
+          toDelete.map((delId) =>
+            fetch(`/api/v1/projects/${projectId}/files/${delId}`, { method: 'DELETE' }).catch((e) => {
+              console.error(e);
+            })
+          )
+        );
+      }
+
+      setFiles((prev) => prev.filter((f) => !toDeleteSet.has(f.id)));
+      if (toDeleteSet.has(activeFileId)) {
+        const remaining = files.filter((f) => !toDeleteSet.has(f.id) && !f.isFolder);
         if (remaining[0]) handleSelectFile(remaining[0].id);
         else setActiveFileId('');
       }
@@ -320,17 +415,63 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
 
   const handleRenameFile = useCallback(
     async (id: string, newName: string) => {
+      const pendingTimer = saveDebounceTimeoutsRef.current.get(id);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        saveDebounceTimeoutsRef.current.delete(id);
+      }
+
       const f = files.find((x) => x.id === id);
-      const parentPath = f ? f.path.substring(0, f.path.lastIndexOf('/')) : '';
+      const cleanPath = f ? f.path.replace(/\/+$/, '') : '';
+      const parentPath = cleanPath ? cleanPath.substring(0, cleanPath.lastIndexOf('/')) : '';
       const newPath = parentPath === '' ? `/${newName}` : `${parentPath}/${newName}`;
+
+      const oldPrefix = f?.isFolder && f.path ? `${f.path.replace(/\/$/, '')}/` : null;
+      const newPrefix = f?.isFolder ? `${newPath.replace(/\/$/, '')}/` : null;
+
+      const updatedDescendants: Array<{ id: string; path: string }> = [];
+      if (oldPrefix && newPrefix) {
+        for (const file of files) {
+          if (file.id !== id && file.path && file.path.startsWith(oldPrefix)) {
+            updatedDescendants.push({
+              id: file.id,
+              path: `${newPrefix}${file.path.slice(oldPrefix.length)}`,
+            });
+          }
+        }
+      }
 
       if (projectId) {
         try {
-          await fetch(`/api/v1/projects/${projectId}/files/${id}`, {
+          const renameRes = await fetch(`/api/v1/projects/${projectId}/files/${id}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name: newName, path: newPath }),
           });
+          if (renameRes.ok) {
+            const renameData = await renameRes.json().catch(() => null);
+            if (typeof renameData?.file?.updatedAt === 'number') {
+              lastFetchTimestampRef.current[id] = renameData.file.updatedAt;
+            }
+          }
+          if (updatedDescendants.length > 0) {
+            await Promise.allSettled(
+              updatedDescendants.map((desc) =>
+                fetch(`/api/v1/projects/${projectId}/files/${desc.id}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ path: desc.path }),
+                }).then(async (res) => {
+                  if (res.ok) {
+                    const descData = await res.json().catch(() => null);
+                    if (typeof descData?.file?.updatedAt === 'number') {
+                      lastFetchTimestampRef.current[desc.id] = descData.file.updatedAt;
+                    }
+                  }
+                })
+              )
+            );
+          }
         } catch (e) {
           console.error(e);
         }
@@ -344,10 +485,17 @@ export function useIdeFiles({ projectId, initialFiles, initialLanguage }: UseIde
         }
       }
 
+      const descendantPathMap = new Map(updatedDescendants.map((d) => [d.id, d.path]));
       setFiles((prev) =>
         prev.map((file) => {
-          if (file.id !== id) return file;
-          return { ...file, name: newName, path: newPath };
+          if (file.id === id) {
+            return { ...file, name: newName, path: newPath };
+          }
+          const nextDescPath = descendantPathMap.get(file.id);
+          if (nextDescPath) {
+            return { ...file, path: nextDescPath };
+          }
+          return file;
         })
       );
     },

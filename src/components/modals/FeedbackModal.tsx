@@ -10,8 +10,6 @@ import {
   CheckCircle2,
   Send,
   Loader2,
-  FileCode,
-  Terminal,
   Database,
   Mail,
   ChevronDown,
@@ -25,6 +23,7 @@ interface FeedbackModalProps {
   onClose: () => void;
   diagnostics?: FeedbackDiagnostics;
   defaultType?: 'bug' | 'error' | 'feature' | 'general';
+  isDarkMode?: boolean;
 }
 
 export const FeedbackModal: React.FC<FeedbackModalProps> = ({
@@ -32,6 +31,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   onClose,
   diagnostics,
   defaultType = 'bug',
+  isDarkMode = true,
 }) => {
   const [type, setType] = useState<'bug' | 'error' | 'feature' | 'general'>(defaultType);
   const [title, setTitle] = useState('');
@@ -52,6 +52,15 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
       setErrorMessage(null);
     }
   }, [isOpen, defaultType, diagnostics?.stderr]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -101,27 +110,51 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 select-text">
-      <div className="bg-[#141518] border border-[#262832] rounded-xl shadow-2xl w-full max-w-xl flex flex-col overflow-hidden text-xs max-h-[90vh]">
+    <div
+      onClick={onClose}
+      className={`fixed inset-0 backdrop-blur-sm z-50 flex items-center justify-center p-4 select-text ${
+        isDarkMode ? 'bg-black/75' : 'bg-slate-900/40'
+      }`}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className={`border rounded-xl shadow-2xl w-full max-w-xl flex flex-col overflow-hidden text-xs max-h-[90vh] ${
+          isDarkMode
+            ? 'bg-[#141518] border-[#262832] text-gray-200'
+            : 'bg-white border-slate-200 text-slate-800'
+        }`}
+      >
         {/* Modal Header */}
-        <div className="px-5 py-3.5 bg-[#18191e] border-b border-[#22242c] flex items-center justify-between">
+        <div
+          className={`px-5 py-3.5 border-b flex items-center justify-between ${
+            isDarkMode ? 'bg-[#18191e] border-[#22242c]' : 'bg-slate-50 border-slate-200'
+          }`}
+        >
           <div className="flex items-center space-x-2.5">
             <CortexLogo variant="icon" size="sm" />
             <div>
-              <h3 className="font-bold text-sm text-white flex items-center gap-2">
+              <h3 className={`font-bold text-sm flex items-center gap-2 ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
                 Feedback & Bug Detection
                 <span className="text-[10px] font-normal px-2 py-0.5 rounded bg-[#ff9100]/10 text-[#ff9100] border border-[#ff9100]/20">
                   Database & Mail Sync
                 </span>
               </h3>
-              <p className="text-[11px] text-gray-400">
+              <p className={`text-[11px] ${isDarkMode ? 'text-gray-400' : 'text-slate-500'}`}>
                 Help us improve Cortex. Reports are stored in database and routed to our team.
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white p-1.5 rounded-md hover:bg-[#252834] transition"
+            aria-label="Close feedback dialog"
+            className={`p-1.5 rounded-md transition ${
+              isDarkMode
+                ? 'text-gray-400 hover:text-white hover:bg-[#252834]'
+                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>
@@ -132,32 +165,50 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
           {submittedRecord ? (
             /* Success View */
             <div className="py-6 text-center space-y-4">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+              <div className="w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h4 className="text-base font-bold text-white">Report Successfully Submitted!</h4>
-                <p className="text-gray-400 text-xs max-w-md mx-auto">
+                <h4 className={`text-base font-bold ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
+                  Report Successfully Submitted!
+                </h4>
+                <p className={`text-xs max-w-md mx-auto ${isDarkMode ? 'text-gray-400' : 'text-slate-500'}`}>
                   Thank you! Your submission has been saved to the database and queued for developer review.
                 </p>
               </div>
 
-              <div className="bg-[#18191f] border border-[#252832] rounded-lg p-3 max-w-md mx-auto text-left space-y-2">
+              <div
+                className={`border rounded-lg p-3 max-w-md mx-auto text-left space-y-2 ${
+                  isDarkMode ? 'bg-[#18191f] border-[#252832]' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-gray-400">Tracking Reference:</span>
+                  <span className={isDarkMode ? 'text-gray-400' : 'text-slate-500'}>Tracking Reference:</span>
                   <span className="font-mono text-[#ff9100] font-semibold">{submittedRecord.id}</span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-gray-400 flex items-center gap-1.5">
-                    <Database className="w-3.5 h-3.5 text-blue-400" /> Database Status:
+                  <span className={`flex items-center gap-1.5 ${isDarkMode ? 'text-gray-400' : 'text-slate-500'}`}>
+                    <Database className="w-3.5 h-3.5 text-blue-500" /> Database Status:
                   </span>
-                  <span className="text-emerald-400 font-medium">Saved successfully</span>
+                  <span className={`font-medium ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`}>
+                    Saved successfully
+                  </span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-gray-400 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-amber-400" /> Email Dispatch:
+                  <span className={`flex items-center gap-1.5 ${isDarkMode ? 'text-gray-400' : 'text-slate-500'}`}>
+                    <Mail className="w-3.5 h-3.5 text-amber-500" /> Email Dispatch:
                   </span>
-                  <span className={submittedRecord.emailSent ? 'text-emerald-400 font-medium' : 'text-gray-400 font-medium'}>
+                  <span
+                    className={
+                      submittedRecord.emailSent
+                        ? isDarkMode
+                          ? 'text-emerald-400 font-medium'
+                          : 'text-emerald-600 font-medium'
+                        : isDarkMode
+                          ? 'text-gray-400 font-medium'
+                          : 'text-slate-500 font-medium'
+                    }
+                  >
                     {submittedRecord.emailSent ? 'Sent to Support Team' : 'Preserved for Support'}
                   </span>
                 </div>
@@ -165,12 +216,18 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
               <div className="pt-2 flex justify-center gap-2">
                 <button
+                  type="button"
                   onClick={() => setSubmittedRecord(null)}
-                  className="px-4 py-2 bg-[#20222a] hover:bg-[#282a36] text-gray-300 rounded-md transition font-medium text-xs"
+                  className={`px-4 py-2 rounded-md transition font-medium text-xs ${
+                    isDarkMode
+                      ? 'bg-[#20222a] hover:bg-[#282a36] text-gray-300'
+                      : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                  }`}
                 >
                   Send Another Report
                 </button>
                 <button
+                  type="button"
                   onClick={onClose}
                   className="px-4 py-2 bg-[#ff9100] hover:bg-[#e08000] text-black font-semibold rounded-md transition text-xs"
                 >
@@ -183,14 +240,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Type Category Tabs */}
               <div>
-                <label className="text-gray-300 text-[11px] font-semibold block mb-1.5">
+                <label className={`text-[11px] font-semibold block mb-1.5 ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
                   Submission Category:
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'bug', label: 'Bug / Error', icon: Bug, color: 'text-red-400' },
-                    { id: 'feature', label: 'Feature Request', icon: Lightbulb, color: 'text-amber-400' },
-                    { id: 'general', label: 'General Feedback', icon: MessageSquare, color: 'text-blue-400' },
+                    { id: 'bug', label: 'Bug / Error', icon: Bug, color: 'text-red-500' },
+                    { id: 'feature', label: 'Feature Request', icon: Lightbulb, color: 'text-amber-500' },
+                    { id: 'general', label: 'General Feedback', icon: MessageSquare, color: 'text-blue-500' },
                   ].map((tab) => {
                     const Icon = tab.icon;
                     const isSelected = type === tab.id;
@@ -201,8 +258,12 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                         onClick={() => setType(tab.id as any)}
                         className={`flex items-center justify-center space-x-2 py-2 px-2.5 rounded-lg border text-xs font-medium transition ${
                           isSelected
-                            ? 'bg-[#22242e] border-[#ff9100] text-white shadow-sm'
-                            : 'bg-[#18191f] border-[#252832] text-gray-400 hover:text-gray-200 hover:border-[#333742]'
+                            ? isDarkMode
+                              ? 'bg-[#22242e] border-[#ff9100] text-white shadow-sm'
+                              : 'bg-amber-50 border-[#ff9100] text-slate-900 shadow-sm'
+                            : isDarkMode
+                              ? 'bg-[#18191f] border-[#252832] text-gray-400 hover:text-gray-200 hover:border-[#333742]'
+                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300'
                         }`}
                       >
                         <Icon className={`w-3.5 h-3.5 ${tab.color}`} />
@@ -215,16 +276,22 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
               {/* Auto-detected Error Box (if error exists) */}
               {diagnostics?.stderr && (
-                <div className="bg-[#1e191b] border border-red-500/30 rounded-lg p-3 space-y-2">
+                <div
+                  className={`border border-red-500/30 rounded-lg p-3 space-y-2 ${
+                    isDarkMode ? 'bg-[#1e191b]' : 'bg-rose-50/70'
+                  }`}
+                >
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2 text-red-400 font-semibold text-xs">
-                      <AlertTriangle className="w-4 h-4 text-red-400" />
+                    <div className={`flex items-center space-x-2 font-semibold text-xs ${isDarkMode ? 'text-red-400' : 'text-rose-600'}`}>
+                      <AlertTriangle className={`w-4 h-4 ${isDarkMode ? 'text-red-400' : 'text-rose-600'}`} />
                       <span>Active Error Detected</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowDiagnosticsPreview((p) => !p)}
-                      className="text-gray-400 hover:text-gray-200 flex items-center space-x-1 text-[11px]"
+                      className={`flex items-center space-x-1 text-[11px] ${
+                        isDarkMode ? 'text-gray-400 hover:text-gray-200' : 'text-slate-600 hover:text-slate-900'
+                      }`}
                     >
                       <span>{showDiagnosticsPreview ? 'Hide Details' : 'View Error Logs'}</span>
                       {showDiagnosticsPreview ? (
@@ -235,20 +302,26 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     </button>
                   </div>
 
-                  <div className="text-[11px] text-gray-400 flex flex-wrap gap-x-4 gap-y-1">
+                  <div className={`text-[11px] flex flex-wrap gap-x-4 gap-y-1 ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
                     <span>
-                      Language: <strong className="text-gray-200">{diagnostics.language || 'N/A'}</strong>
+                      Language: <strong className={isDarkMode ? 'text-gray-200' : 'text-slate-900'}>{diagnostics.language || 'N/A'}</strong>
                     </span>
                     <span>
-                      File: <strong className="text-gray-200">{diagnostics.activeFile || 'N/A'}</strong>
+                      File: <strong className={isDarkMode ? 'text-gray-200' : 'text-slate-900'}>{diagnostics.activeFile || 'N/A'}</strong>
                     </span>
                     <span>
-                      Exit Code: <strong className="text-red-400">{diagnostics.exitCode ?? 1}</strong>
+                      Exit Code: <strong className={isDarkMode ? 'text-red-400' : 'text-rose-600'}>{diagnostics.exitCode ?? 1}</strong>
                     </span>
                   </div>
 
                   {showDiagnosticsPreview && (
-                    <div className="mt-2 p-2 bg-[#0c0d10] rounded border border-[#2b2529] font-mono text-[11px] text-red-300 max-h-32 overflow-y-auto whitespace-pre-wrap">
+                    <div
+                      className={`mt-2 p-2 rounded border font-mono text-[11px] max-h-32 overflow-y-auto whitespace-pre-wrap ${
+                        isDarkMode
+                          ? 'bg-[#0c0d10] border-[#2b2529] text-red-300'
+                          : 'bg-white border-rose-200 text-rose-700'
+                      }`}
+                    >
                       {diagnostics.stderr}
                     </div>
                   )}
@@ -258,9 +331,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       type="checkbox"
                       checked={includeDiagnostics}
                       onChange={(e) => setIncludeDiagnostics(e.target.checked)}
-                      className="rounded border-[#3a3c48] bg-[#121316] text-[#ff9100] focus:ring-0 w-3.5 h-3.5"
+                      className={`rounded text-[#ff9100] focus:ring-0 w-3.5 h-3.5 ${
+                        isDarkMode ? 'border-[#3a3c48] bg-[#121316]' : 'border-slate-300 bg-white'
+                      }`}
                     />
-                    <span className="text-gray-300 text-[11px]">
+                    <span className={`text-[11px] ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
                       Include error logs & code context automatically with report
                     </span>
                   </label>
@@ -269,7 +344,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
               {/* Title Input */}
               <div>
-                <label className="text-gray-300 text-[11px] font-semibold block mb-1">
+                <label className={`text-[11px] font-semibold block mb-1 ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
                   Title / Summary:
                 </label>
                 <input
@@ -283,14 +358,18 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       ? 'e.g. Add support for Vim keybindings'
                       : 'e.g. Auto-fix suggestions are super helpful'
                   }
-                  className="w-full px-3 py-2 bg-[#18191f] border border-[#252832] focus:border-[#ff9100] rounded-lg text-xs text-white placeholder-gray-500 outline-none transition"
+                  className={`w-full px-3 py-2 border focus:border-[#ff9100] rounded-lg text-xs outline-none transition ${
+                    isDarkMode
+                      ? 'bg-[#18191f] border-[#252832] text-white placeholder-gray-500'
+                      : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                  }`}
                 />
               </div>
 
               {/* Description Textarea */}
               <div>
-                <label className="text-gray-300 text-[11px] font-semibold block mb-1">
-                  Description / What Happened: <span className="text-red-400">*</span>
+                <label className={`text-[11px] font-semibold block mb-1 ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
+                  Description / What Happened: <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   rows={4}
@@ -301,7 +380,11 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                       ? 'Explain what went wrong or how to reproduce this issue...'
                       : 'Share your thoughts, suggestions, or how we can improve...'
                   }
-                  className="w-full px-3 py-2 bg-[#18191f] border border-[#252832] focus:border-[#ff9100] rounded-lg text-xs text-white placeholder-gray-500 outline-none transition resize-none leading-relaxed"
+                  className={`w-full px-3 py-2 border focus:border-[#ff9100] rounded-lg text-xs outline-none transition resize-none leading-relaxed ${
+                    isDarkMode
+                      ? 'bg-[#18191f] border-[#252832] text-white placeholder-gray-500'
+                      : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                  }`}
                 />
               </div>
 
@@ -309,13 +392,17 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 {/* Severity Dropdown */}
                 <div>
-                  <label className="text-gray-300 text-[11px] font-semibold block mb-1">
+                  <label className={`text-[11px] font-semibold block mb-1 ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
                     Severity / Priority:
                   </label>
                   <select
                     value={severity}
                     onChange={(e) => setSeverity(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-[#18191f] border border-[#252832] focus:border-[#ff9100] rounded-lg text-xs text-white outline-none transition"
+                    className={`w-full px-3 py-2 border focus:border-[#ff9100] rounded-lg text-xs outline-none transition ${
+                      isDarkMode
+                        ? 'bg-[#18191f] border-[#252832] text-white'
+                        : 'bg-slate-50 border-slate-300 text-slate-900'
+                    }`}
                   >
                     <option value="low">Low (Minor tweak / cosmetic)</option>
                     <option value="medium">Medium (Normal issue / request)</option>
@@ -326,7 +413,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
                 {/* Email Input */}
                 <div>
-                  <label className="text-gray-300 text-[11px] font-semibold block mb-1">
+                  <label className={`text-[11px] font-semibold block mb-1 ${isDarkMode ? 'text-gray-300' : 'text-slate-700'}`}>
                     Your Email (Optional):
                   </label>
                   <input
@@ -334,28 +421,34 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com (for follow-up)"
-                    className="w-full px-3 py-2 bg-[#18191f] border border-[#252832] focus:border-[#ff9100] rounded-lg text-xs text-white placeholder-gray-500 outline-none transition"
+                    className={`w-full px-3 py-2 border focus:border-[#ff9100] rounded-lg text-xs outline-none transition ${
+                      isDarkMode
+                        ? 'bg-[#18191f] border-[#252832] text-white placeholder-gray-500'
+                        : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400'
+                    }`}
                   />
                 </div>
               </div>
 
               {/* Error Notice */}
               {errorMessage && (
-                <div className="p-2.5 bg-red-500/10 border border-red-500/30 rounded text-red-400 text-xs">
+                <div className={`p-2.5 bg-red-500/10 border border-red-500/30 rounded text-xs ${isDarkMode ? 'text-red-400' : 'text-rose-600'}`}>
                   {errorMessage}
                 </div>
               )}
 
               {/* Footer Actions */}
-              <div className="pt-2 flex items-center justify-between border-t border-[#22242c]">
-                <span className="text-[11px] text-gray-500 flex items-center gap-1.5">
+              <div className={`pt-2 flex items-center justify-between border-t ${isDarkMode ? 'border-[#22242c]' : 'border-slate-200'}`}>
+                <span className={`text-[11px] flex items-center gap-1.5 ${isDarkMode ? 'text-gray-500' : 'text-slate-500'}`}>
                   <Database className="w-3.5 h-3.5 text-[#ff9100]" /> Saved to database & dispatched to mail
                 </span>
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-3.5 py-1.5 text-xs text-gray-400 hover:text-white rounded-md transition"
+                    className={`px-3.5 py-1.5 text-xs rounded-md transition ${
+                      isDarkMode ? 'text-gray-400 hover:text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
                     Cancel
                   </button>

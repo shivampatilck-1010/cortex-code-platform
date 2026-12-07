@@ -7,7 +7,7 @@ export type EditorLayoutMode = 'code' | 'visualize' | 'split';
 
 export type BottomPanelTab = 'output' | 'terminal' | 'tests' | 'ai' | 'debug' | 'preview';
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
 
 export interface IdeLayoutState {
   sidebarWidth: number;

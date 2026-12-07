@@ -277,7 +277,8 @@ export default function ComparePage() {
     const p = list.find(item => item.id === participantId);
     if (p) {
       setUserAName(p.name);
-      if (p.language) setLangA(p.language);
+      const participantLang = p.currentLanguage || p.language;
+      if (participantLang) setLangA(participantLang);
       const newCode = p.isCodeHidden
         ? `// [LOCKED] Workspace of ${p.name} is private.\n// The owner must set visibility to Public to benchmark.`
         : (p.activeCode || `// ${p.name}'s workspace is currently empty.`);
@@ -294,7 +295,8 @@ export default function ComparePage() {
     const p = list.find(item => item.id === participantId);
     if (p) {
       setUserBName(p.name);
-      if (p.language) setLangB(p.language);
+      const participantLang = p.currentLanguage || p.language;
+      if (participantLang) setLangB(participantLang);
       const newCode = p.isCodeHidden
         ? `// [LOCKED] Workspace of ${p.name} is private.\n// The owner must set visibility to Public to benchmark.`
         : (p.activeCode || `// ${p.name}'s workspace is currently empty.`);
@@ -360,7 +362,8 @@ export default function ComparePage() {
             langA,
             langB,
             filesA: [fileA],
-            filesB: [fileB]
+            filesB: [fileB],
+            stdin: customStdin
          })
       });
       const data = await res.json();
@@ -431,7 +434,10 @@ Please provide a concise, structured comparative analysis with:
           language: langA,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || `AI comparison failed (HTTP ${res.status})`);
+      }
       setAiComparison(data.reply || 'AI comparison completed.');
     } catch (err: any) {
       setAiComparison(`Failed to generate AI comparison: ${err?.message}`);
@@ -656,7 +662,7 @@ Please provide a concise, structured comparative analysis with:
                   >
                     {classroomParticipants.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} {p.isCodeHidden ? '[Private]' : `(${p.language})`}
+                        {p.name} {p.isCodeHidden ? '[Private]' : `(${p.currentLanguage || p.language})`}
                       </option>
                     ))}
                   </select>
@@ -740,7 +746,7 @@ Please provide a concise, structured comparative analysis with:
                   >
                     {classroomParticipants.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} {p.isCodeHidden ? '[Private]' : `(${p.language})`}
+                        {p.name} {p.isCodeHidden ? '[Private]' : `(${p.currentLanguage || p.language})`}
                       </option>
                     ))}
                   </select>
@@ -1025,9 +1031,13 @@ Please provide a concise, structured comparative analysis with:
                   {resultA?.stdout && (
                     <button
                       onClick={() => {
-                        navigator.clipboard.writeText(resultA.stdout);
-                        setCopiedA(true);
-                        setTimeout(() => setCopiedA(false), 1200);
+                        navigator.clipboard
+                          ?.writeText(resultA.stdout)
+                          .then(() => {
+                            setCopiedA(true);
+                            setTimeout(() => setCopiedA(false), 1200);
+                          })
+                          .catch(() => {});
                       }}
                       className="hover:text-white transition flex items-center space-x-1"
                     >
@@ -1062,9 +1072,13 @@ Please provide a concise, structured comparative analysis with:
                   {resultB?.stdout && (
                     <button
                       onClick={() => {
-                        navigator.clipboard.writeText(resultB.stdout);
-                        setCopiedB(true);
-                        setTimeout(() => setCopiedB(false), 1200);
+                        navigator.clipboard
+                          ?.writeText(resultB.stdout)
+                          .then(() => {
+                            setCopiedB(true);
+                            setTimeout(() => setCopiedB(false), 1200);
+                          })
+                          .catch(() => {});
                       }}
                       className="hover:text-white transition flex items-center space-x-1"
                     >

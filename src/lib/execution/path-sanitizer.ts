@@ -146,9 +146,30 @@ export function validateProjectFiles(files: ProjectFile[]): ProjectValidationRes
       return { valid: false, error: `Invalid file name "${file.name}": ${nameCheck.error}` };
     }
 
-    // Validate path
+    // Validate path (workspace files use virtual root `/`, e.g. `/main.py` or `/src/app/helper.py`)
     const rawPath = file.path || file.name;
-    const pathCheck = validateAndSanitizePath(rawPath);
+    if (typeof rawPath !== 'string' || !rawPath) {
+      return { valid: false, error: `Invalid path for file "${file.name}": Path must be a non-empty string` };
+    }
+    if (rawPath.startsWith('//')) {
+      return { valid: false, error: `Invalid path for file "${file.name}": Absolute Unix paths are not allowed` };
+    }
+    if (rawPath.startsWith('\\')) {
+      return { valid: false, error: `Invalid path for file "${file.name}": Absolute Windows or UNC paths are not allowed` };
+    }
+    if (/^[a-zA-Z]:/.test(rawPath)) {
+      return { valid: false, error: `Invalid path for file "${file.name}": Absolute drive paths are not allowed` };
+    }
+    if (
+      /^\/(?:etc|var|usr|bin|sbin|lib|lib64|proc|sys|dev|boot|root|home|opt|tmp|mnt|media|run|srv|System|Users|Library|Applications|Windows|Program Files)(?:\/|$)/i.test(
+        rawPath
+      )
+    ) {
+      return { valid: false, error: `Invalid path for file "${file.name}": Absolute Unix paths are not allowed` };
+    }
+
+    const workspaceRelPath = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
+    const pathCheck = validateAndSanitizePath(workspaceRelPath);
     if (!pathCheck.valid) {
       return { valid: false, error: `Invalid path for file "${file.name}": ${pathCheck.error}` };
     }

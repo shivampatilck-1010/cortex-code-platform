@@ -35,7 +35,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { benchmarkId, runType, filesA, filesB, langA, langB } = await req.json();
+    const { benchmarkId, runType, filesA, filesB, langA, langB, stdin } = await req.json();
+    const normalizedStdin = typeof stdin === 'string' ? stdin : '';
     if (!benchmarkId || !runType) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
     }
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
         runType,
         langA,
         langB,
+        stdin: normalizedStdin,
         workspaceAProjectId: workspace.workspaceAProjectId,
         workspaceBProjectId: workspace.workspaceBProjectId
       });
@@ -141,6 +143,7 @@ export async function POST(req: NextRequest) {
       resultA = await executeInCloudRunner({
         language: langA,
         files: serverFilesA,
+        stdin: normalizedStdin,
         runTimeoutMs: 5000,
         memoryLimitMb: 256
       });
@@ -153,6 +156,7 @@ export async function POST(req: NextRequest) {
       resultB = await executeInCloudRunner({
         language: langB,
         files: serverFilesB,
+        stdin: normalizedStdin,
         runTimeoutMs: 5000,
         memoryLimitMb: 256
       });

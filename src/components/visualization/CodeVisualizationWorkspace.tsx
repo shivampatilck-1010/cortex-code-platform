@@ -39,6 +39,7 @@ interface CodeVisualizationWorkspaceProps {
   onStepChange?: (line: number) => void;
   showSourcePane?: boolean;
   activeFileName?: string;
+  isDarkMode?: boolean;
 }
 
 export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProps> = ({
@@ -50,6 +51,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   onStepChange,
   showSourcePane = false,
   activeFileName,
+  isDarkMode = true,
 }) => {
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<'canvas' | 'state' | 'callstack' | 'output'>('canvas');
@@ -61,6 +63,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const [isPredictionMode, setIsPredictionMode] = useState<boolean>(false);
   const [predictionAnswered, setPredictionAnswered] = useState<boolean>(false);
   const [isPredictionCorrect, setIsPredictionCorrect] = useState<boolean | null>(null);
+  const [predictionRevealed, setPredictionRevealed] = useState<boolean>(false);
 
   const events = traceSession?.events ?? EMPTY_EVENTS;
   const totalSteps = events.length;
@@ -72,6 +75,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     setSelectedElement(null);
     setPredictionAnswered(false);
     setIsPredictionCorrect(null);
+    setPredictionRevealed(false);
   }, [traceSession?.sessionId, traceSession, activeFileName]);
 
   // Reconstruct deterministic execution state at currentStepIndex + merge event structureHints & enhanced Python/JS/TS extractors
@@ -474,7 +478,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const isTraceSupported = hasTracingSupport(language);
   const matrixInfo = LANGUAGE_SUPPORT_MATRIX.find((m) => m.language === language.toLowerCase());
 
-  // Notify parent on step change for editor line synchronization
+  // Notify parent on step change for editor line synchronization (decoupled from prediction reset)
   useEffect(() => {
     if (
       traceSession &&
@@ -485,9 +489,14 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     ) {
       onStepChange(snapshot.currentLine);
     }
+  }, [snapshot.currentLine, onStepChange, currentStepIndex, traceSession, isTraceSupported]);
+
+  // Reset prediction challenge state only on step/session/file changes
+  useEffect(() => {
     setPredictionAnswered(false);
     setIsPredictionCorrect(null);
-  }, [snapshot.currentLine, onStepChange, currentStepIndex, traceSession, isTraceSupported]);
+    setPredictionRevealed(false);
+  }, [currentStepIndex, traceSession?.sessionId, activeFileName]);
 
   // Source Code Split Lines
   const sourceLines = useMemo(() => sourceCode.split('\n'), [sourceCode]);
@@ -502,6 +511,12 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   const nextTargetRecord = targetPredictionVar ? nextSnapshot?.variables?.[targetPredictionVar] : undefined;
   const currentVal = targetPredictionVar ? snapshot?.variables?.[targetPredictionVar]?.value : undefined;
   const nextVal = nextTargetRecord?.value;
+  const formattedNextVal =
+    nextVal === undefined
+      ? 'undefined'
+      : typeof nextVal === 'object'
+      ? JSON.stringify(nextVal)
+      : String(nextVal);
 
   const isPredictionChallengeActive =
     isPredictionMode &&
@@ -509,13 +524,12 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     !predictionAnswered &&
     currentStepIndex < totalSteps - 1;
 
-  // Pause playback *after* advancing onto a step > 0 that has an unanswered prediction challenge
+  // Pause playback on step 0 as well as subsequent steps when an unanswered prediction challenge is active
   useEffect(() => {
-    if (currentStepIndex > 0 && isPredictionChallengeActive) {
+    if (isPredictionChallengeActive) {
       setIsPlaying(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStepIndex]);
+  }, [currentStepIndex, isPredictionChallengeActive]);
 
   const predictionChoices = useMemo(() => {
     if (!targetPredictionVar || nextVal === undefined) return [];
@@ -555,23 +569,31 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   // If language does not support tracing, display honest status message unconditionally
   if (!isTraceSupported) {
     return (
-      <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA] select-text">
+      <div
+        className={`h-full flex flex-col items-center justify-center p-6 text-center select-text ${
+          isDarkMode ? 'bg-[#0E0F12] text-[#A1A1AA]' : 'bg-zinc-50 text-zinc-600'
+        }`}
+      >
         <Cpu className="w-10 h-10 mb-3 text-[#FF9100]/60" />
-        <h3 className="text-sm font-semibold text-white mb-1">
+        <h3 className={`text-sm font-semibold mb-1 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
           Internal Tracing Unavailable for {matrixInfo?.name || language}
         </h3>
         {activeFileName && (
-          <div className="text-[11px] font-mono text-[#A1A1AA] mb-2">
+          <div className={`text-[11px] font-mono mb-2 ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
             Active file: {activeFileName}
           </div>
         )}
-        <p className="text-xs max-w-md text-[#71717A] leading-relaxed mb-4 font-mono">
+        <p className={`text-xs max-w-md leading-relaxed mb-4 font-mono ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
           Program execution is available; internal visualization is not supported by this runtime yet.
         </p>
-        <div className="p-3 bg-[#15161C] border border-[#282A36] rounded-lg max-w-md text-left text-[11px] font-mono space-y-1">
-          <div className="text-white font-semibold">Planned Tracing Architecture:</div>
+        <div
+          className={`p-3 border rounded-lg max-w-md text-left text-[11px] font-mono space-y-1 ${
+            isDarkMode ? 'bg-[#15161C] border-[#282A36]' : 'bg-white border-zinc-200'
+          }`}
+        >
+          <div className={`font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>Planned Tracing Architecture:</div>
           <div className="text-[#06B6D4]">{matrixInfo?.tracingImplementation || 'Native Runtime Instrumentation'}</div>
-          <div className="text-[#71717A] pt-1">
+          <div className={`pt-1 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
             Normal execution via standard runner remains fully operational.
           </div>
         </div>
@@ -582,12 +604,16 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   // Loading state
   if (isLoading) {
     return (
-      <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA]">
+      <div
+        className={`h-full flex flex-col items-center justify-center p-6 text-center ${
+          isDarkMode ? 'bg-[#0E0F12] text-[#A1A1AA]' : 'bg-zinc-50 text-zinc-600'
+        }`}
+      >
         <RefreshCw className="w-8 h-8 mb-3 text-[#06B6D4] animate-spin" />
-        <p className="text-xs font-mono text-white font-semibold">
+        <p className={`text-xs font-mono font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
           Executing in Sandbox &amp; Recording Runtime Events...
         </p>
-        <p className="text-[11px] text-[#71717A] mt-1 font-mono">
+        <p className={`text-[11px] mt-1 font-mono ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
           {activeFileName ? `Tracing ${activeFileName}` : 'Introspecting frames, call stacks, and memory mutations'}
         </p>
       </div>
@@ -597,9 +623,13 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   // Empty state before trace execution
   if (!traceSession) {
     return (
-      <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA]">
+      <div
+        className={`h-full flex flex-col items-center justify-center p-6 text-center ${
+          isDarkMode ? 'bg-[#0E0F12] text-[#A1A1AA]' : 'bg-zinc-50 text-zinc-600'
+        }`}
+      >
         <Database className="w-12 h-12 mb-3 text-[#06B6D4]/40" />
-        <h3 className="text-sm font-semibold text-white mb-1">
+        <h3 className={`text-sm font-semibold mb-1 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
           Live Code Execution Visualizer
         </h3>
         {activeFileName && (
@@ -607,7 +637,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             {activeFileName}
           </div>
         )}
-        <p className="text-xs max-w-md text-[#71717A] leading-relaxed mb-5 font-mono">
+        <p className={`text-xs max-w-md leading-relaxed mb-5 font-mono ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
           Run your {matrixInfo?.name || 'Python'} program with runtime event tracing to inspect variables, call stacks, memory mutations, and data structures step by step.
         </p>
         <button
@@ -624,17 +654,25 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
   // Empty-events trace state (e.g., blank or comment-only file)
   if (traceSession.events.length === 0) {
     return (
-      <div className="h-full flex flex-col items-center justify-center p-6 text-center bg-[#0E0F12] text-[#A1A1AA]">
-        <Database className="w-10 h-10 mb-3 text-[#71717A]" />
-        <h3 className="text-sm font-semibold text-white mb-1">
+      <div
+        className={`h-full flex flex-col items-center justify-center p-6 text-center ${
+          isDarkMode ? 'bg-[#0E0F12] text-[#A1A1AA]' : 'bg-zinc-50 text-zinc-600'
+        }`}
+      >
+        <Database className={`w-10 h-10 mb-3 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-400'}`} />
+        <h3 className={`text-sm font-semibold mb-1 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
           No Executable Trace Steps{activeFileName ? ` in ${activeFileName}` : ''}
         </h3>
-        <p className="text-xs max-w-md text-[#71717A] leading-relaxed mb-4 font-mono">
+        <p className={`text-xs max-w-md leading-relaxed mb-4 font-mono ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
           Add executable statements in {activeFileName || 'this file'} and run Re-trace to inspect runtime steps.
         </p>
         <button
           onClick={onRunTrace}
-          className="inline-flex items-center space-x-2 px-3.5 py-1.5 bg-[#1C1D22] hover:bg-[#272930] text-[#E6EDF3] border border-[#2D303A] font-semibold font-mono text-xs rounded-md transition"
+          className={`inline-flex items-center space-x-2 px-3.5 py-1.5 border font-semibold font-mono text-xs rounded-md transition ${
+            isDarkMode
+              ? 'bg-[#1C1D22] hover:bg-[#272930] text-[#E6EDF3] border-[#2D303A]'
+              : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
+          }`}
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Re-trace</span>
@@ -643,10 +681,74 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
     );
   }
 
+  const selectedElementCard = selectedElement ? (
+    <div
+      className={`rounded-lg border border-[#06B6D4]/40 p-3 text-xs font-mono shadow-md animate-in fade-in duration-100 flex flex-col space-y-2 ${
+        isDarkMode ? 'bg-[#12141A]' : 'bg-white'
+      }`}
+    >
+      <div
+        className={`flex items-center justify-between border-b pb-1.5 ${
+          isDarkMode ? 'border-[#1E2028]' : 'border-zinc-200'
+        }`}
+      >
+        <div className="flex items-center space-x-2">
+          <span className="px-1.5 py-0.5 rounded bg-[#06B6D4] text-black text-[10px] font-bold">
+            {selectedElement.category}
+          </span>
+          <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
+            {selectedElement.label}
+          </span>
+          {selectedElement.path && (
+            <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
+              ({selectedElement.path})
+            </span>
+          )}
+        </div>
+        <button
+          onClick={() => setSelectedElement(null)}
+          className={`p-1 ${isDarkMode ? 'text-[#71717A] hover:text-white' : 'text-zinc-500 hover:text-zinc-900'}`}
+          title="Close inspection"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+        {Object.entries(selectedElement.details).map(([k, v]) => (
+          <div
+            key={k}
+            className={`p-1.5 rounded border min-w-0 overflow-hidden ${
+              isDarkMode ? 'bg-[#181A22] border-[#242632]' : 'bg-zinc-50 border-zinc-200'
+            }`}
+          >
+            <span className={`block text-[10px] truncate ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
+              {k}
+            </span>
+            <span
+              className={`font-semibold block break-all whitespace-pre-wrap max-h-24 overflow-y-auto ${
+                isDarkMode ? 'text-white' : 'text-zinc-900'
+              }`}
+            >
+              {String(v)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div className="h-full flex flex-col bg-[#0E0F12] text-[#E6EDF3] overflow-hidden select-text">
+    <div
+      className={`h-full flex flex-col overflow-hidden select-text ${
+        isDarkMode ? 'bg-[#0E0F12] text-[#E6EDF3]' : 'bg-zinc-50 text-zinc-900'
+      }`}
+    >
       {/* 1. Header Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 bg-[#121318] border-b border-[#1F2024] text-xs shrink-0">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 border-b text-xs shrink-0 ${
+          isDarkMode ? 'bg-[#121318] border-[#1F2024]' : 'bg-white border-zinc-200'
+        }`}
+      >
         {/* Left: Status & Re-trace */}
         <div className="flex items-center space-x-1.5 min-w-0">
           <span className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#06B6D4]/10 text-[#06B6D4] font-mono text-[10px] font-bold border border-[#06B6D4]/30 whitespace-nowrap shrink-0">
@@ -654,20 +756,34 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             <span>Trace Active</span>
           </span>
           {activeFileName && (
-            <span className="px-1.5 py-0.5 rounded bg-[#181920] border border-[#252730] text-[10px] font-mono text-[#A1A1AA] truncate max-w-[140px]">
+            <span
+              className={`px-1.5 py-0.5 rounded border text-[10px] font-mono truncate max-w-[140px] ${
+                isDarkMode
+                  ? 'bg-[#181920] border-[#252730] text-[#A1A1AA]'
+                  : 'bg-zinc-100 border-zinc-200 text-zinc-700'
+              }`}
+            >
               {activeFileName}
             </span>
           )}
           <button
             onClick={onRunTrace}
             disabled={isLoading}
-            className="flex items-center space-x-1 px-2 py-0.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-[11px] disabled:opacity-40 transition whitespace-nowrap shrink-0"
+            className={`flex items-center space-x-1 px-2 py-0.5 rounded border font-mono text-[11px] disabled:opacity-40 transition whitespace-nowrap shrink-0 ${
+              isDarkMode
+                ? 'bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border-[#2B2D38]'
+                : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
+            }`}
             title="Re-run and trace execution"
           >
             <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
             <span className="hidden xl:inline">Re-trace</span>
           </button>
-          <span className="text-[#A1A1AA] text-xs font-mono hidden 2xl:inline truncate">
+          <span
+            className={`text-xs font-mono hidden 2xl:inline truncate ${
+              isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+            }`}
+          >
             {traceSession?.metadata?.adapterName || 'Runtime Tracer'}
           </span>
           {traceSession?.metadata?.truncated && (
@@ -678,13 +794,21 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         </div>
 
         {/* Center: Primary View Tabs */}
-        <div className="flex items-center space-x-1 bg-[#181920] p-0.5 rounded border border-[#2B2D38] text-[11px] font-mono overflow-x-auto max-w-full">
+        <div
+          className={`flex items-center space-x-1 p-0.5 rounded border text-[11px] font-mono overflow-x-auto max-w-full ${
+            isDarkMode ? 'bg-[#181920] border-[#2B2D38]' : 'bg-zinc-100 border-zinc-200'
+          }`}
+        >
           <button
             onClick={() => setActiveTab('canvas')}
             className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'canvas'
-                ? 'bg-[#22242D] text-white font-semibold'
-                : 'text-[#71717A] hover:text-[#E4E4E7]'
+                ? isDarkMode
+                  ? 'bg-[#22242D] text-white font-semibold'
+                  : 'bg-white text-zinc-900 font-semibold shadow-sm'
+                : isDarkMode
+                ? 'text-[#71717A] hover:text-[#E4E4E7]'
+                : 'text-zinc-500 hover:text-zinc-900'
             }`}
           >
             Visual Canvas ({snapshot.structureVisualizations?.length ?? 0})
@@ -693,8 +817,12 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             onClick={() => setActiveTab('state')}
             className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'state'
-                ? 'bg-[#22242D] text-white font-semibold'
-                : 'text-[#71717A] hover:text-[#E4E4E7]'
+                ? isDarkMode
+                  ? 'bg-[#22242D] text-white font-semibold'
+                  : 'bg-white text-zinc-900 font-semibold shadow-sm'
+                : isDarkMode
+                ? 'text-[#71717A] hover:text-[#E4E4E7]'
+                : 'text-zinc-500 hover:text-zinc-900'
             }`}
           >
             Variables ({Object.keys(snapshot.variables || {}).length})
@@ -703,8 +831,12 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             onClick={() => setActiveTab('callstack')}
             className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'callstack'
-                ? 'bg-[#22242D] text-white font-semibold'
-                : 'text-[#71717A] hover:text-[#E4E4E7]'
+                ? isDarkMode
+                  ? 'bg-[#22242D] text-white font-semibold'
+                  : 'bg-white text-zinc-900 font-semibold shadow-sm'
+                : isDarkMode
+                ? 'text-[#71717A] hover:text-[#E4E4E7]'
+                : 'text-zinc-500 hover:text-zinc-900'
             }`}
           >
             Call Stack ({snapshot.callStack?.length ?? 0})
@@ -713,8 +845,12 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             onClick={() => setActiveTab('output')}
             className={`px-2 py-1 rounded transition whitespace-nowrap shrink-0 ${
               activeTab === 'output'
-                ? 'bg-[#22242D] text-white font-semibold'
-                : 'text-[#71717A] hover:text-[#E4E4E7]'
+                ? isDarkMode
+                  ? 'bg-[#22242D] text-white font-semibold'
+                  : 'bg-white text-zinc-900 font-semibold shadow-sm'
+                : isDarkMode
+                ? 'text-[#71717A] hover:text-[#E4E4E7]'
+                : 'text-zinc-500 hover:text-zinc-900'
             }`}
           >
             Output
@@ -724,25 +860,37 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         {/* Right: Zoom & Prediction Mode Toggle */}
         <div className="flex items-center space-x-1.5 shrink-0">
           {/* Zoom controls */}
-          <div className="hidden md:flex items-center space-x-1 bg-[#181920] p-0.5 rounded border border-[#2B2D38] text-[10px] font-mono">
+          <div
+            className={`hidden md:flex items-center space-x-1 p-0.5 rounded border text-[10px] font-mono ${
+              isDarkMode ? 'bg-[#181920] border-[#2B2D38]' : 'bg-zinc-100 border-zinc-200'
+            }`}
+          >
             <button
               onClick={handleZoomOut}
-              className="p-1 hover:text-white text-[#71717A] transition"
+              className={`p-1 transition ${
+                isDarkMode ? 'hover:text-white text-[#71717A]' : 'hover:text-zinc-900 text-zinc-500'
+              }`}
               title="Zoom Out (-)"
             >
               <ZoomOut className="w-3 h-3" />
             </button>
-            <span className="px-1 text-[#A1A1AA]">{Math.round(zoomLevel * 100)}%</span>
+            <span className={`px-1 ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-700'}`}>
+              {Math.round(zoomLevel * 100)}%
+            </span>
             <button
               onClick={handleZoomIn}
-              className="p-1 hover:text-white text-[#71717A] transition"
+              className={`p-1 transition ${
+                isDarkMode ? 'hover:text-white text-[#71717A]' : 'hover:text-zinc-900 text-zinc-500'
+              }`}
               title="Zoom In (+)"
             >
               <ZoomIn className="w-3 h-3" />
             </button>
             <button
               onClick={handleZoomReset}
-              className="p-1 hover:text-white text-[#71717A] transition"
+              className={`p-1 transition ${
+                isDarkMode ? 'hover:text-white text-[#71717A]' : 'hover:text-zinc-900 text-zinc-500'
+              }`}
               title="Reset Zoom (100%)"
             >
               <RotateCcw className="w-2.5 h-2.5" />
@@ -761,7 +909,9 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
             className={`flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono border transition whitespace-nowrap shrink-0 ${
               isPredictionMode
                 ? 'bg-[#06B6D4]/15 border-[#06B6D4] text-[#06B6D4] font-bold'
-                : 'bg-[#181920] border-[#2B2D38] text-[#71717A] hover:text-[#E4E4E7]'
+                : isDarkMode
+                ? 'bg-[#181920] border-[#2B2D38] text-[#71717A] hover:text-[#E4E4E7]'
+                : 'bg-white border-zinc-300 text-zinc-600 hover:text-zinc-900'
             }`}
             title="Toggle interactive prediction challenges before stepping forward"
           >
@@ -772,27 +922,35 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
       </div>
 
       {/* 2. Execution Explanation Banner */}
-      <div className="px-3 py-2 bg-[#101116] border-b border-[#1E2028] flex flex-wrap items-start justify-between gap-1.5 text-xs font-mono shrink-0">
+      <div
+        className={`px-3 py-2 border-b flex flex-wrap items-start justify-between gap-1.5 text-xs font-mono shrink-0 ${
+          isDarkMode ? 'bg-[#101116] border-[#1E2028]' : 'bg-zinc-100/70 border-zinc-200'
+        }`}
+      >
         <div className="flex items-start space-x-2 min-w-0 flex-1">
           <span className="px-2 py-0.5 rounded bg-[#FF9100]/15 text-[#FF9100] border border-[#FF9100]/30 font-bold text-[10px] uppercase flex-shrink-0 whitespace-nowrap mt-0.5">
             {snapshot.explanation?.category || 'Execution'}
           </span>
           <div className="min-w-0 flex-1 whitespace-normal break-words leading-relaxed">
-            <span className="text-white font-semibold mr-2">
+            <span className={`font-semibold mr-2 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
               {snapshot.explanation?.headline}
             </span>
-            <span className="text-[#A1A1AA] text-[11px]">
+            <span className={`text-[11px] ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
               {snapshot.explanation?.detail}
             </span>
           </div>
         </div>
         <div className="flex items-center space-x-2 flex-shrink-0">
           {snapshot.explanation?.observedOperation && (
-            <span className="px-2 py-0.5 rounded bg-[#181920] border border-[#262832] text-[#06B6D4] text-[10px] font-mono max-w-[220px] truncate">
+            <span
+              className={`px-2 py-0.5 rounded border text-[#06B6D4] text-[10px] font-mono max-w-[220px] truncate ${
+                isDarkMode ? 'bg-[#181920] border-[#262832]' : 'bg-white border-zinc-200'
+              }`}
+            >
               {snapshot.explanation.observedOperation}
             </span>
           )}
-          <span className="text-[#71717A] text-[11px] whitespace-nowrap">
+          <span className={`text-[11px] whitespace-nowrap ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
             Line {snapshot.currentLine}
           </span>
         </div>
@@ -803,7 +961,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         <div className="px-4 py-2.5 bg-[#06B6D4]/10 border-b border-[#06B6D4]/30 flex flex-wrap items-center justify-between gap-2 text-xs font-mono animate-in fade-in duration-150">
           <div className="flex items-center space-x-2">
             <HelpCircle className="w-4 h-4 text-[#06B6D4] flex-shrink-0" />
-            <span className="text-white font-semibold">
+            <span className={`font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
               Challenge: What will variable <strong className="text-[#06B6D4]">{targetPredictionVar}</strong> become on next step?
             </span>
           </div>
@@ -812,18 +970,29 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
               <button
                 key={cIdx}
                 onClick={() => {
+                  setPredictionRevealed(false);
                   setPredictionAnswered(true);
-                  const isCorrect = choice === (typeof nextVal === 'object' ? JSON.stringify(nextVal) : String(nextVal));
+                  const isCorrect = choice === formattedNextVal;
                   setIsPredictionCorrect(isCorrect);
                 }}
-                className="px-2.5 py-1 rounded bg-[#181920] hover:bg-[#252834] text-white border border-[#2B2D38] hover:border-[#06B6D4] text-xs font-mono transition"
+                className={`px-2.5 py-1 rounded border hover:border-[#06B6D4] text-xs font-mono transition ${
+                  isDarkMode
+                    ? 'bg-[#181920] hover:bg-[#252834] text-white border-[#2B2D38]'
+                    : 'bg-white hover:bg-cyan-50 text-zinc-900 border-zinc-300'
+                }`}
               >
                 {choice}
               </button>
             ))}
             <button
-              onClick={() => setPredictionAnswered(true)}
-              className="text-[#71717A] hover:text-white text-[11px] underline pl-1"
+              onClick={() => {
+                setPredictionAnswered(true);
+                setPredictionRevealed(true);
+                setIsPredictionCorrect(false);
+              }}
+              className={`text-[11px] underline pl-1 ${
+                isDarkMode ? 'text-[#71717A] hover:text-white' : 'text-zinc-500 hover:text-zinc-900'
+              }`}
             >
               Reveal
             </button>
@@ -833,14 +1002,35 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
 
       {/* Feedback when prediction answered */}
       {isPredictionMode && predictionAnswered && isPredictionCorrect !== null && (
-        <div className={`px-4 py-1.5 border-b text-xs font-mono flex items-center justify-between ${
-          isPredictionCorrect ? 'bg-emerald-950/40 border-emerald-800/40 text-emerald-400' : 'bg-amber-950/40 border-amber-800/40 text-amber-300'
-        }`}>
+        <div
+          className={`px-4 py-1.5 border-b text-xs font-mono flex items-center justify-between ${
+            isPredictionCorrect
+              ? isDarkMode
+                ? 'bg-emerald-950/40 border-emerald-800/40 text-emerald-400'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              : isDarkMode
+              ? 'bg-amber-950/40 border-amber-800/40 text-amber-300'
+              : 'bg-amber-50 border-amber-200 text-amber-800'
+          }`}
+        >
           <div className="flex items-center space-x-2">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{isPredictionCorrect ? 'Correct prediction! Variable updated as observed.' : 'Good attempt! Observe the actual value on next step.'}</span>
+            <span>
+              {isPredictionCorrect
+                ? `Correct prediction! ${targetPredictionVar} becomes ${formattedNextVal} on the next step.`
+                : predictionRevealed
+                ? `Revealed: ${targetPredictionVar} becomes ${formattedNextVal} on the next step.`
+                : `Not quite! Actual value for ${targetPredictionVar} on the next step is ${formattedNextVal}.`}
+            </span>
           </div>
-          <button onClick={() => setPredictionAnswered(false)} className="text-[10px] opacity-70 hover:opacity-100">
+          <button
+            onClick={() => {
+              setPredictionAnswered(false);
+              setPredictionRevealed(false);
+              setIsPredictionCorrect(null);
+            }}
+            className="text-[10px] opacity-70 hover:opacity-100"
+          >
             Dismiss
           </button>
         </div>
@@ -850,8 +1040,18 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left: Code with Active Line Highlighting (when in full visualize mode) */}
         {showSourcePane && (
-          <div className="w-1/2 min-w-0 min-h-0 border-r border-[#1F2024] bg-[#0A0B0E] flex flex-col overflow-hidden">
-            <div className="px-3 py-1.5 bg-[#121318] border-b border-[#1F2024] text-[11px] font-mono text-[#71717A] flex items-center justify-between">
+          <div
+            className={`w-1/2 min-w-0 min-h-0 border-r flex flex-col overflow-hidden ${
+              isDarkMode ? 'border-[#1F2024] bg-[#0A0B0E]' : 'border-zinc-200 bg-white'
+            }`}
+          >
+            <div
+              className={`px-3 py-1.5 border-b text-[11px] font-mono flex items-center justify-between ${
+                isDarkMode
+                  ? 'bg-[#121318] border-[#1F2024] text-[#71717A]'
+                  : 'bg-zinc-100 border-zinc-200 text-zinc-600'
+              }`}
+            >
               <span>{snapshot.currentFile}</span>
               <span className="text-[#06B6D4] font-semibold">Line {snapshot.currentLine}</span>
             </div>
@@ -864,11 +1064,19 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
                     key={lineNum}
                     className={`flex items-center px-2 py-0.5 rounded transition-colors ${
                       isCurrentLine
-                        ? 'bg-[#06B6D4]/15 border-l-4 border-[#06B6D4] text-white font-semibold'
-                        : 'text-[#A1A1AA] hover:bg-[#15161C]/50'
+                        ? isDarkMode
+                          ? 'bg-[#06B6D4]/15 border-l-4 border-[#06B6D4] text-white font-semibold'
+                          : 'bg-cyan-50 border-l-4 border-[#06B6D4] text-zinc-900 font-semibold'
+                        : isDarkMode
+                        ? 'text-[#A1A1AA] hover:bg-[#15161C]/50'
+                        : 'text-zinc-600 hover:bg-zinc-100'
                     }`}
                   >
-                    <span className="w-8 text-right pr-3 select-none text-[#52525B] font-mono text-[10px]">
+                    <span
+                      className={`w-8 text-right pr-3 select-none font-mono text-[10px] ${
+                        isDarkMode ? 'text-[#52525B]' : 'text-zinc-400'
+                      }`}
+                    >
                       {lineNum}
                     </span>
                     <pre className="font-mono text-xs overflow-x-auto">{line || ' '}</pre>
@@ -883,11 +1091,17 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         <div className={`${showSourcePane ? 'w-1/2' : 'w-full'} min-w-0 min-h-0 flex flex-col overflow-hidden`}>
           {/* Active Exception Banner */}
           {snapshot.activeException && (
-            <div className="m-3 p-3 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs font-mono text-[#EF4444] flex items-start space-x-2 shadow-sm">
+            <div
+              className={`m-3 p-3 rounded-lg border text-xs font-mono text-[#EF4444] flex items-start space-x-2 shadow-sm ${
+                isDarkMode ? 'bg-[#EF4444]/10 border-[#EF4444]/30' : 'bg-red-50 border-red-200'
+              }`}
+            >
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold">Exception: {snapshot.activeException.type}</span>
-                <p className="mt-0.5 text-[#FCA5A5]">{snapshot.activeException.message}</p>
+                <p className={`mt-0.5 ${isDarkMode ? 'text-[#FCA5A5]' : 'text-red-700'}`}>
+                  {snapshot.activeException.message}
+                </p>
               </div>
             </div>
           )}
@@ -896,7 +1110,11 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
           {activeTab === 'canvas' && (
             <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-3 space-y-2.5">
               {/* Canvas Viewport with Zoom Scaling */}
-              <div className="flex-1 min-h-0 overflow-auto rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3.5 transition-transform">
+              <div
+                className={`flex-1 min-h-0 overflow-auto rounded-lg border p-3.5 transition-transform ${
+                  isDarkMode ? 'border-[#1E2028] bg-[#0A0B0E]' : 'border-zinc-200 bg-zinc-100/50'
+                }`}
+              >
                 <div 
                   className="transition-transform duration-150 origin-top-left"
                   style={{ transform: `scale(${zoomLevel})` }}
@@ -904,60 +1122,41 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
                   <StructureRenderer
                     structures={snapshot.structureVisualizations}
                     changedVariables={snapshot.changedVariables}
-                    selectedElementId={selectedElement?.label}
+                    selectedElementId={selectedElement?.id ?? selectedElement?.label ?? null}
                     onSelectElement={(elem) => setSelectedElement(elem)}
+                    isDarkMode={isDarkMode}
                   />
                 </div>
               </div>
 
               {/* Selected Element Details Card */}
-              {selectedElement && (
-                <div className="rounded-lg border border-[#06B6D4]/40 bg-[#12141A] p-3 text-xs font-mono shadow-md animate-in fade-in duration-100 flex flex-col space-y-2">
-                  <div className="flex items-center justify-between border-b border-[#1E2028] pb-1.5">
-                    <div className="flex items-center space-x-2">
-                      <span className="px-1.5 py-0.5 rounded bg-[#06B6D4] text-black text-[10px] font-bold">
-                        {selectedElement.category}
-                      </span>
-                      <span className="text-white font-bold">{selectedElement.label}</span>
-                      {selectedElement.path && (
-                        <span className="text-[#71717A] text-[10px]">({selectedElement.path})</span>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => setSelectedElement(null)}
-                      className="p-1 text-[#71717A] hover:text-white"
-                      title="Close inspection"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                    {Object.entries(selectedElement.details).map(([k, v]) => (
-                      <div key={k} className="p-1.5 rounded bg-[#181A22] border border-[#242632] min-w-0 overflow-hidden">
-                        <span className="text-[#71717A] block text-[10px] truncate">{k}</span>
-                        <span className="text-white font-semibold block break-all whitespace-pre-wrap max-h-24 overflow-y-auto">
-                          {String(v)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {selectedElementCard}
             </div>
           )}
 
           {/* TAB 2: VARIABLES & SCOPE */}
           {activeTab === 'state' && (
             <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
-              <div className="text-[11px] font-mono text-[#71717A] uppercase tracking-wider font-bold flex items-center space-x-1.5">
+              <div
+                className={`text-[11px] font-mono uppercase tracking-wider font-bold flex items-center space-x-1.5 ${
+                  isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+                }`}
+              >
                 <Variable className="w-3.5 h-3.5 text-[#06B6D4]" />
                 <span>Active Scope Variables ({Object.keys(snapshot.variables || {}).length})</span>
               </div>
               <VariableInspector
                 variables={snapshot.variables}
                 changedVariables={snapshot.changedVariables}
+                selectedVarName={
+                  selectedElement?.category === 'Variable'
+                    ? (selectedElement.id ?? selectedElement.label)
+                    : null
+                }
+                isDarkMode={isDarkMode}
                 onSelectVariable={(name, record) => {
                   setSelectedElement({
+                    id: name,
                     category: 'Variable',
                     label: name,
                     value: record.value,
@@ -970,30 +1169,47 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
                   });
                 }}
               />
+              {selectedElementCard}
             </div>
           )}
 
           {/* TAB 3: CALL STACK */}
           {activeTab === 'callstack' && (
             <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
-              <div className="text-[11px] font-mono text-[#71717A] uppercase tracking-wider font-bold flex items-center space-x-1.5">
+              <div
+                className={`text-[11px] font-mono uppercase tracking-wider font-bold flex items-center space-x-1.5 ${
+                  isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+                }`}
+              >
                 <Layers className="w-3.5 h-3.5 text-[#FF9100]" />
                 <span>Call Stack Frames ({snapshot.callStack?.length ?? 0})</span>
               </div>
-              <CallStackInspector callStack={snapshot.callStack} />
+              <CallStackInspector callStack={snapshot.callStack} isDarkMode={isDarkMode} />
             </div>
           )}
 
           {/* TAB 4: TERMINAL OUTPUT */}
           {activeTab === 'output' && (
             <div className="flex-1 flex flex-col p-3.5 font-mono text-xs overflow-hidden">
-              <div className="text-[11px] text-[#71717A] uppercase tracking-wider mb-2 font-bold flex items-center space-x-1.5">
+              <div
+                className={`text-[11px] uppercase tracking-wider mb-2 font-bold flex items-center space-x-1.5 ${
+                  isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+                }`}
+              >
                 <Terminal className="w-3.5 h-3.5 text-[#10B981]" />
                 <span>Execution Output Stream</span>
               </div>
-              <div className="flex-1 p-3 rounded-lg bg-[#07080A] border border-[#1F2024] font-mono text-xs overflow-auto text-[#E4E4E7] whitespace-pre-wrap">
+              <div
+                className={`flex-1 p-3 rounded-lg border font-mono text-xs overflow-auto whitespace-pre-wrap ${
+                  isDarkMode
+                    ? 'bg-[#07080A] border-[#1F2024] text-[#E4E4E7]'
+                    : 'bg-white border-zinc-200 text-zinc-900'
+                }`}
+              >
                 {snapshot.outputHistory || traceSession?.stdout || (
-                  <span className="text-[#52525B]">No terminal output recorded yet.</span>
+                  <span className={isDarkMode ? 'text-[#52525B]' : 'text-zinc-400'}>
+                    No terminal output recorded yet.
+                  </span>
                 )}
               </div>
             </div>
@@ -1009,6 +1225,8 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
         onStepChange={(step) => setCurrentStepIndex(step)}
         isPlaying={isPlaying}
         onPlayingChange={(next) => setIsPlaying(next)}
+        blockForward={isPredictionChallengeActive}
+        isDarkMode={isDarkMode}
       />
     </div>
   );

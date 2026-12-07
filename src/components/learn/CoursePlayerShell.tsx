@@ -190,6 +190,9 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
     });
   };
 
+  const themeTokens = useMemo(() => getCourseThemeTokens(course), [course]);
+  const themeStyle = useMemo(() => getCourseThemeStyle(course), [course]);
+
   if (!activeItem || !activeInfo) {
     return null;
   }
@@ -203,9 +206,6 @@ export const CoursePlayerShell: React.FC<CoursePlayerShellProps> = ({
         resumeLessonId: allItems[0]?.id ?? '',
         currentModuleTitle: course.modules[0]?.title ?? '',
       };
-
-  const themeTokens = useMemo(() => getCourseThemeTokens(course), [course]);
-  const themeStyle = useMemo(() => getCourseThemeStyle(course), [course]);
 
   const hasPrev = activeInfo.flatIndex > 0;
   const hasNext = activeInfo.flatIndex < allItems.length - 1;

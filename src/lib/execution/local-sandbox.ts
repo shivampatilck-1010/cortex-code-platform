@@ -133,6 +133,9 @@ export async function executeInLocalSandbox(req: ExecutionRequest): Promise<Exec
 
     // Step 2: Execution Phase
     const entryRelPath = mainFile ? mainFile.path.replace(/^\/+/, '') : langConfig.defaultFileName;
+    const extraArgs = Array.isArray(req.args)
+      ? req.args.filter((a): a is string => typeof a === 'string')
+      : [];
     let runExe = '';
     let runArgs: string[] = [];
 
@@ -154,13 +157,13 @@ export async function executeInLocalSandbox(req: ExecutionRequest): Promise<Exec
         fs.writeFileSync(siteCustomizePath, securityHook, 'utf-8');
       }
       runExe = 'python';
-      runArgs = ['-X', 'utf8', entryRelPath];
+      runArgs = ['-X', 'utf8', entryRelPath, ...extraArgs];
     } else if (langConfig.id === 'javascript' || langConfig.id === 'typescript') {
       runExe = 'node';
-      runArgs = [entryRelPath];
+      runArgs = [entryRelPath, ...extraArgs];
     } else if (langConfig.id === 'c' || langConfig.id === 'cpp') {
       runExe = path.join(tmpDir, process.platform === 'win32' ? 'main.exe' : 'main');
-      runArgs = [];
+      runArgs = [...extraArgs];
     } else if (langConfig.id === 'sql') {
       const sqlContent = mainFile?.content || '';
       cleanup(tmpDir);
@@ -264,14 +267,15 @@ export async function executeInLocalSandbox(req: ExecutionRequest): Promise<Exec
     } else {
       cleanup(tmpDir);
       return {
-        status: 'success',
-        exitCode: 0,
-        stdout: `[Cortex Sandbox - ${langConfig.name} Runtime]: Executed successfully.`,
-        stderr: '',
-        executionTimeMs: 30,
-        memoryUsageMb: 16,
+        status: 'runtime_error',
+        exitCode: 1,
+        stdout: '',
+        stderr: `Local runtime not installed for ${langConfig.name} (${langConfig.id}).`,
+        executionTimeMs: Date.now() - startTime,
+        memoryUsageMb: 0,
         timestamp: new Date().toISOString(),
         provider: 'local_worker',
+        stdin: req.stdin || '',
       };
     }
 
@@ -340,9 +344,8 @@ function runProcess(
     let isClosed = false;
 
     // Build isolated environment: ONLY allowlisted variables
-    const safeEnv: NodeJS.ProcessEnv = {
-      NODE_ENV: (process.env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
-      GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+    const safeEnv: Record<string, string | undefined> = {
+      NODE_ENV: process.env.NODE_ENV || 'development',
     };
     for (const key of ALLOWED_ENV_VARS) {
       if (process.env[key] !== undefined) {
@@ -359,7 +362,7 @@ function runProcess(
     const proc = spawn(cmd, args, {
       cwd,
       shell: false,
-      env: safeEnv,
+      env: safeEnv as unknown as NodeJS.ProcessEnv,
       detached: !isWindows, // Allow process grouping on POSIX
     });
 
@@ -497,15 +500,21 @@ function runSqlSandboxInChildProcess(
       '});',
     ].join('\n');
 
-    const childEnv = { ...process.env };
-    delete childEnv.NODE_OPTIONS;
+    const childEnv: Record<string, string | undefined> = {
+      NODE_ENV: (process.env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
+    };
+    for (const key of ALLOWED_ENV_VARS) {
+      if (process.env[key] !== undefined) {
+        childEnv[key] = process.env[key];
+      }
+    }
 
     const isWindows = process.platform === 'win32';
     const proc = spawn(process.execPath, ['--no-warnings', '-e', inlineRunner], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
       detached: !isWindows,
-      env: childEnv,
+      env: childEnv as NodeJS.ProcessEnv,
     });
 
     let stdout = '';

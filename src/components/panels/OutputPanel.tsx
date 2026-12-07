@@ -43,16 +43,15 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
 }) => {
   const effectiveStdin = stdin !== undefined ? stdin : customStdin;
   const handleStdinChange = onStdinChange || onChangeCustomStdin;
-  const displayedStdin =
-    result?.stdin && result.stdin.trim()
-      ? result.stdin
-      : effectiveStdin && effectiveStdin.trim()
-        ? effectiveStdin
-        : '';
+  const displayedStdin = result?.stdin && result.stdin.trim() ? result.stdin : '';
 
   const isSuccess = result?.status === 'success';
   const hasErrors =
-    result?.status === 'compilation_error' || result?.status === 'runtime_error';
+    result?.status === 'compilation_error' ||
+    result?.status === 'runtime_error' ||
+    result?.status === 'timeout' ||
+    result?.status === 'memory_limit_exceeded' ||
+    result?.status === 'system_error';
 
   return (
     <div
@@ -77,7 +76,13 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
                   <span>
                     {result.status === 'compilation_error'
                       ? 'Compilation Failed'
-                      : 'Runtime Error'}
+                      : result.status === 'timeout'
+                        ? 'Timed Out'
+                        : result.status === 'memory_limit_exceeded'
+                          ? 'Memory Limit Exceeded'
+                          : result.status === 'system_error'
+                            ? 'System Error'
+                            : 'Runtime Error'}
                   </span>
                 </span>
               )}

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 export interface SelectedElementInfo {
+  id?: string;
   category: string;
   label: string;
   value?: any;
@@ -35,6 +36,7 @@ interface StructureRendererProps {
   changedVariables?: string[];
   selectedElementId?: string | null;
   onSelectElement?: (element: SelectedElementInfo | null) => void;
+  isDarkMode?: boolean;
 }
 
 export const StructureRenderer: React.FC<StructureRendererProps> = ({
@@ -42,6 +44,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
   changedVariables = [],
   selectedElementId = null,
   onSelectElement,
+  isDarkMode = true,
 }) => {
   const [expandedObjects, setExpandedObjects] = useState<Record<string, boolean>>({});
 
@@ -51,10 +54,12 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
   if (!structures || structures.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-10 text-center text-[#71717A]">
+      <div className={`flex flex-col items-center justify-center py-10 text-center ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
         <Database className="w-9 h-9 mb-2.5 opacity-30 text-[#06B6D4]" />
-        <p className="text-xs font-mono font-semibold text-[#A1A1AA]">No Specialized Data Structures Detected</p>
-        <p className="text-[11px] text-[#52525B] mt-1 max-w-sm">
+        <p className={`text-xs font-mono font-semibold ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-700'}`}>
+          No Specialized Data Structures Detected
+        </p>
+        <p className={`text-[11px] mt-1 max-w-sm ${isDarkMode ? 'text-[#52525B]' : 'text-zinc-500'}`}>
           Binary trees, arrays, stacks, queues, graphs, and linked nodes are recognized and visualized automatically during runtime execution.
         </p>
       </div>
@@ -69,10 +74,16 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
         return (
           <div
             key={`${struct.category}_${sIdx}`}
-            className="rounded-lg border border-[#22242D] bg-[#121318] p-4 shadow-sm transition-colors"
+            className={`rounded-lg border p-4 shadow-sm transition-colors ${
+              isDarkMode ? 'border-[#22242D] bg-[#121318]' : 'border-zinc-200 bg-white'
+            }`}
           >
             {/* Structure Card Header */}
-            <div className="flex items-center justify-between pb-2.5 mb-3.5 border-b border-[#1E2028]">
+            <div
+              className={`flex items-center justify-between pb-2.5 mb-3.5 border-b ${
+                isDarkMode ? 'border-[#1E2028]' : 'border-zinc-200'
+              }`}
+            >
               <div className="flex items-center space-x-2">
                 <span className="p-1 rounded bg-[#06B6D4]/10 text-[#06B6D4]">
                   {struct.category === 'array' && <Database className="w-3.5 h-3.5" />}
@@ -88,7 +99,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   {struct.category === 'er_diagram' && <Table className="w-3.5 h-3.5 text-[#10B981]" />}
                   {struct.category === 'sql_join' && <Link2 className="w-3.5 h-3.5 text-[#06B6D4]" />}
                 </span>
-                <span className="text-xs font-semibold text-white tracking-wide font-mono">
+                <span className={`text-xs font-semibold tracking-wide font-mono ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
                   {struct.label}
                 </span>
                 {isChanged && (
@@ -97,7 +108,13 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   </span>
                 )}
               </div>
-              <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-[#181920] text-[#A1A1AA] border border-[#282A36]">
+              <span
+                className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${
+                  isDarkMode
+                    ? 'bg-[#181920] text-[#A1A1AA] border-[#282A36]'
+                    : 'bg-zinc-100 text-zinc-600 border-zinc-200'
+                }`}
+              >
                 {struct.category}
               </span>
             </div>
@@ -158,10 +175,29 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                 renderLinks = computedLinks;
               }
 
+              const maxDepth = renderNodes.reduce(
+                (max, n: any) => Math.max(max, Number(n.depth ?? 0)),
+                0
+              );
+              const maxY = renderNodes.reduce(
+                (max, n: any) => Math.max(max, Number(n.y ?? 0)),
+                0
+              );
+              const treeViewBoxHeight = Math.max(240, (maxDepth + 1) * 50 + 40, maxY + 25);
+
               return (
                 <div className="flex flex-col space-y-2">
-                  <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-4 min-h-[220px]">
-                    <svg className="w-full h-[220px]" viewBox="0 0 100 240" preserveAspectRatio="xMidYMid meet">
+                  <div
+                    className={`relative w-full overflow-x-auto rounded-lg border p-4 min-h-[220px] ${
+                      isDarkMode ? 'bg-[#0A0B0E] border-[#1E2028]' : 'bg-zinc-50 border-zinc-200'
+                    }`}
+                  >
+                    <svg
+                      className="w-full"
+                      style={{ height: `${Math.max(220, treeViewBoxHeight)}px` }}
+                      viewBox={`0 0 100 ${treeViewBoxHeight}`}
+                      preserveAspectRatio="xMidYMid meet"
+                    >
                       {/* Render Edge Links */}
                       {renderLinks.map((link: any, lIdx: number) => {
                         const fromNode = renderNodes.find((n: any) => n.id === link.from);
@@ -178,14 +214,14 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               y1={fromNode.y}
                               x2={toNode.x}
                               y2={toNode.y}
-                              stroke="#3B4252"
+                              stroke={isDarkMode ? '#3B4252' : '#94A3B8'}
                               strokeWidth="1.2"
                               strokeDasharray="2 1"
                             />
                             <text
                               x={midX + (link.label === 'L' ? -3 : 3)}
                               y={midY}
-                              fill="#71717A"
+                              fill={isDarkMode ? '#71717A' : '#64748B'}
                               fontSize="5"
                               fontFamily="monospace"
                               textAnchor="middle"
@@ -204,12 +240,14 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                           <g
                             key={node.id}
                             className="cursor-pointer transition-transform hover:scale-110"
+                            style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
                             onClick={() => {
                               if (onSelectElement) {
                                 onSelectElement(
                                   isSelected
                                     ? null
                                     : {
+                                        id: node.id,
                                         category: 'Binary Tree Node',
                                         label: `Node (${node.value})`,
                                         value: node.value,
@@ -230,15 +268,15 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               cx={node.x}
                               cy={node.y}
                               r="9"
-                              fill={isSelected ? '#06B6D4' : '#181920'}
-                              stroke={isSelected ? '#FFFFFF' : '#06B6D4'}
+                              fill={isSelected ? '#06B6D4' : isDarkMode ? '#181920' : '#FFFFFF'}
+                              stroke={isSelected ? (isDarkMode ? '#FFFFFF' : '#0F172A') : '#06B6D4'}
                               strokeWidth={isSelected ? '2' : '1.2'}
                               className="transition-colors"
                             />
                             <text
                               x={node.x}
                               y={node.y}
-                              fill={isSelected ? '#000000' : '#FFFFFF'}
+                              fill={isSelected ? '#000000' : isDarkMode ? '#FFFFFF' : '#0F172A'}
                               fontSize="6"
                               fontWeight="bold"
                               fontFamily="monospace"
@@ -252,7 +290,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                       })}
                     </svg>
                   </div>
-                  <span className="text-[10px] text-[#71717A] font-mono text-center block">
+                  <span className={`text-[10px] font-mono text-center block ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                     Click any node to inspect tree relations and child subtrees.
                   </span>
                 </div>
@@ -276,6 +314,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               isSelected
                                 ? null
                                 : {
+                                    id: elemKey,
                                     category: 'Array Element',
                                     label: `${struct.data.name}[${elemIdx}]`,
                                     value: elem,
@@ -291,16 +330,20 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                         }}
                         className="flex flex-col items-center cursor-pointer group"
                       >
-                        <div className="text-[10px] text-[#71717A] mb-1 font-mono font-medium group-hover:text-[#06B6D4]">
+                        <div className={`text-[10px] mb-1 font-mono font-medium group-hover:text-[#06B6D4] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                           [{elemIdx}]
                         </div>
                         <div
                           className={`min-w-[44px] px-3 py-2 rounded-lg border text-center font-mono text-xs font-semibold transition-all ${
                             isSelected
-                              ? 'bg-[#06B6D4] text-black border-white shadow-md scale-105'
+                              ? isDarkMode
+                                ? 'bg-[#06B6D4] text-black border-white shadow-md scale-105'
+                                : 'bg-[#06B6D4] text-black border-zinc-900 shadow-md scale-105'
                               : isChanged
                               ? 'bg-[#06B6D4]/15 border-[#06B6D4] text-[#06B6D4]'
-                              : 'bg-[#181920] border-[#2B2D38] text-[#E4E4E7] group-hover:border-[#06B6D4]/50'
+                              : isDarkMode
+                              ? 'bg-[#181920] border-[#2B2D38] text-[#E4E4E7] group-hover:border-[#06B6D4]/50'
+                              : 'bg-zinc-50 border-zinc-300 text-zinc-900 group-hover:border-[#06B6D4]/50'
                           }`}
                         >
                           {typeof elem === 'object' && elem !== null ? JSON.stringify(elem) : String(elem)}
@@ -319,7 +362,11 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   <ArrowRight className="w-3.5 h-3.5 rotate-90" />
                   <span>TOP OF STACK (LIFO)</span>
                 </div>
-                <div className="w-full border-x-2 border-b-2 border-[#FF9100]/40 rounded-b-lg p-2 bg-[#0A0B0E] space-y-1.5">
+                <div
+                  className={`w-full border-x-2 border-b-2 border-[#FF9100]/40 rounded-b-lg p-2 space-y-1.5 ${
+                    isDarkMode ? 'bg-[#0A0B0E]' : 'bg-zinc-50'
+                  }`}
+                >
                   {(struct.data.elements || []).slice().reverse().map((elem: any, rIdx: number) => {
                     const actualIdx = (struct.data.elements?.length ?? 0) - 1 - rIdx;
                     const isTop = rIdx === 0;
@@ -328,11 +375,15 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                         key={actualIdx}
                         className={`w-full py-1.5 px-3 rounded font-mono text-xs font-semibold flex items-center justify-between border ${
                           isTop
-                            ? 'bg-[#FF9100]/20 border-[#FF9100] text-white'
-                            : 'bg-[#15161C] border-[#262832] text-[#A1A1AA]'
+                            ? isDarkMode
+                              ? 'bg-[#FF9100]/20 border-[#FF9100] text-white'
+                              : 'bg-orange-100 border-orange-400 text-zinc-900'
+                            : isDarkMode
+                            ? 'bg-[#15161C] border-[#262832] text-[#A1A1AA]'
+                            : 'bg-white border-zinc-200 text-zinc-700'
                         }`}
                       >
-                        <span className="text-[10px] text-[#71717A]">[{actualIdx}]</span>
+                        <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>[{actualIdx}]</span>
                         <span>{typeof elem === 'object' ? JSON.stringify(elem) : String(elem)}</span>
                         {isTop && (
                           <span className="text-[9px] uppercase px-1 py-0.5 rounded bg-[#FF9100] text-black font-bold">
@@ -353,13 +404,21 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   <ArrowRight className="w-3.5 h-3.5" />
                   <span>DEQUEUE (FRONT)</span>
                 </div>
-                <div className="flex space-x-1.5 border-y-2 border-[#10B981]/40 py-2 px-3 bg-[#0A0B0E] rounded-md">
+                <div
+                  className={`flex space-x-1.5 border-y-2 border-[#10B981]/40 py-2 px-3 rounded-md ${
+                    isDarkMode ? 'bg-[#0A0B0E]' : 'bg-zinc-50'
+                  }`}
+                >
                   {struct.data.elements.map((elem: any, qIdx: number) => (
                     <div
                       key={qIdx}
-                      className="px-3 py-1.5 rounded bg-[#181920] border border-[#2B2D38] font-mono text-xs text-[#E4E4E7] text-center"
+                      className={`px-3 py-1.5 rounded border font-mono text-xs text-center ${
+                        isDarkMode
+                          ? 'bg-[#181920] border-[#2B2D38] text-[#E4E4E7]'
+                          : 'bg-white border-zinc-300 text-zinc-900'
+                      }`}
                     >
-                      <div className="text-[9px] text-[#71717A]">#{qIdx}</div>
+                      <div className={`text-[9px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>#{qIdx}</div>
                       <div>{typeof elem === 'object' ? JSON.stringify(elem) : String(elem)}</div>
                     </div>
                   ))}
@@ -373,7 +432,11 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
             {/* 5. GRAPH VISUALIZER */}
             {struct.category === 'graph' && (struct.data?.vertices || struct.data?.nodes) && (
-              <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-4 min-h-[200px]">
+              <div
+                className={`relative w-full overflow-x-auto rounded-lg border p-4 min-h-[200px] ${
+                  isDarkMode ? 'bg-[#0A0B0E] border-[#1E2028]' : 'bg-zinc-50 border-zinc-200'
+                }`}
+              >
                 <svg className="w-full h-[200px]" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
                   {/* Position vertices in a circle */}
                   {(() => {
@@ -424,7 +487,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 y1={u.y}
                                 x2={v.x}
                                 y2={v.y}
-                                stroke="#52525B"
+                                stroke={isDarkMode ? '#52525B' : '#94A3B8'}
                                 strokeWidth="1.2"
                                 markerEnd={struct.data.directed ? `url(#graph-arrow-${sIdx})` : undefined}
                               />
@@ -432,7 +495,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 <text
                                   x={(u.x + v.x) / 2}
                                   y={(u.y + v.y) / 2 - 2}
-                                  fill="#A1A1AA"
+                                  fill={isDarkMode ? '#A1A1AA' : '#475569'}
                                   fontSize="4"
                                   fontFamily="monospace"
                                   textAnchor="middle"
@@ -447,22 +510,30 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                         {/* Render Vertices */}
                         {vertCoords.map((v) => {
                           const isVisited = struct.data.visited?.includes(v.id);
+                          const vertexKey = `vertex_${v.id}`;
+                          const isSelected = selectedElementId === vertexKey;
                           return (
                             <g
                               key={v.id}
                               className="cursor-pointer transition-transform hover:scale-110"
+                              style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
                               onClick={() => {
                                 if (onSelectElement) {
-                                  onSelectElement({
-                                    category: 'Graph Vertex',
-                                    label: `Vertex ${v.label}`,
-                                    value: v.id,
-                                    details: {
-                                      'Vertex ID': v.id,
-                                      'Visited Status': isVisited ? 'Visited' : 'Unvisited',
-                                      'Connected Edges': struct.data.edges?.filter((e: any) => String(e.from) === v.id || String(e.to) === v.id).length || 0,
-                                    },
-                                  });
+                                  onSelectElement(
+                                    isSelected
+                                      ? null
+                                      : {
+                                          id: vertexKey,
+                                          category: 'Graph Vertex',
+                                          label: `Vertex ${v.label}`,
+                                          value: v.id,
+                                          details: {
+                                            'Vertex ID': v.id,
+                                            'Visited Status': isVisited ? 'Visited' : 'Unvisited',
+                                            'Connected Edges': struct.data.edges?.filter((e: any) => String(e.from) === v.id || String(e.to) === v.id).length || 0,
+                                          },
+                                        }
+                                  );
                                 }
                               }}
                             >
@@ -470,14 +541,14 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 cx={v.x}
                                 cy={v.y}
                                 r="6.5"
-                                fill={isVisited ? '#10B981' : '#181920'}
-                                stroke={isVisited ? '#34D399' : '#A855F7'}
-                                strokeWidth="1.5"
+                                fill={isSelected ? '#06B6D4' : isVisited ? '#10B981' : isDarkMode ? '#181920' : '#FFFFFF'}
+                                stroke={isSelected ? (isDarkMode ? '#FFFFFF' : '#0F172A') : isVisited ? '#34D399' : '#A855F7'}
+                                strokeWidth={isSelected ? '2' : '1.5'}
                               />
                               <text
                                 x={v.x}
                                 y={v.y}
-                                fill="#FFFFFF"
+                                fill={isSelected ? '#000000' : isVisited ? '#FFFFFF' : isDarkMode ? '#FFFFFF' : '#0F172A'}
                                 fontSize="4.5"
                                 fontWeight="bold"
                                 fontFamily="monospace"
@@ -506,14 +577,18 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   return (
                     <div
                       key={fKey}
-                      className="rounded border border-[#22242D] bg-[#15161C] p-2 flex flex-col space-y-1 min-w-0 overflow-hidden"
+                      className={`rounded border p-2 flex flex-col space-y-1 min-w-0 overflow-hidden ${
+                        isDarkMode ? 'border-[#22242D] bg-[#15161C]' : 'border-zinc-200 bg-zinc-50'
+                      }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                         <div className="flex items-center space-x-2 min-w-0">
                           {isObject && (
                             <button
                               onClick={() => toggleObjectExpand(`${struct.data.name}_${fKey}`)}
-                              className="p-0.5 text-[#71717A] hover:text-white flex-shrink-0"
+                              className={`p-0.5 flex-shrink-0 ${
+                                isDarkMode ? 'text-[#71717A] hover:text-white' : 'text-zinc-500 hover:text-zinc-900'
+                              }`}
                             >
                               {isExp ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                             </button>
@@ -521,17 +596,23 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                           <span className="text-[#06B6D4] font-semibold truncate">{fKey}:</span>
                         </div>
                         <span
-                          className="text-[#E4E4E7] font-semibold min-w-0 max-w-full break-all text-right"
+                          className={`font-semibold min-w-0 max-w-full break-all text-right ${
+                            isDarkMode ? 'text-[#E4E4E7]' : 'text-zinc-900'
+                          }`}
                           title={!isObject ? String(fVal) : undefined}
                         >
                           {!isObject ? String(fVal) : isExp ? '' : `Object (${Object.keys(fVal).length} keys)`}
                         </span>
                       </div>
                       {isObject && isExp && (
-                        <div className="pl-4 pt-1 border-l border-[#282A36] space-y-1 text-[11px] text-[#A1A1AA]">
+                        <div
+                          className={`pl-4 pt-1 border-l space-y-1 text-[11px] ${
+                            isDarkMode ? 'border-[#282A36] text-[#A1A1AA]' : 'border-zinc-300 text-zinc-600'
+                          }`}
+                        >
                           {Object.entries(fVal).map(([subK, subV]) => (
                             <div key={subK} className="flex justify-between">
-                              <span className="text-[#71717A]">{subK}:</span>
+                              <span className={isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}>{subK}:</span>
                               <span>{String(subV)}</span>
                             </div>
                           ))}
@@ -556,17 +637,31 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   <div className="inline-flex items-center space-x-2 pt-1">
                     {struct.data.nodes.map((node: any, nIdx: number) => (
                       <React.Fragment key={nIdx}>
-                        <div className="flex flex-col rounded-lg border border-[#2B2D38] bg-[#181920] font-mono text-xs overflow-hidden shadow-sm">
+                        <div
+                          className={`flex flex-col rounded-lg border font-mono text-xs overflow-hidden shadow-sm ${
+                            isDarkMode ? 'border-[#2B2D38] bg-[#181920]' : 'border-zinc-300 bg-white'
+                          }`}
+                        >
                           {node.address && (
-                            <div className="px-2 py-0.5 bg-[#111218] text-[9px] text-[#71717A] border-b border-[#2B2D38]">
+                            <div
+                              className={`px-2 py-0.5 text-[9px] border-b ${
+                                isDarkMode
+                                  ? 'bg-[#111218] text-[#71717A] border-[#2B2D38]'
+                                  : 'bg-zinc-100 text-zinc-500 border-zinc-200'
+                              }`}
+                            >
                               {node.address}
                             </div>
                           )}
                           <div className="flex items-center">
-                            <div className="px-3 py-1.5 bg-[#1F212B] font-bold text-[#06B6D4] border-r border-[#2B2D38]">
+                            <div
+                              className={`px-3 py-1.5 font-bold text-[#06B6D4] border-r ${
+                                isDarkMode ? 'bg-[#1F212B] border-[#2B2D38]' : 'bg-zinc-50 border-zinc-200'
+                              }`}
+                            >
                               val: {String(node.value)}
                             </div>
-                            <div className="px-2 py-1.5 text-[10px] text-[#71717A]">
+                            <div className={`px-2 py-1.5 text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                               {node.nextAddress ? node.nextAddress : 'next'}
                             </div>
                           </div>
@@ -591,7 +686,11 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
               <div className="space-y-2.5">
                 {Array.isArray(struct.data.nodes) && struct.data.nodes.length > 0 ? (
                   <div className="space-y-2">
-                    <div className="relative w-full overflow-x-auto bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-3">
+                    <div
+                      className={`relative w-full overflow-x-auto rounded-lg border p-3 ${
+                        isDarkMode ? 'bg-[#0A0B0E] border-[#1E2028]' : 'bg-zinc-50 border-zinc-200'
+                      }`}
+                    >
                       <div className="space-y-1.5 min-w-[260px]">
                         {struct.data.nodes.map((node: any, nIdx: number) => {
                           const nodeId = node.id || `rec_${nIdx}`;
@@ -614,6 +713,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                     isSelected
                                       ? null
                                       : {
+                                          id: nodeId,
                                           category: 'Recursion Call Node',
                                           label: nodeId,
                                           value: `${node.functionName || node.name}(${argsText})`,
@@ -633,26 +733,40 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               style={{ marginLeft: `${Math.min(depth, 8) * 18}px` }}
                               className={`flex items-center justify-between px-2.5 py-1.5 rounded-md border font-mono text-xs cursor-pointer transition-all ${
                                 isSelected
-                                  ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-white'
+                                  ? isDarkMode
+                                    ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-white'
+                                    : 'bg-cyan-50 border-[#06B6D4] text-zinc-900'
                                   : isActive
-                                  ? 'bg-[#FF9100]/15 border-[#FF9100]/60 text-white'
+                                  ? isDarkMode
+                                    ? 'bg-[#FF9100]/15 border-[#FF9100]/60 text-white'
+                                    : 'bg-orange-50 border-orange-400 text-zinc-900'
                                   : isReturned
-                                  ? 'bg-[#10B981]/10 border-[#10B981]/30 text-[#D4D4D8]'
-                                  : 'bg-[#15161C] border-[#262832] text-[#A1A1AA] hover:border-[#06B6D4]/50'
+                                  ? isDarkMode
+                                    ? 'bg-[#10B981]/10 border-[#10B981]/30 text-[#D4D4D8]'
+                                    : 'bg-emerald-50 border-emerald-300 text-zinc-800'
+                                  : isDarkMode
+                                  ? 'bg-[#15161C] border-[#262832] text-[#A1A1AA] hover:border-[#06B6D4]/50'
+                                  : 'bg-white border-zinc-200 text-zinc-700 hover:border-[#06B6D4]/50'
                               }`}
                             >
                               <div className="flex items-center space-x-2 min-w-0">
                                 <CornerDownRight className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-[#FF9100]' : 'text-[#06B6D4]'}`} />
-                                <span className="font-semibold text-white truncate">
+                                <span className={`font-semibold truncate ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
                                   {node.functionName || node.name}({argsText})
                                 </span>
-                                <span className="text-[10px] text-[#71717A] flex-shrink-0">
+                                <span className={`text-[10px] flex-shrink-0 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                                   d={depth}
                                 </span>
                               </div>
                               <div className="flex items-center space-x-2 flex-shrink-0 pl-2">
                                 {node.returnValue !== undefined && (
-                                  <span className="px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30 text-[10px]">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                                      isDarkMode
+                                        ? 'bg-[#10B981]/15 text-[#34D399] border-[#10B981]/30'
+                                        : 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                                    }`}
+                                  >
                                     ret: {typeof node.returnValue === 'object' ? JSON.stringify(node.returnValue) : String(node.returnValue)}
                                   </span>
                                 )}
@@ -662,7 +776,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                   </span>
                                 )}
                                 {node.line !== undefined && (
-                                  <span className="text-[10px] text-[#52525B]">L{node.line}</span>
+                                  <span className={`text-[10px] ${isDarkMode ? 'text-[#52525B]' : 'text-zinc-400'}`}>L{node.line}</span>
                                 )}
                               </div>
                             </div>
@@ -670,7 +784,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                         })}
                       </div>
                     </div>
-                    <span className="text-[10px] text-[#71717A] font-mono block text-center">
+                    <span className={`text-[10px] font-mono block text-center ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                       Click any recursive call node to inspect arguments, depth, and return value.
                     </span>
                   </div>
@@ -679,13 +793,15 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                     {struct.data.frames.map((frame: any, fIdx: number) => (
                       <div
                         key={fIdx}
-                        className="flex items-center space-x-2 px-3 py-1.5 rounded border border-[#2B2D38] bg-[#181920] text-xs font-mono"
+                        className={`flex items-center space-x-2 px-3 py-1.5 rounded border text-xs font-mono ${
+                          isDarkMode ? 'border-[#2B2D38] bg-[#181920]' : 'border-zinc-200 bg-zinc-50'
+                        }`}
                         style={{ marginLeft: `${fIdx * 12}px` }}
                       >
                         <CornerDownRight className="w-3.5 h-3.5 text-[#06B6D4]" />
-                        <span className="font-semibold text-white">{frame.name}()</span>
-                        <span className="text-[10px] text-[#71717A]">depth {fIdx + 1}</span>
-                        <span className="text-[10px] text-[#52525B]">line {frame.line}</span>
+                        <span className={`font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>{frame.name}()</span>
+                        <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>depth {fIdx + 1}</span>
+                        <span className={`text-[10px] ${isDarkMode ? 'text-[#52525B]' : 'text-zinc-400'}`}>line {frame.line}</span>
                       </div>
                     ))}
                   </div>
@@ -696,7 +812,11 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
             {/* 9. SQL ER DIAGRAM VISUALIZER */}
             {struct.category === 'er_diagram' && Array.isArray(struct.data?.tables) && (
               <div className="space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#0A0B0E] rounded-lg border border-[#1E2028] p-3">
+                <div
+                  className={`grid grid-cols-1 md:grid-cols-2 gap-3 rounded-lg border p-3 ${
+                    isDarkMode ? 'bg-[#0A0B0E] border-[#1E2028]' : 'bg-zinc-50 border-zinc-200'
+                  }`}
+                >
                   {struct.data.tables.map((table: any) => {
                     const isActiveTable = struct.data.activeTable === table.name;
                     const tableKey = `er_${table.name}`;
@@ -710,6 +830,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               isSelected
                                 ? null
                                 : {
+                                    id: tableKey,
                                     category: 'SQL Table',
                                     label: tableKey,
                                     value: `${table.name} (${table.rowCount ?? 0} rows)`,
@@ -728,22 +849,38 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                         }}
                         className={`rounded-lg border overflow-hidden cursor-pointer transition-all ${
                           isSelected
-                            ? 'border-[#06B6D4] bg-[#141720]'
+                            ? isDarkMode
+                              ? 'border-[#06B6D4] bg-[#141720]'
+                              : 'border-[#06B6D4] bg-cyan-50/40'
                             : isActiveTable
-                            ? 'border-[#10B981] bg-[#121619]'
-                            : 'border-[#262832] bg-[#14151B] hover:border-[#06B6D4]/50'
+                            ? isDarkMode
+                              ? 'border-[#10B981] bg-[#121619]'
+                              : 'border-[#10B981] bg-emerald-50/40'
+                            : isDarkMode
+                            ? 'border-[#262832] bg-[#14151B] hover:border-[#06B6D4]/50'
+                            : 'border-zinc-200 bg-white hover:border-[#06B6D4]/50'
                         }`}
                       >
-                        <div className="px-3 py-2 bg-[#1A1C24] border-b border-[#262832] flex items-center justify-between font-mono text-xs">
+                        <div
+                          className={`px-3 py-2 border-b flex items-center justify-between font-mono text-xs ${
+                            isDarkMode ? 'bg-[#1A1C24] border-[#262832]' : 'bg-zinc-100 border-zinc-200'
+                          }`}
+                        >
                           <div className="flex items-center space-x-2">
                             <Table className="w-3.5 h-3.5 text-[#10B981]" />
-                            <span className="font-bold text-white">{table.name}</span>
+                            <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>{table.name}</span>
                           </div>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#0A0B0E] text-[#A1A1AA] border border-[#282A36]">
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                              isDarkMode
+                                ? 'bg-[#0A0B0E] text-[#A1A1AA] border-[#282A36]'
+                                : 'bg-white text-zinc-600 border-zinc-300'
+                            }`}
+                          >
                             {table.rowCount ?? table.rows?.length ?? 0} rows
                           </span>
                         </div>
-                        <div className="divide-y divide-[#1E2028] font-mono text-[11px]">
+                        <div className={`divide-y font-mono text-[11px] ${isDarkMode ? 'divide-[#1E2028]' : 'divide-zinc-200'}`}>
                           {(table.columns || []).map((col: any) => (
                             <div
                               key={col.name}
@@ -762,12 +899,22 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                     FK
                                   </span>
                                 )}
-                                <span className="text-[#E4E4E7] font-semibold truncate">{col.name}</span>
+                                <span className={`font-semibold truncate ${isDarkMode ? 'text-[#E4E4E7]' : 'text-zinc-800'}`}>
+                                  {col.name}
+                                </span>
                               </div>
                               <div className="flex items-center space-x-1.5 flex-shrink-0">
-                                <span className="text-[#71717A] text-[10px]">{col.type || 'TEXT'}</span>
+                                <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
+                                  {col.type || 'TEXT'}
+                                </span>
                                 {col.references && (
-                                  <span className="text-[9px] px-1 py-0.5 rounded bg-[#181920] text-[#06B6D4] border border-[#282A36]">
+                                  <span
+                                    className={`text-[9px] px-1 py-0.5 rounded border ${
+                                      isDarkMode
+                                        ? 'bg-[#181920] text-[#06B6D4] border-[#282A36]'
+                                        : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                                    }`}
+                                  >
                                     -&gt; {col.references.table}.{col.references.column}
                                     {col.references.inferred ? ' (inferred)' : ''}
                                   </span>
@@ -783,24 +930,32 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                 {/* Relationship Lines / Edges */}
                 {Array.isArray(struct.data.relationships) && struct.data.relationships.length > 0 && (
-                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-2.5 space-y-1.5 font-mono text-[11px]">
-                    <div className="text-[10px] uppercase tracking-wider text-[#71717A] font-bold">
+                  <div
+                    className={`rounded-lg border p-2.5 space-y-1.5 font-mono text-[11px] ${
+                      isDarkMode ? 'border-[#1E2028] bg-[#0A0B0E]' : 'border-zinc-200 bg-zinc-50'
+                    }`}
+                  >
+                    <div className={`text-[10px] uppercase tracking-wider font-bold ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                       Foreign Key Relationships ({struct.data.relationships.length})
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {struct.data.relationships.map((rel: any, rIdx: number) => (
                         <div
                           key={rIdx}
-                          className="inline-flex items-center space-x-1.5 px-2 py-1 rounded bg-[#15161C] border border-[#262832] text-[#E4E4E7]"
+                          className={`inline-flex items-center space-x-1.5 px-2 py-1 rounded border ${
+                            isDarkMode
+                              ? 'bg-[#15161C] border-[#262832] text-[#E4E4E7]'
+                              : 'bg-white border-zinc-200 text-zinc-800'
+                          }`}
                         >
                           <span className="text-[#06B6D4] font-semibold">
                             {rel.fromTable}.{rel.fromColumn}
                           </span>
-                          <ArrowRight className="w-3 h-3 text-[#71717A]" />
+                          <ArrowRight className={`w-3 h-3 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-400'}`} />
                           <span className="text-[#10B981] font-semibold">
                             {rel.toTable}.{rel.toColumn}
                           </span>
-                          <span className="text-[9px] text-[#71717A]">
+                          <span className={`text-[9px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                             ({rel.cardinality}{rel.inferred ? ', inferred' : ''})
                           </span>
                         </div>
@@ -814,32 +969,36 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
             {/* 10. SQL JOIN VISUALIZER */}
             {struct.category === 'sql_join' && struct.data && (
               <div className="space-y-3 font-mono text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0A0B0E] border border-[#1E2028] text-[11px]">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border text-[11px] ${
+                    isDarkMode ? 'bg-[#0A0B0E] border-[#1E2028]' : 'bg-zinc-50 border-zinc-200'
+                  }`}
+                >
                   <div className="flex items-center space-x-2">
                     <span className="px-2 py-0.5 rounded bg-[#06B6D4]/20 text-[#06B6D4] border border-[#06B6D4]/40 font-bold">
                       {struct.data.joinType} JOIN
                     </span>
-                    <span className="text-white font-semibold">
+                    <span className={`font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
                       {struct.data.leftTable?.name}
                     </span>
                     {struct.data.rightTable && (
                       <>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#71717A]" />
-                        <span className="text-white font-semibold">
+                        <ArrowRight className={`w-3.5 h-3.5 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-400'}`} />
+                        <span className={`font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
                           {struct.data.rightTable.name}
                         </span>
                       </>
                     )}
                   </div>
                   <div className="flex items-center space-x-2 text-[10px]">
-                    <span className="px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#34D399] border border-[#10B981]/30">
+                    <span className="px-1.5 py-0.5 rounded bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30">
                       Matched: {struct.data.matchedCount ?? 0}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 text-[#FBBF24] border border-[#F59E0B]/30">
+                    <span className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 text-[#D97706] border border-[#F59E0B]/30">
                       NULL-padded: {struct.data.nullPaddedCount ?? 0}
                     </span>
                     {(struct.data.filteredOutCount ?? 0) > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-[#F87171] border border-[#EF4444]/30">
+                      <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/30">
                         Filtered: {struct.data.filteredOutCount}
                       </span>
                     )}
@@ -847,14 +1006,22 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                 </div>
 
                 {(struct.data.onCondition || struct.data.whereClause) && (
-                  <div className="flex flex-wrap gap-2 text-[11px] text-[#A1A1AA]">
+                  <div className={`flex flex-wrap gap-2 text-[11px] ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
                     {struct.data.onCondition && (
-                      <span className="px-2 py-1 rounded bg-[#15161C] border border-[#262832]">
+                      <span
+                        className={`px-2 py-1 rounded border ${
+                          isDarkMode ? 'bg-[#15161C] border-[#262832]' : 'bg-zinc-50 border-zinc-200'
+                        }`}
+                      >
                         ON <span className="text-[#06B6D4]">{struct.data.onCondition}</span>
                       </span>
                     )}
                     {struct.data.whereClause && (
-                      <span className="px-2 py-1 rounded bg-[#15161C] border border-[#262832]">
+                      <span
+                        className={`px-2 py-1 rounded border ${
+                          isDarkMode ? 'bg-[#15161C] border-[#262832]' : 'bg-zinc-50 border-zinc-200'
+                        }`}
+                      >
                         WHERE <span className="text-[#FF9100]">{struct.data.whereClause}</span>
                       </span>
                     )}
@@ -875,17 +1042,21 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40'
                               : isMatched && m.passedFilter
                               ? 'bg-[#10B981]/10 border-[#10B981]/30'
-                              : 'bg-[#15161C] border-[#262832] opacity-70'
+                              : isDarkMode
+                              ? 'bg-[#15161C] border-[#262832] opacity-70'
+                              : 'bg-zinc-50 border-zinc-200 opacity-75'
                           }`}
                         >
                           <div className="flex items-center space-x-2 min-w-0">
                             <span
                               className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase flex-shrink-0 ${
                                 isNullPadded
-                                  ? 'bg-[#F59E0B]/20 text-[#FBBF24]'
+                                  ? 'bg-[#F59E0B]/20 text-[#D97706]'
                                   : isMatched
-                                  ? 'bg-[#10B981]/20 text-[#34D399]'
-                                  : 'bg-[#262832] text-[#A1A1AA]'
+                                  ? 'bg-[#10B981]/20 text-[#10B981]'
+                                  : isDarkMode
+                                  ? 'bg-[#262832] text-[#A1A1AA]'
+                                  : 'bg-zinc-200 text-zinc-600'
                               }`}
                             >
                               {isNullPadded
@@ -894,16 +1065,16 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 ? 'MATCH'
                                 : 'UNMATCHED'}
                             </span>
-                            <span className="text-[#E4E4E7] truncate">
+                            <span className={`truncate ${isDarkMode ? 'text-[#E4E4E7]' : 'text-zinc-800'}`}>
                               {m.leftRow ? JSON.stringify(m.leftRow) : 'NULL'}
                             </span>
-                            <ArrowRight className="w-3 h-3 text-[#71717A] flex-shrink-0" />
-                            <span className="text-[#E4E4E7] truncate">
+                            <ArrowRight className={`w-3 h-3 flex-shrink-0 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-400'}`} />
+                            <span className={`truncate ${isDarkMode ? 'text-[#E4E4E7]' : 'text-zinc-800'}`}>
                               {m.rightRow ? JSON.stringify(m.rightRow) : 'NULL'}
                             </span>
                           </div>
                           {!m.passedFilter && (
-                            <span className="text-[9px] text-[#F87171] flex-shrink-0">
+                            <span className="text-[9px] text-[#EF4444] flex-shrink-0">
                               Excluded by WHERE
                             </span>
                           )}
@@ -915,10 +1086,18 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                 {/* Result Table */}
                 {Array.isArray(struct.data.resultColumns) && struct.data.resultColumns.length > 0 && (
-                  <div className="overflow-x-auto rounded-lg border border-[#1E2028] bg-[#0A0B0E]">
+                  <div
+                    className={`overflow-x-auto rounded-lg border ${
+                      isDarkMode ? 'border-[#1E2028] bg-[#0A0B0E]' : 'border-zinc-200 bg-white'
+                    }`}
+                  >
                     <table className="w-full text-left border-collapse text-[11px]">
                       <thead>
-                        <tr className="bg-[#181920] border-b border-[#262832] text-[#06B6D4]">
+                        <tr
+                          className={`border-b text-[#06B6D4] ${
+                            isDarkMode ? 'bg-[#181920] border-[#262832]' : 'bg-zinc-100 border-zinc-200'
+                          }`}
+                        >
                           {struct.data.resultColumns.map((col: string) => (
                             <th key={col} className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
                               {col}
@@ -926,9 +1105,9 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                           ))}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1E2028]">
+                      <tbody className={`divide-y ${isDarkMode ? 'divide-[#1E2028]' : 'divide-zinc-200'}`}>
                         {(struct.data.resultRows || []).map((row: Record<string, any>, rIdx: number) => (
-                          <tr key={rIdx} className="hover:bg-[#15161C]">
+                          <tr key={rIdx} className={isDarkMode ? 'hover:bg-[#15161C]' : 'hover:bg-zinc-50'}>
                             {struct.data.resultColumns.map((col: string) => {
                               const cell = row[col];
                               const isNull = cell === null || cell === undefined;
@@ -936,7 +1115,11 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 <td
                                   key={col}
                                   className={`px-2.5 py-1.5 whitespace-nowrap ${
-                                    isNull ? 'text-[#F59E0B] italic' : 'text-[#E4E4E7]'
+                                    isNull
+                                      ? 'text-[#F59E0B] italic'
+                                      : isDarkMode
+                                      ? 'text-[#E4E4E7]'
+                                      : 'text-zinc-800'
                                   }`}
                                 >
                                   {isNull ? 'NULL' : String(cell)}
@@ -961,14 +1144,20 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                     {struct.data.warnings.map((w: any, wIdx: number) => (
                       <div
                         key={wIdx}
-                        className="flex items-start space-x-2 px-3 py-2 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/40 text-[#FCA5A5] text-[11px]"
+                        className={`flex items-start space-x-2 px-3 py-2 rounded-lg border text-[11px] ${
+                          isDarkMode
+                            ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                        }`}
                       >
                         <AlertTriangle className="w-4 h-4 text-[#EF4444] flex-shrink-0 mt-0.5" />
                         <div>
                           <span className="font-bold text-[#EF4444] uppercase mr-1.5">
                             [{w.kind}]
                           </span>
-                          <span className="text-white font-semibold mr-1.5">{w.variable}</span>
+                          <span className={`font-semibold mr-1.5 ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
+                            {w.variable}
+                          </span>
                           <span>(Line {w.line}): {w.message}</span>
                         </div>
                       </div>
@@ -978,21 +1167,35 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {/* Stack Frames */}
-                  <div className="rounded-lg border border-[#06B6D4]/30 bg-[#0A0B0E] p-3 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[#1E2028] pb-1.5">
+                  <div
+                    className={`rounded-lg border border-[#06B6D4]/30 p-3 space-y-2.5 ${
+                      isDarkMode ? 'bg-[#0A0B0E]' : 'bg-zinc-50'
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center justify-between border-b pb-1.5 ${
+                        isDarkMode ? 'border-[#1E2028]' : 'border-zinc-200'
+                      }`}
+                    >
                       <span className="text-[10px] uppercase tracking-wider font-bold text-[#06B6D4]">
                         STACK
                       </span>
-                      <span className="text-[10px] text-[#71717A]">
+                      <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                         {struct.data.stackFrames?.length ?? 0} frame(s)
                       </span>
                     </div>
                     {(struct.data.stackFrames || []).map((frame: any) => (
                       <div
                         key={frame.scopeId || frame.frameName}
-                        className="rounded border border-[#262832] bg-[#121318] p-2 space-y-1.5"
+                        className={`rounded border p-2 space-y-1.5 ${
+                          isDarkMode ? 'border-[#262832] bg-[#121318]' : 'border-zinc-200 bg-white'
+                        }`}
                       >
-                        <div className="text-[11px] font-bold text-white border-b border-[#1E2028] pb-1">
+                        <div
+                          className={`text-[11px] font-bold border-b pb-1 ${
+                            isDarkMode ? 'text-white border-[#1E2028]' : 'text-zinc-900 border-zinc-200'
+                          }`}
+                        >
                           {frame.frameName}()
                         </div>
                         {(frame.slots || []).map((slot: any) => {
@@ -1000,10 +1203,10 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                           const isSelected = selectedElementId === slotKey;
                           const stateBadgeColor =
                             slot.pointerState === 'dangling' || slot.pointerState === 'uninitialized'
-                              ? 'bg-[#EF4444]/20 text-[#F87171] border-[#EF4444]/40'
+                              ? 'bg-[#EF4444]/20 text-[#EF4444] border-[#EF4444]/40'
                               : slot.pointerState === 'null'
-                              ? 'bg-[#F59E0B]/20 text-[#FBBF24] border-[#F59E0B]/40'
-                              : 'bg-[#10B981]/20 text-[#34D399] border-[#10B981]/40';
+                              ? 'bg-[#F59E0B]/20 text-[#D97706] border-[#F59E0B]/40'
+                              : 'bg-[#10B981]/20 text-[#10B981] border-[#10B981]/40';
 
                           return (
                             <div
@@ -1014,6 +1217,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                     isSelected
                                       ? null
                                       : {
+                                          id: slotKey,
                                           category: 'Stack Slot',
                                           label: slotKey,
                                           value: slot.value,
@@ -1032,14 +1236,22 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                               className={`px-2 py-1.5 rounded border text-[11px] cursor-pointer transition-colors min-w-0 overflow-hidden ${
                                 isSelected
                                   ? 'bg-[#06B6D4]/15 border-[#06B6D4]'
-                                  : 'bg-[#181920] border-[#2B2D38] hover:border-[#06B6D4]/50'
+                                  : isDarkMode
+                                  ? 'bg-[#181920] border-[#2B2D38] hover:border-[#06B6D4]/50'
+                                  : 'bg-zinc-50 border-zinc-200 hover:border-[#06B6D4]/50'
                               }`}
                             >
                               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
                                 <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 min-w-0">
-                                  <span className="text-[10px] text-[#71717A] flex-shrink-0">{slot.address}</span>
-                                  <span className="font-bold text-white break-all">{slot.name}</span>
-                                  <span className="text-[10px] text-[#A1A1AA] break-all">{slot.type}</span>
+                                  <span className={`text-[10px] flex-shrink-0 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
+                                    {slot.address}
+                                  </span>
+                                  <span className={`font-bold break-all ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
+                                    {slot.name}
+                                  </span>
+                                  <span className={`text-[10px] break-all ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
+                                    {slot.type}
+                                  </span>
                                 </div>
                                 <span
                                   className="text-[#06B6D4] font-semibold min-w-0 max-w-full truncate ml-auto"
@@ -1049,8 +1261,12 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                 </span>
                               </div>
                               {(slot.isPointer || slot.isReference) && (
-                                <div className="flex flex-wrap items-center justify-between gap-1 mt-1 pt-1 border-t border-[#22242D] text-[10px] min-w-0">
-                                  <span className="text-[#A1A1AA] break-all min-w-0">
+                                <div
+                                  className={`flex flex-wrap items-center justify-between gap-1 mt-1 pt-1 border-t text-[10px] min-w-0 ${
+                                    isDarkMode ? 'border-[#22242D]' : 'border-zinc-200'
+                                  }`}
+                                >
+                                  <span className={`break-all min-w-0 ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
                                     {slot.isReference ? 'REF' : 'PTR'} -&gt; {slot.pointsTo ?? 'nullptr'}
                                   </span>
                                   {slot.pointerState && (
@@ -1068,17 +1284,25 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                   </div>
 
                   {/* Heap Blocks */}
-                  <div className="rounded-lg border border-[#F59E0B]/30 bg-[#0A0B0E] p-3 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-[#1E2028] pb-1.5">
+                  <div
+                    className={`rounded-lg border border-[#F59E0B]/30 p-3 space-y-2.5 ${
+                      isDarkMode ? 'bg-[#0A0B0E]' : 'bg-zinc-50'
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center justify-between border-b pb-1.5 ${
+                        isDarkMode ? 'border-[#1E2028]' : 'border-zinc-200'
+                      }`}
+                    >
                       <span className="text-[10px] uppercase tracking-wider font-bold text-[#F59E0B]">
                         HEAP
                       </span>
-                      <span className="text-[10px] text-[#71717A]">
+                      <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                         {struct.data.heapBlocks?.length ?? 0} block(s)
                       </span>
                     </div>
                     {(!struct.data.heapBlocks || struct.data.heapBlocks.length === 0) ? (
-                      <div className="text-[11px] text-[#52525B] py-4 text-center">
+                      <div className={`text-[11px] py-4 text-center ${isDarkMode ? 'text-[#52525B]' : 'text-zinc-500'}`}>
                         No dynamic heap allocations (new / malloc) active.
                       </div>
                     ) : (
@@ -1095,6 +1319,7 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                     isSelected
                                       ? null
                                       : {
+                                          id: blockKey,
                                           category: 'Heap Block',
                                           label: blockKey,
                                           value: block.value,
@@ -1114,26 +1339,32 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                                   ? 'bg-[#EF4444]/10 border-[#EF4444]/40 opacity-80'
                                   : isSelected
                                   ? 'bg-[#06B6D4]/15 border-[#06B6D4]'
-                                  : 'bg-[#181920] border-[#2B2D38] hover:border-[#F59E0B]/50'
+                                  : isDarkMode
+                                  ? 'bg-[#181920] border-[#2B2D38] hover:border-[#F59E0B]/50'
+                                  : 'bg-white border-zinc-200 hover:border-[#F59E0B]/50'
                               }`}
                             >
                               <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
                                 <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 min-w-0">
                                   <span className="text-[#F59E0B] font-bold flex-shrink-0">{block.address}</span>
-                                  <span className="text-[#A1A1AA] break-all">{block.type} ({block.size}B)</span>
+                                  <span className={`break-all ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
+                                    {block.type} ({block.size}B)
+                                  </span>
                                 </div>
                                 <span
                                   className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase flex-shrink-0 ${
                                     block.freed
-                                      ? 'bg-[#EF4444]/20 text-[#F87171]'
-                                      : 'bg-[#10B981]/20 text-[#34D399]'
+                                      ? 'bg-[#EF4444]/20 text-[#EF4444]'
+                                      : 'bg-[#10B981]/20 text-[#10B981]'
                                   }`}
                                 >
                                   {block.freed ? 'FREED' : 'LIVE'}
                                 </span>
                               </div>
                               <div
-                                className="mt-1 text-white break-all max-h-16 overflow-y-auto"
+                                className={`mt-1 break-all max-h-16 overflow-y-auto ${
+                                  isDarkMode ? 'text-white' : 'text-zinc-900'
+                                }`}
                                 title={typeof block.value === 'object' ? JSON.stringify(block.value) : String(block.value)}
                               >
                                 value: {typeof block.value === 'object' ? JSON.stringify(block.value) : String(block.value)}
@@ -1148,8 +1379,12 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                 {/* Pointer & Reference Links */}
                 {Array.isArray(struct.data.edges) && struct.data.edges.length > 0 && (
-                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-2.5 space-y-1.5">
-                    <div className="text-[10px] uppercase tracking-wider font-bold text-[#71717A]">
+                  <div
+                    className={`rounded-lg border p-2.5 space-y-1.5 ${
+                      isDarkMode ? 'border-[#1E2028] bg-[#0A0B0E]' : 'border-zinc-200 bg-zinc-50'
+                    }`}
+                  >
+                    <div className={`text-[10px] uppercase tracking-wider font-bold ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
                       Pointer & Reference Links ({struct.data.edges.length})
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1177,19 +1412,29 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                             key={eIdx}
                             className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded border text-[11px] ${
                               edge.state === 'dangling' || edge.state === 'uninitialized'
-                                ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
+                                ? isDarkMode
+                                  ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
+                                  : 'bg-red-50 border-red-200 text-red-700'
                                 : edge.state === 'null'
-                                ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FBBF24]'
-                                : 'bg-[#15161C] border-[#262832] text-[#E4E4E7]'
+                                ? isDarkMode
+                                  ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FBBF24]'
+                                  : 'bg-amber-50 border-amber-200 text-amber-700'
+                                : isDarkMode
+                                ? 'bg-[#15161C] border-[#262832] text-[#E4E4E7]'
+                                : 'bg-white border-zinc-200 text-zinc-800'
                             }`}
                           >
-                            <span className="font-bold text-white">{edge.fromName}</span>
-                            <span className="text-[#71717A]">({edge.fromAddress})</span>
+                            <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>{edge.fromName}</span>
+                            <span className={isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}>({edge.fromAddress})</span>
                             <ArrowRight className="w-3 h-3 text-[#06B6D4] flex-shrink-0" />
                             <span className="text-[#06B6D4] font-semibold">{targetDesc}</span>
-                            <span className="text-[9px] text-[#71717A]">[{edge.kind}]</span>
+                            <span className={`text-[9px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>[{edge.kind}]</span>
                             {edge.state && edge.state !== 'valid' && (
-                              <span className="px-1 py-0.5 rounded bg-black/30 text-[9px] font-bold uppercase">
+                              <span
+                                className={`px-1 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                  isDarkMode ? 'bg-black/30' : 'bg-zinc-200'
+                                }`}
+                              >
                                 {edge.state}
                               </span>
                             )}
@@ -1212,21 +1457,21 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
                           struct.data.lastDispatch.dispatchKind === 'virtual'
-                            ? 'bg-[#EC4899]/25 text-[#F472B6]'
-                            : 'bg-[#3B82F6]/25 text-[#60A5FA]'
+                            ? 'bg-[#EC4899]/25 text-[#EC4899]'
+                            : 'bg-[#3B82F6]/25 text-[#3B82F6]'
                         }`}
                       >
                         {struct.data.lastDispatch.dispatchKind} dispatch
                       </span>
-                      <span className="text-white font-semibold">
+                      <span className={`font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
                         {struct.data.lastDispatch.receiver}.{struct.data.lastDispatch.methodName}()
                       </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#71717A]" />
-                      <span className="text-[#34D399] font-bold">
+                      <ArrowRight className={`w-3.5 h-3.5 ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-400'}`} />
+                      <span className="text-[#10B981] font-bold">
                         {struct.data.lastDispatch.resolvedTarget}
                       </span>
                     </div>
-                    <span className="text-[10px] text-[#A1A1AA]">
+                    <span className={`text-[10px] ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
                       static: {struct.data.lastDispatch.staticType} | dynamic: {struct.data.lastDispatch.dynamicType} (L{struct.data.lastDispatch.line})
                     </span>
                   </div>
@@ -1234,7 +1479,11 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
 
                 {/* Live Instances with vptr */}
                 {Array.isArray(struct.data.instances) && struct.data.instances.length > 0 && (
-                  <div className="rounded-lg border border-[#1E2028] bg-[#0A0B0E] p-3 space-y-2">
+                  <div
+                    className={`rounded-lg border p-3 space-y-2 ${
+                      isDarkMode ? 'border-[#1E2028] bg-[#0A0B0E]' : 'border-zinc-200 bg-zinc-50'
+                    }`}
+                  >
                     <div className="text-[10px] uppercase tracking-wider font-bold text-[#06B6D4]">
                       Polymorphic Instances (vptr -&gt; vtable)
                     </div>
@@ -1242,14 +1491,16 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                       {struct.data.instances.map((inst: any, iIdx: number) => (
                         <div
                           key={iIdx}
-                          className="rounded border border-[#262832] bg-[#15161C] p-2 text-[11px] space-y-1"
+                          className={`rounded border p-2 text-[11px] space-y-1 ${
+                            isDarkMode ? 'border-[#262832] bg-[#15161C]' : 'border-zinc-200 bg-white'
+                          }`}
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-white">{inst.label}</span>
-                            <span className="text-[10px] text-[#71717A]">{inst.address}</span>
+                            <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>{inst.label}</span>
+                            <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>{inst.address}</span>
                           </div>
-                          <div className="text-[10px] text-[#A1A1AA]">
-                            static: <span className="text-[#E4E4E7]">{inst.staticType}</span> | dynamic:{' '}
+                          <div className={`text-[10px] ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
+                            static: <span className={isDarkMode ? 'text-[#E4E4E7]' : 'text-zinc-900'}>{inst.staticType}</span> | dynamic:{' '}
                             <span className="text-[#EC4899] font-semibold">{inst.dynamicType}</span>
                           </div>
                           <div className="flex items-center space-x-1 text-[10px] text-[#06B6D4]">
@@ -1269,38 +1520,46 @@ export const StructureRenderer: React.FC<StructureRendererProps> = ({
                     {struct.data.classes.map((cls: any) => (
                       <div
                         key={cls.name}
-                        className="rounded-lg border border-[#262832] bg-[#0A0B0E] overflow-hidden"
+                        className={`rounded-lg border overflow-hidden ${
+                          isDarkMode ? 'border-[#262832] bg-[#0A0B0E]' : 'border-zinc-200 bg-white'
+                        }`}
                       >
-                        <div className="px-3 py-1.5 bg-[#181920] border-b border-[#262832] flex items-center justify-between">
+                        <div
+                          className={`px-3 py-1.5 border-b flex items-center justify-between ${
+                            isDarkMode ? 'bg-[#181920] border-[#262832]' : 'bg-zinc-100 border-zinc-200'
+                          }`}
+                        >
                           <div className="flex items-center space-x-1.5">
-                            <span className="font-bold text-white">{cls.name}</span>
+                            <span className={`font-bold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>{cls.name}</span>
                             {cls.baseClass && (
-                              <span className="text-[10px] text-[#71717A]">: {cls.baseClass}</span>
+                              <span className={`text-[10px] ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
+                                : {cls.baseClass}
+                              </span>
                             )}
                             {cls.isAbstract && (
-                              <span className="px-1 py-0.5 rounded bg-[#F59E0B]/20 text-[#FBBF24] text-[9px] font-bold">
+                              <span className="px-1 py-0.5 rounded bg-[#F59E0B]/20 text-[#D97706] text-[9px] font-bold">
                                 abstract
                               </span>
                             )}
                           </div>
                           <span className="text-[10px] text-[#EC4899]">{cls.vtableAddress}</span>
                         </div>
-                        <div className="divide-y divide-[#1E2028] text-[11px]">
+                        <div className={`divide-y text-[11px] ${isDarkMode ? 'divide-[#1E2028]' : 'divide-zinc-200'}`}>
                           {(cls.slots || []).map((slot: any, sIdx: number) => (
                             <div
                               key={sIdx}
                               className="px-3 py-1.5 flex items-center justify-between gap-2"
                             >
-                              <span className="text-[#E4E4E7]">{slot.methodName}()</span>
+                              <span className={isDarkMode ? 'text-[#E4E4E7]' : 'text-zinc-800'}>{slot.methodName}()</span>
                               <div className="flex items-center space-x-1.5">
                                 <span className="text-[#06B6D4]">{slot.definedIn}::{slot.methodName}</span>
                                 {slot.isOverride && (
-                                  <span className="px-1 py-0.5 rounded bg-[#10B981]/20 text-[#34D399] text-[9px]">
+                                  <span className="px-1 py-0.5 rounded bg-[#10B981]/20 text-[#10B981] text-[9px]">
                                     override
                                   </span>
                                 )}
                                 {slot.isPureVirtual && (
-                                  <span className="px-1 py-0.5 rounded bg-[#EF4444]/20 text-[#F87171] text-[9px]">
+                                  <span className="px-1 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444] text-[9px]">
                                     = 0
                                   </span>
                                 )}

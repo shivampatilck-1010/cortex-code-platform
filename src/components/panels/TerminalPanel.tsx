@@ -5,10 +5,6 @@ import {
   Terminal as TerminalIcon,
   Trash2,
   Plus,
-  Split,
-  ChevronDown,
-  X,
-  Maximize2,
   RotateCcw,
 } from 'lucide-react';
 import { ProjectFile } from '@/lib/execution/types';
@@ -52,7 +48,7 @@ function codeRequiresStdin(content: string, filename: string): boolean {
   if (ext === 'java') {
     return /System\.in|Scanner\s*\(/.test(content);
   }
-  if (ext === 'js' || ext === 'ts' || ext === 'mjs') {
+  if (ext === 'js' || ext === 'ts' || ext === 'mjs' || ext === 'cjs') {
     return /readline|process\.stdin/.test(content);
   }
   if (ext === 'go') {
@@ -383,40 +379,73 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
     }
 
     // Check if command is an execution command that might need stdin
-    const isExecutionCmd =
-      cmd.startsWith('run') ||
-      cmd.startsWith('python') ||
-      cmd.startsWith('node') ||
-      cmd.startsWith('gcc') ||
-      cmd.startsWith('g++') ||
-      cmd.startsWith('./');
+    const parsedCmd = cmd
+      .replace(/\|.*$/, '')
+      .replace(/<\s*(?:"[^"]*"|'[^']*'|\S+)/g, '')
+      .replace(/--stdin=(?:"[^"]*"|'[^']*'|\S+)/g, '')
+      .replace(/--stdin\s+(?:"[^"]*"|'[^']*'|\S+)/g, '')
+      .replace(/(?:^|\s)-i(?:\s+(?:"[^"]*"|'[^']*'|\S+)|=\S+)/g, ' ')
+      .trim();
+    const tokens = parsedCmd.split(/\s+/).filter(Boolean);
+    const baseCmd = tokens[0] || '';
+    const cmdArgs = tokens.slice(1);
 
-    const hasExplicitInput = cmd.includes('|') || cmd.includes('<') || cmd.includes('-i') || cmd.includes('--stdin');
+    const extractTargetArg = (args: string[], skipOutputFlag: boolean = false): string => {
+      for (let i = 0; i < args.length; i++) {
+        const token = args[i];
+        if (skipOutputFlag && token === '-o') {
+          i++;
+          continue;
+        }
+        if (token.startsWith('-')) {
+          continue;
+        }
+        return token;
+      }
+      return '';
+    };
+
+    const isExecutionCmd =
+      baseCmd === 'run' ||
+      baseCmd === 'python' ||
+      baseCmd === 'python3' ||
+      baseCmd === 'node' ||
+      baseCmd === 'gcc' ||
+      baseCmd === 'g++' ||
+      baseCmd.startsWith('./');
+
+    const hasExplicitInput =
+      cmd.includes('|') ||
+      cmd.includes('<') ||
+      /(?:^|\s)(?:-i(?:\s|=|$)|--stdin(?:\s|=|$))/.test(cmd);
 
     let resolvedTargetFile = '';
-    if (cmd.startsWith('run')) {
-      const arg = cmd.replace(/^run\s*/, '').trim();
+    if (baseCmd === 'run') {
+      const arg = extractTargetArg(cmdArgs);
       resolvedTargetFile =
         arg ||
-        (activeFile ? activeFile.name : '') ||
+        (activeFile ? (activeFile.path.replace(/^\/+/, '') || activeFile.name) : '') ||
         files.find((f) => !f.isFolder && (f.name.startsWith('main.') || f.name.startsWith('index.')))?.name ||
         files.find((f) => !f.isFolder)?.name ||
         'main.py';
-    } else if (cmd.startsWith('python')) {
-      resolvedTargetFile = cmd.replace(/^python\s*/, '').split(' ')[0].trim() || 'main.py';
-    } else if (cmd.startsWith('node')) {
-      resolvedTargetFile = cmd.replace(/^node\s*/, '').split(' ')[0].trim() || 'index.js';
-    } else if (cmd.startsWith('g++') || cmd.startsWith('gcc')) {
-      const isCpp = cmd.startsWith('g++');
-      resolvedTargetFile = cmd.replace(/^(gcc|g\+\+)\s*/, '').replace(/-o\s+\S+/, '').split(' ')[0].trim() || (isCpp ? 'main.cpp' : 'main.c');
-    } else if (cmd.startsWith('./main') || cmd.startsWith('./a.out')) {
+    } else if (baseCmd === 'python' || baseCmd === 'python3') {
+      resolvedTargetFile = extractTargetArg(cmdArgs) || 'main.py';
+    } else if (baseCmd === 'node') {
+      resolvedTargetFile = extractTargetArg(cmdArgs) || 'index.js';
+    } else if (baseCmd === 'g++' || baseCmd === 'gcc') {
+      const isCpp = baseCmd === 'g++';
+      resolvedTargetFile = extractTargetArg(cmdArgs, true) || (isCpp ? 'main.cpp' : 'main.c');
+    } else if (baseCmd === './main' || baseCmd === './a.out') {
       resolvedTargetFile = (activeFile && (activeFile.name.endsWith('.cpp') || activeFile.name.endsWith('.c')))
         ? activeFile.name
         : files.find((f) => !f.isFolder && (f.name.endsWith('.cpp') || f.name.endsWith('.c')))?.name || 'main.cpp';
     }
 
     if (isExecutionCmd && !hasExplicitInput && resolvedTargetFile) {
-      const foundFile = files.find((f) => !f.isFolder && f.name === resolvedTargetFile);
+      const normalizedTarget = resolvedTargetFile.replace(/^\.\//, '').replace(/^\/+/, '');
+      const foundFile =
+        files.find((f) => !f.isFolder && f.path.replace(/^\/+/, '') === normalizedTarget) ||
+        files.find((f) => !f.isFolder && (f.name === resolvedTargetFile || f.name === normalizedTarget));
       const expectsStdin = foundFile ? codeRequiresStdin(foundFile.content, foundFile.name) : false;
 
       if (expectsStdin) {
@@ -437,7 +466,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
       cmd,
       effectiveStdin || '',
       true,
-      resolvedTargetFile || (activeFile ? activeFile.name : undefined)
+      resolvedTargetFile || (activeFile ? (activeFile.path.replace(/^\/+/, '') || activeFile.name) : undefined)
     );
   };
 
@@ -565,18 +594,6 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
 
         {/* Right: VS Code Terminal Toolbar Actions */}
         <div className={`flex items-center space-x-1 ${isDarkMode ? 'text-[#969696]' : 'text-slate-500'}`}>
-
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleNewTerminal();
-            }}
-            title="Split Terminal"
-            className={`p-1 rounded transition ${isDarkMode ? 'hover:text-white hover:bg-[#2a2d2e]' : 'hover:text-slate-900 hover:bg-slate-200'}`}
-          >
-            <Split className="w-3.5 h-3.5" />
-          </button>
-
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -632,12 +649,10 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
             autoFocus
             spellCheck={false}
             autoComplete="off"
-            className={`flex-1 bg-transparent font-['Consolas','Courier_New',monospace] text-[13px] outline-none border-none p-0 m-0 leading-[20px] ${
+            className={`flex-1 bg-transparent font-['Consolas','Courier_New',monospace] text-[13px] caret-[#ff9100] outline-none border-none p-0 m-0 leading-[20px] ${
               isDarkMode ? 'text-[#ffffff]' : 'text-slate-900'
             }`}
           />
-          {/* Authentic VS Code block cursor */}
-          <span className="w-2 h-4 bg-[#ff9100] inline-block animate-pulse -ml-1 pointer-events-none opacity-80" />
         </form>
 
         <div ref={bottomRef} />

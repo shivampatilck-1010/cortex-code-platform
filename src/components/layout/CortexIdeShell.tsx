@@ -7,8 +7,10 @@ import {
   ChevronDown,
   Columns2,
   FileCode2,
+  FlaskConical,
   Globe,
   Maximize2,
+  MessageSquarePlus,
   Minimize2,
   Moon,
   PanelBottom,
@@ -16,13 +18,14 @@ import {
   Play,
   Plus,
   Search,
+  Share2,
   Sparkles,
   Sun,
   Terminal,
   Trash2,
   X,
 } from 'lucide-react';
-import { LanguageConfig } from '@/config/languages';
+import { LanguageConfig, SUPPORTED_LANGUAGES } from '@/config/languages';
 import { LanguageIcon } from '@/components/common/LanguageIcon';
 import { detectLanguageFromFilename } from '@/lib/editor/language-detector';
 import { ExecutionResult, ProjectFile } from '@/lib/execution/types';
@@ -72,6 +75,7 @@ export interface CortexIdeShellProps {
   tabSize?: number;
   hasActiveError?: boolean;
   onOpenFeedback: () => void;
+  onShare?: () => void;
   activeSidebarTab: SidebarTab;
   isSidebarOpen: boolean;
   hideSidebarDrawer?: boolean;
@@ -165,7 +169,11 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   workspaceName = 'cortex-workspace',
   isDarkMode,
   onToggleDarkMode,
+  currentLanguage,
+  onLanguageChange,
   isExecutable = true,
+  selectedSqlDialect = 'sqlite',
+  onSqlDialectChange,
   openTabs,
   activeTab,
   onSelectTab,
@@ -179,13 +187,19 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   isRunning,
   onRun,
   onRunWithStdin,
+  onRunTests,
   onDebug,
   onFormatCode,
   editorLayoutMode,
   onChangeEditorLayoutMode,
   onClearOutput,
   executionResult,
+  saveStatus,
   cursorPos,
+  tabSize: _tabSize = 4,
+  hasActiveError: _hasActiveError = false,
+  onOpenFeedback,
+  onShare,
   activeSidebarTab,
   isSidebarOpen,
   hideSidebarDrawer = false,
@@ -206,6 +220,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   renderEditor,
   renderOutput,
   renderTerminal,
+  renderTests,
   renderAssistant,
   renderDebugger,
   renderPreview,
@@ -219,6 +234,8 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
 
   const cmdInputRef = useRef<HTMLInputElement>(null);
   const runMenuRef = useRef<HTMLDivElement>(null);
+  const internalSidebarRef = useRef<HTMLDivElement | null>(null);
+  const resolvedSidebarRef = sidebarRef || internalSidebarRef;
 
   const minBottomHeight = activeBottomTab === 'ai' ? 210 : 180;
   const canPreviewWeb = isPreviewableWebFile(activeTab?.name);
@@ -276,7 +293,9 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
     if (!dragging) return;
     const onMove = (e: MouseEvent) => {
       if (dragging === 'sidebar') {
-        onResizeSidebar(Math.min(440, Math.max(200, e.clientX - 44)));
+        const rectLeft = resolvedSidebarRef.current?.getBoundingClientRect().left ?? 0;
+        const leftOffset = rectLeft > 0 ? rectLeft : 58;
+        onResizeSidebar(Math.min(440, Math.max(200, e.clientX - leftOffset)));
       } else if (dragging === 'workbench') {
         const minH = activeBottomTab === 'ai' ? 210 : 180;
         const maxH = Math.max(minH, Math.floor(window.innerHeight * 0.72));
@@ -296,7 +315,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [dragging, activeBottomTab, onResizeSidebar, onResizeBottom]);
+  }, [dragging, activeBottomTab, onResizeSidebar, onResizeBottom, resolvedSidebarRef]);
 
   // Clamp bottom workbench height when active tab minimum changes or viewport resizes
   useEffect(() => {
@@ -315,14 +334,20 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
     return () => window.removeEventListener('resize', clampBottomHeight);
   }, [minBottomHeight, bottomHeight, onResizeBottom]);
 
-  // Automatically leave removed Tests tab or non-previewable Preview tab
+  // Automatically leave non-previewable Preview tab or unavailable Tests tab
   useEffect(() => {
-    if (activeBottomTab === 'tests') {
+    if (activeBottomTab === 'tests' && !renderTests) {
       onChangeBottomTab('output');
     } else if (activeBottomTab === 'preview' && !canPreviewWeb) {
       onChangeBottomTab('output');
     }
-  }, [activeBottomTab, canPreviewWeb, onChangeBottomTab]);
+  }, [activeBottomTab, canPreviewWeb, renderTests, onChangeBottomTab]);
+
+  useEffect(() => {
+    if (isRunning || !isExecutable || !activeTab || hideBottomWorkbench) {
+      setRunMenuOpen(false);
+    }
+  }, [isRunning, isExecutable, activeTab, hideBottomWorkbench]);
 
   // Reset maximized state if the bottom workbench is closed or hidden externally (e.g. Command Palette / Benchmark Mode)
   useEffect(() => {
@@ -373,6 +398,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   const workbenchTabs: { id: BottomPanelTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'output', label: 'Output', icon: FileCode2 },
     { id: 'terminal', label: 'Terminal', icon: Terminal },
+    ...(renderTests ? [{ id: 'tests' as const, label: 'Tests', icon: FlaskConical }] : []),
     { id: 'ai', label: 'Assistant', icon: Sparkles },
     { id: 'debug', label: 'Debugger', icon: Bug },
     ...(canPreviewWeb ? [{ id: 'preview' as const, label: 'Preview', icon: Globe }] : []),
@@ -396,7 +422,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Single Mutually Exclusive Animated Left Sidebar */}
         <div
-          ref={sidebarRef}
+          ref={resolvedSidebarRef}
           style={{ width: exclusivePanel ? sidebarWidth : 0 }}
           className={`h-full shrink-0 overflow-hidden bg-[#F8F8FA] dark:bg-[#0F0F12] ${
             dragging === 'sidebar'
@@ -518,9 +544,14 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                       <button
                         type="button"
                         onClick={onToggleAiComplete}
+                        disabled={hideBottomWorkbench}
                         data-testid="ide-ai-complete-toggle"
-                        title={titleText}
-                        className="h-7 px-2.5 rounded-md inline-flex items-center gap-2 text-[12px] font-medium text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                        title={
+                          hideBottomWorkbench
+                            ? 'AI Complete disabled in Benchmark Mode'
+                            : titleText
+                        }
+                        className="h-7 px-2.5 rounded-md inline-flex items-center gap-2 text-[12px] font-medium text-zinc-600 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-45 disabled:pointer-events-none transition-colors"
                       >
                         <span
                           data-testid="ide-ai-complete-dot"
@@ -547,16 +578,18 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                         onChangeBottomTab('output');
                         onRun();
                       }}
-                      disabled={isRunning || !isExecutable || !activeTab}
+                      disabled={isRunning || !isExecutable || !activeTab || hideBottomWorkbench}
                       data-testid="ide-run-btn"
                       title={
-                        !activeTab
-                          ? 'No file open'
-                          : !isExecutable
-                            ? 'Syntax Highlighting Only (Non-executable format)'
-                            : 'Run File (Ctrl + Enter)'
+                        hideBottomWorkbench
+                          ? 'Use Benchmark controls to run comparisons'
+                          : !activeTab
+                            ? 'No file open'
+                            : !isExecutable
+                              ? 'Syntax Highlighting Only (Non-executable format)'
+                              : 'Run File (Ctrl + Enter)'
                       }
-                      className="h-7 px-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-white dark:text-zinc-100 hover:bg-white/[0.06] rounded-l-md disabled:opacity-50 transition-colors"
+                      className="h-7 px-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-white dark:text-zinc-100 hover:bg-white/[0.06] rounded-l-md disabled:opacity-50 disabled:pointer-events-none transition-colors"
                     >
                       <Play
                         className={`w-3 h-3 fill-current text-emerald-400 ${isRunning ? 'animate-spin' : ''}`}
@@ -571,10 +604,11 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                     <button
                       type="button"
                       onClick={() => setRunMenuOpen((v) => !v)}
+                      disabled={isRunning || !isExecutable || !activeTab || hideBottomWorkbench}
                       data-testid="ide-run-dropdown-btn"
                       aria-label="Execution Options"
                       aria-expanded={runMenuOpen}
-                      className="h-7 px-1.5 inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-r-md transition-colors"
+                      className="h-7 px-1.5 inline-flex items-center justify-center text-zinc-300 hover:text-white hover:bg-white/[0.06] rounded-r-md disabled:opacity-50 disabled:pointer-events-none transition-colors"
                     >
                       <ChevronDown className={`w-3.5 h-3.5 transition-transform ${runMenuOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -582,7 +616,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                     {runMenuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 top-8 w-44 py-1 rounded-lg bg-white dark:bg-[#18181C] border border-black/[0.09] dark:border-white/[0.1] shadow-2xl z-50 text-[12px]"
+                        className="absolute right-0 top-8 w-48 py-1 rounded-lg bg-white dark:bg-[#18181C] border border-black/[0.09] dark:border-white/[0.1] shadow-2xl z-50 text-[12px]"
                       >
                         {[
                           {
@@ -603,6 +637,19 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                               onRunWithStdin();
                             },
                           },
+                          ...(onRunTests
+                            ? [
+                                {
+                                  label: 'Run Automated Tests',
+                                  shortcut: '',
+                                  action: () => {
+                                    onToggleBottomOpen(true);
+                                    onChangeBottomTab('tests');
+                                    onRunTests();
+                                  },
+                                },
+                              ]
+                            : []),
                           {
                             label: 'Debug File',
                             shortcut: '',
@@ -617,11 +664,12 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                             key={opt.label}
                             type="button"
                             role="menuitem"
+                            disabled={isRunning || !isExecutable || !activeTab}
                             onClick={() => {
                               setRunMenuOpen(false);
                               opt.action();
                             }}
-                            className="w-full px-3 py-1.5 flex items-center justify-between text-zinc-700 dark:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] text-left transition-colors"
+                            className="w-full px-3 py-1.5 flex items-center justify-between text-zinc-700 dark:text-zinc-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:pointer-events-none text-left transition-colors"
                           >
                             <span>{opt.label}</span>
                             {opt.shortcut && (
@@ -667,13 +715,74 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0 font-sans">
+                  <span
+                    data-testid="ide-save-status"
+                    className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                      saveStatus === 'saving'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : saveStatus === 'error' || saveStatus === 'conflict'
+                          ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10'
+                          : 'text-zinc-500'
+                    }`}
+                  >
+                    {saveStatus === 'saving'
+                      ? 'Saving...'
+                      : saveStatus === 'conflict'
+                        ? 'Conflict'
+                        : saveStatus === 'error'
+                          ? 'Save Error'
+                          : 'Saved'}
+                  </span>
+
+                  {onLanguageChange && (
+                    <select
+                      aria-label="Editor Language"
+                      data-testid="ide-language-select"
+                      disabled={hideBottomWorkbench}
+                      value={currentLanguage.id}
+                      onChange={(e) => {
+                        const found = SUPPORTED_LANGUAGES.find((l) => l.id === e.target.value);
+                        if (found) onLanguageChange(found);
+                      }}
+                      className="h-5 px-1.5 rounded text-[10.5px] bg-transparent border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 focus:outline-none disabled:opacity-45 disabled:pointer-events-none"
+                    >
+                      {SUPPORTED_LANGUAGES.map((lang) => (
+                        <option key={lang.id} value={lang.id} className="bg-white dark:bg-[#141418]">
+                          {lang.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {currentLanguage.id === 'sql' && onSqlDialectChange && (
+                    <select
+                      aria-label="SQL Dialect"
+                      data-testid="ide-sql-dialect-select"
+                      disabled={hideBottomWorkbench}
+                      value={selectedSqlDialect}
+                      onChange={(e) =>
+                        onSqlDialectChange(
+                          e.target.value as 'sqlite' | 'postgresql' | 'mysql' | 'mssql' | 'oracle'
+                        )
+                      }
+                      className="h-5 px-1.5 rounded text-[10.5px] bg-transparent border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 focus:outline-none disabled:opacity-45 disabled:pointer-events-none"
+                    >
+                      <option value="sqlite" className="bg-white dark:bg-[#141418]">SQLite</option>
+                      <option value="postgresql" className="bg-white dark:bg-[#141418]">PostgreSQL</option>
+                      <option value="mysql" className="bg-white dark:bg-[#141418]">MySQL</option>
+                      <option value="mssql" className="bg-white dark:bg-[#141418]">MS SQL</option>
+                      <option value="oracle" className="bg-white dark:bg-[#141418]">Oracle</option>
+                    </select>
+                  )}
+
                   {onFormatCode && (
                     <button
                       type="button"
                       onClick={onFormatCode}
-                      title="Format Document"
+                      disabled={hideBottomWorkbench}
+                      title={hideBottomWorkbench ? 'Disabled in Benchmark Mode' : 'Format Document'}
                       aria-label="Format Document"
-                      className="h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors"
+                      className="h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] disabled:opacity-45 disabled:pointer-events-none transition-colors"
                     >
                       <AlignLeft className="w-3 h-3" />
                       <span className="hidden lg:inline">Format</span>
@@ -683,18 +792,21 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                   <button
                     type="button"
                     data-testid="ide-visualize-btn"
+                    disabled={hideBottomWorkbench}
                     onClick={() =>
                       onChangeEditorLayoutMode(
                         editorLayoutMode === 'code' ? 'split' : 'code'
                       )
                     }
                     title={
-                      editorLayoutMode === 'code'
-                        ? 'Show Execution Visualizer Split'
-                        : 'Return to Full Code Editor'
+                      hideBottomWorkbench
+                        ? 'Disabled in Benchmark Mode'
+                        : editorLayoutMode === 'code'
+                          ? 'Show Execution Visualizer Split'
+                          : 'Return to Full Code Editor'
                     }
                     aria-label="Toggle Split Visualizer"
-                    className={`h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] transition-colors ${
+                    className={`h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] disabled:opacity-45 disabled:pointer-events-none transition-colors ${
                       editorLayoutMode !== 'code'
                         ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10'
                         : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
@@ -707,14 +819,21 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                   <button
                     type="button"
                     data-testid="ide-toggle-workbench-btn"
+                    disabled={hideBottomWorkbench}
                     onClick={() => {
                       setBottomMaximized(false);
                       onToggleBottomOpen();
                     }}
-                    title={isBottomOpen ? 'Hide Workbench (Ctrl + J)' : 'Open Workbench (Ctrl + J)'}
+                    title={
+                      hideBottomWorkbench
+                        ? 'Workbench hidden in Benchmark Mode'
+                        : isBottomOpen
+                          ? 'Hide Workbench (Ctrl + J)'
+                          : 'Open Workbench (Ctrl + J)'
+                    }
                     aria-label={isBottomOpen ? 'Hide Workbench' : 'Open Workbench'}
                     aria-pressed={isBottomOpen}
-                    className={`h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] transition-colors ${
+                    className={`h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] disabled:opacity-45 disabled:pointer-events-none transition-colors ${
                       isBottomOpen
                         ? 'text-zinc-700 dark:text-zinc-200 bg-black/[0.04] dark:bg-white/[0.06]'
                         : 'text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/15'
@@ -726,6 +845,30 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                       <PanelBottomOpen className="w-3 h-3" />
                     )}
                     <span className="hidden lg:inline">Workbench</span>
+                  </button>
+
+                  {onShare && (
+                    <button
+                      type="button"
+                      onClick={onShare}
+                      title="Share Project"
+                      aria-label="Share Project"
+                      className="h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      <span className="hidden xl:inline">Share</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onOpenFeedback}
+                    title="Send Feedback"
+                    aria-label="Send Feedback"
+                    className="h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors"
+                  >
+                    <MessageSquarePlus className="w-3 h-3" />
+                    <span className="hidden xl:inline">Feedback</span>
                   </button>
                 </div>
               </div>
@@ -846,9 +989,12 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
 
               {/* Workbench Body */}
               <div className="flex-1 min-h-0 overflow-hidden">
-                {(activeBottomTab === 'output' || activeBottomTab === 'tests') && renderOutput()}
+                {activeBottomTab === 'output' && renderOutput()}
+                {activeBottomTab === 'tests' && (renderTests ? renderTests() : renderOutput())}
                 {activeBottomTab === 'terminal' && renderTerminal()}
-                {activeBottomTab === 'ai' && renderAssistant()}
+                <div className={activeBottomTab === 'ai' ? 'h-full w-full' : 'hidden'}>
+                  {renderAssistant()}
+                </div>
                 {activeBottomTab === 'debug' && renderDebugger()}
                 {activeBottomTab === 'preview' && renderPreview()}
               </div>
@@ -866,6 +1012,9 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-start justify-center pt-[14vh] px-4"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Command Palette"
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-xl bg-white dark:bg-[#141418] border border-black/[0.1] dark:border-white/[0.12] shadow-2xl overflow-hidden"
           >

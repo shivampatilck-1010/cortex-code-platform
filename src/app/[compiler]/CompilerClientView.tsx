@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { 
   Play, 
@@ -34,6 +34,8 @@ export const CompilerClientView: React.FC<CompilerClientViewProps> = ({
   const [result, setResult] = useState<ExecutionResult | null>(null);
 
   const handleRun = async () => {
+    if (isRunningRef.current) return;
+    isRunningRef.current = true;
     setIsRunning(true);
     try {
       const res = await executeInCloudSandbox({
@@ -50,9 +52,34 @@ export const CompilerClientView: React.FC<CompilerClientViewProps> = ({
       });
       setResult(res);
     } finally {
+      isRunningRef.current = false;
       setIsRunning(false);
     }
   };
+
+  const handleRunRef = useRef(handleRun);
+  const isRunningRef = useRef(isRunning);
+
+  useEffect(() => {
+    handleRunRef.current = handleRun;
+  });
+
+  useEffect(() => {
+    isRunningRef.current = isRunning;
+  }, [isRunning]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (!isRunningRef.current) {
+          void handleRunRef.current();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#0b0c0e] text-gray-100 font-sans select-none flex flex-col">
@@ -164,6 +191,25 @@ export const CompilerClientView: React.FC<CompilerClientViewProps> = ({
                 </span>
                 {result && (
                   <div className="flex items-center space-x-3 text-gray-400 text-[11px]">
+                    <span
+                      className={`px-2 py-0.5 rounded font-semibold ${
+                        result.status === 'success'
+                          ? 'bg-emerald-950/50 text-emerald-400 border border-emerald-800/40'
+                          : 'bg-rose-950/50 text-rose-400 border border-rose-800/40'
+                      }`}
+                    >
+                      {result.status === 'success'
+                        ? 'Success'
+                        : result.status === 'compilation_error'
+                          ? 'Compilation Failed'
+                          : result.status === 'timeout'
+                            ? 'Timed Out'
+                            : result.status === 'memory_limit_exceeded'
+                              ? 'Memory Limit Exceeded'
+                              : result.status === 'system_error'
+                                ? 'System Error'
+                                : 'Runtime Error'}
+                    </span>
                     <span className="flex items-center space-x-1 text-[#ff9100]">
                       <Clock className="w-3.5 h-3.5" />
                       <span>{result.executionTimeMs} ms</span>
@@ -183,6 +229,14 @@ export const CompilerClientView: React.FC<CompilerClientViewProps> = ({
                 </div>
               ) : result ? (
                 <div className="space-y-2 flex-1">
+                  {result.compileOutput && result.compileOutput.trim() && (
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold text-amber-400">Compiler Output</div>
+                      <pre className="text-amber-200 bg-amber-950/20 p-3 rounded-lg border border-amber-800/40 whitespace-pre-wrap leading-relaxed">
+                        {result.compileOutput}
+                      </pre>
+                    </div>
+                  )}
                   {result.stdout && (
                     <pre className="text-gray-200 bg-[#141518] p-3 rounded-lg border border-[#1f2024] whitespace-pre-wrap leading-relaxed">
                       {result.stdout}
@@ -192,6 +246,11 @@ export const CompilerClientView: React.FC<CompilerClientViewProps> = ({
                     <pre className="text-rose-400 bg-rose-950/20 p-3 rounded-lg border border-rose-900/40 whitespace-pre-wrap leading-relaxed">
                       {result.stderr}
                     </pre>
+                  )}
+                  {!result.compileOutput?.trim() && !result.stdout && !result.stderr && (
+                    <div className="text-gray-500 text-xs py-2">
+                      Process exited with code {result.exitCode} ({result.status.replace(/_/g, ' ')}).
+                    </div>
                   )}
                 </div>
               ) : (

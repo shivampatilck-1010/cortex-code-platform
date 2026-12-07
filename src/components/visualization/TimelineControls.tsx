@@ -23,6 +23,7 @@ interface TimelineControlsProps {
   isPlaying?: boolean;
   onPlayingChange?: (playing: boolean) => void;
   blockForward?: boolean;
+  isDarkMode?: boolean;
 }
 
 export const TimelineControls: React.FC<TimelineControlsProps> = ({
@@ -34,6 +35,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   isPlaying: controlledIsPlaying,
   onPlayingChange,
   blockForward = false,
+  isDarkMode = true,
 }) => {
   const [internalIsPlaying, setInternalIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1); // 0.5x, 1x, 2x, 4x
@@ -144,27 +146,49 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
   const isFinished = currentStep === totalSteps - 1;
 
   return (
-    <div className="bg-[#121318] border-t border-[#1F2024] px-3 py-2.5 text-xs select-none shrink-0">
+    <div
+      className={`border-t px-3 py-2.5 text-xs select-none shrink-0 ${
+        isDarkMode ? 'bg-[#121318] border-[#1F2024]' : 'bg-zinc-50 border-zinc-200'
+      }`}
+    >
       {/* Top: Current Event Summary Banner & Step Counter */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
         <div className="flex items-center space-x-2 min-w-0 flex-1">
           <span className="px-2 py-0.5 rounded bg-[#06B6D4]/10 text-[#06B6D4] font-mono text-[10px] font-bold border border-[#06B6D4]/30 flex-shrink-0 whitespace-nowrap">
             Line {currentEvent.line}
           </span>
-          <span className="font-mono text-white text-xs truncate" title={summary}>
+          <span
+            className={`font-mono text-xs truncate ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}
+            title={summary}
+          >
             {summary}
           </span>
         </div>
-        <div className="flex items-center space-x-2 text-[#71717A] font-mono text-[11px] flex-shrink-0 whitespace-nowrap">
+        <div
+          className={`flex items-center space-x-2 font-mono text-[11px] flex-shrink-0 whitespace-nowrap ${
+            isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+          }`}
+        >
           <span>
-            Step <strong className="text-white">{currentStep + 1}</strong> of <strong className="text-[#A1A1AA]">{totalSteps}</strong>
+            Step <strong className={isDarkMode ? 'text-white' : 'text-zinc-900'}>{currentStep + 1}</strong> of{' '}
+            <strong className={isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-700'}>{totalSteps}</strong>
           </span>
-          <span className="px-1.5 py-0.5 rounded bg-[#1C1E26] text-[#A1A1AA] font-bold text-[10px]">
+          <span
+            className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${
+              isDarkMode ? 'bg-[#1C1E26] text-[#A1A1AA]' : 'bg-zinc-200 text-zinc-700'
+            }`}
+          >
             {progressPercent}%
           </span>
           {isFinished && (
-            <span className="flex items-center space-x-1 px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 text-[10px] font-bold">
-              <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+            <span
+              className={`flex items-center space-x-1 px-1.5 py-0.5 rounded border text-[10px] font-bold ${
+                isDarkMode
+                  ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/40'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}
+            >
+              <CheckCircle2 className={`w-3 h-3 ${isDarkMode ? 'text-emerald-400' : 'text-emerald-600'}`} />
               <span>Finished</span>
             </span>
           )}
@@ -184,10 +208,16 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
           value={currentStep}
           disabled={disabled}
           onChange={(e) => {
+            const nextStep = parseInt(e.target.value, 10);
+            if (blockForward && nextStep > currentStep) {
+              return;
+            }
             setIsPlaying(false);
-            onStepChange(parseInt(e.target.value, 10));
+            onStepChange(nextStep);
           }}
-          className="w-full h-1.5 bg-[#1F212B] rounded-lg appearance-none cursor-pointer accent-[#FF9100] focus:outline-none relative z-10 opacity-70 hover:opacity-100 transition-opacity"
+          className={`w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-[#FF9100] focus:outline-none relative z-10 opacity-70 hover:opacity-100 transition-opacity ${
+            isDarkMode ? 'bg-[#1F212B]' : 'bg-zinc-300'
+          }`}
         />
       </div>
 
@@ -201,7 +231,11 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               onStepChange(0);
             }}
             disabled={disabled || currentStep === 0}
-            className="p-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#A1A1AA] hover:text-white border border-[#2B2D38] disabled:opacity-40 transition"
+            className={`p-1.5 rounded border disabled:opacity-40 transition ${
+              isDarkMode
+                ? 'bg-[#181920] hover:bg-[#22242D] text-[#A1A1AA] hover:text-white border-[#2B2D38]'
+                : 'bg-white hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 border-zinc-300'
+            }`}
             title="Start of Execution (Home)"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -214,7 +248,11 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               stepBackward();
             }}
             disabled={disabled || currentStep === 0}
-            className="flex items-center space-x-1 px-2.5 py-1 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-xs font-semibold disabled:opacity-40 transition"
+            className={`flex items-center space-x-1 px-2.5 py-1 rounded border font-mono text-xs font-semibold disabled:opacity-40 transition ${
+              isDarkMode
+                ? 'bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border-[#2B2D38]'
+                : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
+            }`}
             title="Step Backward (Left Arrow)"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -223,10 +261,13 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
 
           {/* Play / Pause */}
           <button
-            onClick={() => setIsPlaying((p) => !p)}
-            disabled={disabled || (currentStep >= totalSteps - 1 && !isPlaying)}
+            onClick={() => {
+              if (blockForward) return;
+              setIsPlaying((p) => !p);
+            }}
+            disabled={disabled || blockForward || (currentStep >= totalSteps - 1 && !isPlaying)}
             className="flex items-center space-x-1.5 px-3 py-1 rounded bg-[#FF9100] hover:bg-[#E08000] text-black font-semibold font-mono text-xs shadow-sm disabled:opacity-40 transition whitespace-nowrap"
-            title="Play / Pause (Space)"
+            title={blockForward ? 'Answer or reveal prediction challenge to continue' : 'Play / Pause (Space)'}
           >
             {isPlaying ? (
               <>
@@ -244,12 +285,17 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
           {/* Step Forward */}
           <button
             onClick={() => {
+              if (blockForward) return;
               setIsPlaying(false);
               stepForward();
             }}
-            disabled={disabled || currentStep === totalSteps - 1}
-            className="flex items-center space-x-1 px-2 py-1 rounded bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border border-[#2B2D38] font-mono text-xs font-semibold disabled:opacity-40 transition whitespace-nowrap"
-            title="Step Forward (Right Arrow)"
+            disabled={disabled || blockForward || currentStep === totalSteps - 1}
+            className={`flex items-center space-x-1 px-2 py-1 rounded border font-mono text-xs font-semibold disabled:opacity-40 transition whitespace-nowrap ${
+              isDarkMode
+                ? 'bg-[#181920] hover:bg-[#22242D] text-[#E4E4E7] border-[#2B2D38]'
+                : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
+            }`}
+            title={blockForward ? 'Answer or reveal prediction challenge to step forward' : 'Step Forward (Right Arrow)'}
           >
             <span>Next</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -258,12 +304,17 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
           {/* Jump to End */}
           <button
             onClick={() => {
+              if (blockForward) return;
               setIsPlaying(false);
               onStepChange(totalSteps - 1);
             }}
-            disabled={disabled || currentStep === totalSteps - 1}
-            className="p-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-[#A1A1AA] hover:text-white border border-[#2B2D38] disabled:opacity-40 transition"
-            title="End of Execution (End)"
+            disabled={disabled || blockForward || currentStep === totalSteps - 1}
+            className={`p-1.5 rounded border disabled:opacity-40 transition ${
+              isDarkMode
+                ? 'bg-[#181920] hover:bg-[#22242D] text-[#A1A1AA] hover:text-white border-[#2B2D38]'
+                : 'bg-white hover:bg-zinc-100 text-zinc-600 hover:text-zinc-900 border-zinc-300'
+            }`}
+            title={blockForward ? 'Answer or reveal prediction challenge to jump to end' : 'End of Execution (End)'}
           >
             <FastForward className="w-3.5 h-3.5" />
           </button>
@@ -271,7 +322,7 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
 
         {/* Speed Selector */}
         <div className="flex items-center space-x-1 text-[11px] font-mono shrink-0">
-          <Gauge className="w-3.5 h-3.5 text-[#71717A] mr-1 hidden sm:inline" />
+          <Gauge className={`w-3.5 h-3.5 mr-1 hidden sm:inline ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`} />
           {[0.5, 1, 2, 4].map((speed) => (
             <button
               key={speed}
@@ -279,7 +330,9 @@ export const TimelineControls: React.FC<TimelineControlsProps> = ({
               className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition ${
                 playbackSpeed === speed
                   ? 'bg-[#06B6D4]/20 border-[#06B6D4] text-[#06B6D4]'
-                  : 'bg-[#181920] border-[#2B2D38] text-[#71717A] hover:text-white'
+                  : isDarkMode
+                  ? 'bg-[#181920] border-[#2B2D38] text-[#71717A] hover:text-white'
+                  : 'bg-white border-zinc-300 text-zinc-600 hover:text-zinc-900'
               }`}
             >
               {speed}x

@@ -1,8 +1,8 @@
 import React from 'react';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getLanguageConfig, SUPPORTED_LANGUAGES } from '@/config/languages';
-import { LANGUAGE_SEO_MAP } from '@/config/seo';
+import { LanguageConfig, SUPPORTED_LANGUAGES } from '@/config/languages';
+import { LANGUAGE_SEO_MAP, LanguageSeoConfig } from '@/config/seo';
 import { CompilerClientView } from './CompilerClientView';
 
 interface CompilerPageProps {
@@ -11,7 +11,7 @@ interface CompilerPageProps {
   }>;
 }
 
-// Generate static routes for all 16 supported languages at build time (SSG)
+// Generate static routes for all mapped languages at build time (SSG)
 export function generateStaticParams() {
   return Object.values(LANGUAGE_SEO_MAP).map((cfg) => ({
     compiler: cfg.slug,
@@ -21,10 +21,12 @@ export function generateStaticParams() {
 // Helper to resolve language key from URL slug
 function resolveLangFromSlug(slug: string): string {
   const clean = slug
-    .replace('-online-compiler', '')
-    .replace('-compiler', '')
-    .replace('-online-editor', '')
-    .replace('-online-ide', '');
+    .toLowerCase()
+    .trim()
+    .replace(/-online-compiler$/, '')
+    .replace(/-compiler$/, '')
+    .replace(/-online-editor$/, '')
+    .replace(/-online-ide$/, '');
 
   if (clean === 'c++') return 'cpp';
   if (clean === 'golang') return 'go';
@@ -36,12 +38,62 @@ function resolveLangFromSlug(slug: string): string {
   return clean;
 }
 
+function buildFallbackSeoConfig(slug: string, langConfig: LanguageConfig): LanguageSeoConfig {
+  return {
+    slug,
+    name: langConfig.name,
+    runtimeVersion: langConfig.version,
+    title: `Online ${langConfig.name} Compiler & Cloud IDE | Run ${langConfig.name} Online Free — Cortex`,
+    description: `Write, compile, and run ${langConfig.name} (${langConfig.version}) code online with Cortex. Features isolated cloud execution, interactive terminal, and AI code assistance.`,
+    keywords: [
+      `${langConfig.name.toLowerCase()} online compiler`,
+      `online ${langConfig.name.toLowerCase()} compiler`,
+      `run ${langConfig.name.toLowerCase()} online`,
+      `${langConfig.name.toLowerCase()} cloud IDE`,
+    ],
+    features: [
+      `Isolated ${langConfig.name} (${langConfig.version}) cloud sandbox using ${langConfig.compiler}`,
+      'Instant compilation and execution with custom standard input (stdin)',
+      'Monaco code editor with syntax highlighting and Ctrl+Enter run shortcut',
+    ],
+    faqs: [
+      {
+        question: `How do I run ${langConfig.name} code online with Cortex?`,
+        answer: `Type or paste your ${langConfig.name} code in the editor and click Run or press Ctrl+Enter to execute it in the cloud sandbox.`,
+      },
+      {
+        question: `Which ${langConfig.name} runtime is used?`,
+        answer: `Cortex runs ${langConfig.name} with ${langConfig.compiler} (${langConfig.version}).`,
+      },
+    ],
+    sampleCode: langConfig.starterCode,
+  };
+}
+
+function resolveCompilerConfig(slug: string): {
+  langConfig: LanguageConfig;
+  seoData: LanguageSeoConfig;
+} | null {
+  const langKey = resolveLangFromSlug(slug);
+  const langConfig = SUPPORTED_LANGUAGES.find(
+    (l) => l.id === langKey || l.aliases.includes(langKey)
+  );
+  if (!langConfig) {
+    return null;
+  }
+
+  const seoData = LANGUAGE_SEO_MAP[langConfig.id] || buildFallbackSeoConfig(slug, langConfig);
+  return { langConfig, seoData };
+}
+
 // Dynamic SEO Metadata for Google #1 Ranking
 export async function generateMetadata({ params }: CompilerPageProps): Promise<Metadata> {
   const resolvedParams = await params;
-  const langKey = resolveLangFromSlug(resolvedParams.compiler);
-  const seoData = LANGUAGE_SEO_MAP[langKey] || LANGUAGE_SEO_MAP['python'];
-  const langConfig = getLanguageConfig(langKey);
+  const resolved = resolveCompilerConfig(resolvedParams.compiler);
+  if (!resolved) {
+    notFound();
+  }
+  const { langConfig, seoData } = resolved;
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://cortexcode.io';
 
   return {
@@ -91,9 +143,11 @@ export async function generateMetadata({ params }: CompilerPageProps): Promise<M
 
 export default async function SEOCompilerPage({ params }: CompilerPageProps) {
   const resolvedParams = await params;
-  const langKey = resolveLangFromSlug(resolvedParams.compiler);
-  const langConfig = getLanguageConfig(langKey);
-  const seoData = LANGUAGE_SEO_MAP[langKey] || LANGUAGE_SEO_MAP['python'];
+  const resolved = resolveCompilerConfig(resolvedParams.compiler);
+  if (!resolved) {
+    notFound();
+  }
+  const { langConfig, seoData } = resolved;
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://cortexcode.io';
 
   // Structured Data Schema for Google Rich Snippets

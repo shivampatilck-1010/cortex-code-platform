@@ -16,6 +16,7 @@ import { CortexLogo } from '@/components/brand/CortexLogo';
 import { SettingsModal } from '@/components/modals/SettingsModal';
 import { Badge } from '@/components/ui/Badge';
 import { AISettings, DEFAULT_AI_SETTINGS } from '@/lib/ai/assistant';
+import { useCortexTheme } from '@/hooks/useCortexTheme';
 import {
   clearAllLocalUserStorage,
   loadUserSessionAndPrivateData,
@@ -118,12 +119,14 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           if (!active) return;
           if (snapshot.authenticated && snapshot.user) {
             setUser(snapshot.user);
-            const prefs = snapshot.data?.preferences;
-            if (prefs?.sidebarTab && ['files', 'search', 'benchmark', 'practice', 'learn'].includes(prefs.sidebarTab)) {
-              setActiveSidebarTab(prefs.sidebarTab as SidebarTab);
-            }
-            if (typeof prefs?.sidebarOpen === 'boolean') {
-              setIsSidebarOpen(prefs.sidebarOpen);
+            if (!isIdeRouteRef.current) {
+              const prefs = snapshot.data?.preferences;
+              if (prefs?.sidebarTab && ['files', 'search', 'benchmark', 'practice', 'learn'].includes(prefs.sidebarTab)) {
+                setActiveSidebarTab(prefs.sidebarTab as SidebarTab);
+              }
+              if (typeof prefs?.sidebarOpen === 'boolean') {
+                setIsSidebarOpen(prefs.sidebarOpen);
+              }
             }
           } else {
             setUser(null);
@@ -159,12 +162,14 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   const isIdeRouteRef = useRef(isIdeRoute);
   const isSidebarOpenRef = useRef(isSidebarOpen);
   const activeSidebarTabRef = useRef(activeSidebarTab);
+  const highlightTabRef = useRef(highlightTab);
 
   useEffect(() => {
     isIdeRouteRef.current = isIdeRoute;
     isSidebarOpenRef.current = isSidebarOpen;
     activeSidebarTabRef.current = activeSidebarTab;
-  }, [isIdeRoute, isSidebarOpen, activeSidebarTab]);
+    highlightTabRef.current = highlightTab;
+  }, [isIdeRoute, isSidebarOpen, activeSidebarTab, highlightTab]);
 
   useEffect(() => {
     return () => {
@@ -176,10 +181,21 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   }, []);
 
   // Local fallback for SettingsModal if onOpenSettings not supplied
+  const { setThemeMode, theme: cortexTheme } = useCortexTheme();
   const [localSettingsOpen, setLocalSettingsOpen] = useState(false);
   const [localAiSettings, setLocalAiSettings] = useState<AISettings>(DEFAULT_AI_SETTINGS);
-  const [localFontSize, setLocalFontSize] = useState<number>(13);
-  const [localTheme, setLocalTheme] = useState<string>('cortex-dark');
+  const [localFontSize, setLocalFontSize] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('cortex_editor_font_size');
+        if (saved) {
+          const parsed = parseInt(saved, 10);
+          if (!isNaN(parsed) && parsed >= 10 && parsed <= 28) return parsed;
+        }
+      } catch {}
+    }
+    return 13;
+  });
 
   const accountRef = useRef<HTMLDivElement>(null);
 
@@ -258,7 +274,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   const scheduleTooltip = (id: string) => {
     if (suppressedIdRef.current === id) return;
-    if (isIdeRoute && isSidebarOpen && activeSidebarTab === id) return;
+    if (isIdeRoute && (highlightTab === id || (isSidebarOpen && activeSidebarTab === id))) return;
     if (tooltipTimerRef.current) {
       window.clearTimeout(tooltipTimerRef.current);
     }
@@ -267,8 +283,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
       if (suppressedIdRef.current === id) return;
       if (
         isIdeRouteRef.current &&
-        isSidebarOpenRef.current &&
-        activeSidebarTabRef.current === id
+        (highlightTabRef.current === id || (isSidebarOpenRef.current && activeSidebarTabRef.current === id))
       ) {
         return;
       }
@@ -472,7 +487,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
                     )}
                   </Link>
 
-                  {hoveredId === item.id && !(isIdeRoute && isSidebarOpen && activeSidebarTab === item.id) && (
+                  {hoveredId === item.id && !(isIdeRoute && (highlightTab === item.id || (isSidebarOpen && activeSidebarTab === item.id))) && (
                     <div role="tooltip" className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
                       {item.name}
                     </div>
@@ -617,9 +632,17 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           aiSettings={localAiSettings}
           onUpdateAISettings={(s) => setLocalAiSettings((prev) => ({ ...prev, ...s }))}
           fontSize={localFontSize}
-          onChangeFontSize={setLocalFontSize}
-          theme={localTheme}
-          onChangeTheme={setLocalTheme}
+          onChangeFontSize={(size) => {
+            setLocalFontSize(size);
+            try {
+              localStorage.setItem('cortex_editor_font_size', String(size));
+            } catch {}
+            if (user) {
+              void patchUserPrivateData({ preferences: { fontSize: size } });
+            }
+          }}
+          theme={cortexTheme}
+          onChangeTheme={(nextTheme) => setThemeMode(nextTheme === 'cortex-light' ? 'light' : 'dark')}
           isDarkMode={isDarkMode}
         />
       )}

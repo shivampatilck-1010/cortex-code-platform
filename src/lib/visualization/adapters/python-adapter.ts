@@ -39,7 +39,8 @@ MAX_EVENTS = 1000
 events = []
 event_seq = 0
 truncated = False
-last_locals = {}
+last_locals_by_frame = {}
+last_line_by_frame = {}
 
 def safe_serialize(val, depth=0, visited=None):
     if visited is None:
@@ -91,7 +92,9 @@ def get_call_stack(frame, target_file):
     return stack
 
 def check_locals_changes(frame, line):
-    global event_seq, last_locals
+    global event_seq
+    frame_id = id(frame)
+    prev_locals = last_locals_by_frame.get(frame_id, {})
     clean_locals = {}
     for k, v in frame.f_locals.items():
         if not k.startswith('__') and k not in ('TARGET_FILE', 'SESSION_ID', 'sys', 'json', 'events', 'MAX_EVENTS'):
@@ -99,8 +102,8 @@ def check_locals_changes(frame, line):
 
     timestamp = int(time.time() * 1000)
     for v_name, v_val in clean_locals.items():
-        prev = last_locals.get(v_name)
-        if v_name not in last_locals:
+        prev = prev_locals.get(v_name)
+        if v_name not in prev_locals:
             event_seq += 1
             events.append({
                 'id': f"evt_{event_seq}",
@@ -135,7 +138,7 @@ def check_locals_changes(frame, line):
                 },
                 'callStack': get_call_stack(frame, TARGET_FILE),
             })
-    last_locals = dict(clean_locals)
+    last_locals_by_frame[frame_id] = dict(clean_locals)
 
 def trace_dispatch(frame, event, arg):
     global event_seq, truncated
@@ -150,10 +153,13 @@ def trace_dispatch(frame, event, arg):
     line = frame.f_lineno
     func_name = frame.f_code.co_name
     timestamp = int(time.time() * 1000)
+    fid = id(frame)
 
     # 1. Line Execution
     if event == 'line':
-        check_locals_changes(frame, line)
+        if fid in last_line_by_frame:
+            check_locals_changes(frame, last_line_by_frame.get(fid, line))
+        last_line_by_frame[fid] = line
         event_seq += 1
         events.append({
             'id': f"evt_{event_seq}",
@@ -193,7 +199,8 @@ def trace_dispatch(frame, event, arg):
 
     # 3. Function Return
     elif event == 'return':
-        check_locals_changes(frame, line)
+        check_locals_changes(frame, last_line_by_frame.pop(fid, line))
+        last_locals_by_frame.pop(fid, None)
         if func_name != '<module>':
             ret_val = safe_serialize(arg)
             event_seq += 1
@@ -345,6 +352,8 @@ def run_traced_program():
         pass
     finally:
         sys.settrace(None)
+        last_locals_by_frame.clear()
+        last_line_by_frame.clear()
 
     end_time = time.time()
     event_seq += 1

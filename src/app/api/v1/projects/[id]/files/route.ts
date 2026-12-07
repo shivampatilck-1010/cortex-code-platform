@@ -23,11 +23,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Missing name or path' }, { status: 400 });
     }
 
-    const pathValidation = validateAndSanitizePath(path);
+    const rawVirtualPath = path.startsWith('/') ? path.slice(1) : path;
+    const pathValidation = validateAndSanitizePath(rawVirtualPath);
     if (!pathValidation.valid) {
       return NextResponse.json({ error: pathValidation.error || 'Invalid path' }, { status: 400 });
     }
-    const safePath = pathValidation.sanitizedPath || path;
+    const safePath = `/${pathValidation.sanitizedPath || rawVirtualPath}`;
 
     const newFile: ProjectFile = {
       id: `file_${crypto.randomUUID()}`,

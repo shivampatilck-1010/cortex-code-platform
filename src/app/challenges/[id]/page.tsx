@@ -26,6 +26,7 @@ export default function ChallengeSolverPage() {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [language, setLanguage] = useState<'python' | 'cpp' | 'javascript' | 'sql'>('python');
   const [code, setCode] = useState('');
+  const [draftsByLang, setDraftsByLang] = useState<Partial<Record<'python' | 'cpp' | 'javascript' | 'sql', string>>>({});
   const [activeTab, setActiveTab] = useState<'desc' | 'hints'>('desc');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [testResults, setTestResults] = useState<TestCase[]>([]);
@@ -47,21 +48,37 @@ export default function ChallengeSolverPage() {
           setChallenge(data.challenge);
           setIsGuest(Boolean(data.isGuest));
           
-          // Find the main file
+          // Find the main file and seed per-language drafts from saved workspace files
+          const seededDrafts: Partial<Record<'python' | 'cpp' | 'javascript' | 'sql', string>> = {};
+          if (Array.isArray(data.files)) {
+            for (const f of data.files) {
+              if (!f?.name?.startsWith('solution.')) continue;
+              const fExt = f.name.split('.').pop();
+              if (fExt === 'py') seededDrafts.python = f.content ?? '';
+              else if (fExt === 'cpp' || fExt === 'c') seededDrafts.cpp = f.content ?? '';
+              else if (fExt === 'sql') seededDrafts.sql = f.content ?? '';
+              else if (fExt === 'js' || fExt === 'ts') seededDrafts.javascript = f.content ?? '';
+            }
+          }
+
           const mainFile = data.files?.find((f: any) => f.name.startsWith('solution.'));
           if (mainFile) {
-            setCode(mainFile.content);
+            const initialCode = mainFile.content ?? '';
+            setCode(initialCode);
             const ext = mainFile.name.split('.').pop();
             if (ext === 'py') setLanguage('python');
             else if (ext === 'cpp' || ext === 'c') setLanguage('cpp');
             else if (ext === 'sql') setLanguage('sql');
             else if (ext === 'js' || ext === 'ts') setLanguage('javascript');
+            setDraftsByLang(seededDrafts);
           } else if (data.challenge) {
             const fallbackLang = (data.challenge.starterTemplates[language]
               ? language
               : Object.keys(data.challenge.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
+            const starter = data.challenge.starterTemplates[fallbackLang] || '';
             setLanguage(fallbackLang);
-            setCode(data.challenge.starterTemplates[fallbackLang] || '');
+            setCode(starter);
+            setDraftsByLang({ ...seededDrafts, [fallbackLang]: starter });
           }
 
           setTestResults(data.challenge?.testCases || []);
@@ -71,10 +88,12 @@ export default function ChallengeSolverPage() {
             const fallbackLang = (clientChallenge.starterTemplates[language]
               ? language
               : Object.keys(clientChallenge.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
+            const starter = clientChallenge.starterTemplates[fallbackLang] || clientChallenge.starterTemplates['python'] || '# Write your solution here\n';
             setChallenge(clientChallenge);
             setIsGuest(true);
             setLanguage(fallbackLang);
-            setCode(clientChallenge.starterTemplates[fallbackLang] || clientChallenge.starterTemplates['python'] || '# Write your solution here\n');
+            setCode(starter);
+            setDraftsByLang({ [fallbackLang]: starter });
             setTestResults(clientChallenge.testCases.filter(tc => !tc.isHidden).map(tc => ({ ...tc, isHidden: false })));
           } else {
             setError('Challenge Not Found');
@@ -87,10 +106,12 @@ export default function ChallengeSolverPage() {
           const fallbackLang = (clientChallenge.starterTemplates[language]
             ? language
             : Object.keys(clientChallenge.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
+          const starter = clientChallenge.starterTemplates[fallbackLang] || clientChallenge.starterTemplates['python'] || '# Write your solution here\n';
           setChallenge(clientChallenge);
           setIsGuest(true);
           setLanguage(fallbackLang);
-          setCode(clientChallenge.starterTemplates[fallbackLang] || clientChallenge.starterTemplates['python'] || '# Write your solution here\n');
+          setCode(starter);
+          setDraftsByLang({ [fallbackLang]: starter });
           setTestResults(clientChallenge.testCases.filter(tc => !tc.isHidden).map(tc => ({ ...tc, isHidden: false })));
         } else {
           setError(e.message || 'Challenge Not Found');
@@ -102,10 +123,14 @@ export default function ChallengeSolverPage() {
   }, [challengeId]);
 
   const handleLanguageChange = (newLang: 'python' | 'cpp' | 'javascript' | 'sql') => {
+    const updatedDrafts = { ...draftsByLang, [language]: code };
+    setDraftsByLang(updatedDrafts);
     setLanguage(newLang);
-    if (challenge) {
-       setCode(challenge.starterTemplates[newLang] || '');
-    }
+    const nextCode =
+      updatedDrafts[newLang] !== undefined
+        ? updatedDrafts[newLang]!
+        : challenge?.starterTemplates[newLang] || '';
+    setCode(nextCode);
   };
 
   const getFileExtension = (lang: 'python' | 'cpp' | 'javascript' | 'sql') => {
@@ -127,7 +152,7 @@ export default function ChallengeSolverPage() {
         body: JSON.stringify({
           challengeId,
           language,
-          files: [{ id: 'sol', name: `solution.${ext}`, path: `/solution.${ext}`, content: code }]
+          files: [{ id: `sol_${ext}`, name: `solution.${ext}`, path: `/solution.${ext}`, content: code }]
         })
       });
       const data = await res.json();
@@ -159,7 +184,7 @@ export default function ChallengeSolverPage() {
         body: JSON.stringify({
           challengeId,
           language,
-          files: [{ id: 'sol', name: `solution.${ext}`, path: `/solution.${ext}`, content: code }]
+          files: [{ id: `sol_${ext}`, name: `solution.${ext}`, path: `/solution.${ext}`, content: code }]
         })
       });
       const data = await res.json();
@@ -344,7 +369,11 @@ export default function ChallengeSolverPage() {
               language={language === 'python' ? 'python' : language === 'cpp' ? 'cpp' : language === 'sql' ? 'sql' : 'javascript'}
               defaultValue={code}
               theme="vs-dark"
-              onChange={(val) => setCode(val || '')}
+              onChange={(val) => {
+                const nextVal = val ?? '';
+                setCode(nextVal);
+                setDraftsByLang((prev) => ({ ...prev, [language]: nextVal }));
+              }}
               options={{
                 fontSize: 14,
                 minimap: { enabled: false },

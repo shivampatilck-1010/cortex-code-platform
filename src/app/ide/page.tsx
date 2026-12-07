@@ -507,6 +507,9 @@ function CloudIDEPageInner() {
     startDebug,
     stopDebug,
     stepOver,
+    stepInto,
+    stepOut,
+    resume,
     parsedDebugInfo,
   } = useIdeDebugger({
     code: activeDebugTargetFile?.content,
@@ -746,6 +749,34 @@ function CloudIDEPageInner() {
       || null;
   }, [files, activeFileId, openFiles]);
 
+  const activeChallengeFile = useMemo(() => {
+    if (!activePracticeChallenge) return null;
+    const allowedNames = new Set(
+      getChallengeLanguages(activePracticeChallenge).map(
+        (langKey) => `${activePracticeChallenge.slug}${getLanguageConfig(langKey).fileExtension}`
+      )
+    );
+    if (activeFile && !activeFile.isFolder && allowedNames.has(activeFile.name)) {
+      return activeFile;
+    }
+    const preferredName = `${activePracticeChallenge.slug}${currentLang.fileExtension}`;
+    return (
+      files.find((f) => !f.isFolder && f.name === preferredName) ||
+      files.find((f) => !f.isFolder && allowedNames.has(f.name)) ||
+      null
+    );
+  }, [activePracticeChallenge, activeFile, files, currentLang.fileExtension]);
+
+  const isChallengeFileActive = useMemo(() => {
+    if (!activePracticeChallenge || !activeFile) return false;
+    const allowedNames = new Set(
+      getChallengeLanguages(activePracticeChallenge).map(
+        (langKey) => `${activePracticeChallenge.slug}${getLanguageConfig(langKey).fileExtension}`
+      )
+    );
+    return allowedNames.has(activeFile.name);
+  }, [activePracticeChallenge, activeFile]);
+
   const activeTraceTarget = useMemo(() => {
     return resolveTraceTarget(activeFile, fileLanguageOverrides, currentLang.id);
   }, [activeFile, fileLanguageOverrides, currentLang.id]);
@@ -770,12 +801,29 @@ function CloudIDEPageInner() {
     isDebuggingRef.current = isDebugging;
   }, [isDebugging]);
 
-  // Auto-Save / Content Update
-  const saveFileRef = useRef<NodeJS.Timeout | null>(null);
+  // Auto-Save / Content Update (per-file debounce map)
+  const saveFileTimeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const clearSaveTimer = useCallback((fileId?: string) => {
+    if (fileId) {
+      const existing = saveFileTimeoutsRef.current.get(fileId);
+      if (existing) {
+        clearTimeout(existing);
+        saveFileTimeoutsRef.current.delete(fileId);
+      }
+      return;
+    }
+    saveFileTimeoutsRef.current.forEach((timer) => clearTimeout(timer));
+    saveFileTimeoutsRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    return () => clearSaveTimer();
+  }, [clearSaveTimer]);
 
   const handleForceSave = useCallback(async () => {
     if (!projectId || !activeFileId) return;
-    if (saveFileRef.current) clearTimeout(saveFileRef.current);
+    clearSaveTimer(activeFileId);
     setSaveStatus('saving');
     try {
       const curFile = files.find(f => f.id === activeFileId);
@@ -801,7 +849,7 @@ function CloudIDEPageInner() {
     } catch {
       setSaveStatus('error');
     }
-  }, [projectId, activeFileId, files]);
+  }, [projectId, activeFileId, files, clearSaveTimer]);
 
   useEffect(() => {
     const handleSaveShortcut = (e: KeyboardEvent) => {
@@ -908,12 +956,16 @@ function CloudIDEPageInner() {
   };
 
   const handleContentChange = (newContent: string) => {
+    const targetFileId = activeFileId;
     setFiles((prev) =>
-      prev.map((f) => (f.id === activeFileId ? { ...f, content: newContent } : f))
+      prev.map((f) => (f.id === targetFileId ? { ...f, content: newContent } : f))
     );
+    if (activePracticeChallenge && isChallengeFileActive) {
+      markProblemAttempted(activePracticeChallenge.id);
+    }
     if (
       activeLabContext &&
-      (!activeLabContext.fileId || activeLabContext.fileId === activeFileId)
+      (!activeLabContext.fileId || activeLabContext.fileId === targetFileId)
     ) {
       if (getCachedPrivateDataSnapshot()?.authenticated) {
         void patchUserPrivateData({
@@ -925,22 +977,23 @@ function CloudIDEPageInner() {
         } catch {}
       }
     }
-    if (collabBrokerRef.current) {
-      collabBrokerRef.current.broadcastFileChange(activeFileId, newContent);
+    if (collabBrokerRef.current && targetFileId) {
+      collabBrokerRef.current.broadcastFileChange(targetFileId, newContent);
     }
     
-    // Auto-save
-    if (projectId && activeFileId) {
+    // Auto-save (per-file debounce)
+    if (projectId && targetFileId) {
        setSaveStatus('saving');
-       if (saveFileRef.current) clearTimeout(saveFileRef.current);
-       saveFileRef.current = setTimeout(async () => {
+       clearSaveTimer(targetFileId);
+       const timeoutId = setTimeout(async () => {
+          saveFileTimeoutsRef.current.delete(targetFileId);
           try {
-            const res = await fetch(`/api/v1/projects/${projectId}/files/${activeFileId}`, {
+            const res = await fetch(`/api/v1/projects/${projectId}/files/${targetFileId}`, {
                method: 'PATCH',
                headers: { 'Content-Type': 'application/json' },
                body: JSON.stringify({
                  content: newContent,
-                 expectedUpdatedAt: lastFetchTimestampRef.current[activeFileId],
+                 expectedUpdatedAt: lastFetchTimestampRef.current[targetFileId],
                })
             });
             if (res.status === 409) {
@@ -948,7 +1001,7 @@ function CloudIDEPageInner() {
             } else if (res.ok) {
               const data = await res.json();
               if (data.file?.updatedAt) {
-                lastFetchTimestampRef.current[activeFileId] = data.file.updatedAt;
+                lastFetchTimestampRef.current[targetFileId] = data.file.updatedAt;
               }
               setSaveStatus('saved');
             } else {
@@ -958,6 +1011,7 @@ function CloudIDEPageInner() {
             setSaveStatus('error');
           }
        }, 800);
+       saveFileTimeoutsRef.current.set(targetFileId, timeoutId);
     }
   };
 
@@ -1010,10 +1064,7 @@ function CloudIDEPageInner() {
         });
 
         if (projectId) {
-          if (saveFileRef.current) {
-            clearTimeout(saveFileRef.current);
-            saveFileRef.current = null;
-          }
+          clearSaveTimer(currentActive.id);
           fetch(`/api/v1/projects/${projectId}/files/${currentActive.id}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
@@ -1065,7 +1116,7 @@ function CloudIDEPageInner() {
           : '');
 
       if (keyToUse) {
-        autoFixWithGeminiOrOffline(code, stderr, currentLang.id, diagnostics)
+        autoFixWithGeminiOrOffline(code, stderr, currentLang.id, diagnostics, keyToUse)
           .then(({ provider, fix }) => {
             if (provider === 'gemini' && fix && fix.fixedCode) {
               setFixResult(fix);
@@ -1331,7 +1382,7 @@ function CloudIDEPageInner() {
     try {
       // Force save active file before run
       if (projectId && currentActive.id) {
-        if (saveFileRef.current) clearTimeout(saveFileRef.current);
+        clearSaveTimer(currentActive.id);
         try {
           const saveRes = await fetch(`/api/v1/projects/${projectId}/files/${currentActive.id}`, {
             method: 'PATCH',
@@ -1527,7 +1578,7 @@ function CloudIDEPageInner() {
     setPracticeRunningMode(mode);
     try {
       if (projectId && targetFile.id) {
-        if (saveFileRef.current) clearTimeout(saveFileRef.current);
+        clearSaveTimer(targetFile.id);
         try {
           const currentContent = explicitFile
             ? explicitFile.content
@@ -1585,7 +1636,7 @@ function CloudIDEPageInner() {
                 body: JSON.stringify({
                   projectId: projectId || 'demo_sql_project',
                   query: targetFile.content,
-                  dialect: selectedSqlDialect,
+                  dialect: activePracticeChallenge ? 'sqlite' : selectedSqlDialect,
                 }),
               });
               if (res.ok) {
@@ -1620,7 +1671,39 @@ function CloudIDEPageInner() {
               stdin: tc.stdin,
             });
             timeMs = cloudRes.executionTimeMs;
-            actualStdout = (cloudRes.stdout || '').replace(/\r\n/g, '\n').trim();
+            let rawSqlOut = (cloudRes.stdout || '').replace(/\r\n/g, '\n').trim();
+            if (rawSqlOut.includes('+---')) {
+              const lines = rawSqlOut.split('\n');
+              const dataRows: string[] = [];
+              let sawFirstDivider = false;
+              let inBody = false;
+              for (const line of lines) {
+                const trimmedLine = line.trim();
+                if (/^\+[-+]+\+$/.test(trimmedLine)) {
+                  if (!sawFirstDivider) {
+                    sawFirstDivider = true;
+                  } else if (!inBody) {
+                    inBody = true;
+                  } else {
+                    inBody = false;
+                    sawFirstDivider = false;
+                  }
+                  continue;
+                }
+                if (inBody && trimmedLine.startsWith('|') && trimmedLine.endsWith('|')) {
+                  const cols = trimmedLine
+                    .slice(1, -1)
+                    .split('|')
+                    .map((cell) => {
+                      const trimmedCell = cell.trim();
+                      return trimmedCell === 'NULL' ? '' : trimmedCell;
+                    });
+                  dataRows.push(cols.join('|'));
+                }
+              }
+              rawSqlOut = dataRows.join('\n').trim();
+            }
+            actualStdout = rawSqlOut;
             if (cloudRes.status !== 'success') {
               execErr = (cloudRes.stderr || cloudRes.stdout || '').replace(/\r\n/g, '\n');
             }
@@ -1652,7 +1735,26 @@ function CloudIDEPageInner() {
         passedCount = runRes.passedCount;
       }
 
-      setTestCases(evaluated);
+      const redactedEvaluated = evaluated.map((tc) =>
+        tc.isHidden
+          ? {
+              ...tc,
+              stdin: '[Hidden]',
+              expectedStdout: '[Hidden]',
+              actualStdout: '[Hidden]',
+              error: tc.error ? 'Hidden test case failed' : undefined,
+            }
+          : tc
+      );
+
+      if (activePracticeChallenge && mode === 'submit') {
+        setTestCases((prev) => {
+          const customCases = prev.filter((tc) => tc.id.startsWith('tc_'));
+          return [...redactedEvaluated, ...customCases];
+        });
+      } else {
+        setTestCases(redactedEvaluated);
+      }
 
       const hasError = evaluated.some((tc) => Boolean(tc.error));
       const totalRuntimeMs = evaluated.reduce((sum, tc) => sum + (tc.timeMs || 0), 0);
@@ -1672,8 +1774,11 @@ function CloudIDEPageInner() {
         runtimeMs: totalRuntimeMs,
       });
 
-      const consoleLines = evaluated
+      const consoleLines = redactedEvaluated
         .map((tc, idx) => {
+          if (tc.isHidden) {
+            return `Case ${idx + 1} (Hidden - ${tc.passed ? 'Passed' : 'Failed'}):\n[Hidden]`;
+          }
           const out = tc.error
             ? `[Error] ${tc.error}`
             : tc.actualStdout !== undefined
@@ -1717,11 +1822,15 @@ function CloudIDEPageInner() {
         });
       }
 
-      if (allPassed) {
-        confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
-        if (activePracticeChallenge) {
+      if (activePracticeChallenge) {
+        if (allPassed && mode === 'submit') {
+          confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
           markProblemSolved(activePracticeChallenge.id);
+        } else {
+          markProblemAttempted(activePracticeChallenge.id);
         }
+      } else if (allPassed) {
+        confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
         if (activeLabContext && targetFile.id === activeLabContext.fileId) {
           markItemCompleted(
             activeLabContext.course.id,
@@ -1729,8 +1838,6 @@ function CloudIDEPageInner() {
             true
           );
         }
-      } else if (activePracticeChallenge) {
-        markProblemAttempted(activePracticeChallenge.id);
       }
     } finally {
       setIsRunningTests(false);
@@ -1744,7 +1851,7 @@ function CloudIDEPageInner() {
     if (!targetFile || files.length === 0) return;
 
     if (projectId && targetFile.id) {
-      if (saveFileRef.current) clearTimeout(saveFileRef.current);
+      clearSaveTimer(targetFile.id);
       try {
         const currentContent = files.find((f) => f.id === targetFile.id)?.content || '';
         const saveRes = await fetch(`/api/v1/projects/${projectId}/files/${targetFile.id}`, {
@@ -1810,10 +1917,7 @@ function CloudIDEPageInner() {
             prev.map((f) => (f.id === existing.id ? { ...f, content } : f))
           );
           if (projectId) {
-            if (saveFileRef.current) {
-              clearTimeout(saveFileRef.current);
-              saveFileRef.current = null;
-            }
+            clearSaveTimer(existing.id);
             try {
               const saveRes = await fetch(
                 `/api/v1/projects/${projectId}/files/${existing.id}`,
@@ -1904,7 +2008,7 @@ function CloudIDEPageInner() {
 
       return resolvedFile;
     },
-    [projectId, syncTimestampFromPatch]
+    [projectId, syncTimestampFromPatch, clearSaveTimer]
   );
 
   const getLabFileName = useCallback(
@@ -2042,7 +2146,7 @@ function CloudIDEPageInner() {
             prev.map((f) => (f.id === existing.id ? { ...f, content: starterCode } : f))
           );
           if (projectId) {
-            if (saveFileRef.current) clearTimeout(saveFileRef.current);
+            clearSaveTimer(existing.id);
             try {
               const saveRes = await fetch(`/api/v1/projects/${projectId}/files/${existing.id}`, {
                 method: 'PATCH',
@@ -2118,12 +2222,25 @@ function CloudIDEPageInner() {
       setExecutionResult(null);
       setTraceSession(null);
 
-      if (challenge.testCases.length > 0) {
-        setTestCases(challenge.testCases.map((tc) => ({ ...tc })));
+      const visibleOfficial = challenge.testCases.filter((tc) => !tc.isHidden);
+      const baseOfficial = (visibleOfficial.length > 0 ? visibleOfficial : challenge.testCases).map(
+        (tc) => ({ ...tc })
+      );
+      const isSameChallenge = activePracticeChallenge?.id === challenge.id;
+
+      if (baseOfficial.length > 0) {
+        setTestCases((prev) => {
+          const customCases = isSameChallenge
+            ? prev.filter((tc) => tc.id.startsWith('tc_'))
+            : [];
+          return [...baseOfficial, ...customCases];
+        });
         setActiveBottomTab('tests');
         setIsBottomCollapsed(false);
       } else {
-        setTestCases([]);
+        setTestCases((prev) =>
+          isSameChallenge ? prev.filter((tc) => tc.id.startsWith('tc_')) : []
+        );
         setActiveBottomTab('output');
         setIsBottomCollapsed(false);
       }
@@ -2136,14 +2253,13 @@ function CloudIDEPageInner() {
       setPracticeLastResult(null);
       setPracticeConsoleOutput('');
       setPracticeActiveCaseIdx(0);
-      setPracticeBottomTab(challenge.testCases.length > 0 ? 'testcase' : 'console');
-      markProblemAttempted(challenge.id);
+      setPracticeBottomTab(baseOfficial.length > 0 ? 'testcase' : 'console');
       setActiveSidebarTab('files');
       setIsSidebarOpen(false);
 
       return resolvedFile;
     },
-    [files, projectId, markProblemAttempted, setActiveBottomTab, setActiveSidebarTab, setIsBottomCollapsed, setIsSidebarOpen, syncTimestampFromPatch]
+    [files, projectId, activePracticeChallenge?.id, clearSaveTimer, setActiveBottomTab, setActiveSidebarTab, setIsBottomCollapsed, setIsSidebarOpen, syncTimestampFromPatch]
   );
 
   const handleNavigateChallenge = useCallback(
@@ -2324,34 +2440,6 @@ function CloudIDEPageInner() {
     }
   }, [router, setActiveSidebarTab, setIsSidebarOpen]);
 
-  const activeChallengeFile = useMemo(() => {
-    if (!activePracticeChallenge) return null;
-    const allowedNames = new Set(
-      getChallengeLanguages(activePracticeChallenge).map(
-        (langKey) => `${activePracticeChallenge.slug}${getLanguageConfig(langKey).fileExtension}`
-      )
-    );
-    if (activeFile && !activeFile.isFolder && allowedNames.has(activeFile.name)) {
-      return activeFile;
-    }
-    const preferredName = `${activePracticeChallenge.slug}${currentLang.fileExtension}`;
-    return (
-      files.find((f) => !f.isFolder && f.name === preferredName) ||
-      files.find((f) => !f.isFolder && allowedNames.has(f.name)) ||
-      null
-    );
-  }, [activePracticeChallenge, activeFile, files, currentLang.fileExtension]);
-
-  const isChallengeFileActive = useMemo(() => {
-    if (!activePracticeChallenge || !activeFile) return false;
-    const allowedNames = new Set(
-      getChallengeLanguages(activePracticeChallenge).map(
-        (langKey) => `${activePracticeChallenge.slug}${getLanguageConfig(langKey).fileExtension}`
-      )
-    );
-    return allowedNames.has(activeFile.name);
-  }, [activePracticeChallenge, activeFile]);
-
   const isPracticeProblemMode = Boolean(activePracticeChallenge) && !isPracticeHubOpen;
   const isBenchmarkModeOpen =
     activeSidebarTab === 'benchmark' && isSidebarOpen && !isPracticeHubOpen;
@@ -2360,10 +2448,12 @@ function CloudIDEPageInner() {
   const handleRunRef = useRef(handleRun);
   const isPracticeHubOpenRef = useRef(isPracticeHubOpen);
   const isPracticeProblemModeRef = useRef(isPracticeProblemMode);
+  const isBenchmarkModeOpenRef = useRef(isBenchmarkModeOpen);
   useEffect(() => {
     handleRunRef.current = handleRun;
     isPracticeHubOpenRef.current = isPracticeHubOpen;
     isPracticeProblemModeRef.current = isPracticeProblemMode;
+    isBenchmarkModeOpenRef.current = isBenchmarkModeOpen;
   });
 
   useEffect(() => {
@@ -2372,7 +2462,8 @@ function CloudIDEPageInner() {
         (e.ctrlKey || e.metaKey) &&
         e.key === 'Enter' &&
         !isPracticeHubOpenRef.current &&
-        !isPracticeProblemModeRef.current
+        !isPracticeProblemModeRef.current &&
+        !isBenchmarkModeOpenRef.current
       ) {
         e.preventDefault();
         handleRunRef.current();
@@ -2525,27 +2616,28 @@ function CloudIDEPageInner() {
 
   const executePracticeTests = async (mode: 'run' | 'submit') => {
     if (!activePracticeChallenge) return;
+    const officialTests = activePracticeChallenge.testCases || [];
+    const visibleTests = testCases.filter((tc) => !tc.isHidden);
+    const fallbackVisibleOfficial = officialTests.filter((tc) => !tc.isHidden);
+    const runSuite =
+      visibleTests.length > 0
+        ? visibleTests
+        : (fallbackVisibleOfficial.length > 0 ? fallbackVisibleOfficial : officialTests).map((tc) => ({ ...tc }));
+    const submitSuite =
+      officialTests.length > 0
+        ? officialTests.map((tc) => ({ ...tc }))
+        : runSuite;
+    const suite = mode === 'submit' ? submitSuite : runSuite;
+
     if (!isChallengeFileActive) {
       const targetFile = activeChallengeFile
         ? (handleSelectFile(activeChallengeFile.id), activeChallengeFile)
         : await handleLaunchChallenge(activePracticeChallenge, undefined, false);
       if (!targetFile) return;
-      const freshTests =
-        mode === 'submit' && activePracticeChallenge.testCases.length > 0
-          ? activePracticeChallenge.testCases.map((tc) => ({ ...tc }))
-          : testCases.length > 0
-            ? testCases
-            : activePracticeChallenge.testCases.map((tc) => ({ ...tc }));
-      await handleRunAllTests(targetFile, freshTests, mode);
+      await handleRunAllTests(targetFile, suite, mode);
       return;
     }
 
-    const suite =
-      mode === 'submit' && activePracticeChallenge.testCases.length > 0
-        ? activePracticeChallenge.testCases.map((tc) => ({ ...tc }))
-        : testCases.length > 0
-          ? testCases
-          : activePracticeChallenge.testCases.map((tc) => ({ ...tc }));
     await handleRunAllTests(undefined, suite, mode);
   };
 
@@ -2777,8 +2869,10 @@ function CloudIDEPageInner() {
               handleLaunchChallenge(challenge, preferredLang || currentLang?.id)
             }
             onReturnToEditor={() => {
+              setActivePracticeChallenge(null);
+              setIsProblemPanelOpen(false);
               setActiveSidebarTab('files');
-              setIsSidebarOpen(!activePracticeChallenge);
+              setIsSidebarOpen(true);
             }}
           />
         ) : isPracticeProblemMode && activePracticeChallenge ? (
@@ -2839,7 +2933,7 @@ function CloudIDEPageInner() {
                     void handleLaunchChallenge(activePracticeChallenge, undefined, false);
                   }
                 }}
-                onLoadSubmissionCode={(code, langName) => {
+                onLoadSubmissionCode={async (code, langName) => {
                   const matchedKey = availPracticeLangs.find((k) => {
                     const cfg = getLanguageConfig(k);
                     return (
@@ -2847,16 +2941,45 @@ function CloudIDEPageInner() {
                       cfg?.name.toLowerCase() === langName.toLowerCase()
                     );
                   });
+
+                  let targetId = activeChallengeFile?.id || activeFileId;
                   if (matchedKey && matchedKey !== effectivePracticeLangId) {
-                    void handleLaunchChallenge(activePracticeChallenge, matchedKey, false).then(
-                      (launched) => {
-                        if (launched) {
-                          handleContentChange(code);
-                        }
+                    const launched = await handleLaunchChallenge(activePracticeChallenge, matchedKey, false);
+                    if (!launched) return;
+                    targetId = launched.id;
+                  } else if (activeChallengeFile && activeChallengeFile.id !== activeFileId) {
+                    handleSelectFile(activeChallengeFile.id);
+                  }
+
+                  if (!targetId) return;
+                  clearSaveTimer(targetId);
+                  setFiles((prev) =>
+                    prev.map((f) => (f.id === targetId ? { ...f, content: code } : f))
+                  );
+                  if (collabBrokerRef.current) {
+                    collabBrokerRef.current.broadcastFileChange(targetId, code);
+                  }
+                  if (projectId) {
+                    setSaveStatus('saving');
+                    try {
+                      const saveRes = await fetch(`/api/v1/projects/${projectId}/files/${targetId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          content: code,
+                          expectedUpdatedAt: lastFetchTimestampRef.current[targetId],
+                        }),
+                      });
+                      if (saveRes.status === 409) {
+                        setSaveStatus('conflict');
+                      } else if (saveRes.ok) {
+                        await syncTimestampFromPatch(targetId, saveRes);
+                      } else {
+                        setSaveStatus('error');
                       }
-                    );
-                  } else {
-                    handleContentChange(code);
+                    } catch {
+                      setSaveStatus('error');
+                    }
                   }
                 }}
                 isMaximized={isPracticeLeftMaximized}
@@ -3092,6 +3215,7 @@ function CloudIDEPageInner() {
               tabSize={4}
               hasActiveError={ideHasActiveError}
               onOpenFeedback={() => setIsFeedbackOpen(true)}
+              onShare={() => setIsShareOpen(true)}
               activeSidebarTab={activeSidebarTab}
               isSidebarOpen={isSidebarOpen}
               hideSidebarDrawer={isBenchmarkModeOpen}
@@ -3103,13 +3227,11 @@ function CloudIDEPageInner() {
               onChangeBottomTab={setActiveBottomTab}
               isBottomOpen={!isBottomCollapsed}
               onToggleBottomOpen={(open) => {
-                setIsBottomCollapsed((prev) => {
-                  const nextCollapsed = typeof open === 'boolean' ? !open : !prev;
-                  if (!nextCollapsed) {
-                    setEditorLayoutMode('code');
-                  }
-                  return nextCollapsed;
-                });
+                const nextCollapsed = typeof open === 'boolean' ? !open : !isBottomCollapsed;
+                setIsBottomCollapsed(nextCollapsed);
+                if (!nextCollapsed) {
+                  setEditorLayoutMode('code');
+                }
               }}
               bottomHeight={dockHeight}
               onResizeBottom={setDockHeight}
@@ -3138,9 +3260,14 @@ function CloudIDEPageInner() {
                       onCreateFile={async (name, isFolder, parentFolderId) => {
                         const parent = parentFolderId ? files.find((f) => f.id === parentFolderId) : null;
                         const parentPath = parent ? parent.path.replace(/\/$/, '') : '';
-                        const detectedLangId = detectLanguage(name, '', undefined, 'plaintext');
+                        const extLangId = detectLanguageFromFilename(name);
+                        const detectedLangId = extLangId || 'plaintext';
                         const detectedLang = getLanguageConfig(detectedLangId);
-                        const starter = isFolder ? '' : getStarterContentForFile(name, detectedLang);
+                        const starter = isFolder
+                          ? ''
+                          : extLangId
+                            ? getStarterContentForFile(name, detectedLang)
+                            : getStarterContentForFile(name);
                         const initialContent = starter;
                         const path = parent ? `${parentPath}/${name}` : `/${name}`;
 
@@ -3168,7 +3295,9 @@ function CloudIDEPageInner() {
                               if (!isFolder) {
                                 setOpenFileIds((prev) => (prev.includes(newF.id) ? prev : [...prev, newF.id]));
                                 setActiveFileId(newF.id);
-                                setCurrentLang(detectedLang);
+                                if (extLangId) {
+                                  setCurrentLang(detectedLang);
+                                }
                               }
                             }
                           } catch (e) { console.error(e); }
@@ -3185,43 +3314,90 @@ function CloudIDEPageInner() {
                           if (!isFolder) {
                             setOpenFileIds((prev) => [...prev, newF.id]);
                             setActiveFileId(newF.id);
-                            setCurrentLang(detectedLang);
+                            if (extLangId) {
+                              setCurrentLang(detectedLang);
+                            }
                           }
                         }
                       }}
                       onDeleteFile={async (id) => {
-                        const getDescendantIds = (targetId: string): string[] => {
-                          const children = files.filter((f) => f.parentId === targetId);
-                          return [targetId, ...children.flatMap((c) => getDescendantIds(c.id))];
-                        };
-                        const toDelete = getDescendantIds(id);
-                        if (toDelete.includes(activeFileId) && saveFileRef.current) {
-                          clearTimeout(saveFileRef.current);
-                          saveFileRef.current = null;
+                        const targetFile = files.find((f) => f.id === id);
+                        const targetPrefix =
+                          targetFile?.isFolder && targetFile.path
+                            ? `${targetFile.path.replace(/\/$/, '')}/`
+                            : null;
+
+                        const toDeleteSet = new Set<string>([id]);
+                        let added = true;
+                        while (added) {
+                          added = false;
+                          for (const f of files) {
+                            if (toDeleteSet.has(f.id)) continue;
+                            if (
+                              (f.parentId && toDeleteSet.has(f.parentId)) ||
+                              (targetPrefix && f.path && f.path.startsWith(targetPrefix))
+                            ) {
+                              toDeleteSet.add(f.id);
+                              added = true;
+                            }
+                          }
                         }
+                        const toDelete = Array.from(toDeleteSet);
+
+                        for (const delId of toDeleteSet) {
+                          clearSaveTimer(delId);
+                          delete lastFetchTimestampRef.current[delId];
+                        }
+
                         if (projectId) {
-                          try {
-                            await fetch(`/api/v1/projects/${projectId}/files/${id}`, { method: 'DELETE' });
-                          } catch (e) { console.error(e); }
+                          await Promise.allSettled(
+                            toDelete.map((delId) =>
+                              fetch(`/api/v1/projects/${projectId}/files/${delId}`, { method: 'DELETE' }).catch((e) => {
+                                console.error(e);
+                              })
+                            )
+                          );
                         }
-                        setFiles((prev) => prev.filter((f) => !toDelete.includes(f.id)));
-                        setOpenFileIds((prev) => prev.filter((openId) => !toDelete.includes(openId)));
-                        if (toDelete.includes(activeFileId)) {
-                          const remainingOpen = openFileIds.filter((openId) => !toDelete.includes(openId));
-                          if (remainingOpen[0]) {
-                            handleSelectFile(remainingOpen[0]);
+
+                        setFiles((prev) => prev.filter((f) => !toDeleteSet.has(f.id)));
+                        const remainingOpen = openFileIds.filter((openId) => !toDeleteSet.has(openId));
+                        setOpenFileIds((prev) => prev.filter((openId) => !toDeleteSet.has(openId)));
+                        if (toDeleteSet.has(activeFileId)) {
+                          const remainingNonFolderOpen = remainingOpen.filter((openId) => {
+                            const f = files.find((item) => item.id === openId);
+                            return f && !f.isFolder;
+                          });
+                          if (remainingNonFolderOpen[0]) {
+                            handleSelectFile(remainingNonFolderOpen[0]);
                           } else {
                             setActiveFileId('');
                           }
                         }
                       }}
                       onRenameFile={async (id, newName) => {
+                        clearSaveTimer(id);
                         const f = files.find((x) => x.id === id);
-                        const parentPath = f ? f.path.substring(0, f.path.lastIndexOf('/')) : '';
+                        const cleanPath = f ? f.path.replace(/\/+$/, '') : '';
+                        const parentPath = cleanPath ? cleanPath.substring(0, cleanPath.lastIndexOf('/')) : '';
                         const newPath = parentPath === '' ? `/${newName}` : `${parentPath}/${newName}`;
 
+                        const oldPrefix = f?.isFolder && f.path ? `${f.path.replace(/\/$/, '')}/` : null;
+                        const newPrefix = f?.isFolder ? `${newPath.replace(/\/$/, '')}/` : null;
+
+                        const updatedDescendants: Array<{ id: string; path: string }> = [];
+                        if (oldPrefix && newPrefix) {
+                          for (const file of files) {
+                            if (file.id !== id && file.path && file.path.startsWith(oldPrefix)) {
+                              updatedDescendants.push({
+                                id: file.id,
+                                path: `${newPrefix}${file.path.slice(oldPrefix.length)}`,
+                              });
+                            }
+                          }
+                        }
+
                         let updatedContent = f?.content ?? '';
-                        const oldDetectedId = f ? detectLanguage(f.name, f.content, fileLanguageOverrides[id], currentLang.id) : currentLang.id;
+                        const oldDetectedId = f ? detectLanguageFromFilename(f.name) : null;
                         const newDetectedId = detectLanguage(newName, '', undefined, 'plaintext');
                         const newConf = getLanguageConfig(newDetectedId);
                         const shouldReplaceStarter =
@@ -3234,10 +3410,6 @@ function CloudIDEPageInner() {
                         }
 
                         if (projectId) {
-                          if (id === activeFileId && saveFileRef.current) {
-                            clearTimeout(saveFileRef.current);
-                            saveFileRef.current = null;
-                          }
                           try {
                             const renameRes = await fetch(`/api/v1/projects/${projectId}/files/${id}`, {
                               method: 'PATCH',
@@ -3245,7 +3417,7 @@ function CloudIDEPageInner() {
                               body: JSON.stringify({
                                 name: newName,
                                 path: newPath,
-                                ...(shouldReplaceStarter || (id === activeFileId && f)
+                                ...(shouldReplaceStarter || (id === activeFileId && f && !f.isFolder)
                                   ? { content: updatedContent }
                                   : {}),
                               }),
@@ -3253,6 +3425,17 @@ function CloudIDEPageInner() {
                             await syncTimestampFromPatch(id, renameRes);
                             if (id === activeFileId && renameRes.ok) {
                               setSaveStatus('saved');
+                            }
+                            if (updatedDescendants.length > 0) {
+                              await Promise.allSettled(
+                                updatedDescendants.map((desc) =>
+                                  fetch(`/api/v1/projects/${projectId}/files/${desc.id}`, {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ path: desc.path }),
+                                  }).then((res) => syncTimestampFromPatch(desc.id, res))
+                                )
+                              );
                             }
                           } catch (e) { console.error(e); }
                         }
@@ -3277,15 +3460,22 @@ function CloudIDEPageInner() {
                           }
                         }
 
+                        const descendantPathMap = new Map(updatedDescendants.map((d) => [d.id, d.path]));
                         setFiles((prev) =>
                           prev.map((file) => {
-                            if (file.id !== id) return file;
-                            return {
-                              ...file,
-                              name: newName,
-                              path: newPath,
-                              content: updatedContent,
-                            };
+                            if (file.id === id) {
+                              return {
+                                ...file,
+                                name: newName,
+                                path: newPath,
+                                content: updatedContent,
+                              };
+                            }
+                            const nextDescPath = descendantPathMap.get(file.id);
+                            if (nextDescPath) {
+                              return { ...file, path: nextDescPath };
+                            }
+                            return file;
                           })
                         );
                       }}
@@ -3579,6 +3769,7 @@ function CloudIDEPageInner() {
                             : null
                         }
                         isLoading={isTracing}
+                        isDarkMode={isDarkMode}
                         language={activeTraceTarget?.languageId || currentLang.id}
                         sourceCode={activeFile?.content || ''}
                         onRunTrace={() => void handleRunTrace(activeTraceTarget)}
@@ -3714,9 +3905,9 @@ function CloudIDEPageInner() {
                   onStartDebug={handleStartDebug}
                   onStopDebug={handleStopDebug}
                   onStepOver={handleStepOver}
-                  onStepInto={() => handleStepOver()}
-                  onStepOut={() => handleStepOver()}
-                  onResume={() => handleStepOver()}
+                  onStepInto={stepInto}
+                  onStepOut={stepOut}
+                  onResume={resume}
                   breakpoints={breakpoints}
                   onToggleBreakpoint={toggleBreakpoint}
                   activeLine={activeDebugLine}
@@ -3742,6 +3933,7 @@ function CloudIDEPageInner() {
           onApplyFix={() => fixResult && applyFixAndReverify(fixResult)}
           onUndo={handleUndoFix}
           canUndo={previousCodeSnapshot !== null}
+          isDarkMode={isDarkMode}
         />
 
         <SettingsModal
@@ -3780,11 +3972,13 @@ function CloudIDEPageInner() {
           projectId={projectId}
           activeFileName={activeFile?.name}
           activeFileContent={activeFile?.content}
+          isDarkMode={isDarkMode}
         />
 
         <FeedbackModal
           isOpen={isFeedbackOpen}
           onClose={() => setIsFeedbackOpen(false)}
+          isDarkMode={isDarkMode}
           diagnostics={{
             language: currentLang.name,
             activeFile: activeFile?.name || 'none',

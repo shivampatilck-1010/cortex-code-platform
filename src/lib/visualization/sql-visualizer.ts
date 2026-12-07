@@ -863,7 +863,70 @@ function splitTopLevelLogical(expr: string, keyword: 'AND' | 'OR'): string[] {
   return parts;
 }
 
-function evaluatePredicate(expr: string, rowScope: Record<string, any>): boolean {
+function evaluateAggregateExpr(
+  expr: string,
+  groupScopes: Record<string, any>[]
+): { matched: boolean; value: any } {
+  const m = expr.trim().match(/^(COUNT|SUM|AVG|MIN|MAX)\s*\(\s*([\s\S]+?)\s*\)$/i);
+  if (!m) {
+    return { matched: false, value: undefined };
+  }
+  const fn = m[1].toUpperCase();
+  const rawArg = m[2].trim();
+  const distinctMatch = rawArg.match(/^DISTINCT\s+([\s\S]+)$/i);
+  const arg = distinctMatch ? distinctMatch[1].trim() : rawArg;
+  if (fn === 'COUNT' && arg === '*') {
+    return { matched: true, value: groupScopes.length };
+  }
+  let vals = groupScopes
+    .map((s) => resolveColumnValue(arg, s))
+    .filter((v) => v !== null && v !== undefined);
+  if (distinctMatch) {
+    const seen = new Set<string>();
+    vals = vals.filter((v) => {
+      const k = `${typeof v}:${String(v)}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  if (fn === 'COUNT') return { matched: true, value: vals.length };
+  if (fn === 'SUM') {
+    return {
+      matched: true,
+      value: vals.length ? vals.reduce((a, b) => Number(a) + Number(b), 0) : null,
+    };
+  }
+  if (fn === 'AVG') {
+    return {
+      matched: true,
+      value: vals.length ? vals.reduce((a, b) => Number(a) + Number(b), 0) / vals.length : null,
+    };
+  }
+  if (fn === 'MIN') {
+    if (!vals.length) return { matched: true, value: null };
+    const nums = vals.map(Number);
+    if (!nums.some((n) => Number.isNaN(n))) {
+      return { matched: true, value: Math.min(...nums) };
+    }
+    return { matched: true, value: vals.reduce((a, b) => (String(a) <= String(b) ? a : b)) };
+  }
+  if (fn === 'MAX') {
+    if (!vals.length) return { matched: true, value: null };
+    const nums = vals.map(Number);
+    if (!nums.some((n) => Number.isNaN(n))) {
+      return { matched: true, value: Math.max(...nums) };
+    }
+    return { matched: true, value: vals.reduce((a, b) => (String(a) >= String(b) ? a : b)) };
+  }
+  return { matched: false, value: undefined };
+}
+
+function evaluatePredicate(
+  expr: string,
+  rowScope: Record<string, any>,
+  groupScopes?: Record<string, any>[]
+): boolean {
   let t = expr.trim();
   if (!t) return true;
 
@@ -874,22 +937,30 @@ function evaluatePredicate(expr: string, rowScope: Record<string, any>): boolean
 
   const orParts = splitTopLevelLogical(t, 'OR');
   if (orParts.length > 1) {
-    return orParts.some((p) => evaluatePredicate(p, rowScope));
+    return orParts.some((p) => evaluatePredicate(p, rowScope, groupScopes));
   }
 
   const andParts = splitTopLevelLogical(t, 'AND');
   if (andParts.length > 1) {
-    return andParts.every((p) => evaluatePredicate(p, rowScope));
+    return andParts.every((p) => evaluatePredicate(p, rowScope, groupScopes));
   }
 
   if (/^NOT\s+/i.test(t)) {
-    return !evaluatePredicate(t.replace(/^NOT\s+/i, ''), rowScope);
+    return !evaluatePredicate(t.replace(/^NOT\s+/i, ''), rowScope, groupScopes);
   }
+
+  const resolveOperand = (operand: string): any => {
+    if (groupScopes) {
+      const agg = evaluateAggregateExpr(operand, groupScopes);
+      if (agg.matched) return agg.value;
+    }
+    return resolveColumnValue(operand, rowScope);
+  };
 
   // IS NOT NULL / IS NULL
   const isNullMatch = t.match(/^([\s\S]+?)\s+IS\s+(NOT\s+)?NULL$/i);
   if (isNullMatch) {
-    const val = resolveColumnValue(isNullMatch[1], rowScope);
+    const val = resolveOperand(isNullMatch[1]);
     const isNull = val === null || val === undefined;
     return isNullMatch[2] ? !isNull : isNull;
   }
@@ -897,7 +968,7 @@ function evaluatePredicate(expr: string, rowScope: Record<string, any>): boolean
   // IN (...)
   const inMatch = t.match(/^([\s\S]+?)\s+(NOT\s+)?IN\s*\(([\s\S]+)\)$/i);
   if (inMatch) {
-    const lhs = resolveColumnValue(inMatch[1], rowScope);
+    const lhs = resolveOperand(inMatch[1]);
     if (lhs === null || lhs === undefined) return false;
     const list = splitTopLevelCommas(inMatch[3]).map(parseSqlLiteral);
     const found = list.some((v) => v === lhs || String(v) === String(lhs));
@@ -907,8 +978,8 @@ function evaluatePredicate(expr: string, rowScope: Record<string, any>): boolean
   // LIKE
   const likeMatch = t.match(/^([\s\S]+?)\s+(NOT\s+)?LIKE\s+([\s\S]+)$/i);
   if (likeMatch) {
-    const lhs = resolveColumnValue(likeMatch[1], rowScope);
-    const rhs = resolveColumnValue(likeMatch[3], rowScope);
+    const lhs = resolveOperand(likeMatch[1]);
+    const rhs = resolveOperand(likeMatch[3]);
     if (lhs === null || lhs === undefined || rhs === null || rhs === undefined) return false;
     const escaped = String(rhs)
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -922,9 +993,9 @@ function evaluatePredicate(expr: string, rowScope: Record<string, any>): boolean
   // Binary comparison
   const cmpMatch = t.match(/^([\s\S]+?)\s*(!=|<>|<=|>=|=|<|>)\s*([\s\S]+)$/);
   if (cmpMatch) {
-    const lhs = resolveColumnValue(cmpMatch[1], rowScope);
+    const lhs = resolveOperand(cmpMatch[1]);
     const op = cmpMatch[2];
-    const rhs = resolveColumnValue(cmpMatch[3], rowScope);
+    const rhs = resolveOperand(cmpMatch[3]);
 
     // SQLite NULL comparison is always false for =, !=, <, >
     if (lhs === null || lhs === undefined || rhs === null || rhs === undefined) {
@@ -950,7 +1021,7 @@ function evaluatePredicate(expr: string, rowScope: Record<string, any>): boolean
     }
   }
 
-  const val = resolveColumnValue(t, rowScope);
+  const val = resolveOperand(t);
   return Boolean(val);
 }
 
@@ -966,6 +1037,7 @@ function parseSelectStatement(stmt: string): {
   joins: JoinStepSpec[];
   whereClause?: string;
   groupBy?: string;
+  havingClause?: string;
   orderBy?: string;
   limit?: number;
 } | null {
@@ -976,7 +1048,7 @@ function parseSelectStatement(stmt: string): {
   const selectListRaw = selectMatch[2].trim();
   let rest = selectMatch[3].trim();
 
-  // Extract trailing LIMIT, ORDER BY, GROUP BY, WHERE (from end to start)
+  // Extract trailing LIMIT, ORDER BY, HAVING, GROUP BY, WHERE (from end to start)
   let limit: number | undefined;
   const limitMatch = rest.match(/\s+LIMIT\s+(\d+)(?:\s+OFFSET\s+\d+)?\s*$/i);
   if (limitMatch) {
@@ -989,6 +1061,13 @@ function parseSelectStatement(stmt: string): {
   if (orderMatch) {
     orderBy = orderMatch[1].trim();
     rest = rest.slice(0, orderMatch.index).trim();
+  }
+
+  let havingClause: string | undefined;
+  const havingMatch = rest.match(/\s+HAVING\s+([\s\S]+)$/i);
+  if (havingMatch) {
+    havingClause = havingMatch[1].trim();
+    rest = rest.slice(0, havingMatch.index).trim();
   }
 
   let groupBy: string | undefined;
@@ -1083,6 +1162,7 @@ function parseSelectStatement(stmt: string): {
     joins,
     whereClause,
     groupBy,
+    havingClause,
     orderBy,
     limit,
   };
@@ -1094,44 +1174,71 @@ function projectRows(
   projections: SelectProjection[],
   distinct: boolean,
   orderBy?: string,
-  limit?: number
+  limit?: number,
+  groupBy?: string,
+  havingClause?: string
 ): { columns: string[]; rows: Record<string, any>[] } {
-  // Check for aggregate query without GROUP BY
   const hasAggregate = projections.some((p) =>
     /^(COUNT|SUM|AVG|MIN|MAX)\s*\(/i.test(p.expr)
   );
+  const groupByCols = groupBy ? splitTopLevelCommas(groupBy).filter(Boolean) : [];
+  const hasGroupBy = groupByCols.length > 0;
 
   let projected: Record<string, any>[] = [];
   let resultCols: string[] = [];
 
-  if (hasAggregate) {
+  if (hasGroupBy || hasAggregate) {
     resultCols = projections.map((p) => p.alias);
-    const aggRow: Record<string, any> = {};
-    for (const p of projections) {
-      const m = p.expr.match(/^(COUNT|SUM|AVG|MIN|MAX)\s*\(\s*([\s\S]+?)\s*\)$/i);
-      if (!m) {
-        aggRow[p.alias] = scopes[0] ? resolveColumnValue(p.expr, scopes[0]) : null;
-        continue;
+
+    const evaluateGroup = (groupScopes: Record<string, any>[]): Record<string, any> => {
+      const aggRow: Record<string, any> = {};
+      for (const p of projections) {
+        const agg = evaluateAggregateExpr(p.expr, groupScopes);
+        if (!agg.matched) {
+          const val = groupScopes[0] ? resolveColumnValue(p.expr, groupScopes[0]) : null;
+          aggRow[p.alias] = val === undefined ? null : val;
+        } else {
+          aggRow[p.alias] = agg.value;
+        }
       }
-      const fn = m[1].toUpperCase();
-      const arg = m[2].trim();
-      if (fn === 'COUNT' && arg === '*') {
-        aggRow[p.alias] = scopes.length;
-      } else {
-        const vals = scopes
-          .map((s) => resolveColumnValue(arg, s))
-          .filter((v) => v !== null && v !== undefined);
-        if (fn === 'COUNT') aggRow[p.alias] = vals.length;
-        else if (fn === 'SUM') aggRow[p.alias] = vals.reduce((a, b) => Number(a) + Number(b), 0);
-        else if (fn === 'AVG')
-          aggRow[p.alias] = vals.length
-            ? vals.reduce((a, b) => Number(a) + Number(b), 0) / vals.length
-            : null;
-        else if (fn === 'MIN') aggRow[p.alias] = vals.length ? Math.min(...vals.map(Number)) : null;
-        else if (fn === 'MAX') aggRow[p.alias] = vals.length ? Math.max(...vals.map(Number)) : null;
+      return aggRow;
+    };
+
+    let buckets: Record<string, any>[][];
+    if (hasGroupBy) {
+      const groups = new Map<string, Record<string, any>[]>();
+      for (const scope of scopes) {
+        const keyParts = groupByCols.map((col) => {
+          const val = resolveColumnValue(col, scope);
+          return val === null || val === undefined ? 'null:' : `${typeof val}:${String(val)}`;
+        });
+        const key = JSON.stringify(keyParts);
+        let bucket = groups.get(key);
+        if (!bucket) {
+          bucket = [];
+          groups.set(key, bucket);
+        }
+        bucket.push(scope);
       }
+      buckets = Array.from(groups.values());
+    } else {
+      buckets = [scopes];
     }
-    projected = [aggRow];
+
+    projected = [];
+    for (const groupScopes of buckets) {
+      const aggRow = evaluateGroup(groupScopes);
+      if (havingClause) {
+        const havingScope: Record<string, any> = {
+          ...(groupScopes[0] || {}),
+          ...aggRow,
+        };
+        if (!evaluatePredicate(havingClause, havingScope, groupScopes)) {
+          continue;
+        }
+      }
+      projected.push(aggRow);
+    }
   } else {
     // Expand * projections
     const expanded: Array<{ expr: string; key: string }> = [];
@@ -1179,6 +1286,9 @@ function projectRows(
   }
 
   if (orderBy) {
+    const exprAliasMap = new Map(
+      projections.map((p) => [p.expr.replace(/\s+/g, ' ').trim().toLowerCase(), p.alias])
+    );
     const orderSpecs = splitTopLevelCommas(orderBy).map((part) => {
       const m = part.match(/^([\s\S]+?)(?:\s+(ASC|DESC))?$/i);
       return {
@@ -1189,8 +1299,9 @@ function projectRows(
     projected.sort((a, b) => {
       for (const spec of orderSpecs) {
         const short = spec.col.includes('.') ? spec.col.split('.').pop()! : spec.col;
-        const va = a[spec.col] ?? a[short];
-        const vb = b[spec.col] ?? b[short];
+        const aliasCol = exprAliasMap.get(spec.col.replace(/\s+/g, ' ').trim().toLowerCase());
+        const va = a[spec.col] ?? a[short] ?? (aliasCol ? a[aliasCol] : undefined);
+        const vb = b[spec.col] ?? b[short] ?? (aliasCol ? b[aliasCol] : undefined);
         if (va === vb) continue;
         if (va === null || va === undefined) return spec.desc ? 1 : -1;
         if (vb === null || vb === undefined) return spec.desc ? -1 : 1;
@@ -1719,7 +1830,9 @@ export function traceSqlProgramSync(
                 isLastJoin ? parsedSelect.projections : [{ expr: '*', alias: '*' }],
                 isLastJoin ? parsedSelect.distinct : false,
                 isLastJoin ? parsedSelect.orderBy : undefined,
-                isLastJoin ? parsedSelect.limit : undefined
+                isLastJoin ? parsedSelect.limit : undefined,
+                isLastJoin ? parsedSelect.groupBy : undefined,
+                isLastJoin ? parsedSelect.havingClause : undefined
               );
 
               lastJoinHint = {
@@ -1861,7 +1974,9 @@ export function traceSqlProgramSync(
             parsedSelect.projections,
             parsedSelect.distinct,
             parsedSelect.orderBy,
-            parsedSelect.limit
+            parsedSelect.limit,
+            parsedSelect.groupBy,
+            parsedSelect.havingClause
           );
 
           const scanResultHint: SqlJoinStructureData = {

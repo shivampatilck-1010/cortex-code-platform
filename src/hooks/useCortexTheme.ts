@@ -95,6 +95,12 @@ export function useCortexTheme(): UseCortexThemeReturn {
         if (!active || !snapshot.authenticated || !snapshot.data?.preferences?.theme) return;
         const serverMode: CortexThemeMode =
           snapshot.data.preferences.theme === 'cortex-light' ? 'light' : 'dark';
+        try {
+          window.localStorage.setItem(CORTEX_THEME_STORAGE_KEY, serverMode);
+          window.localStorage.setItem(CORTEX_ALT_THEME_STORAGE_KEY, serverMode);
+        } catch {
+          // Ignore storage errors
+        }
         if (serverMode !== modeRef.current) {
           modeRef.current = serverMode;
           syncDocumentDarkClass(serverMode);
@@ -122,13 +128,11 @@ export function useCortexTheme(): UseCortexThemeReturn {
     }
 
     if (typeof window !== 'undefined') {
-      if (!getCachedPrivateDataSnapshot()?.authenticated) {
-        try {
-          window.localStorage.setItem(CORTEX_THEME_STORAGE_KEY, nextMode);
-          window.localStorage.setItem(CORTEX_ALT_THEME_STORAGE_KEY, nextMode);
-        } catch {
-          // Ignore storage errors
-        }
+      try {
+        window.localStorage.setItem(CORTEX_THEME_STORAGE_KEY, nextMode);
+        window.localStorage.setItem(CORTEX_ALT_THEME_STORAGE_KEY, nextMode);
+      } catch {
+        // Ignore storage errors
       }
       window.dispatchEvent(
         new CustomEvent(CORTEX_THEME_EVENT, {
@@ -145,6 +149,17 @@ export function useCortexTheme(): UseCortexThemeReturn {
           const nextMode: CortexThemeMode = isDark ? 'dark' : 'light';
           modeRef.current = nextMode;
           setMode(nextMode);
+          try {
+            window.localStorage.setItem(CORTEX_THEME_STORAGE_KEY, nextMode);
+            window.localStorage.setItem(CORTEX_ALT_THEME_STORAGE_KEY, nextMode);
+          } catch {
+            // Ignore storage errors
+          }
+          if (getCachedPrivateDataSnapshot()?.authenticated) {
+            void patchUserPrivateData({
+              preferences: { theme: nextMode === 'light' ? 'cortex-light' : 'cortex-dark' },
+            });
+          }
           window.dispatchEvent(
             new CustomEvent(CORTEX_THEME_EVENT, {
               detail: { mode: nextMode, isDarkMode: isDark },

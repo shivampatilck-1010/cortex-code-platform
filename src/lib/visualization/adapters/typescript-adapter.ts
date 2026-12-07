@@ -74,7 +74,9 @@ function stripTypes(code) {
     return code
       .replace(/^\\s*interface\\s+[A-Za-z0-9_$]+(?:<[^>]*>)?\\s*\\{[\\s\\S]*?\\}/gm, '')
       .replace(/^\\s*type\\s+[A-Za-z0-9_$]+(?:<[^>]*>)?\\s*=[^;]+;/gm, '')
-      .replace(/(?:let|const|var)\\s+([A-Za-z0-9_$]+)\\s*:\\s*[A-Za-z0-9_$\\[\\]<>, |&]+/g, '$1')
+      .replace(/\\b(let|const|var)\\s+([A-Za-z0-9_$]+)\\s*:\\s*[A-Za-z0-9_$\\[\\]<>, |&]+/g, '$1 $2')
+      .replace(/\\(([^)]*)\\)\\s*:\\s*[A-Za-z0-9_$\\[\\]<>, |&]+(?=\\s*(?:=>|\\{))/g, '($1)')
+      .replace(/([,(]\\s*[A-Za-z0-9_$]+)\\s*:\\s*[A-Za-z0-9_$\\[\\]<>, |&]+(?=[,)])/g, '$1')
       .replace(/<[A-Za-z0-9_$, ]+>(?=\\()/g, '')
       .replace(/\\bas\\s+[A-Za-z0-9_$\\[\\]<>, |&]+/g, '');
   }

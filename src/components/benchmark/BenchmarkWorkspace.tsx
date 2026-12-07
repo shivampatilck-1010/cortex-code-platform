@@ -32,6 +32,7 @@ import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { CHAT_DEFAULT_MODEL_ID } from '@/lib/ai/model-registry';
 import { getLanguageConfig } from '@/config/languages';
 import { executeInCloudSandbox } from '@/lib/execution/engine';
+import { BENCHMARK_PRESETS } from '@/components/sidebar/BenchmarkSidebar';
 
 export interface BenchmarkWorkspaceProps {
   initialCode: string;
@@ -88,19 +89,50 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     fileName: `optimized_${initialFileName}`,
   });
 
-  // Sync leftPane when external initialCode/language changes in solo mode
+  // Sync leftPane/rightPane only when external props genuinely change
+  const lastEmittedCodeRef = useRef<string | null>(null);
+  const prevInitialPropsRef = useRef({
+    code: initialCode,
+    language: initialLanguage,
+    fileName: initialFileName,
+  });
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
+
   useEffect(() => {
-    setLeftPane((prev) => ({
-      ...prev,
+    const prev = prevInitialPropsRef.current;
+    const codeChanged = initialCode !== prev.code;
+    const languageChanged = initialLanguage !== prev.language;
+    const fileNameChanged = initialFileName !== prev.fileName;
+
+    if (!codeChanged && !languageChanged && !fileNameChanged) {
+      return;
+    }
+
+    prevInitialPropsRef.current = {
       code: initialCode,
       language: initialLanguage,
       fileName: initialFileName,
+    };
+
+    const isExternalCodeChange = codeChanged && initialCode !== lastEmittedCodeRef.current;
+    if (!isExternalCodeChange && !languageChanged && !fileNameChanged) {
+      return;
+    }
+
+    setLeftPane((prevPane) => ({
+      ...prevPane,
+      ...(isExternalCodeChange || languageChanged || fileNameChanged ? { code: initialCode } : {}),
+      ...(languageChanged ? { language: initialLanguage } : {}),
+      ...(fileNameChanged ? { fileName: initialFileName } : {}),
     }));
-    setRightPane((prev) => ({
-      ...prev,
-      language: initialLanguage,
-      fileName: `optimized_${initialFileName}`,
-    }));
+
+    if (languageChanged || fileNameChanged) {
+      setRightPane((prevPane) => ({
+        ...prevPane,
+        ...(languageChanged ? { language: initialLanguage } : {}),
+        ...(fileNameChanged ? { fileName: `optimized_${initialFileName}` } : {}),
+      }));
+    }
   }, [initialCode, initialLanguage, initialFileName]);
 
   // AI Optimize state
@@ -194,6 +226,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
 
   const handleLocalCodeChange = useCallback(
     (newCode: string) => {
+      lastEmittedCodeRef.current = newCode;
       setLeftPane((prev) => ({ ...prev, code: newCode }));
       if (onCodeChange) {
         onCodeChange(newCode);
@@ -208,6 +241,32 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     },
     [onCodeChange, activeRoomId, leftPane.language, leftPane.fileName]
   );
+
+  const handleSelectPreset = useCallback((presetId: string) => {
+    setSelectedPresetId(presetId);
+    const preset = BENCHMARK_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    const langACfg = getLanguageConfig(preset.langA);
+    const langBCfg = getLanguageConfig(preset.langB);
+    const fileA = langACfg?.defaultFileName || `main.${preset.langA}`;
+    const fileB = langBCfg?.defaultFileName
+      ? `optimized_${langBCfg.defaultFileName}`
+      : `optimized.${preset.langB}`;
+
+    setLeftPane({
+      code: preset.codeA,
+      language: preset.langA,
+      fileName: fileA,
+      metrics: undefined,
+    });
+    setRightPane({
+      code: preset.codeB,
+      language: preset.langB,
+      fileName: fileB,
+      metrics: undefined,
+    });
+    setAiError(null);
+  }, []);
 
   const handleOptimizeWithAi = async () => {
     if (isOptimizing || !leftPane.code.trim()) return;
@@ -306,12 +365,26 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         const updatedMetrics = new Map<string, BenchmarkPaneMetrics>();
         await Promise.all(
           roomSnapshot.participants.map(async (p) => {
-            if (!p.code.trim()) return;
-            const metrics = await executeSinglePane(p.code, p.language, p.fileName);
+            const isLocal = p.clientId === clientIdRef.current;
+            const codeToRun = isLocal ? leftPane.code : p.code;
+            const langToRun = isLocal ? leftPane.language : p.language;
+            const fileNameToRun = isLocal ? leftPane.fileName : p.fileName;
+            if (!codeToRun.trim()) return;
+            if (isLocal) {
+              setLeftPane((prev) => ({ ...prev, metrics: { ...prev.metrics, status: 'running' } }));
+            }
+            const metrics = await executeSinglePane(codeToRun, langToRun, fileNameToRun);
             updatedMetrics.set(p.clientId, metrics);
-            if (p.clientId === clientIdRef.current && collabClientRef.current) {
+            if (isLocal) {
               setLeftPane((prev) => ({ ...prev, metrics }));
-              await collabClientRef.current.updateLocalPane({ metrics });
+              if (collabClientRef.current) {
+                await collabClientRef.current.updateLocalPane({
+                  code: leftPane.code,
+                  language: leftPane.language,
+                  fileName: leftPane.fileName,
+                  metrics,
+                });
+              }
             }
           })
         );
@@ -319,11 +392,22 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
           prev
             ? {
                 ...prev,
-                participants: prev.participants.map((p) =>
-                  updatedMetrics.has(p.clientId)
-                    ? { ...p, metrics: updatedMetrics.get(p.clientId) }
-                    : p
-                ),
+                participants: prev.participants.map((p) => {
+                  const isLocal = p.clientId === clientIdRef.current;
+                  return updatedMetrics.has(p.clientId)
+                    ? {
+                        ...p,
+                        ...(isLocal
+                          ? {
+                              code: leftPane.code,
+                              language: leftPane.language,
+                              fileName: leftPane.fileName,
+                            }
+                          : {}),
+                        metrics: updatedMetrics.get(p.clientId),
+                      }
+                    : p;
+                }),
               }
             : prev
         );
@@ -372,11 +456,14 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   }, [activeRoomId, joinRoomInput]);
 
   const handleCopyInvite = () => {
-    if (!inviteUrl) return;
-    navigator.clipboard.writeText(inviteUrl).then(() => {
-      setCopiedInvite(true);
-      setTimeout(() => setCopiedInvite(false), 1800);
-    });
+    if (!inviteUrl || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(inviteUrl)
+      .then(() => {
+        setCopiedInvite(true);
+        setTimeout(() => setCopiedInvite(false), 1800);
+      })
+      .catch(() => {});
   };
 
   // Compute panes to render
@@ -413,38 +500,66 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   const renderMetricsBar = (metrics: BenchmarkPaneMetrics | undefined, isFastest: boolean) => {
     if (!metrics) return null;
     return (
-      <div className="border-t border-[#1F2028] bg-[#0B0C10] px-3 py-2 text-[11px] font-mono space-y-1 shrink-0">
+      <div
+        className={`border-t px-3 py-2 text-[11px] font-mono space-y-1 shrink-0 ${
+          isDarkMode ? 'border-[#1F2028] bg-[#0B0C10]' : 'border-zinc-200 bg-zinc-50'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center space-x-2">
             <span
               className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                 metrics.status === 'success'
-                  ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40'
+                  ? isDarkMode
+                    ? 'bg-emerald-950/60 text-emerald-400 border border-emerald-800/40'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                   : metrics.status === 'error'
-                  ? 'bg-rose-950/60 text-rose-400 border border-rose-800/40'
-                  : 'bg-[#181920] text-[#A1A1AA] border border-[#2B2D38]'
+                  ? isDarkMode
+                    ? 'bg-rose-950/60 text-rose-400 border border-rose-800/40'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                  : isDarkMode
+                  ? 'bg-[#181920] text-[#A1A1AA] border border-[#2B2D38]'
+                  : 'bg-zinc-100 text-zinc-600 border border-zinc-300'
               }`}
             >
               {metrics.status || 'idle'}
             </span>
             {typeof metrics.executionTimeMs === 'number' && (
-              <span className="flex items-center space-x-1 text-[#06B6D4] font-semibold">
+              <span
+                className={`flex items-center space-x-1 font-semibold ${
+                  isDarkMode ? 'text-[#06B6D4]' : 'text-cyan-700'
+                }`}
+              >
                 <Clock className="w-3 h-3" />
                 <span>{metrics.executionTimeMs} ms</span>
               </span>
             )}
           </div>
           {isFastest && (
-            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold uppercase">
+            <span
+              className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                isDarkMode
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-amber-50 text-amber-700 border-amber-300'
+              }`}
+            >
               <Trophy className="w-3 h-3" />
               <span>Fastest</span>
             </span>
           )}
         </div>
         {(metrics.stdout || metrics.stderr) && (
-          <div className="max-h-20 overflow-y-auto rounded bg-[#07080A] border border-[#1E2028] p-2 text-[11px] whitespace-pre-wrap break-all">
-            {metrics.stdout && <div className="text-zinc-200">{metrics.stdout}</div>}
-            {metrics.stderr && <div className="text-rose-400">{metrics.stderr}</div>}
+          <div
+            className={`max-h-20 overflow-y-auto rounded border p-2 text-[11px] whitespace-pre-wrap break-all ${
+              isDarkMode ? 'bg-[#07080A] border-[#1E2028]' : 'bg-white border-zinc-200'
+            }`}
+          >
+            {metrics.stdout && (
+              <div className={isDarkMode ? 'text-zinc-200' : 'text-zinc-800'}>{metrics.stdout}</div>
+            )}
+            {metrics.stderr && (
+              <div className={isDarkMode ? 'text-rose-400' : 'text-rose-600'}>{metrics.stderr}</div>
+            )}
           </div>
         )}
       </div>
@@ -459,32 +574,90 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       }`}
     >
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#111216] border-b border-[#1F2028] shrink-0">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b shrink-0 ${
+          isDarkMode ? 'bg-[#111216] border-[#1F2028]' : 'bg-white border-zinc-200'
+        }`}
+      >
         <div className="flex items-center space-x-3 min-w-0">
-          <span className="text-xs font-mono font-bold text-white tracking-wide">
+          <span
+            className={`text-xs font-mono font-bold tracking-wide ${
+              isDarkMode ? 'text-white' : 'text-zinc-900'
+            }`}
+          >
             Benchmark Split Workspace
           </span>
           {isCollabActive ? (
-            <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#06B6D4]/15 text-[#06B6D4] border border-[#06B6D4]/30 text-[10px] font-mono font-bold">
+            <span
+              className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${
+                isDarkMode
+                  ? 'bg-[#06B6D4]/15 text-[#06B6D4] border-[#06B6D4]/30'
+                  : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+              }`}
+            >
               <Users className="w-3 h-3" />
               <span>
                 Room: {activeRoomId} ({connectedCount} / {MAX_BENCHMARK_PARTICIPANTS} Connected)
               </span>
             </span>
           ) : (
-            <span className="px-2 py-0.5 rounded bg-[#181920] text-[#A1A1AA] border border-[#2B2D38] text-[10px] font-mono">
+            <span
+              className={`px-2 py-0.5 rounded border text-[10px] font-mono ${
+                isDarkMode
+                  ? 'bg-[#181920] text-[#A1A1AA] border-[#2B2D38]'
+                  : 'bg-zinc-100 text-zinc-600 border-zinc-300'
+              }`}
+            >
               Solo Split
             </span>
           )}
         </div>
 
         <div className="flex items-center flex-wrap gap-2">
+          {!isCollabActive && (
+            <div className="flex items-center space-x-1.5">
+              <label
+                htmlFor="benchmark-preset-select"
+                className={`text-[11px] font-mono font-semibold ${
+                  isDarkMode ? 'text-zinc-400' : 'text-zinc-600'
+                }`}
+              >
+                Presets
+              </label>
+              <select
+                id="benchmark-preset-select"
+                data-testid="benchmark-preset-select"
+                aria-label="Presets"
+                value={selectedPresetId}
+                onChange={(e) => handleSelectPreset(e.target.value)}
+                className={`px-2 py-1 rounded border text-xs font-mono focus:outline-none transition ${
+                  isDarkMode
+                    ? 'bg-[#181920] hover:bg-[#22242D] text-zinc-200 border-[#2B2D38] focus:border-[#06B6D4]'
+                    : 'bg-white hover:bg-zinc-50 text-zinc-800 border-zinc-300 focus:border-cyan-600'
+                }`}
+              >
+                <option value="" disabled>
+                  Load preset...
+                </option>
+                {BENCHMARK_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name} ({preset.langA})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             data-testid="benchmark-collab-open-btn"
             onClick={() => setIsCollabModalOpen(true)}
-            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-zinc-200 border border-[#2B2D38] text-xs font-mono font-semibold transition"
+            className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded border text-xs font-mono font-semibold transition ${
+              isDarkMode
+                ? 'bg-[#181920] hover:bg-[#22242D] text-zinc-200 border-[#2B2D38]'
+                : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-300'
+            }`}
           >
-            <Users className="w-3.5 h-3.5 text-[#06B6D4]" />
+            <Users className={`w-3.5 h-3.5 ${isDarkMode ? 'text-[#06B6D4]' : 'text-cyan-700'}`} />
             <span>Collaborate</span>
           </button>
 
@@ -505,7 +678,11 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
           {onExitBenchmark && (
             <button
               onClick={onExitBenchmark}
-              className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-zinc-400 hover:text-white border border-[#2B2D38] text-xs font-mono transition"
+              className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded border text-xs font-mono transition ${
+                isDarkMode
+                  ? 'bg-[#181920] hover:bg-[#22242D] text-zinc-400 hover:text-white border-[#2B2D38]'
+                  : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-600 hover:text-zinc-900 border-zinc-300'
+              }`}
               title="Exit Benchmark Workspace"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -517,14 +694,26 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
 
       {/* Collab Error / Room Full Banner */}
       {collabError && (
-        <div className="px-4 py-2 bg-rose-950/60 border-b border-rose-800/50 text-rose-300 text-xs font-mono flex items-center justify-between">
+        <div
+          className={`px-4 py-2 border-b text-xs font-mono flex items-center justify-between ${
+            isDarkMode
+              ? 'bg-rose-950/60 border-rose-800/50 text-rose-300'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}
+        >
           <div className="flex items-center space-x-2">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertCircle
+              className={`w-4 h-4 shrink-0 ${isDarkMode ? 'text-rose-400' : 'text-rose-600'}`}
+            />
             <span>{collabError}</span>
           </div>
           <button
             onClick={handleLeaveRoom}
-            className="px-2 py-0.5 rounded bg-rose-900/50 hover:bg-rose-800/60 text-white text-[11px]"
+            className={`px-2 py-0.5 rounded text-[11px] ${
+              isDarkMode
+                ? 'bg-rose-900/50 hover:bg-rose-800/60 text-white'
+                : 'bg-rose-100 hover:bg-rose-200 text-rose-800'
+            }`}
           >
             Return to Solo
           </button>
@@ -532,7 +721,11 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       )}
 
       {/* Main Split Grid */}
-      <div className={`flex-1 min-h-0 grid ${gridClass} gap-px bg-[#1F2028] overflow-hidden`}>
+      <div
+        className={`flex-1 min-h-0 grid ${gridClass} gap-px overflow-hidden ${
+          isDarkMode ? 'bg-[#1F2028]' : 'bg-zinc-200'
+        }`}
+      >
         {isCollabActive ? (
           <>
             {(participants.length > 0
@@ -559,23 +752,47 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
               return (
                 <div
                   key={p.clientId}
-                  className="flex flex-col min-w-0 min-h-0 bg-[#0D0E12] overflow-hidden"
+                  className={`flex flex-col min-w-0 min-h-0 overflow-hidden ${
+                    isDarkMode ? 'bg-[#0D0E12]' : 'bg-white'
+                  }`}
                 >
-                  <div className="flex items-center justify-between px-3 py-2 bg-[#13141A] border-b border-[#1F2028] text-xs font-mono shrink-0">
+                  <div
+                    className={`flex items-center justify-between px-3 py-2 border-b text-xs font-mono shrink-0 ${
+                      isDarkMode
+                        ? 'bg-[#13141A] border-[#1F2028]'
+                        : 'bg-zinc-50 border-zinc-200'
+                    }`}
+                  >
                     <div className="flex items-center space-x-2 min-w-0">
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: p.color || '#06B6D4' }}
                       />
-                      <span className="font-bold text-white truncate">
+                      <span
+                        className={`font-bold truncate ${
+                          isDarkMode ? 'text-white' : 'text-zinc-900'
+                        }`}
+                      >
                         {p.name} {isLocal ? '(You)' : ''}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#181920] text-[#A1A1AA] border border-[#2B2D38] text-[10px]">
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                          isDarkMode
+                            ? 'bg-[#181920] text-[#A1A1AA] border-[#2B2D38]'
+                            : 'bg-zinc-100 text-zinc-600 border-zinc-300'
+                        }`}
+                      >
                         {paneLang}
                       </span>
                     </div>
                     {!isLocal && (
-                      <span className="text-[10px] text-[#71717A]">Read-Only</span>
+                      <span
+                        className={`text-[10px] ${
+                          isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+                        }`}
+                      >
+                        Read-Only
+                      </span>
                     )}
                   </div>
                   <div className="flex-1 min-h-0">
@@ -604,15 +821,37 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
 
             {/* If only 1 participant is connected, render waiting Pane 2 with Invite CTA */}
             {participants.length <= 1 && (
-              <div className="flex flex-col min-w-0 min-h-0 bg-[#0D0E12] overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2 bg-[#13141A] border-b border-[#1F2028] text-xs font-mono shrink-0">
-                  <span className="font-semibold text-[#A1A1AA]">
+              <div
+                className={`flex flex-col min-w-0 min-h-0 overflow-hidden ${
+                  isDarkMode ? 'bg-[#0D0E12]' : 'bg-white'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-between px-3 py-2 border-b text-xs font-mono shrink-0 ${
+                    isDarkMode
+                      ? 'bg-[#13141A] border-[#1F2028]'
+                      : 'bg-zinc-50 border-zinc-200'
+                  }`}
+                >
+                  <span
+                    className={`font-semibold ${
+                      isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                    }`}
+                  >
                     Waiting for Participants (1 / {MAX_BENCHMARK_PARTICIPANTS})
                   </span>
                 </div>
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-                  <Users className="w-10 h-10 text-[#06B6D4]/50" />
-                  <p className="text-xs font-mono text-[#A1A1AA] max-w-xs">
+                  <Users
+                    className={`w-10 h-10 ${
+                      isDarkMode ? 'text-[#06B6D4]/50' : 'text-cyan-600/50'
+                    }`}
+                  />
+                  <p
+                    className={`text-xs font-mono max-w-xs ${
+                      isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                    }`}
+                  >
                     {isJoiningRoom
                       ? 'Connecting to collaboration room...'
                       : 'Share your room invite link so up to 4 developers can code and benchmark side by side.'}
@@ -631,14 +870,42 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         ) : (
           <>
             {/* Solo Pane 1: Your Code */}
-            <div className="flex flex-col min-w-0 min-h-0 bg-[#0D0E12] overflow-hidden">
-              <div className="flex items-center justify-between px-3 py-2 bg-[#13141A] border-b border-[#1F2028] text-xs font-mono shrink-0">
+            <div
+              className={`flex flex-col min-w-0 min-h-0 overflow-hidden ${
+                isDarkMode ? 'bg-[#0D0E12]' : 'bg-white'
+              }`}
+            >
+              <div
+                className={`flex items-center justify-between px-3 py-2 border-b text-xs font-mono shrink-0 ${
+                  isDarkMode
+                    ? 'bg-[#13141A] border-[#1F2028]'
+                    : 'bg-zinc-50 border-zinc-200'
+                }`}
+              >
                 <div className="flex items-center space-x-2 min-w-0">
-                  <span className="font-bold text-white truncate">Your Code</span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#181920] text-[#06B6D4] border border-[#2B2D38] text-[10px]">
+                  <span
+                    className={`font-bold truncate ${
+                      isDarkMode ? 'text-white' : 'text-zinc-900'
+                    }`}
+                  >
+                    Your Code
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                      isDarkMode
+                        ? 'bg-[#181920] text-[#06B6D4] border-[#2B2D38]'
+                        : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                    }`}
+                  >
                     {leftPane.fileName}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#181920] text-[#A1A1AA] border border-[#2B2D38] text-[10px]">
+                  <span
+                    className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                      isDarkMode
+                        ? 'bg-[#181920] text-[#A1A1AA] border-[#2B2D38]'
+                        : 'bg-zinc-100 text-zinc-600 border-zinc-300'
+                    }`}
+                  >
                     {leftPane.language}
                   </span>
                 </div>
@@ -663,10 +930,26 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
             </div>
 
             {/* Solo Pane 2: Empty / AI Optimized */}
-            <div className="flex flex-col min-w-0 min-h-0 bg-[#0D0E12] overflow-hidden relative">
-              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#13141A] border-b border-[#1F2028] text-xs font-mono shrink-0">
+            <div
+              className={`flex flex-col min-w-0 min-h-0 overflow-hidden relative ${
+                isDarkMode ? 'bg-[#0D0E12]' : 'bg-white'
+              }`}
+            >
+              <div
+                className={`flex items-center justify-between gap-2 px-3 py-2 border-b text-xs font-mono shrink-0 ${
+                  isDarkMode
+                    ? 'bg-[#13141A] border-[#1F2028]'
+                    : 'bg-zinc-50 border-zinc-200'
+                }`}
+              >
                 <div className="flex items-center space-x-2 min-w-0">
-                  <span className="font-bold text-white truncate">Comparison / AI Optimized</span>
+                  <span
+                    className={`font-bold truncate ${
+                      isDarkMode ? 'text-white' : 'text-zinc-900'
+                    }`}
+                  >
+                    Comparison / AI Optimized
+                  </span>
                 </div>
                 <div className="flex items-center space-x-1.5 shrink-0">
                   {isOptimizing ? (
@@ -693,19 +976,41 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
               </div>
 
               {aiError && (
-                <div className="px-3 py-1.5 bg-rose-950/60 border-b border-rose-800/50 text-rose-300 text-[11px] font-mono">
+                <div
+                  className={`px-3 py-1.5 border-b text-[11px] font-mono ${
+                    isDarkMode
+                      ? 'bg-rose-950/60 border-rose-800/50 text-rose-300'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
                   {aiError}
                 </div>
               )}
 
               <div className="flex-1 min-h-0 relative">
                 {!rightPane.code && !isOptimizing ? (
-                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-[#0D0E12]">
-                    <Terminal className="w-9 h-9 text-[#06B6D4]/40 mb-3" />
-                    <h3 className="text-xs font-mono font-bold text-white mb-1">
+                  <div
+                    className={`absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center ${
+                      isDarkMode ? 'bg-[#0D0E12]' : 'bg-white'
+                    }`}
+                  >
+                    <Terminal
+                      className={`w-9 h-9 mb-3 ${
+                        isDarkMode ? 'text-[#06B6D4]/40' : 'text-cyan-600/40'
+                      }`}
+                    />
+                    <h3
+                      className={`text-xs font-mono font-bold mb-1 ${
+                        isDarkMode ? 'text-white' : 'text-zinc-900'
+                      }`}
+                    >
                       Choose How to Populate Pane 2
                     </h3>
-                    <p className="text-[11px] font-mono text-[#71717A] max-w-sm mb-4">
+                    <p
+                      className={`text-[11px] font-mono max-w-sm mb-4 ${
+                        isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+                      }`}
+                    >
                       Generate an AI-optimized implementation with Qwen3.5-2B or invite up to 3 teammates to benchmark side by side.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
@@ -719,9 +1024,17 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                       </button>
                       <button
                         onClick={() => setIsCollabModalOpen(true)}
-                        className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded bg-[#181920] hover:bg-[#22242D] text-white border border-[#2B2D38] text-xs font-mono font-semibold transition"
+                        className={`inline-flex items-center space-x-1.5 px-3.5 py-2 rounded border text-xs font-mono font-semibold transition ${
+                          isDarkMode
+                            ? 'bg-[#181920] hover:bg-[#22242D] text-white border-[#2B2D38]'
+                            : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-300'
+                        }`}
                       >
-                        <Users className="w-3.5 h-3.5 text-[#06B6D4]" />
+                        <Users
+                          className={`w-3.5 h-3.5 ${
+                            isDarkMode ? 'text-[#06B6D4]' : 'text-cyan-700'
+                          }`}
+                        />
                         <span>Collaborate</span>
                       </button>
                     </div>
@@ -755,19 +1068,41 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       {isCollabModalOpen && (
         <div
           data-testid="benchmark-collab-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
+            isDarkMode ? 'bg-black/70' : 'bg-black/40'
+          }`}
         >
-          <div className="w-full max-w-md rounded-xl border border-[#2B2D38] bg-[#12131A] p-5 shadow-2xl space-y-4 font-mono text-xs">
-            <div className="flex items-center justify-between border-b border-[#1F2028] pb-3">
+          <div
+            className={`w-full max-w-md rounded-xl border p-5 shadow-2xl space-y-4 font-mono text-xs ${
+              isDarkMode
+                ? 'border-[#2B2D38] bg-[#12131A] text-zinc-100'
+                : 'border-zinc-200 bg-white text-zinc-900'
+            }`}
+          >
+            <div
+              className={`flex items-center justify-between border-b pb-3 ${
+                isDarkMode ? 'border-[#1F2028]' : 'border-zinc-200'
+              }`}
+            >
               <div className="flex items-center space-x-2">
-                <Users className="w-4 h-4 text-[#06B6D4]" />
-                <span className="text-sm font-bold text-white">
+                <Users
+                  className={`w-4 h-4 ${isDarkMode ? 'text-[#06B6D4]' : 'text-cyan-700'}`}
+                />
+                <span
+                  className={`text-sm font-bold ${
+                    isDarkMode ? 'text-white' : 'text-zinc-900'
+                  }`}
+                >
                   Benchmark Collaboration
                 </span>
               </div>
               <button
                 onClick={() => setIsCollabModalOpen(false)}
-                className="p-1 text-[#71717A] hover:text-white"
+                className={`p-1 ${
+                  isDarkMode
+                    ? 'text-[#71717A] hover:text-white'
+                    : 'text-zinc-400 hover:text-zinc-900'
+                }`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -775,20 +1110,32 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-[11px] text-[#A1A1AA] mb-1">
+                <label
+                  className={`block text-[11px] mb-1 ${
+                    isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                  }`}
+                >
                   Display Name
                 </label>
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full px-3 py-2 rounded bg-[#0A0B0E] border border-[#2B2D38] text-white text-xs focus:outline-none focus:border-[#06B6D4]"
+                  className={`w-full px-3 py-2 rounded border text-xs focus:outline-none ${
+                    isDarkMode
+                      ? 'bg-[#0A0B0E] border-[#2B2D38] text-white focus:border-[#06B6D4]'
+                      : 'bg-zinc-50 border-zinc-300 text-zinc-900 focus:border-cyan-600'
+                  }`}
                   placeholder="Your name"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] text-[#A1A1AA] mb-1">
+                <label
+                  className={`block text-[11px] mb-1 ${
+                    isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                  }`}
+                >
                   Room ID
                 </label>
                 <div className="flex items-center space-x-2">
@@ -796,12 +1143,20 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                     type="text"
                     value={joinRoomInput}
                     onChange={(e) => setJoinRoomInput(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded bg-[#0A0B0E] border border-[#2B2D38] text-white text-xs focus:outline-none focus:border-[#06B6D4]"
+                    className={`flex-1 px-3 py-2 rounded border text-xs focus:outline-none ${
+                      isDarkMode
+                        ? 'bg-[#0A0B0E] border-[#2B2D38] text-white focus:border-[#06B6D4]'
+                        : 'bg-zinc-50 border-zinc-300 text-zinc-900 focus:border-cyan-600'
+                    }`}
                     placeholder="e.g. bench-abc123"
                   />
                   <button
                     onClick={() => handleStartOrJoinRoom(generateRoomId())}
-                    className="px-2.5 py-2 rounded bg-[#181920] hover:bg-[#22242D] text-[#06B6D4] border border-[#2B2D38] text-[11px] font-semibold whitespace-nowrap"
+                    className={`px-2.5 py-2 rounded border text-[11px] font-semibold whitespace-nowrap ${
+                      isDarkMode
+                        ? 'bg-[#181920] hover:bg-[#22242D] text-[#06B6D4] border-[#2B2D38]'
+                        : 'bg-zinc-100 hover:bg-zinc-200 text-cyan-700 border-zinc-300'
+                    }`}
                   >
                     New Room
                   </button>
@@ -816,7 +1171,11 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
 
               {inviteUrl && (
                 <div>
-                  <label className="block text-[11px] text-[#A1A1AA] mb-1">
+                  <label
+                    className={`block text-[11px] mb-1 ${
+                      isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                    }`}
+                  >
                     Invite Link
                   </label>
                   <div className="flex items-center space-x-2">
@@ -824,11 +1183,19 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                       type="text"
                       readOnly
                       value={inviteUrl}
-                      className="flex-1 px-3 py-2 rounded bg-[#0A0B0E] border border-[#2B2D38] text-[#A1A1AA] text-[11px]"
+                      className={`flex-1 px-3 py-2 rounded border text-[11px] ${
+                        isDarkMode
+                          ? 'bg-[#0A0B0E] border-[#2B2D38] text-[#A1A1AA]'
+                          : 'bg-zinc-50 border-zinc-300 text-zinc-600'
+                      }`}
                     />
                     <button
                       onClick={handleCopyInvite}
-                      className="inline-flex items-center space-x-1 px-3 py-2 rounded bg-[#181920] hover:bg-[#22242D] text-white border border-[#2B2D38] text-[11px]"
+                      className={`inline-flex items-center space-x-1 px-3 py-2 rounded border text-[11px] ${
+                        isDarkMode
+                          ? 'bg-[#181920] hover:bg-[#22242D] text-white border-[#2B2D38]'
+                          : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-300'
+                      }`}
                     >
                       {copiedInvite ? (
                         <>
@@ -847,10 +1214,26 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
               )}
 
               {activeRoomId && (
-                <div className="rounded-lg border border-[#1F2028] bg-[#0A0B0E] p-3 space-y-2">
+                <div
+                  className={`rounded-lg border p-3 space-y-2 ${
+                    isDarkMode
+                      ? 'border-[#1F2028] bg-[#0A0B0E]'
+                      : 'border-zinc-200 bg-zinc-50'
+                  }`}
+                >
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#A1A1AA] font-semibold">Participants</span>
-                    <span className="text-[#06B6D4] font-bold">
+                    <span
+                      className={`font-semibold ${
+                        isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                      }`}
+                    >
+                      Participants
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        isDarkMode ? 'text-[#06B6D4]' : 'text-cyan-700'
+                      }`}
+                    >
                       {connectedCount} / {MAX_BENCHMARK_PARTICIPANTS} Connected
                     </span>
                   </div>
@@ -865,11 +1248,13 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                             className="w-2 h-2 rounded-full"
                             style={{ backgroundColor: p.color }}
                           />
-                          <span className="text-white">
+                          <span className={isDarkMode ? 'text-white' : 'text-zinc-900'}>
                             {p.name} {p.clientId === clientIdRef.current ? '(You)' : ''}
                           </span>
                         </div>
-                        <span className="text-[#71717A]">{p.language}</span>
+                        <span className={isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}>
+                          {p.language}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -877,18 +1262,30 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
               )}
             </div>
 
-            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-[#1F2028]">
+            <div
+              className={`flex items-center justify-end space-x-2 pt-2 border-t ${
+                isDarkMode ? 'border-[#1F2028]' : 'border-zinc-200'
+              }`}
+            >
               {activeRoomId && (
                 <button
                   onClick={handleLeaveRoom}
-                  className="px-3 py-1.5 rounded bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-800/50 text-xs font-semibold"
+                  className={`px-3 py-1.5 rounded border text-xs font-semibold ${
+                    isDarkMode
+                      ? 'bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border-rose-800/50'
+                      : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                  }`}
                 >
                   Leave Room
                 </button>
               )}
               <button
                 onClick={() => setIsCollabModalOpen(false)}
-                className="px-3 py-1.5 rounded bg-[#181920] hover:bg-[#22242D] text-white border border-[#2B2D38] text-xs font-semibold"
+                className={`px-3 py-1.5 rounded border text-xs font-semibold ${
+                  isDarkMode
+                    ? 'bg-[#181920] hover:bg-[#22242D] text-white border-[#2B2D38]'
+                    : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-zinc-300'
+                }`}
               >
                 Close
               </button>

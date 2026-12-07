@@ -84,11 +84,11 @@ export const PracticeProblemTable: React.FC<PracticeProblemTableProps> = ({
 
   return (
     <div className="flex-1 min-h-0 overflow-auto">
-      <table data-testid="practice-problem-table" className="w-full border-collapse text-left table-fixed">
+      <table data-testid="practice-problem-table" className="min-w-full border-collapse text-left table-auto">
         <thead className="sticky top-0 z-10 h-9 bg-white dark:bg-[#09090B] border-b border-[#E4E4E7] dark:border-white/[0.07]">
           <tr className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
             <th className="w-12 pl-6 pr-3 font-medium" aria-label="Status" />
-            <th className="pr-3 font-medium">
+            <th className="min-w-[200px] sm:min-w-[240px] pr-3 font-medium">
               <button
                 type="button"
                 onClick={() => onSortChange('title')}
@@ -162,7 +162,7 @@ export const PracticeProblemTable: React.FC<PracticeProblemTableProps> = ({
                 </td>
 
                 {/* Title + Inline Desktop Company Tags (strict single-line) */}
-                <td className="pr-3 align-middle">
+                <td className="min-w-[200px] sm:min-w-[240px] pr-3 align-middle">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-[13px] font-medium text-[#09090B] dark:text-[#F4F4F5] truncate">
                       {challenge.title}

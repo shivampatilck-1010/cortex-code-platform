@@ -77,6 +77,7 @@ export class BenchmarkCollabClient {
   private roomId: string | null = null;
   private localParticipant: BenchmarkParticipant | null = null;
   private snapshot: BenchmarkRoomSnapshot | null = null;
+  private lastServerSeq = 0;
   private listeners: Set<(snapshot: BenchmarkRoomSnapshot) => void> = new Set();
   private channel: BroadcastChannel | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -150,11 +151,15 @@ export class BenchmarkCollabClient {
     }
   }
 
-  private async postApi(body: Record<string, unknown>): Promise<BenchmarkRoomSnapshot | null> {
-    if (!this.roomId || typeof fetch === 'undefined') return null;
+  private async postApi(
+    body: Record<string, unknown>,
+    targetRoomId?: string
+  ): Promise<BenchmarkRoomSnapshot | null> {
+    const rid = targetRoomId ?? this.roomId;
+    if (!rid || typeof fetch === 'undefined') return null;
     try {
       const res = await fetch(
-        `/api/v1/benchmark/collab/${encodeURIComponent(this.roomId)}`,
+        `/api/v1/benchmark/collab/${encodeURIComponent(rid)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -164,13 +169,19 @@ export class BenchmarkCollabClient {
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         if (res.status === 409) {
-          throw new Error(data?.error || 'Room is full (4/4 participants).');
+          const err = new Error(data?.error || 'Room is full (4/4 participants).');
+          (err as Error & { status?: number }).status = 409;
+          throw err;
         }
         return null;
       }
       return data as BenchmarkRoomSnapshot;
     } catch (err) {
-      if (err instanceof Error && err.message.includes('Room is full')) {
+      if (
+        err instanceof Error &&
+        ((err as Error & { status?: number }).status === 409 ||
+          err.message.includes('Room is full'))
+      ) {
         throw err;
       }
       return null;
@@ -187,7 +198,8 @@ export class BenchmarkCollabClient {
       if (!res.ok) return;
       const data = (await res.json()) as BenchmarkRoomSnapshot;
       if (data && Array.isArray(data.participants)) {
-        if (!this.snapshot || data.seq >= this.snapshot.seq) {
+        if (!this.snapshot || data.seq >= this.lastServerSeq) {
+          this.lastServerSeq = Math.max(this.lastServerSeq, data.seq);
           this.emitSnapshot(data);
         }
       }
@@ -208,6 +220,27 @@ export class BenchmarkCollabClient {
       joinedAt: initialParticipant.joinedAt ?? now,
       updatedAt: initialParticipant.updatedAt ?? now,
     };
+
+    let serverSnapshot: BenchmarkRoomSnapshot | null = null;
+    try {
+      serverSnapshot = await this.postApi(
+        {
+          action: 'join',
+          participant,
+        },
+        roomId
+      );
+    } catch (err) {
+      this.roomId = null;
+      this.localParticipant = null;
+      this.snapshot = null;
+      this.lastServerSeq = 0;
+      throw err;
+    }
+
+    if (serverSnapshot) {
+      this.lastServerSeq = Math.max(this.lastServerSeq, serverSnapshot.seq);
+    }
 
     this.roomId = roomId;
     this.localParticipant = participant;
@@ -232,11 +265,6 @@ export class BenchmarkCollabClient {
         }
       };
     }
-
-    const serverSnapshot = await this.postApi({
-      action: 'join',
-      participant,
-    });
 
     const initialSnapshot: BenchmarkRoomSnapshot = serverSnapshot || {
       roomId,
@@ -278,8 +306,21 @@ export class BenchmarkCollabClient {
       clientId: updated.clientId,
       ...patch,
     });
-    if (serverSnapshot) {
-      this.emitSnapshot(serverSnapshot);
+    if (serverSnapshot && (!this.snapshot || serverSnapshot.seq >= this.lastServerSeq)) {
+      this.lastServerSeq = Math.max(this.lastServerSeq, serverSnapshot.seq);
+      const latestLocal = this.localParticipant;
+      const mergedParticipants = latestLocal
+        ? serverSnapshot.participants.map((p) =>
+            p.clientId === latestLocal.clientId && latestLocal.updatedAt > p.updatedAt
+              ? latestLocal
+              : p
+          )
+        : serverSnapshot.participants;
+      this.emitSnapshot({
+        ...serverSnapshot,
+        seq: Math.max(serverSnapshot.seq, this.snapshot?.seq ?? 0),
+        participants: mergedParticipants,
+      });
     }
   }
 
@@ -312,5 +353,6 @@ export class BenchmarkCollabClient {
     this.roomId = null;
     this.localParticipant = null;
     this.snapshot = null;
+    this.lastServerSeq = 0;
   }
 }

@@ -599,10 +599,14 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   };
 
   const handleCopyCode = (text: string, key: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 1500);
-    });
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopiedKey(key);
+        setTimeout(() => setCopiedKey(null), 1500);
+      })
+      .catch(() => {});
   };
 
   const canEditActiveFile = Boolean(activeFileName && activeFileName.trim().length > 0);
@@ -612,7 +616,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
     // Split text on fenced ```...``` blocks (also handles unclosed trailing block while streaming)
     const parts: { type: 'text' | 'code'; content: string; lang?: string }[] = [];
-    const codeBlockRegex = /```([^\s`]*)\r?\n?([\s\S]*?)(?:```|$)/g;
+    const codeBlockRegex = /```([^\s`\r\n]*)[^\r\n]*\r?\n([\s\S]*?)(?:```|$)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
 
@@ -622,7 +626,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       }
       parts.push({
         type: 'code',
-        content: match[2].replace(/^\n+|\n+$/g, ''),
+        content: match[2].replace(/^(?:\r?\n)+|(?:\r?\n)+$/g, ''),
         lang: match[1] || language || 'code',
       });
       lastIndex = match.index + match[0].length;

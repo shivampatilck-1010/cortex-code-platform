@@ -1983,10 +1983,30 @@ class CppInterpreter {
 
   private findSlot(name: string): RuntimeSlot | undefined {
     for (let i = this.frames.length - 1; i >= 0; i--) {
-      const found = this.frames[i].slots.find((s) => s.name === name);
-      if (found) return found;
+      const slots = this.frames[i].slots;
+      for (let j = slots.length - 1; j >= 0; j--) {
+        if (slots[j].name === name) return slots[j];
+      }
     }
-    return this.globalSlots.find((s) => s.name === name);
+    for (let j = this.globalSlots.length - 1; j >= 0; j--) {
+      if (this.globalSlots[j].name === name) return this.globalSlots[j];
+    }
+    return undefined;
+  }
+
+  private enterBlockScope(): number {
+    const currentFrame = this.frames[this.frames.length - 1];
+    return currentFrame ? currentFrame.slots.length : 0;
+  }
+
+  private exitBlockScope(mark: number): void {
+    const currentFrame = this.frames[this.frames.length - 1];
+    if (!currentFrame || mark >= currentFrame.slots.length) return;
+    const removed = currentFrame.slots.splice(mark);
+    for (const slot of removed) {
+      this.addressMap.delete(slot.address);
+      this.invalidateDanglingPointersTo(slot.address);
+    }
   }
 
   private createObjectInstance(className: string, baseAddr: string): ObjectValue {
@@ -2372,9 +2392,15 @@ class CppInterpreter {
     if (currentFrame && stmt.line) currentFrame.line = stmt.line;
 
     switch (stmt.kind) {
-      case 'block':
-        this.execBlock(stmt);
+      case 'block': {
+        const mark = this.enterBlockScope();
+        try {
+          this.execBlock(stmt);
+        } finally {
+          this.exitBlockScope(mark);
+        }
         return;
+      }
 
       case 'var_decl':
         this.execVarDecl(stmt, currentFrame?.scopeId || 'global');
@@ -2433,17 +2459,22 @@ class CppInterpreter {
       }
 
       case 'for': {
-        if (stmt.init) this.execStmt(stmt.init);
-        while (!this.truncated) {
-          this.emit('line_executed', stmt.line);
-          if (stmt.cond && !this.isTruthy(this.evalExpr(stmt.cond))) break;
-          try {
-            this.execStmt(stmt.body);
-          } catch (sig) {
-            if (sig instanceof BreakSignal) break;
-            if (!(sig instanceof ContinueSignal)) throw sig;
+        const mark = this.enterBlockScope();
+        try {
+          if (stmt.init) this.execStmt(stmt.init);
+          while (!this.truncated) {
+            this.emit('line_executed', stmt.line);
+            if (stmt.cond && !this.isTruthy(this.evalExpr(stmt.cond))) break;
+            try {
+              this.execStmt(stmt.body);
+            } catch (sig) {
+              if (sig instanceof BreakSignal) break;
+              if (!(sig instanceof ContinueSignal)) throw sig;
+            }
+            if (stmt.update) this.evalExpr(stmt.update);
           }
-          if (stmt.update) this.evalExpr(stmt.update);
+        } finally {
+          this.exitBlockScope(mark);
         }
         return;
       }
@@ -3157,11 +3188,11 @@ class CppInterpreter {
     if (left.kind === 'index') {
       const arrVal = this.evalExpr(left.object);
       const idx = Number(this.evalExpr(left.index));
+      const arrName = left.object.kind === 'ident' ? left.object.name : 'arr';
       if (typeof arrVal === 'object' && arrVal !== null && arrVal.kind === 'array') {
         const prev = arrVal.elements[idx] ?? 0;
         const nextVal = compute(prev);
         arrVal.elements[idx] = nextVal;
-        const arrName = left.object.kind === 'ident' ? left.object.name : 'arr';
         this.emit('variable_changed', line, {
           variable: {
             name: arrName,
@@ -3170,6 +3201,35 @@ class CppInterpreter {
           },
         });
         return nextVal;
+      }
+      if (typeof arrVal === 'object' && arrVal !== null && arrVal.kind === 'pointer') {
+        if (arrVal.state === 'null' || !arrVal.address) {
+          this.recordPointerWarning(line, 'null_deref', arrName, `Null pointer index write '${arrName}[${idx}] = ...'.`);
+          return rhs;
+        }
+        if (arrVal.state === 'uninitialized') {
+          this.recordPointerWarning(line, 'uninitialized_use', arrName, `Uninitialized pointer index write '${arrName}[${idx}] = ...'.`);
+          return rhs;
+        }
+        if (arrVal.state === 'dangling' || !this.isAddressValid(arrVal.address)) {
+          this.recordPointerWarning(line, 'dangling_deref', arrName, `Dangling pointer index write '${arrName}[${idx}] = ...' (${arrVal.address}).`);
+          return rhs;
+        }
+        const target = this.readAddress(arrVal.address);
+        if (typeof target === 'object' && target !== null && target.kind === 'array') {
+          const prev = target.elements[idx] ?? 0;
+          const nextVal = compute(prev);
+          target.elements[idx] = nextVal;
+          this.emit('variable_changed', line, {
+            variable: {
+              name: arrName,
+              value: formatRuntimeValue(target),
+              type: `${target.elementType}[]`,
+            },
+            structureHint: this.pickBestStructureHint(),
+          });
+          return nextVal;
+        }
       }
     }
 

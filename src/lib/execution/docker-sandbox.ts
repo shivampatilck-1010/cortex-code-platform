@@ -66,16 +66,21 @@ export async function executeInDockerSandbox(req: ExecutionRequest): Promise<Exe
 
     const entryRel = mainFile.path.replace(/^\/+/, '');
     const timeoutSec = Math.min(EXECUTION_LIMITS.maxCpuTimeSec, Math.max(1, Math.ceil((req.runTimeoutMs || langConfig.timeoutSec * 1000) / 1000)));
+    const extraArgs = Array.isArray(req.args)
+      ? req.args.filter((a): a is string => typeof a === 'string')
+      : [];
+    const quotedArgs = extraArgs.length > 0 ? ` ${extraArgs.map(shellQuote).join(' ')}` : '';
+    const quotedEntry = shellQuote(`/workspace/${entryRel}`);
 
     let runCmd = '';
     if (langConfig.id === 'python') {
-      runCmd = `python3 -X utf8 /workspace/${entryRel}`;
+      runCmd = `python3 -X utf8 ${quotedEntry}${quotedArgs}`;
     } else if (langConfig.id === 'javascript' || langConfig.id === 'typescript') {
-      runCmd = `node /workspace/${entryRel}`;
+      runCmd = `node ${quotedEntry}${quotedArgs}`;
     } else if (langConfig.id === 'c' || langConfig.id === 'cpp') {
       const compiler = langConfig.id === 'cpp' ? 'g++' : 'gcc';
       const flags = langConfig.id === 'cpp' ? '-O1 -std=c++20' : '-O1';
-      runCmd = `${compiler} ${flags} /workspace/${entryRel} -o /tmp/main && /tmp/main`;
+      runCmd = `${compiler} ${flags} ${quotedEntry} -o /sandbox-bin/main && /sandbox-bin/main${quotedArgs}`;
     } else {
       throw new Error(`Docker execution not configured for language: ${langConfig.id}`);
     }
@@ -88,6 +93,7 @@ export async function executeInDockerSandbox(req: ExecutionRequest): Promise<Exe
       '--user', '1000:1000',                     // Non-root execution
       '--read-only',                             // Read-only container root
       '--tmpfs', '/tmp:rw,noexec,nosuid,size=64m', // Isolated writable tmpfs
+      '--tmpfs', '/sandbox-bin:rw,exec,nosuid,nodev,size=16m', // Executable scratch dir for compiled binaries
       '--volume', `${tmpDir}:/workspace:ro`,     // Read-only project mount
       '--workdir', '/workspace',
       '--memory', `${EXECUTION_LIMITS.maxMemoryMb}m`,
@@ -204,6 +210,10 @@ export async function executeInDockerSandbox(req: ExecutionRequest): Promise<Exe
       stdin: req.stdin || '',
     };
   }
+}
+
+function shellQuote(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
 function cleanupDir(dir: string) {

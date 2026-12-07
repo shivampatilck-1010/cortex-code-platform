@@ -79,6 +79,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   theme = 'cortex-dark',
   fontSize = 14,
   wordWrap = 'on',
+  readOnly = false,
   breakpoints,
   onToggleBreakpoint,
   activeLine,
@@ -152,6 +153,12 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   languageRef.current = language;
   const onEditorActionsReadyRef = useRef(onEditorActionsReady);
   onEditorActionsReadyRef.current = onEditorActionsReady;
+  const onCursorChangeRef = useRef(onCursorChange);
+  onCursorChangeRef.current = onCursorChange;
+  const onToggleBreakpointRef = useRef(onToggleBreakpoint);
+  onToggleBreakpointRef.current = onToggleBreakpoint;
+  const tabSizeRef = useRef(tabSize);
+  tabSizeRef.current = tabSize;
   
   
 
@@ -251,8 +258,8 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
           return;
         }
         const currentText = model.getValue();
-        const activeLang = model.getLanguageId?.() || language;
-        const formatted = formatCodeForLanguage(currentText, activeLang, tabSize);
+        const activeLang = model.getLanguageId?.() || languageRef.current;
+        const formatted = formatCodeForLanguage(currentText, activeLang, tabSizeRef.current);
         if (formatted !== currentText) {
           editor.pushUndoStop();
           editor.executeEdits('cortex-format', [
@@ -537,18 +544,21 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
 
     // Gutter click for breakpoints
     editor.onMouseDown((e) => {
-      if (e.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS) {
+      if (
+        e.target.type === monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS ||
+        e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN
+      ) {
         const line = e.target.position?.lineNumber;
         if (line) {
-          onToggleBreakpoint(line);
+          onToggleBreakpointRef.current(line);
         }
       }
     });
 
     // Cursor position broadcast
     editor.onDidChangeCursorPosition((e) => {
-      if (onCursorChange) {
-        onCursorChange(e.position.lineNumber, e.position.column);
+      if (onCursorChangeRef.current) {
+        onCursorChangeRef.current(e.position.lineNumber, e.position.column);
       }
     });
 
@@ -632,6 +642,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
       editorRef.current.updateOptions({
         fontSize,
         tabSize,
+        readOnly,
         lineHeight: practiceMode ? 20 : 21,
         minimap: { enabled: !practiceMode && Boolean(showMinimap) },
         scrollBeyondLastLine: false,
@@ -639,7 +650,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
         padding: { top: 10, bottom: 10 },
       });
     }
-  }, [fontSize, tabSize, practiceMode, showMinimap]);
+  }, [fontSize, tabSize, readOnly, practiceMode, showMinimap]);
 
   // Jump to requested search line when file matches
   useEffect(() => {
@@ -1141,6 +1152,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
               formatOnPaste: false,
               formatOnType: false,
               tabSize,
+              readOnly,
               cursorBlinking: 'smooth',
               lineNumbersMinChars: 3,
               renderLineHighlight: 'line',

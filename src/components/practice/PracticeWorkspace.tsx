@@ -779,21 +779,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       <RotateCcw className="w-3 h-3" />
                       <span>Reset</span>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleRightMaximize('editor')}
-                      title={maximized === 'editor' ? 'Exit fullscreen' : 'Fullscreen editor'}
-                      aria-label={maximized === 'editor' ? 'Exit fullscreen' : 'Fullscreen editor'}
-                      data-testid="practice-editor-fullscreen"
-                      className="h-6 w-6 inline-flex items-center justify-center rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-                    >
-                      {maximized === 'editor' ? (
-                        <Minimize2 className="w-3 h-3" />
-                      ) : (
-                        <Maximize2 className="w-3 h-3" />
-                      )}
-                    </button>
                   </div>
                 </div>
 
@@ -995,8 +980,12 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                               <textarea
                                 rows={2}
                                 readOnly={Boolean(currentCase.isHidden)}
-                                value={currentCase.stdin}
-                                onChange={(e) => onUpdateTestCase(safeIdx, 'stdin', e.target.value)}
+                                value={currentCase.isHidden ? '[Hidden]' : currentCase.stdin}
+                                onChange={(e) => {
+                                  if (!currentCase.isHidden) {
+                                    onUpdateTestCase(safeIdx, 'stdin', e.target.value);
+                                  }
+                                }}
                                 placeholder={
                                   problem.track === 'SQL'
                                     ? '(Optional stdin - SQL query runs directly against table schema)'
@@ -1011,10 +1000,12 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                               <textarea
                                 rows={2}
                                 readOnly={Boolean(currentCase.isHidden)}
-                                value={currentCase.expectedStdout}
-                                onChange={(e) =>
-                                  onUpdateTestCase(safeIdx, 'expectedStdout', e.target.value)
-                                }
+                                value={currentCase.isHidden ? '[Hidden]' : currentCase.expectedStdout}
+                                onChange={(e) => {
+                                  if (!currentCase.isHidden) {
+                                    onUpdateTestCase(safeIdx, 'expectedStdout', e.target.value);
+                                  }
+                                }}
                                 placeholder="Expected stdout..."
                                 className="w-full px-3 py-2 rounded-md font-mono text-[12px] bg-zinc-100 dark:bg-[#262629] border border-black/[0.06] dark:border-white/[0.06] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-zinc-400 dark:focus:border-white/25 resize-none"
                               />
@@ -1102,7 +1093,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                                 <div className="px-3 py-2 rounded-md bg-zinc-100 dark:bg-[#262629]">
                                   <div className="text-[11px] text-zinc-500 mb-0.5">Input</div>
                                   <pre className="whitespace-pre-wrap break-words text-zinc-900 dark:text-zinc-100">
-                                    {currentCase.stdin || '(empty)'}
+                                    {currentCase.isHidden ? '[Hidden]' : (currentCase.stdin || '(empty)')}
                                   </pre>
                                 </div>
 
@@ -1110,21 +1101,23 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                                   <div className="text-[11px] text-zinc-500 mb-0.5">Output</div>
                                   <pre
                                     className={`whitespace-pre-wrap break-words ${
-                                      currentCase.passed === false || currentCase.error
+                                      !currentCase.isHidden && (currentCase.passed === false || currentCase.error)
                                         ? 'text-rose-600 dark:text-rose-400'
                                         : 'text-zinc-900 dark:text-zinc-100'
                                     }`}
                                   >
-                                    {currentCase.error
-                                      ? currentCase.error
-                                      : currentCase.actualStdout ?? '(no output)'}
+                                    {currentCase.isHidden
+                                      ? '[Hidden]'
+                                      : currentCase.error
+                                        ? currentCase.error
+                                        : currentCase.actualStdout ?? '(no output)'}
                                   </pre>
                                 </div>
 
                                 <div className="px-3 py-2 rounded-md bg-zinc-100 dark:bg-[#262629]">
                                   <div className="text-[11px] text-zinc-500 mb-0.5">Expected</div>
                                   <pre className="whitespace-pre-wrap break-words text-zinc-900 dark:text-zinc-100">
-                                    {currentCase.expectedStdout}
+                                    {currentCase.isHidden ? '[Hidden]' : currentCase.expectedStdout}
                                   </pre>
                                 </div>
                               </div>

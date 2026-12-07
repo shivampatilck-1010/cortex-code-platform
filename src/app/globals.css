@@ -617,5 +617,24 @@ html.cortex-theme-snap *::after {
   }
 }
 
+.breakpoint-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.breakpoint-glyph::after {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-color: #f43f5e;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.25);
+  margin: auto;
+}
+
+
 
 
