@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthoritativeIceServers } from '@/lib/classroom/ice-servers';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { inspectIceServerDiagnostics } from '@/lib/classroom/sfu-adapter';
 
 /**
  * GET /api/v1/classrooms/[id]/live/ice-servers
@@ -13,17 +14,32 @@ export async function GET(
   try {
     const { id } = await params;
     const user = await ClassroomAuth.authenticateRequest(req);
-    // Security model: STUN-only configuration does not authenticate or incur server relay bandwidth.
-    // Unauthenticated fallback to 'cortex-participant' is safe in STUN mode; if TURN relay is
-    // enabled in the future, strict authentication will be required before issuing credentials.
-    const userId = user?.id || req.nextUrl.searchParams.get('userId') || 'cortex-participant';
-    const result = getAuthoritativeIceServers(userId);
-    return NextResponse.json(result, {
-      headers: {
-        'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+    const probe = getAuthoritativeIceServers('probe');
+
+    if (probe.isTurnConfigured && !user) {
+      return NextResponse.json(
+        { error: 'Authentication required to obtain ephemeral TURN relay credentials.' },
+        { status: 401 }
+      );
+    }
+
+    const userId = user?.id || 'cortex-participant';
+    const result = user ? getAuthoritativeIceServers(userId) : probe;
+    const diagnostics = inspectIceServerDiagnostics(result);
+
+    return NextResponse.json(
+      {
+        ...result,
+        classroomId: id,
+        diagnostics,
       },
-    });
-  } catch (error) {
+      {
+        headers: {
+          'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+        },
+      }
+    );
+  } catch {
     const fallback = getAuthoritativeIceServers('fallback-user');
     return NextResponse.json(fallback);
   }

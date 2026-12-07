@@ -4,6 +4,8 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { getAuthoritativeIceServers } from '@/lib/classroom/ice-servers';
 import { ClassroomIdentity } from '@/lib/classroom/identity';
+import { inspectIceServerDiagnostics, resolveLiveMediaTransport } from '@/lib/classroom/sfu-adapter';
+import { realtimeCoordinator } from '@/lib/classroom/realtime';
 
 /**
  * Cortex Live Class - Stage 2: Authentication and Session Context Bridge
@@ -145,6 +147,14 @@ export async function GET(
           durationMs: tokenLifetimeMs,
         });
 
+    const iceResult = getAuthoritativeIceServers(user.id);
+    const activeOnlineCount = realtimeCoordinator.getOnlineCount(normId);
+    const transport = resolveLiveMediaTransport({
+      classroomId: normId,
+      activePeerCount: activeOnlineCount,
+    });
+    const iceDiagnostics = inspectIceServerDiagnostics(iceResult);
+
     // 9. Return authoritative, non-secret session context
     return NextResponse.json({
       authorized: true,
@@ -181,9 +191,11 @@ export async function GET(
       },
       permissions,
       liveSessionToken,
-      iceServers: getAuthoritativeIceServers(user.id).iceServers,
-      isTurnConfigured: getAuthoritativeIceServers(user.id).isTurnConfigured,
-      iceMode: getAuthoritativeIceServers(user.id).mode,
+      iceServers: iceResult.iceServers,
+      isTurnConfigured: iceResult.isTurnConfigured,
+      iceMode: iceResult.mode,
+      iceDiagnostics,
+      transport,
       issuedAt: now,
       expiresAt: now + tokenLifetimeMs,
     });
