@@ -27,13 +27,15 @@ class HybridRateLimiter {
   private store: Map<string, RateLimitRecord> = new Map();
   private lastPruneTime: number = Date.now();
   private pruneIntervalMs: number = 60 * 1000; // Prune every 60 seconds
+  private tableReady: boolean = false;
+  private lastDbPruneTime: number = 0;
 
   /**
    * Prunes entries with empty timestamps or expired lockouts to prevent memory leaks.
    */
   private prune(): void {
     const now = Date.now();
-    if (now - this.lastPruneTime < this.pruneIntervalMs) {
+    if (now - this.lastPruneTime < this.pruneIntervalMs && this.store.size < 5000) {
       return;
     }
     this.lastPruneTime = now;
@@ -46,6 +48,12 @@ class HybridRateLimiter {
       } else {
         record.timestamps = validTimestamps;
       }
+    }
+
+    while (this.store.size > 5000) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.store.delete(oldestKey);
     }
   }
 
@@ -111,79 +119,92 @@ class HybridRateLimiter {
    * Ensures coordinated rate limiting across multiple edge Worker isolates.
    */
   public async checkDistributed(key: string, maxRequests: number = 60, windowMs: number = 60000): Promise<RateLimitResult> {
-    // 1. Fast local check
     const local = this.check(key, maxRequests, windowMs);
     if (!local.allowed) {
       return local;
     }
 
-    // 2. Distributed coordination via database
     try {
       const db = await (classroomDb as any).getDb();
       if (!db) return local;
 
-      // Ensure table exists
-      await db.exec(`
-        CREATE TABLE IF NOT EXISTS rate_limits (
-          key TEXT PRIMARY KEY,
-          request_count INTEGER NOT NULL DEFAULT 1,
-          window_start INTEGER NOT NULL,
-          lockout_until INTEGER,
-          updated_at INTEGER NOT NULL
-        );
-      `);
+      if (!this.tableReady) {
+        await db.exec(`
+          CREATE TABLE IF NOT EXISTS rate_limits (
+            key TEXT PRIMARY KEY,
+            request_count INTEGER NOT NULL DEFAULT 1,
+            window_start INTEGER NOT NULL,
+            lockout_until INTEGER,
+            updated_at INTEGER NOT NULL
+          );
+        `);
+        this.tableReady = true;
+      }
 
       const now = Date.now();
-      const row: any = await db.prepare('SELECT request_count, window_start, lockout_until FROM rate_limits WHERE key = ?').get(key);
+      if (now - this.lastDbPruneTime > 5 * 60 * 1000) {
+        this.lastDbPruneTime = now;
+        await db
+          .prepare('DELETE FROM rate_limits WHERE updated_at < ? AND (lockout_until IS NULL OR lockout_until <= ?)')
+          .run(now - 24 * 60 * 60 * 1000, now)
+          .catch(() => {});
+      }
+
+      // Atomic row initialization + conditional increment inside single SQLite/D1 statement
+      await db
+        .prepare(`
+          INSERT OR IGNORE INTO rate_limits (key, request_count, window_start, lockout_until, updated_at)
+          VALUES (?, 0, ?, NULL, ?)
+        `)
+        .run(key, now, now);
+
+      const updateRes: any = await db
+        .prepare(`
+          UPDATE rate_limits
+          SET request_count = CASE WHEN (? - window_start) >= ? THEN 1 ELSE request_count + 1 END,
+              window_start = CASE WHEN (? - window_start) >= ? THEN ? ELSE window_start END,
+              updated_at = ?
+          WHERE key = ?
+            AND (lockout_until IS NULL OR lockout_until <= ?)
+            AND ((? - window_start) >= ? OR request_count < ?)
+        `)
+        .run(now, windowMs, now, windowMs, now, now, key, now, now, windowMs, maxRequests);
+
+      const changed = updateRes?.meta?.changes ?? updateRes?.changes ?? 0;
+      const row: any = await db
+        .prepare('SELECT request_count, window_start, lockout_until FROM rate_limits WHERE key = ?')
+        .get(key);
+
+      if (changed > 0 && row) {
+        return {
+          allowed: true,
+          remaining: Math.max(0, maxRequests - Number(row.request_count || 1)),
+          resetMs: Math.max(0, Number(row.window_start || now) + windowMs - now),
+          retryAfterSec: 0,
+        };
+      }
 
       if (row) {
         if (row.lockout_until && row.lockout_until > now) {
-          const retryAfterSec = Math.ceil((row.lockout_until - now) / 1000);
+          const resetMs = row.lockout_until - now;
           return {
             allowed: false,
             remaining: 0,
-            resetMs: row.lockout_until - now,
-            retryAfterSec,
+            resetMs,
+            retryAfterSec: Math.ceil(resetMs / 1000),
           };
         }
-
-        if (now - row.window_start < windowMs) {
-          if (row.request_count >= maxRequests) {
-            const resetMs = Math.max(0, row.window_start + windowMs - now);
-            const retryAfterSec = Math.ceil(resetMs / 1000);
-            return {
-              allowed: false,
-              remaining: 0,
-              resetMs,
-              retryAfterSec,
-            };
-          }
-
-          const newCount = row.request_count + 1;
-          await db.prepare('UPDATE rate_limits SET request_count = ?, updated_at = ? WHERE key = ?').run(newCount, now, key);
-          return {
-            allowed: true,
-            remaining: maxRequests - newCount,
-            resetMs: Math.max(0, row.window_start + windowMs - now),
-            retryAfterSec: 0,
-          };
-        }
+        const resetMs = Math.max(0, Number(row.window_start || now) + windowMs - now);
+        return {
+          allowed: false,
+          remaining: 0,
+          resetMs,
+          retryAfterSec: Math.ceil(resetMs / 1000),
+        };
       }
 
-      // First request or window expired
-      await db.prepare(`
-        INSERT OR REPLACE INTO rate_limits (key, request_count, window_start, lockout_until, updated_at)
-        VALUES (?, 1, ?, NULL, ?)
-      `).run(key, now, now);
-
-      return {
-        allowed: true,
-        remaining: maxRequests - 1,
-        resetMs: windowMs,
-        retryAfterSec: 0,
-      };
+      return local;
     } catch {
-      // Fallback gracefully to local in-memory decision
       return local;
     }
   }

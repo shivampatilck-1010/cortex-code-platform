@@ -5,14 +5,18 @@ import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { runAssignmentTestCases, calculateCodeSimilarity } from '@/lib/classroom/tester';
 import { Submission } from '@/lib/classroom/models';
 import { verifySafeExamBrowserRequest } from '@/lib/classroom/seb-security';
-
-const rateLimits = new Map<string, number>();
+import { rateLimiter } from '@/lib/classroom/rate-limiter';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; asgId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, asgId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
 
@@ -108,26 +112,14 @@ export async function POST(
 
     const now = Date.now();
 
-    // Rate Limiting (prune stale and capped entries opportunistically to prevent unbounded growth)
-    if (rateLimits.size > 500) {
-      for (const [k, ts] of rateLimits.entries()) {
-        if (now - ts >= 60_000) rateLimits.delete(k);
-      }
-      if (rateLimits.size > 2000) {
-        const overflow = rateLimits.size - 2000;
-        let removed = 0;
-        for (const k of rateLimits.keys()) {
-          rateLimits.delete(k);
-          if (++removed >= overflow) break;
-        }
-      }
-    }
-    const rateKey = `${id}_${asgId}_${user.id}`;
-    const lastSub = rateLimits.get(rateKey);
-    if (lastSub && now - lastSub < 5000) {
-      return NextResponse.json({ 
-        error: 'SUBMISSION_RATE_LIMITED', 
-        message: 'Please wait a few seconds before submitting again.' 
+    // Distributed rate limiting across isolates/D1 (max 1 submission per 5 seconds per student+assignment)
+    const rateKey = `asg_submit:${id.toUpperCase().trim()}_${asgId}_${user.id}`;
+    const limitResult = await rateLimiter.checkDistributed(rateKey, 1, 5000);
+    if (!limitResult.allowed) {
+      return NextResponse.json({
+        error: 'SUBMISSION_RATE_LIMITED',
+        retryAfterSec: limitResult.retryAfterSec,
+        message: 'Please wait a few seconds before submitting again.',
       }, { status: 429 });
     }
 
@@ -143,8 +135,6 @@ export async function POST(
     if (assignment.attemptsAllowed > 0 && version > assignment.attemptsAllowed) {
       return NextResponse.json({ error: 'Maximum attempts reached.' }, { status: 400 });
     }
-
-    rateLimits.set(rateKey, now);
 
     // 1. Broadcast submission started
     realtimeCoordinator.broadcast(

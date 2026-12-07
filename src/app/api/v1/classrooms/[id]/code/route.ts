@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 function generateClassCode(): string {
   // 6-8 chars uppercase alphanumeric, skipping confusing characters like 0/O, 1/I
@@ -18,10 +19,15 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Only teachers can regenerate the join code.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Only teachers can regenerate the join code.' }, { status });
     }
 
     let newCode = generateClassCode();
@@ -39,12 +45,12 @@ export async function POST(
       return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
     }
 
-    const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
+    const user = auth.context?.user;
     realtimeCoordinator.broadcast(
       id,
       'classroom.updated',
       { classroom: updated },
-      { id: user.id, name: user.name }
+      { id: user?.id || 'unknown', name: user?.name || 'Teacher' }
     );
 
     return NextResponse.json({ success: true, joinCode: newCode, classroom: updated });

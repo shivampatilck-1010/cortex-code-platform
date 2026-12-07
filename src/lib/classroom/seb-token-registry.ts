@@ -39,10 +39,21 @@ export async function consumeTokenNonce(
     return false; // Replay detected in memory
   }
 
-  // Attempt atomic database insert
-  const persisted = await classroomDb.consumeSebToken(nonce, userId, assessmentId, expiresAt);
+  // Attempt atomic database insert (authoritative across isolates)
+  let persisted = false;
+  try {
+    persisted = await classroomDb.consumeSebToken(nonce, userId, assessmentId, expiresAt);
+  } catch (err) {
+    console.error('[SebTokenRegistry] Atomic D1 nonce insert failed; failing closed:', err);
+    return false;
+  }
   if (!persisted) {
     return false; // Replay detected in database (unique constraint failed)
+  }
+
+  // Opportunistically clean up expired DB nonces every ~100 inserts
+  if (memoryRegistry.size % 100 === 0) {
+    classroomDb.cleanupExpiredSebTokens(now).catch(() => {});
   }
 
   // Evict expired or oldest entries if cache exceeds bound to prevent unbounded memory growth

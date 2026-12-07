@@ -1,7 +1,11 @@
 import { NextRequest } from 'next/server';
 import { User, ClassroomMemberRole } from './models';
 import { classroomDb } from './db';
-import { createHmac, timingSafeEqual } from 'crypto';
+import {
+  resolveMasterSigningSecret,
+  signPurposePayload,
+  verifyPurposePayload,
+} from './security';
 
 export type ClassroomRole = 'student' | 'teacher' | 'admin';
 
@@ -71,29 +75,7 @@ export class ClassroomAuth {
    * In staging and development, provides a cryptographically secure fallback secret.
    */
   static getLiveSessionSigningSecret(): string {
-    const envObj = typeof globalThis !== 'undefined' ? (globalThis as any).env : undefined;
-    const secret =
-      process.env.CORTEX_SESSION_SECRET ||
-      envObj?.CORTEX_SESSION_SECRET ||
-      process.env.CORTEX_INTERNAL_AUTH_SECRET ||
-      envObj?.CORTEX_INTERNAL_AUTH_SECRET;
-
-    const appEnv = envObj?.APP_ENV || process.env.APP_ENV;
-    const isStrictProd = appEnv === 'production';
-
-    if (isStrictProd) {
-      if (!secret || typeof secret !== 'string' || secret.trim().length < 32) {
-        throw new Error('[ClassroomAuth] FATAL: Production environment requires CORTEX_SESSION_SECRET of at least 32 characters.');
-      }
-      return secret.trim();
-    }
-
-    if (secret && typeof secret === 'string' && secret.trim().length >= 32) {
-      return secret.trim();
-    }
-
-    // Deterministic staging and development secret (>= 32 chars)
-    return 'cortex-staging-live-session-cryptographic-secret-2026-secure';
+    return resolveMasterSigningSecret();
   }
 
   /**
@@ -136,10 +118,7 @@ export class ClassroomAuth {
       iat: issuedAt,
       exp: expiresAt,
     };
-    const encodedData = Buffer.from(JSON.stringify(data)).toString('base64url');
-    const secret = this.getLiveSessionSigningSecret();
-    const signature = createHmac('sha256', secret).update(encodedData).digest('base64url');
-    return `${encodedData}.${signature}`;
+    return signPurposePayload('live_session', data);
   }
 
   /**
@@ -196,20 +175,8 @@ export class ClassroomAuth {
     if (!encodedData || !signature) return null;
 
     try {
-      const secret = this.getLiveSessionSigningSecret();
-      const expectedSignature = createHmac('sha256', secret).update(encodedData).digest('base64url');
-
-      const sigBuf = Buffer.from(signature, 'utf8');
-      const expBuf = Buffer.from(expectedSignature, 'utf8');
-      if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
-        return null;
-      }
-
-      const rawJson = Buffer.from(encodedData, 'base64url').toString('utf8');
-      const data = JSON.parse(rawJson);
-
-      // Verify payload structure is an object
-      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      const data = verifyPurposePayload('live_session', token);
+      if (!data) {
         return null;
       }
 

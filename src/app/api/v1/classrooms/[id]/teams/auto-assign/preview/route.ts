@@ -1,13 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
-import { createHmac } from 'crypto';
+import {
+  CLASSROOM_LIMITS,
+  signPurposePayload,
+  validateBoundedArray,
+  verifySameOriginRequest,
+} from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
+
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
@@ -37,6 +47,10 @@ export async function POST(
       body.targetSize && Number(body.targetSize) > 0
         ? Math.floor(Number(body.targetSize))
         : (body.target_type === 'team_size' && Number(body.target_value) > 0 ? Math.floor(Number(body.target_value)) : undefined);
+    const selectedIdsCheck = validateBoundedArray(body.selectedUserIds, CLASSROOM_LIMITS.MAX_SELECTED_USER_IDS, 'selectedUserIds');
+    if (!selectedIdsCheck.valid) {
+      return NextResponse.json({ error: selectedIdsCheck.error }, { status: 400 });
+    }
     const selectedUserIds: string[] | undefined = Array.isArray(body.selectedUserIds) && body.selectedUserIds.length > 0 ? body.selectedUserIds : undefined;
     const keepExisting: boolean = Boolean(body.keepExisting);
     const keepTogether: string[][] = Array.isArray(body.keepTogether) ? body.keepTogether : [];
@@ -226,17 +240,14 @@ export async function POST(
       .filter((s) => !assignedInPartition.has(s.userId))
       .map((s) => ({ userId: s.userId, name: s.userName }));
 
-    // 6. Sign Preview Token (HMAC-SHA256)
+    // 6. Sign Preview Token using domain-separated HMAC-SHA256 subkey
     const previewData = {
       cid,
       strategy,
       issuedAt: Date.now(),
       teams: proposedTeams.map((t) => ({ name: t.name, projectTitle: t.projectTitle, memberIds: t.memberIds })),
     };
-    const secret = ClassroomAuth.getLiveSessionSigningSecret();
-    const encoded = Buffer.from(JSON.stringify(previewData)).toString('base64url');
-    const sig = createHmac('sha256', secret).update(encoded).digest('base64url');
-    const previewToken = `${encoded}.${sig}`;
+    const previewToken = signPurposePayload('team_preview', previewData);
 
     return NextResponse.json({
       success: true,

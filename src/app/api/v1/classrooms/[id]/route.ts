@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -38,10 +39,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Only teachers can modify classroom settings.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Only teachers can modify classroom settings.' }, { status });
     }
 
     const body = await req.json().catch(() => null);
@@ -58,7 +64,7 @@ export async function PATCH(
       if (!restored) {
         return NextResponse.json({ error: 'Classroom not found' }, { status: 404 });
       }
-      const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
+      const user = auth.context?.user;
       realtimeCoordinator.broadcast(
         id,
         'classroom.restored',
@@ -94,12 +100,12 @@ export async function PATCH(
       return NextResponse.json({ error: 'Failed to update classroom' }, { status: 500 });
     }
 
-    const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
+    const user = auth.context?.user;
     realtimeCoordinator.broadcast(
       id,
       'classroom.updated',
       { classroom: updated },
-      { id: user.id, name: user.name }
+      { id: user?.id || 'unknown', name: user?.name || 'User' }
     );
 
     return NextResponse.json({ success: true, classroom: updated });
@@ -113,14 +119,19 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Only instructors can modify a classroom.' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Only instructors can modify a classroom.' }, { status });
     }
 
     const isPermanent = req.nextUrl.searchParams.get('permanent') === 'true';
-    const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
+    const user = auth.context?.user;
 
     if (isPermanent) {
       const deleted = await classroomDb.deleteClassroom(id);
@@ -132,7 +143,7 @@ export async function DELETE(
         id,
         'classroom.deleted',
         { classroomId: id },
-        { id: user.id, name: user.name }
+        { id: user?.id || 'unknown', name: user?.name || 'Teacher' }
       );
       
       return NextResponse.json({ success: true, deleted: true });
@@ -146,7 +157,7 @@ export async function DELETE(
         id,
         'classroom.archived',
         { classroomId: id, archivedAt: archived.archivedAt },
-        { id: user.id, name: user.name }
+        { id: user?.id || 'unknown', name: user?.name || 'Teacher' }
       );
 
       return NextResponse.json({ success: true, classroom: archived });

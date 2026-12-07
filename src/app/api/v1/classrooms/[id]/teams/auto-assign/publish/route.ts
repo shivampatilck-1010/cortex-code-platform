@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
-import { createHmac, timingSafeEqual } from 'crypto';
+import { verifyPurposePayload, verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
+
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
 
@@ -29,22 +34,10 @@ export async function POST(
       return NextResponse.json({ error: 'Missing or invalid previewToken.' }, { status: 400 });
     }
 
-    // 1. Verify HMAC signature of previewToken
-    const [encodedData, signature] = previewToken.split('.');
-    const secret = ClassroomAuth.getLiveSessionSigningSecret();
-    const expectedSignature = createHmac('sha256', secret).update(encodedData).digest('base64url');
-
-    const sigBuf = Buffer.from(signature);
-    const expBuf = Buffer.from(expectedSignature);
-    if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
-      return NextResponse.json({ error: 'Invalid or forged previewToken signature.' }, { status: 403 });
-    }
-
-    let previewData: any;
-    try {
-      previewData = JSON.parse(Buffer.from(encodedData, 'base64url').toString('utf8'));
-    } catch {
-      return NextResponse.json({ error: 'Malformed preview token payload.' }, { status: 400 });
+    // 1. Verify domain-separated HMAC signature of previewToken
+    const previewData = verifyPurposePayload('team_preview', previewToken);
+    if (!previewData) {
+      return NextResponse.json({ error: 'Invalid, wrong-purpose, or forged previewToken signature.' }, { status: 403 });
     }
 
     if (!previewData || typeof previewData !== 'object' || Array.isArray(previewData) || previewData.cid !== cid) {

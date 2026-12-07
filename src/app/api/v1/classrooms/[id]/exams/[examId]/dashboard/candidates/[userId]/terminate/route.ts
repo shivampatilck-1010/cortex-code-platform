@@ -5,19 +5,28 @@ import { gradeQuestionResponse } from '@/lib/classroom/exam-grader';
 import { computeActiveExamRoute } from '@/lib/classroom/exam-branching';
 import { authorizeRbacRequest, AuditRole } from '@/lib/lockdown/privacy-governance';
 import { revokeSession } from '@/lib/lockdown/security-policy';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; examId: string; userId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId, userId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
-    const teacher = await ClassroomAuth.getCurrentUser(req);
+    const teacher = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!teacher) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const exam = await classroomDb.getExam(examId);
     if (!exam || exam.classroomId.toUpperCase().trim() !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
