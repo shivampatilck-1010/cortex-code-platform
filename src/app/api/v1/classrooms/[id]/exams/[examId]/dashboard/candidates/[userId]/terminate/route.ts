@@ -19,7 +19,7 @@ export async function POST(
 
     const teacher = await ClassroomAuth.getCurrentUser(req);
     const exam = await classroomDb.getExam(examId);
-    if (!exam || exam.classroomId !== id.toUpperCase().trim()) {
+    if (!exam || exam.classroomId.toUpperCase().trim() !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
     }
 

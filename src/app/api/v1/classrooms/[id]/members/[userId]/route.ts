@@ -104,10 +104,18 @@ export async function PATCH(
     let broadcastEvent: string;
 
     if (action === 'suspend') {
-      // Calculate optional expiry
-      const suspensionExpiresAt = suspensionDurationMs && typeof suspensionDurationMs === 'number'
-        ? Date.now() + suspensionDurationMs
-        : undefined;
+      // Calculate optional expiry with finite positive bounds (max 365 days)
+      let suspensionExpiresAt: number | undefined;
+      if (suspensionDurationMs !== undefined && suspensionDurationMs !== null) {
+        const parsedMs = Number(suspensionDurationMs);
+        if (!Number.isFinite(parsedMs) || parsedMs <= 0 || parsedMs > 365 * 24 * 60 * 60 * 1000) {
+          return NextResponse.json(
+            { error: 'suspensionDurationMs must be a positive finite duration up to 365 days.' },
+            { status: 400 }
+          );
+        }
+        suspensionExpiresAt = Date.now() + parsedMs;
+      }
 
       updatedMember = await classroomDb.suspendMember(id, userId, suspensionExpiresAt);
       broadcastEvent = 'student.suspended';

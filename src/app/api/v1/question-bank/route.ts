@@ -42,32 +42,61 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Teacher authorization required to create question bank items' }, { status: 403 });
     }
 
-    const body = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     if (!body.promptText || typeof body.promptText !== 'string' || !body.promptText.trim()) {
       return NextResponse.json({ error: 'Question prompt text is required' }, { status: 400 });
     }
-    if (!body.questionType) {
+    if (typeof body.questionType !== 'string' || !body.questionType.trim()) {
       return NextResponse.json({ error: 'questionType is required' }, { status: 400 });
+    }
+
+    const defaultPoints =
+      body.defaultPoints !== undefined ? Number(body.defaultPoints) : 1.0;
+    const negativeMarks =
+      body.negativeMarks !== undefined ? Number(body.negativeMarks) : 0.0;
+    const numericalTolerance =
+      body.numericalTolerance !== undefined ? Number(body.numericalTolerance) : 0.0;
+
+    if (!Number.isFinite(defaultPoints) || defaultPoints <= 0 || defaultPoints > 1000) {
+      return NextResponse.json({ error: 'defaultPoints must be a positive number up to 1000' }, { status: 400 });
+    }
+    if (!Number.isFinite(negativeMarks) || negativeMarks < 0 || negativeMarks > 1000) {
+      return NextResponse.json({ error: 'negativeMarks must be a non-negative number' }, { status: 400 });
+    }
+    if (!Number.isFinite(numericalTolerance) || numericalTolerance < 0) {
+      return NextResponse.json({ error: 'numericalTolerance must be non-negative' }, { status: 400 });
+    }
+
+    let promptMediaUrl: string | null = null;
+    if (typeof body.promptMediaUrl === 'string' && body.promptMediaUrl.trim()) {
+      const trimmedMedia = body.promptMediaUrl.trim();
+      if (!/^https?:\/\//i.test(trimmedMedia) && !(trimmedMedia.startsWith('/') && !trimmedMedia.startsWith('//'))) {
+        return NextResponse.json({ error: 'Invalid promptMediaUrl scheme' }, { status: 400 });
+      }
+      promptMediaUrl = trimmedMedia;
     }
 
     const created = await classroomDb.createQuestionBankItem({
       teacherId: user.id,
-      classroomId: body.classroomId || null,
-      subject: body.subject || 'General',
-      topic: body.topic || 'General',
+      classroomId: typeof body.classroomId === 'string' && body.classroomId.trim() ? body.classroomId.trim() : undefined,
+      subject: typeof body.subject === 'string' && body.subject.trim() ? body.subject.trim() : 'General',
+      topic: typeof body.topic === 'string' && body.topic.trim() ? body.topic.trim() : 'General',
       difficulty: body.difficulty || 'medium',
-      questionType: body.questionType,
+      questionType: body.questionType as ExamQuestionType,
       promptText: body.promptText.trim(),
-      promptMediaUrl: body.promptMediaUrl || null,
+      promptMediaUrl: promptMediaUrl || undefined,
       options: Array.isArray(body.options) ? body.options : [],
       correctAnswer: body.correctAnswer || {},
       testCases: Array.isArray(body.testCases) ? body.testCases : [],
-      initialCode: body.initialCode || null,
-      language: body.language || null,
-      defaultPoints: typeof body.defaultPoints === 'number' ? body.defaultPoints : 1.0,
-      negativeMarks: typeof body.negativeMarks === 'number' ? body.negativeMarks : 0.0,
-      numericalTolerance: typeof body.numericalTolerance === 'number' ? body.numericalTolerance : 0.0,
-      tags: Array.isArray(body.tags) ? body.tags : [],
+      initialCode: typeof body.initialCode === 'string' ? body.initialCode : undefined,
+      language: typeof body.language === 'string' && body.language.trim() ? body.language.trim() : undefined,
+      defaultPoints,
+      negativeMarks,
+      numericalTolerance,
+      tags: Array.isArray(body.tags) ? body.tags.filter((t: unknown) => typeof t === 'string') : [],
       isArchived: false,
     });
 

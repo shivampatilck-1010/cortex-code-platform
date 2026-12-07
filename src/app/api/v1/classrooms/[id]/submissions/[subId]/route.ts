@@ -16,17 +16,23 @@ export async function GET(
       return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
     }
 
-    const submission = await classroomDb.getSubmission(subId);
-    if (!submission || submission.classroomId !== id) {
+    const rawSubmission = await classroomDb.getSubmission(subId);
+    if (!rawSubmission || rawSubmission.classroomId.toUpperCase() !== id.toUpperCase().trim()) {
       return NextResponse.json({ error: 'Submission not found' }, { status: 404 });
     }
 
-    const isTeacher = auth.context?.membership?.role === 'teacher' || (await classroomDb.getClassroom(id))?.teacherId === user.id;
+    const isTeacher =
+      auth.context?.membership?.role === 'teacher' ||
+      Boolean(auth.context?.isTeacher) ||
+      user?.role === 'admin' ||
+      (await classroomDb.getClassroom(id))?.teacherId === user?.id;
 
     // Student can only view their own submission
-    if (!isTeacher && submission.studentId !== user.id) {
+    if (!isTeacher && rawSubmission.studentId !== user?.id) {
       return NextResponse.json({ error: 'Unauthorized to view this submission' }, { status: 403 });
     }
+
+    const submission = JSON.parse(JSON.stringify(rawSubmission));
 
     // Filter hidden test cases for students
     if (!isTeacher && submission.testResults) {
