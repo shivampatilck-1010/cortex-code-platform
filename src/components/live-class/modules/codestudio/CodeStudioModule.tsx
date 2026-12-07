@@ -21,6 +21,7 @@ import {
   executeCode,
   cancelActiveExecution,
 } from './codeExecutionEngine';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 import { CodeVisualizationWorkspace } from '@/components/visualization/CodeVisualizationWorkspace';
 import { TraceSession } from '@/lib/visualization/types';
 import {
@@ -2220,9 +2221,23 @@ export const CodeStudioModule: React.FC = () => {
               </div>
 
               <div className="flex items-center space-x-3 text-xs">
+                {(executionResult.stdout || executionResult.stderr) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const text = [executionResult.stdout, executionResult.stderr].filter(Boolean).join('\n');
+                      const ok = await copyTextSafely(text);
+                      if (ok) showToast('Output copied to clipboard');
+                    }}
+                    className="text-[#71717A] hover:text-white transition cursor-pointer"
+                    title="Copy Terminal Output"
+                  >
+                    Copy
+                  </button>
+                )}
                 <button
                   onClick={handleClearTerminal}
-                  className="text-[#71717A] hover:text-white transition"
+                  className="text-[#71717A] hover:text-white transition cursor-pointer"
                   title="Clear Terminal Output"
                 >
                   Clear

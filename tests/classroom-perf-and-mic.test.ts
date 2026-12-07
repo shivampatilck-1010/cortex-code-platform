@@ -17,6 +17,8 @@ import { uint8ArrayToBase64 } from '../src/lib/classroom/protocol';
 import { createStrokePointBatcher } from '../src/lib/classroom/whiteboard-sync';
 import { buildLectureBundleZip } from '../src/lib/classroom/lectureExport';
 import { evaluateAssignmentCodeWithSandbox } from '../src/components/live-class/modules/assignments/assignmentEvaluator';
+import { getAuthoritativeIceServers } from '../src/lib/classroom/ice-servers';
+import { copyTextSafely } from '../src/lib/classroom/clipboard';
 
 function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
   let stopCalls = 0;
@@ -592,7 +594,33 @@ async function runTests() {
     }
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (10/10).');
+  // 11. ICE Servers & Safe Clipboard Helper
+  {
+    const savedEnv = { ...process.env };
+    try {
+      delete process.env.CORTEX_TURN_URLS;
+      delete process.env.CORTEX_TURN_SECRET;
+      delete process.env.CORTEX_ICE_SERVERS_JSON;
+      const stunOnly = getAuthoritativeIceServers('user_1');
+      assert.strictEqual(stunOnly.mode, 'stun-only');
+      assert.ok(stunOnly.iceServers.length >= 1);
+
+      process.env.CORTEX_TURN_URLS = 'turn:turn.example.com:3478';
+      process.env.CORTEX_TURN_SECRET = 'super-secret-key';
+      const withTurn = getAuthoritativeIceServers('user_1');
+      assert.strictEqual(withTurn.isTurnConfigured, true);
+      assert.strictEqual(withTurn.mode, 'stun-and-turn');
+      assert.ok(withTurn.iceServers.some((s) => Boolean(s.username && s.credential)));
+
+      const copyResult = await copyTextSafely('test');
+      assert.strictEqual(copyResult, false, 'copyTextSafely must return false safely outside browser DOM');
+      console.log('  [PASS] 11. Authoritative ICE servers & copyTextSafely verified');
+    } finally {
+      process.env = savedEnv;
+    }
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (11/11).');
 }
 
 runTests().catch((err) => {
