@@ -32,6 +32,7 @@ export async function GET(
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     headers.set('etag', object.httpEtag);
+    headers.set('x-content-type-options', 'nosniff');
     headers.set('cache-control', 'private, max-age=3600');
 
     const filename = key.split('/').pop() || 'attachment';

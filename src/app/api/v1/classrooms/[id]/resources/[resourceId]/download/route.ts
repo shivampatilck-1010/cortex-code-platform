@@ -36,6 +36,9 @@ export async function GET(
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     headers.set('etag', object.httpEtag);
+    headers.set('x-content-type-options', 'nosniff');
+    const filename = key.split('/').pop() || 'resource';
+    headers.set('content-disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
     
     return new NextResponse(object.body, {
       headers,

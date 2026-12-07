@@ -9,7 +9,8 @@ import {
   Crown, 
   User, 
   Smile,
-  Bell
+  Bell,
+  Search,
 } from 'lucide-react';
 import { ChatMessage, ClassroomRole } from '@/lib/classroom/types';
 
@@ -35,10 +36,20 @@ export const ClassroomChatDrawer: React.FC<ClassroomChatDrawerProps> = ({
   onSendMessage,
 }) => {
   const [text, setText] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [isAnnouncement, setIsAnnouncement] = useState(false);
   const [activeTab, setActiveTab] = useState<'all' | 'announcements'>('all');
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isOpen, onClose]);
 
   // Auto-scroll to bottom whenever new messages arrive
   useEffect(() => {
@@ -72,10 +83,19 @@ export const ClassroomChatDrawer: React.FC<ClassroomChatDrawerProps> = ({
   };
 
   const safeMessages = Array.isArray(messages) ? messages : [];
+  const normalizedSearch = searchQuery.trim().toLowerCase();
 
-  const filteredMessages = activeTab === 'announcements'
-    ? safeMessages.filter((m) => m && m.isAnnouncement)
-    : safeMessages;
+  const filteredMessages = safeMessages.filter((m) => {
+    if (!m) return false;
+    if (activeTab === 'announcements' && !m.isAnnouncement) return false;
+    if (normalizedSearch) {
+      return (
+        (m.text || '').toLowerCase().includes(normalizedSearch) ||
+        (m.senderName || '').toLowerCase().includes(normalizedSearch)
+      );
+    }
+    return true;
+  });
 
   const announcementCount = safeMessages.filter((m) => m && m.isAnnouncement).length;
 
@@ -139,6 +159,21 @@ export const ClassroomChatDrawer: React.FC<ClassroomChatDrawerProps> = ({
           )}
         </button>
       </div>
+
+      {safeMessages.length >= 6 && (
+        <div className="px-3.5 py-2 border-b border-[#1b1d25] bg-[#0e0f13]">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search messages or sender..."
+              className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#15161c] border border-[#242633] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#ff9100]/50"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Messages Stream */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs custom-scrollbar">

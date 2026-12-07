@@ -765,8 +765,13 @@ export function ExamRunnerModal({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (showSubmitConfirm || submissionResult || !currentQ) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement;
-      if (['INPUT', 'TEXTAREA'].includes(target.tagName) || target.closest('.monaco-editor')) {
+      if (
+        ['INPUT', 'TEXTAREA'].includes(target.tagName) ||
+        target.isContentEditable ||
+        target.closest('.monaco-editor')
+      ) {
         return;
       }
 
