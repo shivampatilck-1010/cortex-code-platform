@@ -33,9 +33,18 @@ export function ResourceBranchingCard({ resource, role, onDelete }: Props) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
   const openSafeResource = () => {
     const raw = (resource.url || '').trim();
-    if (/^(https?:\/\/|\/)/i.test(raw)) {
+    if (/^https?:\/\//i.test(raw) || (raw.startsWith('/') && !raw.startsWith('//'))) {
       window.open(raw, '_blank', 'noopener,noreferrer');
     }
     setIsOpen(false);
@@ -87,7 +96,16 @@ export function ResourceBranchingCard({ resource, role, onDelete }: Props) {
     <div className={`relative w-full ${isOpen ? 'z-30' : 'z-10'}`} ref={containerRef}>
       {/* Base Card */}
       <div 
+        role="button"
+        tabIndex={0}
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setIsOpen(!isOpen);
+          }
+        }}
         className={`p-4 rounded-xl bg-[#0A0A0A] border transition-all duration-300 cursor-pointer relative z-20 ${isOpen ? 'border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.15)] scale-[0.98]' : 'border-[#525252] hover:border-[#525252]'}`}
       >
         <div className="flex items-center justify-between mb-2">

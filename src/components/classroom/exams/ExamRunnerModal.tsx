@@ -181,11 +181,14 @@ export function ExamRunnerModal({
 
       if (session) {
         getSebHeaders().then((sebHeaders) => {
-          fetch(`/api/v1/classrooms/${classroomId}/exams/${examId}/sessions/${session.id}/heartbeat`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json', ...sebHeaders },
-          }).catch(() => {});
+          fetch(
+            `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(examId)}/sessions/${encodeURIComponent(session.id)}/heartbeat`,
+            {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json', ...sebHeaders },
+            }
+          ).catch(() => {});
         });
       }
     };
@@ -220,7 +223,7 @@ export function ExamRunnerModal({
       try {
         const sebHeaders = await getSebHeaders();
         const res = await fetch(
-          `/api/v1/classrooms/${classroomId}/exams/${examId}/sessions/${session.id}/responses`,
+          `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(examId)}/sessions/${encodeURIComponent(session.id)}/responses`,
           {
             method: 'POST',
             credentials: 'include',
@@ -369,8 +372,12 @@ export function ExamRunnerModal({
         }),
       });
 
-      const data = await res.json();
-      setSampleOutput(data.stdout || data.stderr || 'Execution finished with no output.');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setSampleOutput(data?.error || data?.stderr || `Execution failed with HTTP ${res.status}.`);
+      } else {
+        setSampleOutput(data?.stdout || data?.stderr || data?.error || 'Execution finished with no output.');
+      }
     } catch (err: any) {
       setSampleOutput(`Execution error: ${err.message}`);
     } finally {
@@ -381,12 +388,24 @@ export function ExamRunnerModal({
   // Final submit handler
   const handleFinalSubmit = async () => {
     if (!session) return;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    pendingQueueRef.current.clear();
+    setDirtyQuestions([]);
     setIsSubmittingFinal(true);
     setAutosaveStatus('submitting');
 
     try {
       const sebHeaders = await getSebHeaders();
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${examId}/sessions/${session.id}/submit`, {
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(examId)}/sessions/${encodeURIComponent(session.id)}/submit`,
+        {
         method: 'POST',
         credentials: 'include',
         headers: {
@@ -461,7 +480,9 @@ export function ExamRunnerModal({
         launchToken: effectiveToken,
       });
 
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${examId}/start`, {
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(examId)}/start`,
+        {
         method: 'POST',
         credentials: 'include',
         headers: {

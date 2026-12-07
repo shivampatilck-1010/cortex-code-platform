@@ -76,9 +76,23 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   const [hiddenInput, setHiddenInput] = useState('100\n');
   const [hiddenOutput, setHiddenOutput] = useState('200\n');
 
-  // Importing state for picker mode
+  // Importing & Confirm state
   const [importingId, setImportingId] = useState<string | null>(null);
+  const [confirmHardDeleteId, setConfirmHardDeleteId] = useState<string | null>(null);
   const [pointsOverrides, setPointsOverrides] = useState<Record<string, number>>({});
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    };
+  }, []);
+
+  const flashSuccess = (msg: string) => {
+    setSuccessMessage(msg);
+    if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    successTimerRef.current = setTimeout(() => setSuccessMessage(null), 3000);
+  };
 
   const fetchQuestions = async () => {
     try {
@@ -306,13 +320,12 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   const handleDuplicate = async (id: string) => {
     try {
       setError(null);
-      const res = await fetch(`/api/v1/question-bank/${id}/duplicate`, { method: 'POST' });
+      const res = await fetch(`/api/v1/question-bank/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to duplicate question');
       }
-      setSuccessMessage('Question duplicated successfully');
-      setTimeout(() => setSuccessMessage(null), 3000);
+      flashSuccess('Question duplicated successfully');
       await fetchQuestions();
     } catch (err: any) {
       setError(err?.message || 'Error duplicating question');
@@ -322,13 +335,12 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   const handleArchive = async (id: string) => {
     try {
       setError(null);
-      const res = await fetch(`/api/v1/question-bank/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/v1/question-bank/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to archive question');
       }
-      setSuccessMessage('Question archived');
-      setTimeout(() => setSuccessMessage(null), 3000);
+      flashSuccess('Question archived');
       await fetchQuestions();
     } catch (err: any) {
       setError(err?.message || 'Error archiving question');
@@ -336,16 +348,15 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   };
 
   const handleHardDelete = async (id: string) => {
-    if (!confirm('Permanently delete this question from the Question Bank?')) return;
     try {
       setError(null);
-      const res = await fetch(`/api/v1/question-bank/${id}?hard=true`, { method: 'DELETE' });
+      setConfirmHardDeleteId(null);
+      const res = await fetch(`/api/v1/question-bank/${encodeURIComponent(id)}?hard=true`, { method: 'DELETE' });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to delete question');
       }
-      setSuccessMessage('Question permanently deleted');
-      setTimeout(() => setSuccessMessage(null), 3000);
+      flashSuccess('Question permanently deleted');
       await fetchQuestions();
     } catch (err: any) {
       setError(err?.message || 'Error deleting question');
@@ -358,8 +369,7 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
       setImportingId(item.id);
       const override = pointsOverrides[item.id];
       await onImportToExam(item, override);
-      setSuccessMessage(`Imported "${item.promptText.substring(0, 30)}..." into examination`);
-      setTimeout(() => setSuccessMessage(null), 3000);
+      flashSuccess(`Imported "${item.promptText.substring(0, 30)}..." into examination`);
     } catch (err: any) {
       setError(err?.message || 'Failed to import question');
     } finally {
@@ -892,38 +902,63 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
                       </div>
                     ) : (
                       <div className="flex items-center gap-1 opacity-65 group-hover:opacity-100 transition-opacity">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(item)}
-                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
-                          title="Edit"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicate(item.id)}
-                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
-                          title="Duplicate"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleArchive(item.id)}
-                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
-                          title="Archive"
-                        >
-                          <Archive className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleHardDelete(item.id)}
-                          className="p-1.5 rounded-lg hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition-colors"
-                          title="Delete permanently"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {confirmHardDeleteId === item.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleHardDelete(item.id)}
+                              className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold transition-colors"
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmHardDeleteId(null)}
+                              className="px-2 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-[11px] transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(item)}
+                              aria-label="Edit question"
+                              className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                              title="Edit"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicate(item.id)}
+                              aria-label="Duplicate question"
+                              className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                              title="Duplicate"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleArchive(item.id)}
+                              aria-label="Archive question"
+                              className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                              title="Archive"
+                            >
+                              <Archive className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmHardDeleteId(item.id)}
+                              aria-label="Delete question permanently"
+                              className="p-1.5 rounded-lg hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition-colors"
+                              title="Delete permanently"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>

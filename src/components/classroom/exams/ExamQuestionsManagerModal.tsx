@@ -47,6 +47,7 @@ export function ExamQuestionsManagerModal({ classroomId, exam, onClose }: ExamQu
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isBankPickerOpen, setIsBankPickerOpen] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [questionType, setQuestionType] = useState<ExamQuestionType>('mcq_single');
   const [promptText, setPromptText] = useState('');
@@ -82,7 +83,9 @@ export function ExamQuestionsManagerModal({ classroomId, exam, onClose }: ExamQu
     try {
       setIsLoading(true);
       setError(null);
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/questions`);
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(exam.id)}/questions`
+      );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to load questions');
@@ -203,6 +206,27 @@ export function ExamQuestionsManagerModal({ classroomId, exam, onClose }: ExamQu
       return;
     }
 
+    const parsedPoints = parseFloat(String(points));
+    const parsedNegative = parseFloat(String(negativeMarks));
+    const parsedTolerance = parseFloat(String(numericalTolerance));
+
+    if (!Number.isFinite(parsedPoints) || parsedPoints <= 0) {
+      setError('Points must be greater than zero');
+      return;
+    }
+    if (!Number.isFinite(parsedNegative) || parsedNegative < 0) {
+      setError('Negative penalty cannot be negative');
+      return;
+    }
+    if (questionType === 'numerical' && (!Number.isFinite(parsedTolerance) || parsedTolerance < 0)) {
+      setError('Numerical tolerance cannot be negative');
+      return;
+    }
+    if (questionType === 'mcq_multiple' && multipleCorrectOptionIds.length === 0) {
+      setError('Select at least one correct choice for multiple-select questions');
+      return;
+    }
+
     let correctAnswerPayload: any = {};
     let testCasesPayload: ExamQuestionTestCase[] = [];
 
@@ -251,15 +275,17 @@ export function ExamQuestionsManagerModal({ classroomId, exam, onClose }: ExamQu
       testCases: testCasesPayload,
       initialCode: questionType === 'programming' ? initialCode : null,
       language: questionType === 'programming' ? language : null,
-      points: parseFloat(String(points)),
-      negativeMarks: parseFloat(String(negativeMarks)),
-      numericalTolerance: parseFloat(String(numericalTolerance)),
+      points: parsedPoints,
+      negativeMarks: parsedNegative,
+      numericalTolerance: Number.isFinite(parsedTolerance) ? parsedTolerance : 0,
     };
 
     try {
+      const encodedRoom = encodeURIComponent(classroomId);
+      const encodedExam = encodeURIComponent(exam.id);
       const url = editingQuestionId
-        ? `/api/v1/classrooms/${classroomId}/exams/${exam.id}/questions/${editingQuestionId}`
-        : `/api/v1/classrooms/${classroomId}/exams/${exam.id}/questions`;
+        ? `/api/v1/classrooms/${encodedRoom}/exams/${encodedExam}/questions/${encodeURIComponent(editingQuestionId)}`
+        : `/api/v1/classrooms/${encodedRoom}/exams/${encodedExam}/questions`;
 
       const method = editingQuestionId ? 'PUT' : 'POST';
 
@@ -282,11 +308,14 @@ export function ExamQuestionsManagerModal({ classroomId, exam, onClose }: ExamQu
   };
 
   const handleDeleteQuestion = async (qId: string) => {
-    if (!confirm('Delete this question from the exam?')) return;
     try {
-      const res = await fetch(`/api/v1/classrooms/${classroomId}/exams/${exam.id}/questions/${qId}`, {
-        method: 'DELETE',
-      });
+      setConfirmDeleteId(null);
+      const res = await fetch(
+        `/api/v1/classrooms/${encodeURIComponent(classroomId)}/exams/${encodeURIComponent(exam.id)}/questions/${encodeURIComponent(qId)}`,
+        {
+          method: 'DELETE',
+        }
+      );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || 'Failed to delete question');
@@ -809,24 +838,45 @@ export function ExamQuestionsManagerModal({ classroomId, exam, onClose }: ExamQu
 
                   {/* Row Actions */}
                   <div className="flex items-center gap-1 shrink-0 opacity-65 group-hover:opacity-100 transition-opacity">
-                    <button
-                      type="button"
-                      onClick={() => startEditQuestion(q)}
-                      aria-label="Edit question"
-                      className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
-                      title="Edit"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteQuestion(q.id)}
-                      aria-label="Delete question"
-                      className="p-1.5 rounded-lg hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmDeleteId === q.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteQuestion(q.id)}
+                          className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold transition-colors"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-zinc-300 text-[11px] transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startEditQuestion(q)}
+                          aria-label="Edit question"
+                          className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-zinc-100 transition-colors"
+                          title="Edit"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(q.id)}
+                          aria-label="Delete question"
+                          className="p-1.5 rounded-lg hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 transition-colors"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

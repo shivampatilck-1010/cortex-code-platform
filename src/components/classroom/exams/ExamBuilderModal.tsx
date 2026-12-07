@@ -82,8 +82,43 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
       return;
     }
 
-    if (passingMarks > totalMarks) {
+    const parsedDuration = parseInt(String(durationMinutes), 10);
+    const parsedTotalMarks = parseFloat(String(totalMarks));
+    const parsedPassingMarks = parseFloat(String(passingMarks));
+    const parsedAttempts = parseInt(String(attemptsAllowed), 10);
+
+    if (!Number.isFinite(parsedDuration) || parsedDuration <= 0 || parsedDuration > 1440) {
+      setError('Duration must be between 1 and 1440 minutes');
+      return;
+    }
+
+    if (!Number.isFinite(parsedTotalMarks) || parsedTotalMarks <= 0) {
+      setError('Total marks must be a positive number');
+      return;
+    }
+
+    if (!Number.isFinite(parsedPassingMarks) || parsedPassingMarks < 0) {
+      setError('Passing marks must be zero or positive');
+      return;
+    }
+
+    if (parsedPassingMarks > parsedTotalMarks) {
       setError('Passing marks cannot exceed total marks');
+      return;
+    }
+
+    if (!Number.isFinite(parsedAttempts) || parsedAttempts < 1 || parsedAttempts > 100) {
+      setError('Attempts allowed must be between 1 and 100');
+      return;
+    }
+
+    const trimmedLogoUrl = institutionLogoUrl.trim();
+    if (
+      trimmedLogoUrl &&
+      !/^https?:\/\//i.test(trimmedLogoUrl) &&
+      !(trimmedLogoUrl.startsWith('/') && !trimmedLogoUrl.startsWith('//'))
+    ) {
+      setError('Institution logo URL must start with https://, http://, or /');
       return;
     }
 
@@ -101,12 +136,12 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
       const payload = {
         title: title.trim(),
         description: description.trim(),
-        durationMinutes: parseInt(String(durationMinutes), 10),
+        durationMinutes: parsedDuration,
         startTime: startTs,
         endTime: endTs,
-        totalMarks: parseFloat(String(totalMarks)),
-        passingMarks: parseFloat(String(passingMarks)),
-        attemptsAllowed: parseInt(String(attemptsAllowed), 10),
+        totalMarks: parsedTotalMarks,
+        passingMarks: parsedPassingMarks,
+        attemptsAllowed: parsedAttempts,
         securityLevel,
         sebQuitPassword: quitPw || undefined,
         sebQuitPasswordHash: quitPwHash || undefined,
@@ -116,7 +151,7 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
           themePreset,
           accentColor: validateHexColor(accentColor) ? accentColor : undefined,
           institutionName: institutionName.trim() || undefined,
-          institutionLogoUrl: institutionLogoUrl.trim() || undefined,
+          institutionLogoUrl: trimmedLogoUrl || undefined,
         },
         status,
         shuffleQuestions,
@@ -124,9 +159,10 @@ export function ExamBuilderModal({ classroomId, existingExam, onClose, onSaved }
         showResultsImmediately,
       };
 
+      const encodedRoom = encodeURIComponent(classroomId);
       const url = isEditing
-        ? `/api/v1/classrooms/${classroomId}/exams/${existingExam.id}`
-        : `/api/v1/classrooms/${classroomId}/exams`;
+        ? `/api/v1/classrooms/${encodedRoom}/exams/${encodeURIComponent(existingExam.id)}`
+        : `/api/v1/classrooms/${encodedRoom}/exams`;
 
       const method = isEditing ? 'PUT' : 'POST';
 
