@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Users, 
   Plus, 
@@ -78,7 +78,7 @@ export function TeamFormationStudioView({
     minTeamSize: settings.minTeamSize || 2,
     maxTeamSize: settings.maxTeamSize || 6,
     joiningPolicy: settings.joiningPolicy || 'direct',
-    themePolicy: (settings.themePolicy || 'all_members') as TeamThemePolicy,
+    themePolicy: (settings.themePolicy || 'approval_required') as TeamThemePolicy,
     allowMultipleTeams: settings.allowMultipleTeams || false,
   });
   const [isSavingSettings, setIsSavingSettings] = useState(false);
@@ -120,6 +120,21 @@ export function TeamFormationStudioView({
   });
   const [isCreatingTeam, setIsCreatingTeam] = useState(false);
 
+  useEffect(() => {
+    if (!isAutoAssignModalOpen && !isCreateTeamModalOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isCreateTeamModalOpen && !isCreatingTeam) {
+        setIsCreateTeamModalOpen(false);
+      } else if (isAutoAssignModalOpen && !isPublishingAutoAssign) {
+        setIsAutoAssignModalOpen(false);
+        setAutoAssignPreview(null);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isAutoAssignModalOpen, isCreateTeamModalOpen, isCreatingTeam, isPublishingAutoAssign]);
+
   // Filter unassigned students
   const filteredUnassigned = useMemo(() => {
     if (!unassignedSearch.trim()) return unassignedStudents;
@@ -137,12 +152,12 @@ export function TeamFormationStudioView({
         method: 'PUT',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          formation_mode: settingsForm.formationMode,
-          min_team_size: settingsForm.minTeamSize,
-          max_team_size: settingsForm.maxTeamSize,
-          joining_policy: settingsForm.joiningPolicy,
-          theme_policy: settingsForm.themePolicy,
-          allow_multiple_teams: settingsForm.allowMultipleTeams,
+          formationMode: settingsForm.formationMode,
+          minTeamSize: settingsForm.minTeamSize,
+          maxTeamSize: settingsForm.maxTeamSize,
+          joiningPolicy: settingsForm.joiningPolicy,
+          themePolicy: settingsForm.themePolicy,
+          allowMultipleTeams: settingsForm.allowMultipleTeams,
         }),
       });
       const data = await res.json();
@@ -168,6 +183,7 @@ export function TeamFormationStudioView({
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
+          strategy: 'unassigned_only',
           target_type: autoAssignType,
           target_value: Number(autoAssignValue),
         }),
@@ -199,7 +215,9 @@ export function TeamFormationStudioView({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast(`Formed ${data.createdTeamsCount} teams and assigned ${data.assignedStudentsCount} students!`);
+        const createdCount = data.createdTeamsCount ?? data.teamsCreated ?? 0;
+        const assignedCount = data.assignedStudentsCount ?? data.membersAssigned ?? 0;
+        showToast(`Formed ${createdCount} teams and assigned ${assignedCount} students!`);
         setIsAutoAssignModalOpen(false);
         setAutoAssignPreview(null);
         onRefresh();
@@ -225,13 +243,14 @@ export function TeamFormationStudioView({
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          user_ids: selectedStudentIds,
-          role: 'member',
+          userIds: selectedStudentIds,
+          teamRole: 'member',
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast(`Assigned ${data.added_count} student(s) to team`);
+        const count = data.added_count ?? (Array.isArray(data.added) ? data.added.length : selectedStudentIds.length);
+        showToast(`Assigned ${count} student(s) to team`);
         setSelectedStudentIds([]);
         onRefresh();
       } else {
@@ -303,13 +322,14 @@ export function TeamFormationStudioView({
   const handleToggleLock = async (team: ProjectTeam) => {
     try {
       const res = await fetch(`/api/v1/classrooms/${classroomId}/teams/${team.id}`, {
-        method: 'PUT',
+        method: 'PATCH',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ is_locked: !team.isLocked }),
+        body: JSON.stringify({ isLocked: !team.isLocked }),
       });
       const data = await res.json();
       if (res.ok && data.team) {
-        showToast(`Team roster ${data.team.is_locked ? 'locked' : 'unlocked'}`);
+        const lockedNow = Boolean(data.team.isLocked ?? data.team.is_locked);
+        showToast(`Team roster ${lockedNow ? 'locked' : 'unlocked'}`);
         onRefresh();
       } else {
         showToast(data.error || 'Failed to update team lock status');
@@ -800,7 +820,15 @@ export function TeamFormationStudioView({
 
       {/* Auto-Assign Modal */}
       {isAutoAssignModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isPublishingAutoAssign) {
+              setIsAutoAssignModalOpen(false);
+              setAutoAssignPreview(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
           <div className="bg-[#0e0f12] border border-white/[0.1] rounded-xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <div>
@@ -942,7 +970,14 @@ export function TeamFormationStudioView({
 
       {/* Create Team Modal */}
       {isCreateTeamModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isCreatingTeam) {
+              setIsCreateTeamModalOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
           <div className="bg-[#0e0f12] border border-white/[0.1] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <h3 className="text-sm font-semibold text-zinc-100">Create project team</h3>

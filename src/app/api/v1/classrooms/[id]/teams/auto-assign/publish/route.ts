@@ -19,7 +19,10 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden: Only instructors can publish team assignments.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
+    }
     const { previewToken } = body;
 
     if (!previewToken || typeof previewToken !== 'string' || !previewToken.includes('.')) {
@@ -107,6 +110,8 @@ export async function POST(
       success: true,
       teamsCreated,
       membersAssigned,
+      createdTeamsCount: teamsCreated,
+      assignedStudentsCount: membersAssigned,
       teams: updatedTeams,
     });
   } catch (err: any) {

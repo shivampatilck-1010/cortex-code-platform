@@ -24,16 +24,19 @@ export async function POST(
       return NextResponse.json({ error: 'Cannot auto-assign: Classroom team membership is locked.' }, { status: 403 });
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
     const strategy: 'unassigned_only' | 'reassign_all' = body.strategy || 'reassign_all';
     const targetCount: number | undefined =
-      body.targetCount && body.targetCount > 0
-        ? body.targetCount
-        : (body.target_type === 'teams_count' && body.target_value > 0 ? body.target_value : undefined);
+      body.targetCount && Number(body.targetCount) > 0
+        ? Math.floor(Number(body.targetCount))
+        : (body.target_type === 'teams_count' && Number(body.target_value) > 0 ? Math.floor(Number(body.target_value)) : undefined);
     const targetSize: number | undefined =
-      body.targetSize && body.targetSize > 0
-        ? body.targetSize
-        : (body.target_type === 'team_size' && body.target_value > 0 ? body.target_value : undefined);
+      body.targetSize && Number(body.targetSize) > 0
+        ? Math.floor(Number(body.targetSize))
+        : (body.target_type === 'team_size' && Number(body.target_value) > 0 ? Math.floor(Number(body.target_value)) : undefined);
     const selectedUserIds: string[] | undefined = Array.isArray(body.selectedUserIds) && body.selectedUserIds.length > 0 ? body.selectedUserIds : undefined;
     const keepExisting: boolean = Boolean(body.keepExisting);
     const keepTogether: string[][] = Array.isArray(body.keepTogether) ? body.keepTogether : [];

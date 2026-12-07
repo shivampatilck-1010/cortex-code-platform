@@ -49,27 +49,31 @@ export async function PUT(
     const currentSettings = await classroomDb.getTeamSettings(cid);
     const updates: any = {};
 
+    const formationMode = body.formationMode ?? body.formation_mode;
     // Validate formationMode
-    if (body.formationMode) {
+    if (formationMode !== undefined) {
       const validModes: TeamFormationMode[] = ['teacher_controlled', 'teacher_created_student_selected', 'student_created'];
-      if (!validModes.includes(body.formationMode)) {
-        return NextResponse.json({ error: `Invalid formation mode: ${body.formationMode}` }, { status: 400 });
+      if (!validModes.includes(formationMode)) {
+        return NextResponse.json({ error: `Invalid formation mode: ${formationMode}` }, { status: 400 });
       }
-      updates.formationMode = body.formationMode;
+      updates.formationMode = formationMode;
     }
 
+    const joiningPolicy = body.joiningPolicy ?? body.joining_policy;
     // Validate joiningPolicy
-    if (body.joiningPolicy) {
+    if (joiningPolicy !== undefined) {
       const validPolicies: TeamJoiningPolicy[] = ['direct', 'approval_required'];
-      if (!validPolicies.includes(body.joiningPolicy)) {
-        return NextResponse.json({ error: `Invalid joining policy: ${body.joiningPolicy}` }, { status: 400 });
+      if (!validPolicies.includes(joiningPolicy)) {
+        return NextResponse.json({ error: `Invalid joining policy: ${joiningPolicy}` }, { status: 400 });
       }
-      updates.joiningPolicy = body.joiningPolicy;
+      updates.joiningPolicy = joiningPolicy;
     }
 
     // Validate minTeamSize & maxTeamSize against both request values and persisted settings
-    const minSize = body.minTeamSize !== undefined ? Number(body.minTeamSize) : undefined;
-    const maxSize = body.maxTeamSize !== undefined ? Number(body.maxTeamSize) : undefined;
+    const rawMin = body.minTeamSize ?? body.min_team_size;
+    const rawMax = body.maxTeamSize ?? body.max_team_size;
+    const minSize = rawMin !== undefined ? Number(rawMin) : undefined;
+    const maxSize = rawMax !== undefined ? Number(rawMax) : undefined;
 
     if (minSize !== undefined) {
       if (!Number.isFinite(minSize) || minSize < 1 || minSize > 50) {
@@ -90,19 +94,24 @@ export async function PUT(
       return NextResponse.json({ error: 'Maximum team size cannot be smaller than minimum team size' }, { status: 400 });
     }
 
+    const themePolicy = body.themePolicy ?? body.theme_policy;
     // Validate themePolicy
-    if (body.themePolicy) {
+    if (themePolicy !== undefined) {
       const validThemePolicies: TeamThemePolicy[] = ['teacher_controlled', 'team_leader', 'approval_required'];
-      if (!validThemePolicies.includes(body.themePolicy)) {
-        return NextResponse.json({ error: `Invalid theme policy: ${body.themePolicy}` }, { status: 400 });
+      if (!validThemePolicies.includes(themePolicy)) {
+        return NextResponse.json({ error: `Invalid theme policy: ${themePolicy}` }, { status: 400 });
       }
-      updates.themePolicy = body.themePolicy;
+      updates.themePolicy = themePolicy;
     }
 
-    if (body.allowMultipleTeams !== undefined) updates.allowMultipleTeams = Boolean(body.allowMultipleTeams);
-    if (body.membershipLocked !== undefined) updates.membershipLocked = Boolean(body.membershipLocked);
-    if (body.creationDeadline !== undefined) updates.creationDeadline = body.creationDeadline;
-    if (body.joiningDeadline !== undefined) updates.joiningDeadline = body.joiningDeadline;
+    const allowMultiple = body.allowMultipleTeams ?? body.allow_multiple_teams;
+    const membershipLocked = body.membershipLocked ?? body.membership_locked;
+    const creationDeadline = body.creationDeadline ?? body.creation_deadline;
+    const joiningDeadline = body.joiningDeadline ?? body.joining_deadline;
+    if (allowMultiple !== undefined) updates.allowMultipleTeams = Boolean(allowMultiple);
+    if (membershipLocked !== undefined) updates.membershipLocked = Boolean(membershipLocked);
+    if (creationDeadline !== undefined) updates.creationDeadline = creationDeadline;
+    if (joiningDeadline !== undefined) updates.joiningDeadline = joiningDeadline;
 
     const saved = await classroomDb.updateTeamSettings(cid, updates);
 

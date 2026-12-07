@@ -74,14 +74,16 @@ export async function PATCH(
       }
       updates.name = body.name.trim();
     }
-    if (body.projectTitle !== undefined && typeof body.projectTitle === 'string') {
-      updates.projectTitle = body.projectTitle.trim();
+    const rawProjectTitle = body.projectTitle ?? body.project_title;
+    if (rawProjectTitle !== undefined && typeof rawProjectTitle === 'string') {
+      updates.projectTitle = rawProjectTitle.trim();
     }
     if (body.description !== undefined && typeof body.description === 'string') {
       updates.description = body.description.trim();
     }
 
     // Teacher-only fields
+    const rawIsLocked = body.isLocked ?? body.is_locked;
     if (isTeacherOrAdmin) {
       if (body.status !== undefined) {
         const VALID_STATUSES = ['forming', 'active', 'archived'];
@@ -90,7 +92,7 @@ export async function PATCH(
         }
         updates.status = body.status;
       }
-      if (body.isLocked !== undefined) updates.isLocked = Boolean(body.isLocked);
+      if (rawIsLocked !== undefined) updates.isLocked = Boolean(rawIsLocked);
     }
 
     const updated = await classroomDb.updateTeam(teamId, updates);
@@ -107,21 +109,31 @@ export async function PATCH(
       });
     }
 
-    if (body.isLocked !== undefined && body.isLocked !== team.isLocked) {
+    if (rawIsLocked !== undefined && Boolean(rawIsLocked) !== Boolean(team.isLocked)) {
       await classroomDb.recordProjectActivity({
         classroomId: cid,
         teamId,
         actorUserId: user.id,
         actorName: user.name,
-        eventType: body.isLocked ? 'membership.locked' : 'membership.unlocked',
-        details: { isLocked: body.isLocked },
+        eventType: Boolean(rawIsLocked) ? 'membership.locked' : 'membership.unlocked',
+        details: { isLocked: Boolean(rawIsLocked) },
       });
     }
 
-    return NextResponse.json({ success: true, team: updated });
+    return NextResponse.json({
+      success: true,
+      team: updated ? { ...updated, is_locked: Boolean(updated.isLocked) } : updated,
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to update team' }, { status: 500 });
   }
+}
+
+export async function PUT(
+  req: NextRequest,
+  ctx: { params: Promise<{ id: string; teamId: string }> }
+) {
+  return PATCH(req, ctx);
 }
 
 export async function DELETE(

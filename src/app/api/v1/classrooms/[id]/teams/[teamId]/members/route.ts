@@ -42,8 +42,12 @@ export async function POST(
     }
     const rawUserIds: unknown[] = Array.isArray(body.userIds)
       ? body.userIds
+      : Array.isArray(body.user_ids)
+      ? body.user_ids
       : body.userId
       ? [body.userId]
+      : body.user_id
+      ? [body.user_id]
       : [];
     const userIdsToAdd = Array.from(
       new Set(rawUserIds.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).map((u) => u.trim()))
@@ -120,8 +124,9 @@ export async function POST(
       }
 
       // 3. Add member (only teachers/admins or existing leaders can assign leader role)
+      const suppliedRole = body.teamRole ?? body.role;
       const requestedRole: TeamMemberRole =
-        body.teamRole === 'leader' && (isTeacherOrAdmin || isLeader) ? 'leader' : 'member';
+        suppliedRole === 'leader' && (isTeacherOrAdmin || isLeader) ? 'leader' : 'member';
       const added = await classroomDb.addTeamMember({
         teamId,
         userId: targetUserId,
@@ -149,7 +154,12 @@ export async function POST(
     }
 
     const updatedTeam = await classroomDb.getTeam(teamId);
-    return NextResponse.json({ success: true, team: updatedTeam, added: addedMembers });
+    return NextResponse.json({
+      success: true,
+      team: updatedTeam,
+      added: addedMembers,
+      added_count: addedMembers.length,
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to add team member' }, { status: 500 });
   }
