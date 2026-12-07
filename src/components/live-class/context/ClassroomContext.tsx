@@ -153,6 +153,10 @@ interface ClassroomContextValue {
   stopMicrophone: () => void;
   startScreenShare: () => Promise<boolean>;
   stopScreenShare: () => void;
+  isDataSaverMode: boolean;
+  toggleDataSaverMode: () => void;
+  isSoundAlertsEnabled: boolean;
+  toggleSoundAlerts: () => void;
 
   // Teacher AV Moderation & Permissions Controls
   muteStudent: (studentId: string) => void;
@@ -441,6 +445,40 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('modal') === 'settings'
   );
+  const [isDataSaverMode, setIsDataSaverMode] = useState(false);
+  const isDataSaverRef = useRef(false);
+  const [isSoundAlertsEnabled, setIsSoundAlertsEnabled] = useState(true);
+  const isSoundAlertsRef = useRef(true);
+
+  const playNotificationChime = useCallback(() => {
+    if (!isSoundAlertsRef.current || typeof window === 'undefined') return;
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.035, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.23);
+      setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 300);
+    } catch {
+      // Ignore Web Audio policy errors cleanly
+    }
+  }, []);
 
   const setIsChatOpen = useCallback((open: boolean) => {
     setIsChatOpenState(open);
@@ -599,6 +637,11 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       setRemoteStreams((prev) => {
         const next = new Map(prev);
         if (regularTracks.length > 0) {
+          if (isDataSaverRef.current) {
+            regularTracks.forEach((t) => {
+              if (t.kind === 'video') t.enabled = false;
+            });
+          }
           next.set(peerId, new MediaStream(regularTracks));
         } else {
           next.delete(peerId);
@@ -2683,6 +2726,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         if (pid === myId) {
           setDeviceState((prev) => ({ ...prev, isHandRaised: raised }));
         } else if (raised && userRoleRef.current === 'teacher') {
+          playNotificationChime();
           showToast(`${data.participantName || 'A student'} raised their hand`);
         }
       } else if (eventName === 'LOWER_ALL_HANDS') {
@@ -3411,6 +3455,29 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         sendReaction,
         mediaStats,
         getAttendanceSnapshot,
+        isDataSaverMode,
+        toggleDataSaverMode: () => {
+          const next = !isDataSaverRef.current;
+          isDataSaverRef.current = next;
+          setIsDataSaverMode(next);
+          remoteRegularStreamsRef.current.forEach((stream) => {
+            stream.getVideoTracks().forEach((track) => {
+              track.enabled = !next;
+            });
+          });
+          showToast(
+            next
+              ? 'Data Saver ON: Remote cameras paused (audio & screen share active)'
+              : 'Data Saver OFF: Remote cameras resumed'
+          );
+        },
+        isSoundAlertsEnabled,
+        toggleSoundAlerts: () => {
+          const next = !isSoundAlertsRef.current;
+          isSoundAlertsRef.current = next;
+          setIsSoundAlertsEnabled(next);
+          showToast(next ? 'Hand-raise sound chimes enabled' : 'Hand-raise sound chimes muted');
+        },
         isImmersive,
         isFullscreen,
         toggleFullscreen,

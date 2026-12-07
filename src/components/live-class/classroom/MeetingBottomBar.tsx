@@ -32,6 +32,9 @@ import {
   Check,
   Volume2,
   Download,
+  Wifi,
+  Bell,
+  BellOff,
 } from 'lucide-react';
 import { exportLectureBundle } from '@/lib/classroom/lectureExport';
 
@@ -80,6 +83,10 @@ export const MeetingBottomBar: React.FC = () => {
     chatMessages,
     activePoll,
     getAttendanceSnapshot,
+    isDataSaverMode,
+    toggleDataSaverMode,
+    isSoundAlertsEnabled,
+    toggleSoundAlerts,
     showToast,
   } = useClassroom();
 
@@ -551,6 +558,44 @@ export const MeetingBottomBar: React.FC = () => {
                     )}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleDataSaverMode();
+                    setOpenMenu(null);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.06] text-zinc-200 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center space-x-2">
+                    <Wifi className={`w-4 h-4 ${isDataSaverMode ? 'text-amber-400' : 'text-zinc-400'}`} />
+                    <span>Data Saver (Audio+Screen)</span>
+                  </span>
+                  <span className={`text-[10px] font-semibold ${isDataSaverMode ? 'text-amber-300' : 'text-zinc-500'}`}>
+                    {isDataSaverMode ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSoundAlerts();
+                    setOpenMenu(null);
+                  }}
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-white/[0.06] text-zinc-200 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center space-x-2">
+                    {isSoundAlertsEnabled ? (
+                      <Bell className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <BellOff className="w-4 h-4 text-zinc-500" />
+                    )}
+                    <span>Hand-Raise Chimes</span>
+                  </span>
+                  <span className={`text-[10px] font-semibold ${isSoundAlertsEnabled ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                    {isSoundAlertsEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
 
                 <button
                   type="button"

@@ -3104,26 +3104,53 @@ export default function ClassroomHubPage() {
                     </div>
                   </div>
 
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px]">
-                      <tr>
-                        <th className="px-4 py-3">Rank</th>
-                        <th className="px-4 py-3">Student</th>
-                        <th className="px-4 py-3">Total Points</th>
-                        <th className="px-4 py-3">Accuracy</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
-                      {leaderboard.map((entry) => (
-                        <tr key={entry.studentId} className="hover:bg-[#212121] transition">
-                          <td className="px-4 py-3 font-bold font-mono">#{entry.rank}</td>
-                          <td className="px-4 py-3 font-semibold text-white">{entry.studentName}</td>
-                          <td className="px-4 py-3 font-mono font-bold text-[#FFFFFF]">{entry.points} pts</td>
-                          <td className="px-4 py-3 font-mono text-[#FFFFFF]">{entry.accuracy}%</td>
+                  {leaderboard.length === 0 ? (
+                    <div className="p-10 text-center text-xs text-zinc-400">
+                      No graded submissions yet. Solve problems in Assignments to climb the leaderboard!
+                    </div>
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#0A0A0A] border-b border-[#525252] text-[#E5E5E5] uppercase tracking-wider text-[10px]">
+                        <tr>
+                          <th className="px-4 py-3">Rank</th>
+                          <th className="px-4 py-3">Student</th>
+                          <th className="px-4 py-3">Total Points</th>
+                          <th className="px-4 py-3">Accuracy</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-[#1e202b] text-[#E5E5E5]">
+                        {leaderboard.map((entry) => {
+                          const isMe = entry.studentId === currentUserId;
+                          const rankColor =
+                            entry.rank === 1
+                              ? 'text-amber-300'
+                              : entry.rank === 2
+                              ? 'text-zinc-200'
+                              : entry.rank === 3
+                              ? 'text-amber-600'
+                              : 'text-zinc-400';
+                          return (
+                            <tr
+                              key={entry.studentId}
+                              className={`transition ${isMe ? 'bg-amber-400/[0.08]' : 'hover:bg-[#212121]'}`}
+                            >
+                              <td className={`px-4 py-3 font-bold font-mono ${rankColor}`}>#{entry.rank}</td>
+                              <td className="px-4 py-3 font-semibold text-white">
+                                {entry.studentName}
+                                {isMe && (
+                                  <span className="ml-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300">
+                                    You
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 font-mono font-bold text-[#FFFFFF]">{entry.points} pts</td>
+                              <td className="px-4 py-3 font-mono text-[#FFFFFF]">{entry.accuracy}%</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             )}
@@ -3200,10 +3227,10 @@ export default function ClassroomHubPage() {
                           {/* Submissions Histogram Trend Chart */}
                           <div className="w-full flex items-end justify-between h-40 gap-2">
                             {(analytics.recentTrend || []).map((val, i) => (
-                              <div key={i} className="w-full bg-[#0A0A0A] rounded-t-sm relative group transition-all duration-300 hover:bg-[#212121]" style={{ height: '100%' }}>
+                              <div key={i} title={`${val}%`} className="w-full bg-[#141519] rounded-t-sm relative group transition-all duration-300 hover:bg-[#1f2128]" style={{ height: '100%' }}>
                                 <div 
-                                  className="absolute bottom-0 w-full bg-[#0A0A0A] rounded-t-sm opacity-80 group-hover:opacity-100 transition-all duration-300"
-                                  style={{ height: `${val}%` }}
+                                  className="absolute bottom-0 w-full bg-emerald-400/80 rounded-t-sm group-hover:bg-emerald-400 transition-all duration-300"
+                                  style={{ height: `${Math.max(val > 0 ? 4 : 0, Math.min(100, val))}%` }}
                                 ></div>
                               </div>
                             ))}
