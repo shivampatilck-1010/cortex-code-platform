@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Users, Award, Shield, AlertTriangle, Clock, CheckCircle, RefreshCw, Edit3, Save, ArrowLeft, Download, Search } from 'lucide-react';
 import { ExamSession, ExamIntegrityEvent } from '@/lib/classroom/models';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 
 interface ExamSubmissionsModalProps {
   classroomId: string;
@@ -157,33 +158,17 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
               <button
                 type="button"
                 onClick={() => {
-                  const safeCell = (val: unknown) => {
-                    let s = String(val ?? '');
-                    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-                    return `"${s.replace(/"/g, '""')}"`;
-                  };
-                  const header = ['Student Name', 'Email', 'Attempt', 'Status', 'Earned Points', 'Integrity Flags', 'Submitted At'].map(safeCell);
-                  const rows = submissions.map((s) =>
-                    [
-                      safeCell(s.userName || 'Student'),
-                      safeCell(s.userEmail || ''),
-                      safeCell(s.attemptNumber ?? 1),
-                      safeCell(s.status || ''),
-                      safeCell(s.totalScore ?? s.earnedPoints ?? 0),
-                      safeCell(Array.isArray(s.integrityEvents) ? s.integrityEvents.length : 0),
-                      safeCell(s.submittedAt ? new Date(s.submittedAt).toISOString() : ''),
-                    ].join(',')
-                  );
-                  const csv = [header.join(','), ...rows].join('\n');
-                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `exam_results_${examId}.csv`;
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                  URL.revokeObjectURL(url);
+                  const header = ['Student Name', 'Email', 'Attempt', 'Status', 'Earned Points', 'Integrity Flags', 'Submitted At'];
+                  const rows = submissions.map((s) => [
+                    s.userName || 'Student',
+                    s.userEmail || '',
+                    s.attemptNumber ?? 1,
+                    s.status || '',
+                    s.totalScore ?? s.earnedPoints ?? 0,
+                    Array.isArray(s.integrityEvents) ? s.integrityEvents.length : 0,
+                    s.submittedAt ? new Date(s.submittedAt).toISOString() : '',
+                  ]);
+                  downloadCsvFile(`exam_results_${examId}.csv`, header, rows);
                 }}
                 className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-200 flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
                 title="Export exam results CSV"

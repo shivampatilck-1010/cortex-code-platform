@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowLeft, Search, CheckCircle2, Clock, Download } from 'lucide-react';
 import { Submission } from '@/lib/classroom/models';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 
 export default function SubmissionsDashboard() {
   const params = useParams();
@@ -55,35 +56,19 @@ export default function SubmissionsDashboard() {
   const lateCount = submissions.filter((s) => Boolean(s.isLate)).length;
 
   const handleExportSubmissionsCsv = () => {
-    const safeCell = (val: unknown) => {
-      let s = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
-    const headers = ['Student', 'Assignment', 'Language', 'Submitted At', 'Attempt', 'Auto Score', 'Final Score', 'Status', 'Late'].map(safeCell);
-    const rows = filteredSubmissions.map((s) =>
-      [
-        safeCell(s.studentName),
-        safeCell(s.assignmentTitle),
-        safeCell(s.language),
-        safeCell(new Date(s.submittedAt).toISOString()),
-        safeCell(`V${s.version}`),
-        safeCell(s.score),
-        safeCell(s.grade ? s.grade.finalScore : ''),
-        safeCell(s.grade?.releasedAt ? 'Graded' : 'Needs Review'),
-        safeCell(s.isLate ? 'Yes' : 'No'),
-      ].join(',')
-    );
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `submissions_${roomId}_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const headers = ['Student', 'Assignment', 'Language', 'Submitted At', 'Attempt', 'Auto Score', 'Final Score', 'Status', 'Late'];
+    const rows = filteredSubmissions.map((s) => [
+      s.studentName,
+      s.assignmentTitle,
+      s.language,
+      new Date(s.submittedAt).toISOString(),
+      `V${s.version}`,
+      s.score,
+      s.grade ? s.grade.finalScore : '',
+      s.grade?.releasedAt ? 'Graded' : 'Needs Review',
+      s.isLate ? 'Yes' : 'No',
+    ]);
+    downloadCsvFile(`submissions_${roomId}_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
   };
 
   if (loading) return <div className="p-8 text-white">Loading submissions...</div>;

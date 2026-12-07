@@ -31,6 +31,7 @@ import {
   getIntegrityEventSeverity,
   IntegrityEventSeverity,
 } from '@/lib/classroom/models';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 
 interface ExamLiveDashboardModalProps {
   classroomId: string;
@@ -261,31 +262,17 @@ export function ExamLiveDashboardModal({
       'Connection',
       'Last Heartbeat',
     ];
-    const escapeCsv = (val: any) => {
-      let s = String(val === undefined || val === null ? '' : val);
-      if (/^[=+\-@\t\r]/.test(s)) {
-        s = `'${s}`;
-      }
-      return `"${s.replace(/"/g, '""')}"`;
-    };
     const rows = (data.candidates ?? []).map((c) => [
-      escapeCsv(c.userId),
-      escapeCsv(c.name),
-      escapeCsv(c.email),
-      escapeCsv(c.status),
-      escapeCsv(c.autoScore),
-      escapeCsv(c.integrityEventCount),
-      escapeCsv(c.connectionState),
-      escapeCsv(c.lastHeartbeatAt ? new Date(c.lastHeartbeatAt).toISOString() : 'Never'),
+      c.userId,
+      c.name,
+      c.email,
+      c.status,
+      c.autoScore,
+      c.integrityEventCount,
+      c.connectionState,
+      c.lastHeartbeatAt ? new Date(c.lastHeartbeatAt).toISOString() : 'Never',
     ]);
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `cortex-exam-cohort-${examId}-${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`cortex-exam-cohort-${examId}-${Date.now()}.csv`, headers, rows);
     showBanner('success', 'Cohort CSV report exported successfully.');
   };
 

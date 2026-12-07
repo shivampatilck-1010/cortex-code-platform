@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Download, CheckCircle2, Clock, Search } from 'lucide-react';
 import { getClassroomAuthHeaders } from '@/lib/classroom/client-auth';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 
 export default function GradebookPage() {
   const params = useParams();
@@ -35,39 +36,19 @@ export default function GradebookPage() {
     fetchGrades();
   }, [roomId, router]);
 
-  const csvCell = (val: unknown): string => {
-    let s = String(val ?? '');
-    if (/^[=+\-@\t\r]/.test(s)) {
-      s = `'${s}`;
-    }
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-
   const handleExportCSV = () => {
     if (!data) return;
-    const headers = ['Student Name', 'Email', ...data.assignments.map(a => a.title)].map(csvCell);
-    const csvRows: string[] = [];
-    csvRows.push(headers.join(','));
-
-    for (const row of data.rows) {
-      const studentCols = [csvCell(row.student.name), csvCell(row.student.email)];
-      const scores = data.assignments.map(a => {
+    const headers = ['Student Name', 'Email', ...data.assignments.map((a) => a.title)];
+    const rows = data.rows.map((row) => [
+      row.student.name,
+      row.student.email,
+      ...data.assignments.map((a) => {
         const cell = row.scores[a.id];
-        if (!cell || !cell.submitted) return csvCell('Missing');
-        return csvCell(cell.finalScore !== undefined ? cell.finalScore : cell.score);
-      });
-      csvRows.push([...studentCols, ...scores].join(','));
-    }
-
-    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', objectUrl);
-    link.setAttribute('download', `gradebook_${roomId}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(objectUrl);
+        if (!cell || !cell.submitted) return 'Missing';
+        return cell.finalScore !== undefined ? cell.finalScore : cell.score;
+      }),
+    ]);
+    downloadCsvFile(`gradebook_${roomId}.csv`, headers, rows);
   };
 
   const summary = useMemo(() => {

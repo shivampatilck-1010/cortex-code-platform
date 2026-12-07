@@ -73,7 +73,13 @@ export default function ExamDirectLaunchPage({
         examId={examId}
         currentUser={user}
         initialLaunchToken={launchToken || undefined}
-        onClose={() => router.push(`/classroom`)}
+        onClose={() =>
+          router.push(
+            roomId
+              ? `/classroom?classroomId=${encodeURIComponent(roomId)}&tab=examinations`
+              : '/classroom'
+          )
+        }
       />
     </div>
   );

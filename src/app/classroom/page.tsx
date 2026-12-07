@@ -71,6 +71,7 @@ import { ClassroomRealtimeClient, ConnectionState } from '@/lib/classroom/realti
 import { ClassroomRealtimeEvent } from '@/lib/classroom/protocol';
 import { ResourceBranchingCard } from '@/components/classroom/ResourceBranchingCard';
 import { copyTextSafely } from '@/lib/classroom/clipboard';
+import { downloadCsvFile } from '@/lib/classroom/csv';
 import {
   AnnouncementAttachmentEditor,
   AnnouncementAttachmentList,
@@ -1344,12 +1345,7 @@ export default function ClassroomHubPage() {
   // Handler: Export Roster CSV
   const handleExportRosterCSV = () => {
     if (!selectedClassroom) return;
-    const safeCell = (val: unknown) => {
-      let s = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
-    const headers = ['Name', 'Email', 'Role', 'Joined At'].map(safeCell);
+    const headers = ['Name', 'Email', 'Role', 'Joined At'];
     const seen = new Set<string>();
     const rows = members
       .filter((m) => {
@@ -1358,54 +1354,27 @@ export default function ClassroomHubPage() {
         seen.add(key);
         return true;
       })
-      .map((m) =>
-        [
-          safeCell(m.userName || 'Student'),
-          safeCell(m.userEmail || ''),
-          safeCell(m.role || 'student'),
-          safeCell(m.joinedAt ? new Date(m.joinedAt).toISOString() : ''),
-        ].join(',')
-      );
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `roster_${selectedClassroom.id}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      .map((m) => [
+        m.userName || 'Student',
+        m.userEmail || '',
+        m.role || 'student',
+        m.joinedAt ? new Date(m.joinedAt).toISOString() : '',
+      ]);
+    downloadCsvFile(`roster_${selectedClassroom.id}.csv`, headers, rows);
     showToast(`Exported ${rows.length} classroom members`);
   };
 
   // Handler: Export Analytics CSV
   const handleExportAnalyticsCSV = () => {
     if (!selectedClassroom) return;
-    const safeCell = (val: unknown) => {
-      let s = String(val ?? '');
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      return `"${s.replace(/"/g, '""')}"`;
-    };
-    const headers = ['Student Name', 'Accuracy Percent', 'Total Points', 'Rank'].map(safeCell);
-    const rows = leaderboard.map((l) =>
-      [
-        safeCell(l.studentName || 'Student'),
-        safeCell(l.accuracy ?? 0),
-        safeCell(l.points ?? 0),
-        safeCell(l.rank ?? 0),
-      ].join(',')
-    );
-    const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `analytics_${selectedClassroom.id}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    const headers = ['Student Name', 'Accuracy Percent', 'Total Points', 'Rank'];
+    const rows = leaderboard.map((l) => [
+      l.studentName || 'Student',
+      l.accuracy ?? 0,
+      l.points ?? 0,
+      l.rank ?? 0,
+    ]);
+    downloadCsvFile(`analytics_${selectedClassroom.id}.csv`, headers, rows);
   };
 
   // Handler: Remove Member
