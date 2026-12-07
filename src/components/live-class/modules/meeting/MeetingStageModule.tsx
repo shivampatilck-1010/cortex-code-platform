@@ -47,10 +47,15 @@ export const MeetingStageModule: React.FC = () => {
     activeReactionByPeer,
     isDataSaverMode,
     toggleDataSaverMode,
+    mediaStats,
+    autoDegradedVideo,
+    isPushToTalkActive,
     showToast,
   } = useClassroom();
 
   const [viewMode, setViewMode] = useState<'auto' | 'grid' | 'spotlight'>('auto');
+  const [gridPage, setGridPage] = useState(0);
+  const GRID_PAGE_SIZE = 12;
   const [dismissedError, setDismissedError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,21 +84,32 @@ export const MeetingStageModule: React.FC = () => {
     [currentUserId, currentUserName, currentUserEmail, userRole, deviceState]
   );
 
-  // Connected remote participants sorted with raised hands & instructor first
+  // Connected remote participants sorted with active speaker, raised hands, & instructor first
   const remoteParticipants = useMemo(() => {
     return safeParticipants
       .filter((p) => p.id !== currentUserId && p.connectionStatus !== 'disconnected')
       .sort((a, b) => {
+        const aSpeaking = a.id === contextActiveSpeakerId;
+        const bSpeaking = b.id === contextActiveSpeakerId;
+        if (aSpeaking !== bSpeaking) return aSpeaking ? -1 : 1;
         if (a.isHandRaised !== b.isHandRaised) return a.isHandRaised ? -1 : 1;
         if (a.role !== b.role) return a.role === 'teacher' ? -1 : 1;
         return a.name.localeCompare(b.name);
       });
-  }, [safeParticipants, currentUserId]);
+  }, [safeParticipants, currentUserId, contextActiveSpeakerId]);
 
   const allMeetingParticipants = useMemo(
     () => [selfParticipant, ...remoteParticipants],
     [selfParticipant, remoteParticipants]
   );
+
+  const totalGridPages = Math.max(1, Math.ceil(allMeetingParticipants.length / GRID_PAGE_SIZE));
+  const safeGridPage = Math.min(gridPage, totalGridPages - 1);
+  const visibleGridParticipants = useMemo(() => {
+    if (allMeetingParticipants.length <= GRID_PAGE_SIZE) return allMeetingParticipants;
+    const start = safeGridPage * GRID_PAGE_SIZE;
+    return allMeetingParticipants.slice(start, start + GRID_PAGE_SIZE);
+  }, [allMeetingParticipants, safeGridPage]);
 
   // Identify active screen presentation (local or remote peer)
   const activeRemotePresenter = useMemo(() => {
@@ -143,14 +159,14 @@ export const MeetingStageModule: React.FC = () => {
   const totalTileCount = allMeetingParticipants.length + (isPresenting ? 1 : 0);
 
   const gridLayoutClass = useMemo(() => {
-    const count = allMeetingParticipants.length;
+    const count = visibleGridParticipants.length;
     if (count <= 1) return 'grid-cols-1 max-w-4xl';
     if (count === 2) return 'grid-cols-1 md:grid-cols-2 max-w-6xl';
     if (count <= 4) return 'grid-cols-1 sm:grid-cols-2 max-w-5xl';
     if (count <= 6) return 'grid-cols-2 lg:grid-cols-3 max-w-6xl';
     if (count <= 9) return 'grid-cols-2 md:grid-cols-3 max-w-6xl';
     return 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4 max-w-7xl';
-  }, [allMeetingParticipants.length]);
+  }, [visibleGridParticipants.length]);
 
   const raisedHandCount = allMeetingParticipants.filter((p) => p.isHandRaised).length;
 
@@ -172,15 +188,27 @@ export const MeetingStageModule: React.FC = () => {
     <div className="flex-1 flex flex-col h-full bg-[#090A0D] p-3 sm:p-4 overflow-hidden select-none relative">
       {/* Compact Top Floating Controls (Zero heavy header bar) */}
       <div className="absolute top-5 right-5 z-20 flex items-center space-x-2">
-        {isDataSaverMode && (
+        {isPushToTalkActive && (
+          <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-medium backdrop-blur-md">
+            <span>Push-to-Talk</span>
+          </div>
+        )}
+
+        {(isDataSaverMode || autoDegradedVideo || mediaStats?.quality === 'poor') && (
           <button
             type="button"
             onClick={toggleDataSaverMode}
             className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-medium backdrop-blur-md hover:bg-amber-400/25 transition cursor-pointer"
-            title="Click to resume remote cameras"
+            title="Click to toggle remote camera video saving"
           >
             <Wifi className="w-3.5 h-3.5" />
-            <span>Data Saver</span>
+            <span>
+              {autoDegradedVideo
+                ? 'Audio-Only (Poor Wi-Fi)'
+                : isDataSaverMode
+                ? 'Data Saver'
+                : `Weak Signal (${mediaStats?.rttMs ?? '--'}ms)`}
+            </span>
           </button>
         )}
 
@@ -385,10 +413,10 @@ export const MeetingStageModule: React.FC = () => {
             )}
           </div>
         ) : (
-          /* Adaptive Google Meet Grid */
-          <div className="flex-1 w-full h-full overflow-y-auto flex items-center justify-center p-1 sm:p-3">
+          /* Adaptive Google Meet Grid (paginated for >12 participants) */
+          <div className="flex-1 w-full h-full overflow-y-auto flex flex-col items-center justify-center p-1 sm:p-3 gap-3">
             <div className={`w-full grid gap-3.5 auto-rows-fr ${gridLayoutClass}`}>
-              {allMeetingParticipants.map((p) => {
+              {visibleGridParticipants.map((p) => {
                 const isSelf = p.id === selfParticipant.id;
                 const stream = isSelf ? localVideoStream : remoteStreams.get(p.id) || null;
                 const level = isSelf ? deviceState.audioLevel : remoteAudioLevels.get(p.id) || 0;
@@ -420,6 +448,29 @@ export const MeetingStageModule: React.FC = () => {
                 );
               })}
             </div>
+            {totalGridPages > 1 && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/70 border border-white/10 text-xs text-zinc-300">
+                <button
+                  type="button"
+                  onClick={() => setGridPage((prev) => Math.max(0, prev - 1))}
+                  disabled={safeGridPage === 0}
+                  className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                >
+                  Prev
+                </button>
+                <span className="tabular-nums">
+                  Page {safeGridPage + 1} / {totalGridPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setGridPage((prev) => Math.min(totalGridPages - 1, prev + 1))}
+                  disabled={safeGridPage >= totalGridPages - 1}
+                  className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40 cursor-pointer"
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

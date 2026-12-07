@@ -130,6 +130,15 @@ interface ClassroomContextValue {
     bitrateKbps: number | null;
     quality: 'excellent' | 'fair' | 'poor' | 'idle';
   };
+  autoDegradedVideo: boolean;
+  isPushToTalkActive: boolean;
+  transportInfo: {
+    recommendedTopology: 'mesh' | 'sfu';
+    sfuConfigured: boolean;
+    provider: string;
+    meshMaxPeers: number;
+    isTurnConfigured: boolean;
+  } | null;
   getAttendanceSnapshot: () => Array<{
     id: string;
     name: string;
@@ -388,6 +397,21 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     quality: 'excellent' | 'fair' | 'poor' | 'idle';
   }>({ rttMs: null, packetLossPct: null, bitrateKbps: null, quality: 'idle' });
   const prevBytesSampleRef = useRef<{ bytes: number; timestamp: number } | null>(null);
+  const poorQualityStreakRef = useRef(0);
+  const excellentQualityStreakRef = useRef(0);
+  const [autoDegradedVideo, setAutoDegradedVideo] = useState(false);
+  const autoDegradedVideoRef = useRef(false);
+  const [isPushToTalkActive, setIsPushToTalkActive] = useState(false);
+  const isPushToTalkActiveRef = useRef(false);
+  const [transportInfo, setTransportInfo] = useState<{
+    recommendedTopology: 'mesh' | 'sfu';
+    sfuConfigured: boolean;
+    provider: string;
+    meshMaxPeers: number;
+    isTurnConfigured: boolean;
+  } | null>(null);
+  const hasJoinedCallRef = useRef(hasJoinedCall);
+  hasJoinedCallRef.current = hasJoinedCall;
   const attendanceLogRef = useRef<
     Map<string, { id: string; name: string; email: string; role: string; joinedAt: number; lastSeenAt: number }>
   >(new Map());
@@ -1203,6 +1227,8 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     if (typeof window === 'undefined') return;
     const timer = setInterval(async () => {
       if (peerConnectionsRef.current.size === 0) {
+        poorQualityStreakRef.current = 0;
+        excellentQualityStreakRef.current = 0;
         setMediaStats((prev) => (prev.quality === 'idle' ? prev : { rttMs: null, packetLossPct: null, bitrateKbps: null, quality: 'idle' }));
         prevBytesSampleRef.current = null;
         return;
@@ -1250,6 +1276,47 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           : 'excellent';
 
       setMediaStats({ rttMs: bestRtt, packetLossPct, bitrateKbps, quality });
+
+      // Sustained poor network auto-degrade to preserve clear classroom audio
+      if (quality === 'poor') {
+        excellentQualityStreakRef.current = 0;
+        poorQualityStreakRef.current += 1;
+        if (poorQualityStreakRef.current >= 2 && !isDataSaverRef.current) {
+          isDataSaverRef.current = true;
+          autoDegradedVideoRef.current = true;
+          setIsDataSaverMode(true);
+          setAutoDegradedVideo(true);
+          remoteRegularStreamsRef.current.forEach((stream) => {
+            stream.getVideoTracks().forEach((track) => {
+              track.enabled = false;
+            });
+          });
+          setDeviceState((prev) => ({
+            ...prev,
+            screenShareError: prev.screenShareError,
+          }));
+        }
+      } else if (quality === 'excellent') {
+        poorQualityStreakRef.current = 0;
+        if (autoDegradedVideoRef.current) {
+          excellentQualityStreakRef.current += 1;
+          if (excellentQualityStreakRef.current >= 2) {
+            autoDegradedVideoRef.current = false;
+            isDataSaverRef.current = false;
+            setAutoDegradedVideo(false);
+            setIsDataSaverMode(false);
+            remoteRegularStreamsRef.current.forEach((stream) => {
+              stream.getVideoTracks().forEach((track) => {
+                track.enabled = true;
+              });
+            });
+            excellentQualityStreakRef.current = 0;
+          }
+        }
+      } else {
+        poorQualityStreakRef.current = 0;
+        excellentQualityStreakRef.current = 0;
+      }
     }, 4000);
     return () => clearInterval(timer);
   }, []);
@@ -1298,6 +1365,15 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         setLiveSessionToken(data.liveSessionToken);
         if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
           iceServersRef.current = data.iceServers;
+        }
+        if (data.transport || typeof data.isTurnConfigured === 'boolean') {
+          setTransportInfo({
+            recommendedTopology: data.transport?.recommendedTopology === 'sfu' ? 'sfu' : 'mesh',
+            sfuConfigured: Boolean(data.transport?.sfuConfigured),
+            provider: String(data.transport?.provider || 'none'),
+            meshMaxPeers: Number(data.transport?.meshMaxPeers || 6),
+            isTurnConfigured: Boolean(data.isTurnConfigured),
+          });
         }
         setParticipants([
           {
@@ -1474,7 +1550,14 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         }
         newVideoTrack.onended = () => {
           if (localVideoStreamRef.current === stream) {
-            stopCamera();
+            if (!isUnmountedRef.current && deviceStateRef.current.videoDeviceId !== 'default') {
+              setDeviceState((prev) => ({ ...prev, videoDeviceId: 'default' }));
+              deviceStateRef.current = { ...deviceStateRef.current, videoDeviceId: 'default' };
+              showToast('Camera disconnected — switching to default camera');
+              void startCamera();
+            } else {
+              stopCamera();
+            }
           }
         };
       }
@@ -1656,7 +1739,14 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       if (newAudioTrack) {
         newAudioTrack.onended = () => {
           if (localAudioStreamRef.current === stream) {
-            stopMicrophone();
+            if (!isUnmountedRef.current && deviceStateRef.current.audioDeviceId !== 'default') {
+              setDeviceState((prev) => ({ ...prev, audioDeviceId: 'default' }));
+              deviceStateRef.current = { ...deviceStateRef.current, audioDeviceId: 'default' };
+              showToast('Microphone disconnected — switching to default mic');
+              void startMicrophone();
+            } else {
+              stopMicrophone();
+            }
           }
         };
       }
@@ -3327,17 +3417,89 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     };
   }, [classroomId, session.id, authStatus, liveSessionToken, hasJoinedCall]);
 
-  // Hardware device discovery
+  // Hardware device discovery + hot-swap fallback recovery when USB/Bluetooth audio/video unplugs
   useEffect(() => {
     refreshDevices();
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
-      const handleDeviceChange = () => refreshDevices();
+      const handleDeviceChange = async () => {
+        await refreshDevices();
+        if (isUnmountedRef.current || !navigator.mediaDevices?.enumerateDevices) return;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const audioIds = new Set(devices.filter((d) => d.kind === 'audioinput').map((d) => d.deviceId));
+          const videoIds = new Set(devices.filter((d) => d.kind === 'videoinput').map((d) => d.deviceId));
+
+          const curAudioId = deviceStateRef.current.audioDeviceId;
+          if (!deviceStateRef.current.isMuted && curAudioId && curAudioId !== 'default' && !audioIds.has(curAudioId)) {
+            setDeviceState((prev) => ({ ...prev, audioDeviceId: 'default' }));
+            deviceStateRef.current = { ...deviceStateRef.current, audioDeviceId: 'default' };
+            showToast('Audio device changed — falling back to default mic');
+            void startMicrophone();
+          }
+
+          const curVideoId = deviceStateRef.current.videoDeviceId;
+          if (!deviceStateRef.current.isVideoOff && curVideoId && curVideoId !== 'default' && !videoIds.has(curVideoId)) {
+            setDeviceState((prev) => ({ ...prev, videoDeviceId: 'default' }));
+            deviceStateRef.current = { ...deviceStateRef.current, videoDeviceId: 'default' };
+            showToast('Camera device changed — falling back to default camera');
+            void startCamera();
+          }
+        } catch {}
+      };
       navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
       return () => {
         navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
       };
     }
-  }, [refreshDevices]);
+  }, [refreshDevices, startMicrophone, startCamera, showToast]);
+
+  // Push-to-Talk: Hold Space while muted (outside text inputs/code editors) to temporarily speak
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const isEditableElement = (target: EventTarget | null): boolean => {
+      const el = target as HTMLElement | null;
+      if (!el) return false;
+      const tag = el.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a') return true;
+      if (el.isContentEditable) return true;
+      return Boolean(el.closest?.('.monaco-editor, [contenteditable="true"], [role="dialog"]'));
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!hasJoinedCallRef.current || isPushToTalkActiveRef.current) return;
+      if (!deviceStateRef.current.isMuted || deviceStateRef.current.isMicrophoneLoading) return;
+      if (isEditableElement(e.target)) return;
+      if (userRoleRef.current === 'student' && (!sessionPermissionsRef.current.allowStudentMicrophone || isMyMicBlockedRef.current)) return;
+
+      e.preventDefault();
+      isPushToTalkActiveRef.current = true;
+      setIsPushToTalkActive(true);
+      void startMicrophone();
+    };
+
+    const releasePushToTalk = () => {
+      if (!isPushToTalkActiveRef.current) return;
+      isPushToTalkActiveRef.current = false;
+      setIsPushToTalkActive(false);
+      stopMicrophone();
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        releasePushToTalk();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', releasePushToTalk);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', releasePushToTalk);
+    };
+  }, [startMicrophone, stopMicrophone]);
 
   // Complete cleanup on unmount
   useEffect(() => {
@@ -3464,11 +3626,16 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         activeReactionByPeer,
         sendReaction,
         mediaStats,
+        autoDegradedVideo,
+        isPushToTalkActive,
+        transportInfo,
         getAttendanceSnapshot,
         isDataSaverMode,
         toggleDataSaverMode: () => {
           const next = !isDataSaverRef.current;
           isDataSaverRef.current = next;
+          autoDegradedVideoRef.current = false;
+          setAutoDegradedVideo(false);
           setIsDataSaverMode(next);
           remoteRegularStreamsRef.current.forEach((stream) => {
             stream.getVideoTracks().forEach((track) => {
