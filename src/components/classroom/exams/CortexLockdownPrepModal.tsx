@@ -39,6 +39,8 @@ interface CortexLockdownPrepModalProps {
  * Mandatory Integrity Rule: Never claims application is installed merely because download was initiated.
  * Only verified native sessions authenticated via launch grants are recognized.
  */
+import { copyTextSafely } from '@/lib/classroom/clipboard';
+
 export function CortexLockdownPrepModal({
   classroomId,
   examId,
@@ -131,9 +133,9 @@ export function CortexLockdownPrepModal({
     window.location.href = launchUrl;
   };
 
-  const copyHash = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(EXE_HASH);
+  const copyHash = async () => {
+    const ok = await copyTextSafely(EXE_HASH);
+    if (ok) {
       setCopiedHash(true);
       setTimeout(() => setCopiedHash(false), 2000);
     }

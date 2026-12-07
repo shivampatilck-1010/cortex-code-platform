@@ -16,6 +16,7 @@ import {
   Laptop,
 } from 'lucide-react';
 import Link from 'next/link';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 
 interface CortexLockdownTeacherInfoModalProps {
   onClose: () => void;
@@ -30,9 +31,9 @@ export function CortexLockdownTeacherInfoModal({ onClose }: CortexLockdownTeache
   const ZIP_HASH = '08BD0C5AAC9C5E7466D09A11A7E1A70F4203E131097F4C843C71231772CA6B30';
   const VERSION = '1.0.0-rc1.2';
 
-  const copyHash = () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(EXE_HASH);
+  const copyHash = async () => {
+    const ok = await copyTextSafely(EXE_HASH);
+    if (ok) {
       setCopiedHash(true);
       setTimeout(() => setCopiedHash(false), 2000);
     }

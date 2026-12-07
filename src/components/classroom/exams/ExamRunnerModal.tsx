@@ -46,6 +46,7 @@ import {
   validateHexColor,
   THEME_PRESETS,
 } from '@/lib/classroom/seb-client';
+import { copyTextSafely } from '@/lib/classroom/clipboard';
 
 // Dynamic Monaco editor import to avoid SSR issues
 const MonacoEditor = dynamic(
@@ -1468,10 +1469,12 @@ export function ExamRunnerModal({
                           <div className="flex items-center justify-between text-gray-400">
                             <span>Case {idx + 1}</span>
                             <button
-                              onClick={() => {
-                                navigator.clipboard.writeText(tc.input);
-                                setCopiedIndex(idx);
-                                setTimeout(() => setCopiedIndex(null), 2000);
+                              onClick={async () => {
+                                const ok = await copyTextSafely(tc.input);
+                                if (ok) {
+                                  setCopiedIndex(idx);
+                                  setTimeout(() => setCopiedIndex(null), 2000);
+                                }
                               }}
                               className="text-[10px] text-cyan-400 hover:underline flex items-center gap-1 font-sans"
                             >
