@@ -10,13 +10,14 @@ export interface ImportResult {
   error?: string;
 }
 
-export const loadPresentationDeck = (): PresentationDeck => {
+export const loadPresentationDeck = (classroomId?: string): PresentationDeck => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return DEFAULT_PRESENTATION_DECK;
   }
 
   try {
-    const raw = window.localStorage.getItem(PRESENTATION_STORAGE_KEY);
+    const scopedKey = classroomId ? `${PRESENTATION_STORAGE_KEY}_${classroomId}` : PRESENTATION_STORAGE_KEY;
+    const raw = window.localStorage.getItem(scopedKey) || window.localStorage.getItem(PRESENTATION_STORAGE_KEY);
     if (!raw) return DEFAULT_PRESENTATION_DECK;
 
     const parsed = JSON.parse(raw);
@@ -44,7 +45,7 @@ export const loadPresentationDeck = (): PresentationDeck => {
   return DEFAULT_PRESENTATION_DECK;
 };
 
-export const savePresentationDeck = (deck: PresentationDeck): boolean => {
+export const savePresentationDeck = (deck: PresentationDeck, classroomId?: string): boolean => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return false;
   }
@@ -54,7 +55,8 @@ export const savePresentationDeck = (deck: PresentationDeck): boolean => {
       ...deck,
       updatedAt: Date.now(),
     });
-    window.localStorage.setItem(PRESENTATION_STORAGE_KEY, payload);
+    const scopedKey = classroomId ? `${PRESENTATION_STORAGE_KEY}_${classroomId}` : PRESENTATION_STORAGE_KEY;
+    window.localStorage.setItem(scopedKey, payload);
     return true;
   } catch (err) {
     console.error('Failed to save presentation deck to localStorage:', err);
@@ -64,14 +66,16 @@ export const savePresentationDeck = (deck: PresentationDeck): boolean => {
 
 export const exportPresentationToJson = (deck: PresentationDeck): void => {
   try {
-    const filename = `${deck.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(deck, null, 2));
+    const filename = `${(deck.title || 'presentation').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+    const blob = new Blob([JSON.stringify(deck, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute('href', url);
     downloadAnchor.setAttribute('download', filename);
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
+    URL.revokeObjectURL(url);
   } catch (err) {
     console.error('Failed to export presentation JSON:', err);
   }

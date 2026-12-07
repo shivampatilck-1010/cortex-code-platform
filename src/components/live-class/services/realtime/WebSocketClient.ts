@@ -37,6 +37,7 @@ export class WebSocketClient {
   private reconnectTimer: any = null;
   private heartbeatTimer: any = null;
   private isExplicitlyClosed = false;
+  private onlineHandler: (() => void) | null = null;
 
   // Registered listeners
   private messageListeners = new Set<MessageHandler>();
@@ -60,7 +61,7 @@ export class WebSocketClient {
   constructor(options: WebSocketClientOptions = {}) {
     this.url = options.url || this.resolveDefaultUrl();
     this.autoReconnect = options.autoReconnect ?? true;
-    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 10;
+    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 30;
     this.initialReconnectDelayMs = options.initialReconnectDelayMs ?? 800;
     this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? 10000;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 25000;
@@ -112,6 +113,20 @@ export class WebSocketClient {
     this.isExplicitlyClosed = false;
     this.setState(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
+    if (typeof window !== 'undefined' && !this.onlineHandler) {
+      this.onlineHandler = () => {
+        if (!this.isExplicitlyClosed && this.autoReconnect && this.state !== 'connected' && this.state !== 'connecting') {
+          this.reconnectAttempts = 0;
+          if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+          }
+          this.connect();
+        }
+      };
+      window.addEventListener('online', this.onlineHandler);
+    }
+
     try {
       this.cleanupSocket();
       this.ws = new WebSocket(this.url);
@@ -128,6 +143,10 @@ export class WebSocketClient {
   public disconnect(): void {
     this.isExplicitlyClosed = true;
     this.clearTimers();
+    if (typeof window !== 'undefined' && this.onlineHandler) {
+      window.removeEventListener('online', this.onlineHandler);
+      this.onlineHandler = null;
+    }
     this.cleanupSocket();
     this.reconnectAttempts = 0;
     this.setState('disconnected');

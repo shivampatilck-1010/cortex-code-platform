@@ -4,13 +4,14 @@ import { DEFAULT_ASSIGNMENTS, DEFAULT_SUBMISSIONS } from './assignmentDefaults';
 export const ASSIGNMENTS_STORAGE_KEY = 'cortex_assignments_data';
 export const SUBMISSIONS_STORAGE_KEY = 'cortex_submissions_data';
 
-export const loadAssignments = (): Assignment[] => {
+export const loadAssignments = (classroomId?: string): Assignment[] => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return DEFAULT_ASSIGNMENTS;
   }
 
   try {
-    const raw = window.localStorage.getItem(ASSIGNMENTS_STORAGE_KEY);
+    const scopedKey = classroomId ? `${ASSIGNMENTS_STORAGE_KEY}_${classroomId}` : ASSIGNMENTS_STORAGE_KEY;
+    const raw = window.localStorage.getItem(scopedKey) || (classroomId ? null : window.localStorage.getItem(ASSIGNMENTS_STORAGE_KEY));
     if (!raw) return DEFAULT_ASSIGNMENTS;
 
     const parsed = JSON.parse(raw);
@@ -35,14 +36,15 @@ export const loadAssignments = (): Assignment[] => {
   return DEFAULT_ASSIGNMENTS;
 };
 
-export const saveAssignments = (assignments: Assignment[]): boolean => {
+export const saveAssignments = (assignments: Assignment[], classroomId?: string): boolean => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return false;
   }
 
   try {
     const payload = JSON.stringify(assignments);
-    window.localStorage.setItem(ASSIGNMENTS_STORAGE_KEY, payload);
+    const scopedKey = classroomId ? `${ASSIGNMENTS_STORAGE_KEY}_${classroomId}` : ASSIGNMENTS_STORAGE_KEY;
+    window.localStorage.setItem(scopedKey, payload);
     return true;
   } catch (err) {
     console.error('Failed to save assignments to localStorage:', err);
@@ -50,13 +52,14 @@ export const saveAssignments = (assignments: Assignment[]): boolean => {
   }
 };
 
-export const loadSubmissions = (): AssignmentSubmission[] => {
+export const loadSubmissions = (classroomId?: string): AssignmentSubmission[] => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return DEFAULT_SUBMISSIONS;
   }
 
   try {
-    const raw = window.localStorage.getItem(SUBMISSIONS_STORAGE_KEY);
+    const scopedKey = classroomId ? `${SUBMISSIONS_STORAGE_KEY}_${classroomId}` : SUBMISSIONS_STORAGE_KEY;
+    const raw = window.localStorage.getItem(scopedKey) || (classroomId ? null : window.localStorage.getItem(SUBMISSIONS_STORAGE_KEY));
     if (!raw) return DEFAULT_SUBMISSIONS;
 
     const parsed = JSON.parse(raw);
@@ -90,14 +93,15 @@ export const loadSubmissions = (): AssignmentSubmission[] => {
   return DEFAULT_SUBMISSIONS;
 };
 
-export const saveSubmissions = (submissions: AssignmentSubmission[]): boolean => {
+export const saveSubmissions = (submissions: AssignmentSubmission[], classroomId?: string): boolean => {
   if (typeof window === 'undefined' || !window.localStorage) {
     return false;
   }
 
   try {
     const payload = JSON.stringify(submissions);
-    window.localStorage.setItem(SUBMISSIONS_STORAGE_KEY, payload);
+    const scopedKey = classroomId ? `${SUBMISSIONS_STORAGE_KEY}_${classroomId}` : SUBMISSIONS_STORAGE_KEY;
+    window.localStorage.setItem(scopedKey, payload);
     return true;
   } catch (err) {
     console.error('Failed to save submissions to localStorage:', err);

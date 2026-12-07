@@ -65,10 +65,19 @@ export const PresentationModule: React.FC = () => {
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Deck State
-  const [deck, setDeck] = useState<PresentationDeck>(() => loadPresentationDeck());
+  const classroomId = session?.id || '';
+  const [deck, setDeck] = useState<PresentationDeck>(() => loadPresentationDeck(session?.id || ''));
   const [saveStatus, setSaveStatus] = useState<'Saved' | 'Saving...' | 'Save failed'>('Saved');
   const versionRef = useRef<number>(1);
-  const classroomId = session?.id || '';
+
+  useEffect(() => {
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      if (rafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafIdRef.current);
+      }
+    };
+  }, []);
 
   // Server presentation load on mount
   useEffect(() => {
@@ -133,13 +142,14 @@ export const PresentationModule: React.FC = () => {
       clearTimeout(saveTimeoutRef.current);
     }
     saveTimeoutRef.current = setTimeout(async () => {
-      const ok = savePresentationDeck(newDeck);
+      const ok = savePresentationDeck(newDeck, classroomId);
+      const savedSlideIdx = Math.max(0, newDeck.slides.findIndex((s) => s.id === newDeck.activeSlideId));
       if (classroomId && isTeacher) {
         const res = await savePresentationToServer(
           classroomId,
           classroomId,
           newDeck,
-          currentSlideIndex,
+          savedSlideIdx,
           true,
           versionRef.current,
           liveSessionToken
@@ -154,7 +164,7 @@ export const PresentationModule: React.FC = () => {
         setSaveStatus(ok ? 'Saved' : 'Save failed');
       }
     }, 400);
-  }, [classroomId, isTeacher, currentSlideIndex, signalingClient, liveSessionToken]);
+  }, [classroomId, isTeacher, signalingClient, liveSessionToken]);
 
   // Initialize cross-tab / cross-window BroadcastChannel for real-time synchronization
   useEffect(() => {

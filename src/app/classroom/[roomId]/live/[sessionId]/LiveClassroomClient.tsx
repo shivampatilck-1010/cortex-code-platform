@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Manrope } from 'next/font/google';
 import { ClassroomProvider, useClassroom } from '@/components/live-class/context/ClassroomContext';
 import { FollowTeacherProvider } from '@/components/live-class/context/FollowTeacherContext';
@@ -48,6 +48,17 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
     blockedByHost,
   } = useClassroom();
 
+  useEffect(() => {
+    if (!pendingMediaRequest) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        respondToMediaRequest(pendingMediaRequest.type, false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [pendingMediaRequest, respondToMediaRequest]);
+
   if (authStatus === 'loading') {
     return (
       <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white`}>
@@ -90,7 +101,9 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
               onClick={() =>
                 router.push(
                   `/login?redirect=${encodeURIComponent(
-                    roomId && sessionId ? `/classroom/${roomId}/live/${sessionId}` : '/classroom'
+                    roomId && sessionId
+                      ? `/classroom/${encodeURIComponent(roomId)}/live/${encodeURIComponent(sessionId)}`
+                      : '/classroom'
                   )}`
                 )
               }
@@ -307,12 +320,17 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
         {/* Student AV Consent Dialog */}
         {pendingMediaRequest && (
           <div className="cortex-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
-            <div className="cortex-modal-surface bg-[#111216] border border-white/[0.1] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="av-consent-title"
+              className="cortex-modal-surface bg-[#111216] border border-white/[0.1] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl"
+            >
               <div className="w-10 h-10 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center">
                 {pendingMediaRequest.type === 'unmute' ? <Mic className="w-5 h-5" /> : <Video className="w-5 h-5" />}
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-white">
+                <h3 id="av-consent-title" className="text-sm font-semibold text-white">
                   {pendingMediaRequest.type === 'unmute' ? 'Instructor asked you to unmute' : 'Instructor asked for camera'}
                 </h3>
                 <p className="text-xs text-zinc-400 mt-1">
