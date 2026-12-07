@@ -38,6 +38,7 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
   const recordedChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingStreamRef = useRef<MediaStream | null>(null);
+  const ownsStreamRef = useRef<boolean>(false);
 
   // Format seconds to HH:MM:SS
   const formatDuration = (totalSeconds: number): string => {
@@ -109,13 +110,18 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
       }
 
       let captureStream: MediaStream | null = providedStream || null;
+      ownsStreamRef.current = !providedStream;
 
-      // If no stream provided, prompt user to pick screen / window with audio
+      // If no stream provided, prompt user to pick screen / window with high-definition audio/video
       if (!captureStream) {
         try {
           if (navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
             captureStream = await navigator.mediaDevices.getDisplayMedia({
-              video: { frameRate: { ideal: 30 } },
+              video: {
+                width: { ideal: 1920, max: 3840 },
+                height: { ideal: 1080, max: 2160 },
+                frameRate: { ideal: 30, max: 60 },
+              },
               audio: true,
             });
           }
@@ -164,7 +170,17 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
       }
 
       try {
-        const recorder = mimeType ? new MediaRecorder(captureStream, { mimeType }) : new MediaRecorder(captureStream);
+        const recorderOptions: MediaRecorderOptions = {
+          ...(mimeType ? { mimeType } : {}),
+          videoBitsPerSecond: 4_500_000,
+          audioBitsPerSecond: 192_000,
+        };
+        let recorder: MediaRecorder;
+        try {
+          recorder = new MediaRecorder(captureStream, recorderOptions);
+        } catch {
+          recorder = mimeType ? new MediaRecorder(captureStream, { mimeType }) : new MediaRecorder(captureStream);
+        }
         mediaRecorderRef.current = recorder;
 
         recorder.ondataavailable = (event) => {
@@ -199,14 +215,17 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
             onNotification?.(`Lecture recording saved (${(finalBlob.size / (1024 * 1024)).toFixed(1)} MB)`);
           }
 
-          // Clean up stream tracks
+          // Clean up only streams owned by the recorder so caller-provided live tracks stay intact
           if (recordingStreamRef.current) {
-            recordingStreamRef.current.getTracks().forEach((t) => {
-              if (t.readyState === 'live') {
-                t.stop();
-              }
-            });
+            if (ownsStreamRef.current) {
+              recordingStreamRef.current.getTracks().forEach((t) => {
+                if (t.readyState === 'live') {
+                  t.stop();
+                }
+              });
+            }
             recordingStreamRef.current = null;
+            ownsStreamRef.current = false;
           }
         };
 
@@ -223,6 +242,12 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
         onNotification?.('Lecture recording started');
         return true;
       } catch (err: any) {
+        if (!providedStream && recordingStreamRef.current) {
+          recordingStreamRef.current.getTracks().forEach((t) => {
+            try { t.stop(); } catch {}
+          });
+          recordingStreamRef.current = null;
+        }
         const msg = `Recording Initialization Error: ${err?.message || 'Failed to start MediaRecorder'}`;
         setError(msg);
         onNotification?.(msg);
@@ -243,7 +268,11 @@ export function useLectureRecorder(options: UseLectureRecorderOptions = {}): Lec
         } catch (_) {}
       }
       if (recordingStreamRef.current) {
-        recordingStreamRef.current.getTracks().forEach((t) => t.stop());
+        if (ownsStreamRef.current) {
+          recordingStreamRef.current.getTracks().forEach((t) => t.stop());
+        }
+        recordingStreamRef.current = null;
+        ownsStreamRef.current = false;
       }
     };
   }, []);

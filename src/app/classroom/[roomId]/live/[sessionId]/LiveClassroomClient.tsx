@@ -79,21 +79,12 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
             <button
               onClick={() => {
                 if (typeof window !== 'undefined') {
-                  const guestId = `guest_${Math.random().toString(36).substring(2, 9)}`;
-                  localStorage.setItem(
-                    'cortex_guest_user',
-                    JSON.stringify({
-                      id: guestId,
-                      name: `Guest Student ${guestId.slice(-4).toUpperCase()}`,
-                      role: 'student',
-                    })
-                  );
                   window.location.reload();
                 }
               }}
               className="w-full py-2.5 px-4 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
             >
-              Continue as Guest Student
+              Retry as Guest Student
             </button>
             <button
               onClick={() =>

@@ -23,6 +23,7 @@ export const DeviceSettingsModal: React.FC = () => {
     setAudioDevice,
     setVideoDevice,
     setAudioOutputDevice,
+    updateAudioProcessing,
     availableAudioInputs,
     availableVideoInputs,
     availableAudioOutputs,
@@ -36,8 +37,8 @@ export const DeviceSettingsModal: React.FC = () => {
   } = useClassroom();
 
   const [activeTab, setActiveTab] = useState<'audio' | 'video' | 'permissions'>('audio');
-  const [echoCancellation, setEchoCancellation] = useState(true);
-  const [noiseSuppression, setNoiseSuppression] = useState(true);
+  const echoCancellation = deviceState.echoCancellation ?? true;
+  const noiseSuppression = deviceState.noiseSuppression ?? true;
   const [isScanning, setIsScanning] = useState(false);
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
 
@@ -348,7 +349,7 @@ export const DeviceSettingsModal: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={echoCancellation}
-                    onChange={(e) => setEchoCancellation(e.target.checked)}
+                    onChange={(e) => updateAudioProcessing({ echoCancellation: e.target.checked })}
                     className="accent-[#FF9100] w-4 h-4 cursor-pointer"
                   />
                 </label>
@@ -362,7 +363,7 @@ export const DeviceSettingsModal: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={noiseSuppression}
-                    onChange={(e) => setNoiseSuppression(e.target.checked)}
+                    onChange={(e) => updateAudioProcessing({ noiseSuppression: e.target.checked })}
                     className="accent-[#FF9100] w-4 h-4 cursor-pointer"
                   />
                 </label>

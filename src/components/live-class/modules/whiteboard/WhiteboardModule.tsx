@@ -29,6 +29,7 @@ import {
 import { WhiteboardToolbar } from './WhiteboardToolbar';
 import { WhiteboardContextBar } from './WhiteboardContextBar';
 import { WhiteboardPageNavigator } from './WhiteboardPageNavigator';
+import { createStrokePointBatcher } from '@/lib/classroom/whiteboard-sync';
 
 const INITIAL_DOC: WhiteboardDocument = {
   schemaVersion: 1,
@@ -179,11 +180,22 @@ function normalizeWhiteboardPages(rawPages: any[]): WhiteboardPage[] {
   return rawPages.map((p, idx) => normalizeWhiteboardPage(p, idx));
 }
 
+function stripWhiteboardHistory(pages: WhiteboardPage[]): any[] {
+  return pages.map((p) => ({
+    id: p.id,
+    title: p.title,
+    background: p.background,
+    elements: Array.isArray(p.elements) ? p.elements : [],
+    viewport: p.viewport || { zoom: 1, pan: { x: 0, y: 0 } },
+  }));
+}
+
 export const WhiteboardModule: React.FC = () => {
   const { userRole, showToast, session, signalingClient, activeModule, liveSessionToken } = useClassroom();
   const classroomId = session?.id || '';
   const versionRef = useRef<number>(1);
   const isInitialLoadRef = useRef<boolean>(true);
+  const lastWbActivityEmitRef = useRef<number>(0);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const { broadcastTeacherActivity } = useFollowTeacher();
 
@@ -250,8 +262,25 @@ export const WhiteboardModule: React.FC = () => {
               activePageId: sPages[syncData.activePageIndex || 0]?.id || prev.activePageId,
             }));
           }
+        } else if (eventName === 'WHITEBOARD_STROKE_START') {
+          if (syncData?.element && syncData.element.id) {
+            remoteActiveStrokesRef.current.set(syncData.element.id, syncData.element);
+            setRemoteStrokeRevision((r) => r + 1);
+          }
+        } else if (eventName === 'WHITEBOARD_STROKE_POINT') {
+          if (syncData?.elementId && Array.isArray(syncData?.points)) {
+            const active = remoteActiveStrokesRef.current.get(syncData.elementId);
+            if (active) {
+              active.points = [...(active.points || []), ...syncData.points];
+              setRemoteStrokeRevision((r) => r + 1);
+            }
+          }
         } else if (eventName === 'WHITEBOARD_STROKE_END') {
           if (syncData?.element) {
+            if (syncData.element.id) {
+              remoteActiveStrokesRef.current.delete(syncData.element.id);
+              setRemoteStrokeRevision((r) => r + 1);
+            }
             setDoc((prev) => {
               const pageIdx = syncData.pageIndex ?? 0;
               const targetPage = prev.pages[pageIdx] || prev.pages[0];
@@ -311,12 +340,13 @@ export const WhiteboardModule: React.FC = () => {
         headers['Authorization'] = `Bearer ${liveSessionToken}`;
       }
 
+      const cleanPages = stripWhiteboardHistory(doc.pages);
       fetch(`/api/v1/classrooms/${classroomId}/whiteboard`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({
           sessionId: classroomId,
-          pages: doc.pages,
+          pages: cleanPages,
           activePageIndex: activeIdx,
           version: versionRef.current,
         }),
@@ -326,9 +356,9 @@ export const WhiteboardModule: React.FC = () => {
           if (resData?.whiteboard) {
             versionRef.current = resData.whiteboard.version;
             setSyncStatus('saved');
-            // Write local disaster recovery cache
+            // Write local disaster recovery cache (without history stack bloat)
             try {
-              localStorage.setItem('cortex_whiteboard_' + classroomId, JSON.stringify({ pages: doc.pages }));
+              localStorage.setItem('cortex_whiteboard_' + classroomId, JSON.stringify({ pages: cleanPages }));
             } catch (_) {}
           } else {
             setSyncStatus('error');
@@ -340,7 +370,7 @@ export const WhiteboardModule: React.FC = () => {
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [doc.pages, doc.activePageId, classroomId]);
+  }, [doc.pages, doc.activePageId, classroomId, liveSessionToken]);
 
   // Canvas Viewport & Tool State
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -389,6 +419,14 @@ export const WhiteboardModule: React.FC = () => {
   const preMoveSnapshotRef = useRef<WhiteboardElement[] | null>(null);
   const hasMovedRef = useRef<boolean>(false);
 
+  // Live 60fps remote ink strokes + batcher refs
+  const remoteActiveStrokesRef = useRef<Map<string, WhiteboardElement>>(new Map());
+  const [remoteStrokeRevision, setRemoteStrokeRevision] = useState(0);
+  const strokeBatcherRef = useRef<ReturnType<typeof createStrokePointBatcher> | null>(null);
+  const activeStreamElementIdRef = useRef<string | null>(null);
+  const signalingClientRef = useRef(signalingClient);
+  signalingClientRef.current = signalingClient;
+
   // Eraser interaction state and refs for reliable dragging
   const elementsRef = useRef<WhiteboardElement[]>(activePage.elements);
   elementsRef.current = activePage.elements;
@@ -436,9 +474,10 @@ export const WhiteboardModule: React.FC = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const activeRemotes = Array.from(remoteActiveStrokesRef.current.values());
     const elementsToRender = currentElement
-      ? [...elementsRef.current, currentElement]
-      : elementsRef.current;
+      ? [...elementsRef.current, ...activeRemotes, currentElement]
+      : [...elementsRef.current, ...activeRemotes];
 
     renderWhiteboard({
       ctx,
@@ -460,6 +499,7 @@ export const WhiteboardModule: React.FC = () => {
     activePage.elements,
     activePage.background,
     currentElement,
+    remoteStrokeRevision,
     zoom,
     pan,
     selectedElementIds,
@@ -629,32 +669,49 @@ export const WhiteboardModule: React.FC = () => {
     };
   }, [laserPoints]);
 
-  // Push Page History Snapshot & Broadcast Live Sync
+  // Push Page History Snapshot & Broadcast Live Sync (strips history/redoStack & uses delta for single-element strokes)
   const commitPageElements = (newElements: WhiteboardElement[]) => {
+    const prevElements = elementsRef.current || [];
     elementsRef.current = newElements;
+    isInitialLoadRef.current = false;
     versionRef.current += 1;
-    setDoc((prev) => {
-      const activeIdx = Math.max(0, prev.pages.findIndex((p) => p.id === prev.activePageId));
-      const updatedPages = prev.pages.map((p) => {
-        if (p.id !== prev.activePageId) return p;
-        return {
-          ...p,
-          history: [...p.history, p.elements],
-          redoStack: [],
-          elements: newElements,
-        };
-      });
 
-      if (signalingClient) {
+    const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId));
+    const updatedPages = doc.pages.map((p) => {
+      if (p.id !== doc.activePageId) return p;
+      return {
+        ...p,
+        history: [...(p.history || []), p.elements].slice(-40),
+        redoStack: [],
+        elements: newElements,
+      };
+    });
+
+    setDoc((prev) => ({
+      ...prev,
+      pages: updatedPages,
+      updatedAt: Date.now(),
+    }));
+
+    if (signalingClient) {
+      const isSingleAppend =
+        newElements.length === prevElements.length + 1 &&
+        prevElements.every((el, idx) => el.id === newElements[idx]?.id);
+
+      if (isSingleAppend) {
+        signalingClient.emitClassroomEvent('WHITEBOARD_STROKE_END', {
+          pageIndex: activeIdx,
+          element: newElements[newElements.length - 1],
+          version: versionRef.current,
+        });
+      } else {
         signalingClient.emitClassroomEvent('WHITEBOARD_PAGE_SYNC', {
-          pages: updatedPages,
+          pages: stripWhiteboardHistory(updatedPages),
           activePageIndex: activeIdx,
           version: versionRef.current,
         });
       }
-
-      return { ...prev, pages: updatedPages, updatedAt: Date.now() };
-    });
+    }
     redraw();
   };
 
@@ -905,6 +962,26 @@ export const WhiteboardModule: React.FC = () => {
     };
 
     setCurrentElement(newEl);
+
+    if (isFreehand && signalingClientRef.current) {
+      const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId));
+      activeStreamElementIdRef.current = newEl.id;
+      strokeBatcherRef.current?.clear();
+      strokeBatcherRef.current = createStrokePointBatcher((pts) => {
+        if (!activeStreamElementIdRef.current || !signalingClientRef.current) return;
+        signalingClientRef.current.emitClassroomEvent('WHITEBOARD_STROKE_POINT', {
+          elementId: activeStreamElementIdRef.current,
+          points: pts,
+          pageIndex: activeIdx,
+          timestamp: Date.now(),
+        });
+      }, 16);
+      signalingClientRef.current.emitClassroomEvent('WHITEBOARD_STROKE_START', {
+        element: newEl,
+        pageIndex: activeIdx,
+        timestamp: Date.now(),
+      });
+    }
   };
 
   // POINTER MOVE
@@ -938,11 +1015,15 @@ export const WhiteboardModule: React.FC = () => {
       setLaserPoints(updated);
 
       if (userRole === 'teacher') {
-        broadcastTeacherActivity({
-          module: 'whiteboard',
-          subLocation: `Board: ${activePage.title}`,
-          cursorPosition: { canvasX: x, canvasY: y },
-        });
+        const nowEmit = Date.now();
+        if (nowEmit - lastWbActivityEmitRef.current >= 40) {
+          lastWbActivityEmitRef.current = nowEmit;
+          broadcastTeacherActivity({
+            module: 'whiteboard',
+            subLocation: `Board: ${activePage.title}`,
+            cursorPosition: { canvasX: x, canvasY: y },
+          });
+        }
       }
       return;
     }
@@ -1055,6 +1136,7 @@ export const WhiteboardModule: React.FC = () => {
       currentElement.type === 'pencil' ||
       currentElement.type === 'highlighter'
     ) {
+      strokeBatcherRef.current?.push({ x, y });
       setCurrentElement((prev) => {
         if (!prev) return null;
         return {
@@ -1153,17 +1235,29 @@ export const WhiteboardModule: React.FC = () => {
       dragStartRef.current = null;
       if (hasMovedRef.current && preMoveSnapshotRef.current) {
         const snapshot = preMoveSnapshotRef.current;
+        isInitialLoadRef.current = false;
+        versionRef.current += 1;
+        const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId));
+        const updatedPages = doc.pages.map((p) => {
+          if (p.id !== doc.activePageId) return p;
+          return {
+            ...p,
+            history: [...p.history, snapshot].slice(-40),
+            redoStack: [],
+          };
+        });
         setDoc((prev) => ({
           ...prev,
-          pages: prev.pages.map((p) => {
-            if (p.id !== prev.activePageId) return p;
-            return {
-              ...p,
-              history: [...p.history, snapshot],
-              redoStack: [],
-            };
-          }),
+          pages: updatedPages,
+          updatedAt: Date.now(),
         }));
+        if (signalingClient) {
+          signalingClient.emitClassroomEvent('WHITEBOARD_PAGE_SYNC', {
+            pages: stripWhiteboardHistory(updatedPages),
+            activePageIndex: activeIdx,
+            version: versionRef.current,
+          });
+        }
       }
       preMoveSnapshotRef.current = null;
       hasMovedRef.current = false;
@@ -1175,17 +1269,29 @@ export const WhiteboardModule: React.FC = () => {
     if (selectedTool === 'eraser' || selectedTool === 'object-eraser') {
       if (hasErasedRef.current && preEraseSnapshotRef.current) {
         const snapshot = preEraseSnapshotRef.current;
+        isInitialLoadRef.current = false;
+        versionRef.current += 1;
+        const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId));
+        const updatedPages = doc.pages.map((p) => {
+          if (p.id !== doc.activePageId) return p;
+          return {
+            ...p,
+            history: [...p.history, snapshot].slice(-40),
+            redoStack: [],
+          };
+        });
         setDoc((prev) => ({
           ...prev,
-          pages: prev.pages.map((p) => {
-            if (p.id !== prev.activePageId) return p;
-            return {
-              ...p,
-              history: [...p.history, snapshot],
-              redoStack: [],
-            };
-          }),
+          pages: updatedPages,
+          updatedAt: Date.now(),
         }));
+        if (signalingClient) {
+          signalingClient.emitClassroomEvent('WHITEBOARD_PAGE_SYNC', {
+            pages: stripWhiteboardHistory(updatedPages),
+            activePageIndex: activeIdx,
+            version: versionRef.current,
+          });
+        }
       }
       preEraseSnapshotRef.current = null;
       hasErasedRef.current = false;
@@ -1197,6 +1303,9 @@ export const WhiteboardModule: React.FC = () => {
 
     // New element creation committed
     if (isDrawing && currentElement) {
+      strokeBatcherRef.current?.flush();
+      strokeBatcherRef.current = null;
+      activeStreamElementIdRef.current = null;
       let finalEl = { ...currentElement };
 
       // Flowchart default node label if empty
@@ -1381,19 +1490,31 @@ export const WhiteboardModule: React.FC = () => {
     if ((activePage?.history?.length ?? 0) === 0) return;
     const prev = activePage.history[(activePage.history?.length ?? 1) - 1];
     elementsRef.current = prev;
+    isInitialLoadRef.current = false;
+    versionRef.current += 1;
+    const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId));
+    const updatedPages = doc.pages.map((p) => {
+      if (p.id !== doc.activePageId) return p;
+      return {
+        ...p,
+        redoStack: [...(p.redoStack || []), p.elements || []].slice(-40),
+        elements: prev,
+        history: (p.history || []).slice(0, -1),
+      };
+    });
 
     setDoc((d) => ({
       ...d,
-      pages: d.pages.map((p) => {
-        if (p.id !== d.activePageId) return p;
-        return {
-          ...p,
-          redoStack: [...(p.redoStack || []), p.elements || []],
-          elements: prev,
-          history: (p.history || []).slice(0, -1),
-        };
-      }),
+      pages: updatedPages,
+      updatedAt: Date.now(),
     }));
+    if (signalingClient) {
+      signalingClient.emitClassroomEvent('WHITEBOARD_PAGE_SYNC', {
+        pages: stripWhiteboardHistory(updatedPages),
+        activePageIndex: activeIdx,
+        version: versionRef.current,
+      });
+    }
     redraw();
   };
 
@@ -1401,19 +1522,31 @@ export const WhiteboardModule: React.FC = () => {
     if ((activePage?.redoStack?.length ?? 0) === 0) return;
     const next = activePage.redoStack[(activePage.redoStack?.length ?? 1) - 1];
     elementsRef.current = next;
+    isInitialLoadRef.current = false;
+    versionRef.current += 1;
+    const activeIdx = Math.max(0, doc.pages.findIndex((p) => p.id === doc.activePageId));
+    const updatedPages = doc.pages.map((p) => {
+      if (p.id !== doc.activePageId) return p;
+      return {
+        ...p,
+        history: [...(p.history || []), p.elements || []].slice(-40),
+        elements: next,
+        redoStack: (p.redoStack || []).slice(0, -1),
+      };
+    });
 
     setDoc((d) => ({
       ...d,
-      pages: d.pages.map((p) => {
-        if (p.id !== d.activePageId) return p;
-        return {
-          ...p,
-          history: [...(p.history || []), p.elements || []],
-          elements: next,
-          redoStack: (p.redoStack || []).slice(0, -1),
-        };
-      }),
+      pages: updatedPages,
+      updatedAt: Date.now(),
     }));
+    if (signalingClient) {
+      signalingClient.emitClassroomEvent('WHITEBOARD_PAGE_SYNC', {
+        pages: stripWhiteboardHistory(updatedPages),
+        activePageIndex: activeIdx,
+        version: versionRef.current,
+      });
+    }
     redraw();
   };
 

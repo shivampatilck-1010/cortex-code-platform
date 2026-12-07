@@ -38,6 +38,9 @@ export interface DeviceState {
   cameraError?: string | null;
   microphoneError?: string | null;
   screenShareError?: string | null;
+  echoCancellation?: boolean;
+  noiseSuppression?: boolean;
+  autoGainControl?: boolean;
   permissionStatus?: PermissionStatusMap;
 }
 

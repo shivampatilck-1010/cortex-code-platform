@@ -42,6 +42,8 @@ export class CollaborationClient {
   private lastCursorSentTime = 0;
   private pendingCursorUpdate: any = null;
   private cursorThrottleTimer: any = null;
+  private httpFallbackTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private pendingHttpFallbackMsgs: Map<string, RealtimeMessage> = new Map();
 
   // Listeners
   private eventListeners: Set<(event: ClassroomEventMessage) => void> = new Set();
@@ -136,7 +138,7 @@ export class CollaborationClient {
           try { this.ws?.close(); } catch {}
           this.fallbackToSSE();
         }
-      }, 6000);
+      }, 2500);
 
       this.ws.onopen = () => {
         clearTimeout(connectTimeout);
@@ -474,8 +476,12 @@ export class CollaborationClient {
       }
 
       case 'doc_sync_step2':
-      case 'doc_update': {
-        const docId = msg.documentId || 'default';
+      case 'doc_update':
+      case 'crdt_sync': {
+        if (msg.senderId === this.participantId || msg.clientId === this.participantId) {
+          break;
+        }
+        const docId = msg.documentId || msg.payload?.documentId || 'default';
         let ydoc = this.ydocs.get(docId);
 
         // AUTO-CREATE doc if we receive an update for an unknown docId.
@@ -692,7 +698,7 @@ export class CollaborationClient {
       column,
     };
 
-    if (now - this.lastCursorSentTime >= 150) {
+    if (now - this.lastCursorSentTime >= 33) {
       this.lastCursorSentTime = now;
       this.sendRaw({
         type: 'cursor_update',
@@ -721,7 +727,7 @@ export class CollaborationClient {
             });
             this.pendingCursorUpdate = null;
           }
-        }, 150);
+        }, 33);
       }
     }
   }
@@ -759,20 +765,41 @@ export class CollaborationClient {
       }
     }
 
-    // 4. Low-latency HTTP fallback for server persistence
-    try {
-      await fetch(`/api/v1/classroom/${this.roomId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: msg.type,
-          participantId: this.participantId,
-          ...msg.payload,
-          documentId: msg.documentId,
-          workspaceId: msg.workspaceId,
-        }),
-      });
-    } catch {}
+    // 4. Low-latency HTTP fallback for server persistence (coalesce rapid doc/code updates)
+    const dispatchHttpPost = async (targetMsg: RealtimeMessage) => {
+      try {
+        await fetch(`/api/v1/classroom/${this.roomId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: targetMsg.type,
+            participantId: this.participantId,
+            ...targetMsg.payload,
+            documentId: targetMsg.documentId,
+            workspaceId: targetMsg.workspaceId,
+          }),
+        });
+      } catch {}
+    };
+
+    if (msg.type === 'code_update') {
+      const key = `${msg.type}:${msg.documentId || 'default'}`;
+      this.pendingHttpFallbackMsgs.set(key, msg);
+      if (!this.httpFallbackTimers.has(key)) {
+        const timer = setTimeout(() => {
+          this.httpFallbackTimers.delete(key);
+          const latest = this.pendingHttpFallbackMsgs.get(key);
+          this.pendingHttpFallbackMsgs.delete(key);
+          if (latest && !this.isDestroyed) {
+            void dispatchHttpPost(latest);
+          }
+        }, 120);
+        this.httpFallbackTimers.set(key, timer);
+      }
+      return;
+    }
+
+    await dispatchHttpPost(msg);
   }
 
   public sendCodeUpdate(code?: string, language?: string, targetUserId?: string) {
@@ -845,6 +872,9 @@ export class CollaborationClient {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     if (this.cursorThrottleTimer) clearTimeout(this.cursorThrottleTimer);
+    this.httpFallbackTimers.forEach((timer) => clearTimeout(timer));
+    this.httpFallbackTimers.clear();
+    this.pendingHttpFallbackMsgs.clear();
 
     if (this.broadcastChannel) {
       try { this.broadcastChannel.close(); } catch {}

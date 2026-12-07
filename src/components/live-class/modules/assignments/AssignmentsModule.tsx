@@ -38,7 +38,7 @@ import {
 } from 'lucide-react';
 
 export const AssignmentsModule: React.FC = () => {
-  const { setActiveModule, showToast, userRole, session, currentUserId, currentUserName, currentUserEmail } = useClassroom();
+  const { setActiveModule, showToast, userRole, session, currentUserId, currentUserName, currentUserEmail, liveSessionToken } = useClassroom();
   const classroomId = session?.id || '';
   const [isLoadingServerAssignments, setIsLoadingServerAssignments] = useState(false);
 
@@ -64,7 +64,12 @@ export const AssignmentsModule: React.FC = () => {
     let isMounted = true;
     setIsLoadingServerAssignments(true);
 
-    fetch(`/api/v1/classrooms/${classroomId}/assignments`)
+    const headers: Record<string, string> = {};
+    if (liveSessionToken) {
+      headers['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
+
+    fetch(`/api/v1/classrooms/${classroomId}/assignments`, { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted || !data?.assignments || !Array.isArray(data.assignments) || data.assignments.length === 0) return;
@@ -73,27 +78,33 @@ export const AssignmentsModule: React.FC = () => {
           id: a.id,
           title: a.title,
           description: a.description || a.instructions || '',
+          instructions: a.instructions || '',
           points: typeof a.maxMarks === 'number' ? a.maxMarks : 100,
           status: a.status || 'published',
           starterCode: a.starterCode || a.startercode || '',
           starterLanguage: a.language || 'C++17',
-          difficulty: a.difficulty || 'medium',
+          difficulty: a.difficulty || 'Medium',
           category: 'Core Curriculum',
-          dueDate: new Date(a.dueAt || Date.now() + 86400000).toLocaleDateString(),
+          dueTime: a.dueAt ? new Date(a.dueAt).toLocaleDateString() : 'End of Lecture',
+          deadlineTimestamp: a.dueAt || Date.now() + 86400000,
           testCases: Array.isArray(a.testCases) ? a.testCases.map((tc: any, idx: number) => ({
-            id: tc.id || `tc_${idx + 1}`,
+            id: tc.id || idx + 1,
             name: tc.name || `Test Case ${idx + 1}`,
             input: tc.input || '',
             expectedOutput: tc.expectedOutput || '',
             isHidden: Boolean(tc.visibility === 'hidden' || tc.isHidden),
             weight: typeof tc.weight === 'number' ? tc.weight : 25,
           })) : [],
-          rubricCriteria: [],
+          rubricCriteria: Array.isArray(a.rubric) ? a.rubric : [],
+          createdAt: a.createdAt || Date.now(),
+          updatedAt: a.updatedAt || Date.now(),
         }));
 
         setAssignments(serverMapped);
         if (serverMapped[0]) {
-          setSelectedAssignmentId(serverMapped[0].id);
+          setSelectedAssignmentId((prev) =>
+            serverMapped.some((item) => item.id === prev) ? prev : serverMapped[0].id
+          );
         }
       })
       .catch(() => {})
@@ -102,7 +113,7 @@ export const AssignmentsModule: React.FC = () => {
       });
 
     return () => { isMounted = false; };
-  }, [classroomId]);
+  }, [classroomId, liveSessionToken]);
 
   // Active assignment object
   const selectedAssignment = useMemo(() => {
@@ -217,9 +228,15 @@ export const AssignmentsModule: React.FC = () => {
 
       const passedCount = results.filter((r) => r.passed).length;
       const totalCount = results.length;
-      showToast(
-        `Automated test suites passed for ${selectedAssignment.title} (${passedCount}/${totalCount})`
-      );
+      if (passedCount === totalCount && totalCount > 0) {
+        showToast(
+          `Automated test suites passed for ${selectedAssignment.title} (${passedCount}/${totalCount})`
+        );
+      } else {
+        showToast(
+          `Test results for ${selectedAssignment.title}: ${passedCount}/${totalCount} passed`
+        );
+      }
     } catch (err) {
       showToast('Error during test suite evaluation: ' + String(err));
     } finally {
@@ -228,7 +245,7 @@ export const AssignmentsModule: React.FC = () => {
   };
 
   // Submit Assignment
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (isSubmitting) return;
 
     if (selectedAssignment.status === 'closed') {
@@ -282,22 +299,34 @@ export const AssignmentsModule: React.FC = () => {
         submittedAt: Date.now(),
       };
 
-      // Preserve full attempt history locally
-      setSubmissions((prev) => [newSub, ...prev]);
-
       // Synchronize with server if in live classroom context
       if (classroomId) {
-        fetch(`/api/v1/classrooms/${classroomId}/assignments/${selectedAssignment.id}/submit`, {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (liveSessionToken) {
+          headers['Authorization'] = `Bearer ${liveSessionToken}`;
+        }
+        const res = await fetch(`/api/v1/classrooms/${classroomId}/assignments/${selectedAssignment.id}/submit`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             code: currentCode,
             language: selectedAssignment.starterLanguage,
           }),
-        }).catch(() => {});
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          if (res.status !== 404) {
+            showToast(errData?.error || `Submission failed (${res.status})`);
+            return;
+          }
+        }
       }
 
+      // Preserve attempt history locally once accepted (or in offline sandbox mode)
+      setSubmissions((prev) => [newSub, ...prev]);
       showToast(`Assignment submitted successfully (Attempt #${attemptNumber})`);
+    } catch (err: any) {
+      showToast(err?.message || 'Network error while submitting assignment');
     } finally {
       setIsSubmitting(false);
     }
@@ -317,37 +346,88 @@ export const AssignmentsModule: React.FC = () => {
   };
 
   // Teacher Save Assignment (Create / Edit)
-  const handleSaveAssignment = (saved: Assignment) => {
+  const handleSaveAssignment = async (saved: Assignment) => {
+    const authHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (liveSessionToken) {
+      authHeaders['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
+
     if (assignmentToEdit) {
       setAssignments((prev) =>
         prev.map((a) => (a.id === saved.id ? { ...saved, updatedAt: Date.now() } : a))
       );
-      showToast(`Updated assignment: ${saved.title}`);
+      if (classroomId && userRole === 'teacher') {
+        try {
+          const res = await fetch(`/api/v1/classrooms/${classroomId}/assignments/${saved.id}`, {
+            method: 'PATCH',
+            headers: authHeaders,
+            body: JSON.stringify({
+              title: saved.title,
+              description: saved.description,
+              instructions: saved.instructions || saved.description,
+              difficulty: saved.difficulty || 'Medium',
+              language: saved.starterLanguage || 'cpp',
+              starterCode: saved.starterCode,
+              maxMarks: saved.points || 100,
+              status: saved.status,
+              testCases: saved.testCases,
+              rubric: saved.rubricCriteria,
+            }),
+          });
+          if (!res.ok && res.status !== 404) {
+            const err = await res.json().catch(() => ({}));
+            showToast(err?.error || `Failed to persist assignment edit (${res.status})`);
+          } else {
+            showToast(`Updated assignment: ${saved.title}`);
+          }
+        } catch {
+          showToast('Saved locally; server unreachable');
+        }
+      } else {
+        showToast(`Updated assignment: ${saved.title}`);
+      }
     } else {
       setAssignments((prev) => [saved, ...prev]);
       setSelectedAssignmentId(saved.id);
 
       // Create on platform backend
       if (classroomId && userRole === 'teacher') {
-        fetch(`/api/v1/classrooms/${classroomId}/assignments`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: saved.title,
-            description: saved.description,
-            instructions: saved.description,
-            type: 'code',
-            difficulty: saved.difficulty || 'medium',
-            language: saved.starterLanguage || 'cpp',
-            starterCode: saved.starterCode,
-            dueAt: Date.now() + 7 * 86400000,
-            maxMarks: saved.points || 100,
-            testCases: saved.testCases,
-          }),
-        }).catch(() => {});
+        try {
+          const res = await fetch(`/api/v1/classrooms/${classroomId}/assignments`, {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+              title: saved.title,
+              description: saved.description,
+              instructions: saved.instructions || saved.description,
+              type: 'code',
+              difficulty: saved.difficulty || 'Medium',
+              language: saved.starterLanguage || 'cpp',
+              starterCode: saved.starterCode,
+              dueAt: Date.now() + 7 * 86400000,
+              maxMarks: saved.points || 100,
+              testCases: saved.testCases,
+              rubric: saved.rubricCriteria,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            const serverId = data?.assignment?.id;
+            if (serverId && serverId !== saved.id) {
+              setAssignments((prev) => prev.map((a) => (a.id === saved.id ? { ...a, id: serverId } : a)));
+              setSelectedAssignmentId(serverId);
+            }
+            showToast(`Created new assignment: ${saved.title}`);
+          } else {
+            const err = await res.json().catch(() => ({}));
+            showToast(err?.error || `Created locally; server returned ${res.status}`);
+          }
+        } catch {
+          showToast('Created locally; server unreachable');
+        }
+      } else {
+        showToast(`Created new assignment: ${saved.title}`);
       }
-
-      showToast(`Created new assignment: ${saved.title}`);
     }
     setIsCreateModalOpen(false);
     setAssignmentToEdit(null);

@@ -135,10 +135,9 @@ export class WebSocketClient {
 
   private handleOpen(): void {
     this.reconnectAttempts = 0;
-    this.setState('connected');
-    this.startHeartbeat();
 
-    // Join (or auto-rejoin after reconnect) once socket opens, preserving joinToken & current media state
+    // Join (or auto-rejoin after reconnect) BEFORE notifying 'connected' listeners so
+    // module sync events emitted on 'connected' never precede JOIN_CLASSROOM on the wire.
     if (this.activeSessionId && this.activeRole && this.activeParticipantName) {
       this.joinClassroom(this.activeSessionId, {
         requestedRole: this.activeRole,
@@ -147,6 +146,9 @@ export class WebSocketClient {
         ...this.activeInitialMediaState,
       });
     }
+
+    this.setState('connected');
+    this.startHeartbeat();
   }
 
   private handleMessage(event: MessageEvent): void {
@@ -330,6 +332,21 @@ export class WebSocketClient {
       timestamp: Date.now(),
       payload,
     });
+  }
+
+  public updateInitialMediaState(
+    patch: Partial<{
+      isMuted: boolean;
+      isVideoOff: boolean;
+      isScreenSharing: boolean;
+      isHandRaised: boolean;
+      currentModule: JoinClassroomPayload['currentModule'];
+    }>
+  ): void {
+    this.activeInitialMediaState = {
+      ...this.activeInitialMediaState,
+      ...patch,
+    };
   }
 
   public emitClassroomEvent(

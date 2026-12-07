@@ -1,0 +1,480 @@
+import assert from 'node:assert';
+import * as Y from 'yjs';
+import {
+  stopAndReleaseMediaStream,
+  buildTrackSignature,
+  classifyPeerTracks,
+  computeAdaptiveVideoParams,
+  applyVideoSenderEncodingParams,
+} from '../src/components/live-class/context/media-utils';
+import {
+  createLeadingTrailingThrottle,
+  applyTeacherCodeUpdateFiles,
+} from '../src/lib/classroom/sync-throttle';
+import { ClassroomRoomDO } from '../src/lib/classroom/durable-object';
+import { CollaborationClient } from '../src/lib/classroom/collab-sync';
+import { uint8ArrayToBase64 } from '../src/lib/classroom/protocol';
+import { createStrokePointBatcher } from '../src/lib/classroom/whiteboard-sync';
+
+function createMockTrack(id: string, kind: 'audio' | 'video', readyState: 'live' | 'ended' = 'live') {
+  let stopCalls = 0;
+  const track: any = {
+    id,
+    kind,
+    readyState,
+    enabled: true,
+    onended: () => {},
+    stop() {
+      stopCalls++;
+      track.readyState = 'ended';
+    },
+    getStopCalls() {
+      return stopCalls;
+    },
+  };
+  return track;
+}
+
+class MockStorage {
+  private map = new Map<string, any>();
+  async get(key: string) {
+    return this.map.get(key);
+  }
+  async put(key: string, val: any) {
+    this.map.set(key, val);
+  }
+  async delete(key: string) {
+    this.map.delete(key);
+  }
+}
+
+function createMockWs(auth: { userId: string; displayName: string; role: 'teacher' | 'student'; classroomId: string }) {
+  let attachment: any = {
+    auth,
+    participantId: auth.userId,
+    name: auth.displayName,
+    role: auth.role,
+    authenticated: true,
+    lastActive: Date.now(),
+    eventRateCount: 0,
+    eventRateWindowStart: Date.now(),
+  };
+  const sentMessages: string[] = [];
+  const ws: any = {
+    readyState: 1,
+    sentMessages,
+    send(msg: string) {
+      sentMessages.push(msg);
+    },
+    close() {
+      ws.readyState = 3;
+    },
+    serializeAttachment(meta: any) {
+      attachment = meta;
+    },
+    deserializeAttachment() {
+      return attachment;
+    },
+  };
+  return ws;
+}
+
+function parseEvents(ws: any): any[] {
+  return ws.sentMessages.map((raw: string) => JSON.parse(raw));
+}
+
+async function runTests() {
+  console.log('Running Classroom Perf, Broadcast, Observation & Mic Hardware Tests...');
+
+  // 1. Mic / Media Stream Hardware Release
+  {
+    const micTrack = createMockTrack('mic_1', 'audio', 'live');
+    const camTrack = createMockTrack('cam_1', 'video', 'live');
+    const mockStream: any = {
+      id: 'stream_1',
+      getTracks: () => [micTrack, camTrack],
+    };
+    stopAndReleaseMediaStream(mockStream);
+    assert.strictEqual(micTrack.enabled, false, 'Mic track must be disabled on release');
+    assert.strictEqual(micTrack.readyState, 'ended', 'Mic track must transition to ended on release');
+    assert.strictEqual(micTrack.getStopCalls(), 1, 'Mic track stop() must be called once');
+    assert.strictEqual(micTrack.onended, null, 'Mic track onended listener must be cleared');
+    assert.strictEqual(camTrack.readyState, 'ended', 'Cam track must transition to ended on release');
+    stopAndReleaseMediaStream(null);
+    stopAndReleaseMediaStream(undefined);
+    console.log('  [PASS] 1. Hardware media stream release clears listeners & stops all tracks');
+  }
+
+  // 2. Peer Track Classification & Zero Stream Thrash Across Mute/Unmute + Screen Share Stop
+  {
+    const audioTrack = createMockTrack('aud_p1', 'audio', 'live');
+    const camTrack = createMockTrack('cam_p1', 'video', 'live');
+    const screenTrack = createMockTrack('scr_p1', 'video', 'live');
+
+    const knownTracks = new Set<string>();
+    const knownStreams = new Set<string>();
+    const entries = [
+      { track: audioTrack, streamId: 'cam_stream' },
+      { track: camTrack, streamId: 'cam_stream' },
+      { track: screenTrack, streamId: 'scr_stream' },
+    ];
+
+    const resOn = classifyPeerTracks(
+      entries,
+      { isScreenSharing: true, streamId: 'scr_stream', trackId: 'scr_p1' },
+      knownTracks,
+      knownStreams
+    );
+    assert.strictEqual(resOn.regularTracks.length, 2, 'Camera and audio stay in regularTracks while screen sharing');
+    assert.strictEqual(resOn.screenTracks.length, 1, 'Screen video stays isolated in screenTracks');
+    assert.strictEqual(resOn.screenTracks[0].id, 'scr_p1');
+
+    // Identical track signature check (for mute/unmute stability)
+    const sigBefore = buildTrackSignature(resOn.regularTracks);
+    const sigPermuted = buildTrackSignature([camTrack, audioTrack]);
+    assert.strictEqual(sigBefore, sigPermuted, 'Track signature is deterministic so mute/unmute will not recreate MediaStream');
+
+    // Screen share stopped before remote track.onended fires (still live/muted via replaceTrack(null))
+    const resOff = classifyPeerTracks(
+      entries,
+      { isScreenSharing: false, streamId: 'scr_stream', trackId: 'scr_p1' },
+      knownTracks,
+      knownStreams
+    );
+    assert.strictEqual(resOff.screenTracks.length, 0, 'Screen tracks empty after stop');
+    assert.strictEqual(resOff.regularTracks.length, 2, 'Muted/stopped screen track MUST NOT leak into regular camera tracks');
+    assert.ok(!resOff.regularTracks.some((t: any) => t.id === 'scr_p1'));
+    assert.strictEqual(buildTrackSignature(resOff.regularTracks), sigBefore, 'Stopping screen share preserves camera+audio signature untouched');
+    console.log('  [PASS] 2. Screen-share classification & mute signature stability prevent video freezes & track leaks');
+  }
+
+  // 3. Adaptive Bitrate Rules Protect Screen Share & Small Rooms
+  {
+    const scrParams = computeAdaptiveVideoParams({
+      isScreenShare: true,
+      peerCount: 10,
+      isInstructor: false,
+      isActiveSpeakerOrSelf: false,
+      hasActiveSpeaker: false,
+    });
+    assert.strictEqual(scrParams.scaleResolutionDownBy, 1.0, 'Screen share never downscaled');
+    assert.ok(scrParams.maxBitrate >= 4_500_000, 'Screen share keeps crisp 4.5+ Mbps bitrate');
+    assert.strictEqual(scrParams.maxFramerate, 60, 'Screen share targets 60fps smoothness');
+    assert.strictEqual(scrParams.degradationPreference, 'maintain-resolution');
+
+    const smallRoomIdle = computeAdaptiveVideoParams({
+      isScreenShare: false,
+      peerCount: 2,
+      isInstructor: false,
+      isActiveSpeakerOrSelf: false,
+      hasActiveSpeaker: false,
+    });
+    assert.strictEqual(smallRoomIdle.scaleResolutionDownBy, 1.0, 'Small 1-on-1 room never downscaled when idle');
+    assert.ok(smallRoomIdle.maxBitrate >= 2_500_000, 'Small room camera upgrades to 2.5 Mbps');
+
+    const midRoomNonSpeaker = computeAdaptiveVideoParams({
+      isScreenShare: false,
+      peerCount: 6,
+      isInstructor: false,
+      isActiveSpeakerOrSelf: false,
+      hasActiveSpeaker: true,
+    });
+    assert.strictEqual(midRoomNonSpeaker.scaleResolutionDownBy, 1.0, 'Medium 6-peer call preserves native camera resolution');
+
+    const largeIdle = computeAdaptiveVideoParams({
+      isScreenShare: false,
+      peerCount: 8,
+      isInstructor: false,
+      isActiveSpeakerOrSelf: false,
+      hasActiveSpeaker: false,
+    });
+    assert.strictEqual(largeIdle.scaleResolutionDownBy, 1.0, 'Null-speaker silence does not crush camera quality');
+
+    let setParamCount = 0;
+    const mockParams: any = { encodings: [{}] };
+    const mockSender: any = {
+      getParameters: () => mockParams,
+      setParameters: async (p: any) => {
+        setParamCount++;
+        Object.assign(mockParams, p);
+      },
+    };
+    applyVideoSenderEncodingParams(mockSender, scrParams);
+    applyVideoSenderEncodingParams(mockSender, scrParams);
+    assert.strictEqual(setParamCount, 1, 'Redundant setParameters skipped when params already match');
+    console.log('  [PASS] 3. Adaptive video bitrates protect screen share, small calls & skip redundant setParameters');
+  }
+
+  // 4. Leading+Trailing Sync Throttle & Teacher File Upsert
+  {
+    const emissions: number[] = [];
+    const ctrl = createLeadingTrailingThrottle<number>((v) => emissions.push(v), 40);
+    ctrl.schedule(1); // leading edge fires immediately
+    assert.deepStrictEqual(emissions, [1], 'First keystroke must sync immediately on leading edge (0ms)');
+    ctrl.schedule(2);
+    ctrl.schedule(3);
+    ctrl.schedule(4);
+    assert.deepStrictEqual(emissions, [1], 'Burst within window is coalesced');
+    await new Promise((r) => setTimeout(r, 65));
+    assert.deepStrictEqual(emissions, [1, 4], 'Final state in burst must arrive on trailing edge without starvation');
+    ctrl.schedule(5);
+    ctrl.flush();
+    assert.deepStrictEqual(emissions, [1, 4, 5], 'flush() must emit pending state synchronously');
+    ctrl.cancel();
+
+    const initial = [{ id: 'f1', name: 'main.ts', language: 'typescript', content: 'old' }];
+    const updated = applyTeacherCodeUpdateFiles(initial, {
+      fileId: 'f2',
+      fileName: 'utils.py',
+      language: 'python',
+      content: 'print(1)',
+    });
+    assert.strictEqual(updated.length, 2, 'New teacher files must be upserted on student side');
+    assert.strictEqual(updated[1].name, 'utils.py');
+    console.log('  [PASS] 4. Leading+trailing sync throttle (0ms leading + trailing) & file upsert verified');
+  }
+
+  // 5. Durable Object ClassroomRoomDO Code Broadcast & Student Observation
+  {
+    const storage = new MockStorage();
+    const doRoom = new ClassroomRoomDO(storage as any, {} as any);
+    const classroomId = 'SYNC-TEST-101';
+
+    const teacherWs = createMockWs({ userId: 'usr_t1', displayName: 'Prof Ada', role: 'teacher', classroomId });
+    const studentWs = createMockWs({ userId: 'usr_s1', displayName: 'Student Bob', role: 'student', classroomId });
+    const bystanderWs = createMockWs({ userId: 'usr_s2', displayName: 'Student Eve', role: 'student', classroomId });
+
+    doRoom.sessions.set(teacherWs, teacherWs.deserializeAttachment());
+    doRoom.sessions.set(studentWs, studentWs.deserializeAttachment());
+    doRoom.sessions.set(bystanderWs, bystanderWs.deserializeAttachment());
+
+    // Start broadcast -> BROADCAST_STATE_CHANGED
+    const starterFiles = [{ id: 'main.ts', name: 'main.ts', language: 'typescript', content: 'let x = 1;' }];
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'TEACHER_START_BROADCAST',
+          data: { files: starterFiles, activeFileId: 'main.ts' },
+        },
+      })
+    );
+
+    const sEvents1 = parseEvents(studentWs).filter((e) => e.payload?.eventName === 'BROADCAST_STATE_CHANGED');
+    assert.strictEqual(sEvents1.length, 1, 'Student receives normalized BROADCAST_STATE_CHANGED on start');
+    assert.strictEqual(sEvents1[0].payload.data.state, 'broadcasting');
+    assert.strictEqual(sEvents1[0].payload.data.files.length, 1);
+
+    // Code update -> TEACHER_CODE_UPDATE
+    studentWs.sentMessages.length = 0;
+    teacherWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'TEACHER_CODE_BROADCAST',
+          data: {
+            fileId: 'main.ts',
+            language: 'typescript',
+            content: 'let x = 42;',
+            files: [{ id: 'main.ts', name: 'main.ts', language: 'typescript', content: 'let x = 42;' }],
+            activeFileId: 'main.ts',
+          },
+        },
+      })
+    );
+    const codeUpdates = parseEvents(studentWs).filter((e) => e.payload?.eventName === 'TEACHER_CODE_UPDATE');
+    assert.strictEqual(codeUpdates.length, 1, 'Student receives normalized TEACHER_CODE_UPDATE from DO');
+    assert.strictEqual(codeUpdates[0].payload.data.content, 'let x = 42;');
+    assert.strictEqual(teacherWs.sentMessages.length, 0, 'Sender does not echo own code update');
+
+    // Delta single-file TEACHER_CODE_BROADCAST (without resending files[]) still updates DO state for late joiners
+    studentWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'TEACHER_CODE_BROADCAST',
+          data: {
+            fileId: 'main.ts',
+            fileName: 'main.ts',
+            language: 'typescript',
+            content: 'let x = 99;',
+            activeFileId: 'main.ts',
+          },
+        },
+      })
+    );
+    const deltaUpdate = parseEvents(studentWs).find((e) => e.payload?.eventName === 'TEACHER_CODE_UPDATE');
+    assert.strictEqual(deltaUpdate?.payload?.data?.content, 'let x = 99;');
+
+    // GET_BROADCAST_STATE for late polling client
+    bystanderWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      bystanderWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: { eventName: 'GET_BROADCAST_STATE', data: {} },
+      })
+    );
+    const bcastStateReply = parseEvents(bystanderWs).find((e) => e.payload?.eventName === 'BROADCAST_STATE_CHANGED');
+    assert.ok(bcastStateReply, 'GET_BROADCAST_STATE must reply with BROADCAST_STATE_CHANGED');
+    assert.strictEqual(bcastStateReply.payload.data.state, 'broadcasting');
+    assert.strictEqual(bcastStateReply.payload.data.files[0].content, 'let x = 99;', 'Delta broadcast must patch stored files for late joiners');
+
+    // Observe student subscribe -> REQUEST_STUDENT_WORKSPACE + OBSERVE_STATUS_CHANGED(true), then unsubscribe -> OBSERVE_STATUS_CHANGED(false)
+    studentWs.sentMessages.length = 0;
+    bystanderWs.sentMessages.length = 0;
+    teacherWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: { eventName: 'OBSERVE_STUDENT_SUBSCRIBE', data: { studentId: 'usr_s1' } },
+      })
+    );
+    const pullReq = parseEvents(studentWs).find((e) => e.payload?.eventName === 'REQUEST_STUDENT_WORKSPACE');
+    assert.ok(pullReq, 'Subscribing to observe student must trigger REQUEST_STUDENT_WORKSPACE pull to student');
+    const obsOn = parseEvents(studentWs).find((e) => e.payload?.eventName === 'OBSERVE_STATUS_CHANGED');
+    assert.strictEqual(obsOn?.payload?.data?.isObserved, true, 'Student notified that instructor began observing');
+
+    await doRoom.webSocketMessage(
+      studentWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'STUDENT_WORKSPACE_UPDATE',
+          data: {
+            files: [{ id: 's1.py', name: 's1.py', language: 'python', content: 'print("hi")' }],
+            activeFileId: 's1.py',
+          },
+        },
+      })
+    );
+    const obsStream = parseEvents(teacherWs).find((e) => e.payload?.eventName === 'STUDENT_WORKSPACE_STREAM');
+    assert.ok(obsStream, 'Teacher must receive STUDENT_WORKSPACE_STREAM in DO production mode');
+    assert.strictEqual(obsStream.payload.data.studentId, 'usr_s1');
+    assert.strictEqual(obsStream.payload.data.files[0].content, 'print("hi")');
+    assert.strictEqual(bystanderWs.sentMessages.length, 0, 'Unobserved peers must never receive private student workspace');
+
+    studentWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: { eventName: 'OBSERVE_STUDENT_UNSUBSCRIBE', data: {} },
+      })
+    );
+    const obsOff = parseEvents(studentWs).find((e) => e.payload?.eventName === 'OBSERVE_STATUS_CHANGED');
+    assert.strictEqual(obsOff?.payload?.data?.isObserved, false, 'Student notified when instructor stops observing');
+
+    // Screen share metadata hydration + whiteboard history strip
+    studentWs.sentMessages.length = 0;
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'SCREEN_SHARE_CHANGED',
+          data: { participantId: 'usr_t1', isScreenSharing: true, streamId: 'scr_s', trackId: 'scr_t' },
+        },
+      })
+    );
+    const avList = doRoom.getParticipantAVPresenceList();
+    const tMeta = avList.find((p) => p.userId === 'usr_t1');
+    assert.strictEqual(tMeta?.screenStreamId, 'scr_s');
+    assert.strictEqual(tMeta?.screenTrackId, 'scr_t');
+
+    await doRoom.webSocketMessage(
+      teacherWs,
+      JSON.stringify({
+        version: '1.0',
+        type: 'CLASSROOM_EVENT',
+        sessionId: classroomId,
+        payload: {
+          eventName: 'WHITEBOARD_PAGE_SYNC',
+          data: {
+            activePageIndex: 0,
+            pages: [{ id: 'p1', title: 'Page 1', elements: [{ id: 'el1' }], history: [[{ id: 'old' }]], redoStack: [[]] }],
+          },
+        },
+      })
+    );
+    const wbMsg = parseEvents(studentWs).find((e) => e.payload?.eventName === 'WHITEBOARD_PAGE_SYNC');
+    assert.ok(wbMsg, 'Student receives WHITEBOARD_PAGE_SYNC');
+    assert.strictEqual(wbMsg.payload.data.pages[0].history, undefined, 'History stack stripped from WS payload');
+    assert.strictEqual(wbMsg.payload.data.pages[0].redoStack, undefined, 'Redo stack stripped from WS payload');
+
+    console.log('  [PASS] 5. ClassroomRoomDO broadcast, observation streaming, screen metadata & whiteboard strip verified');
+  }
+
+  // 6. CollaborationClient crdt_sync Interop
+  {
+    const savedWindow = (globalThis as any).window;
+    delete (globalThis as any).window; // avoid triggering browser WS/BroadcastChannel timers in unit test
+    try {
+      const client = new CollaborationClient('CRDT-ROOM', 'peer_b', 'Peer B', 'student');
+      const { doc: localDoc } = client.getOrCreateDoc('doc_1');
+
+      const remoteDoc = new Y.Doc();
+      remoteDoc.getText('monaco').insert(0, 'fast crdt update');
+      const encoded = uint8ArrayToBase64(Y.encodeStateAsUpdate(remoteDoc));
+
+      (client as any).handleIncoming({
+        type: 'crdt_sync',
+        roomId: 'CRDT-ROOM',
+        senderId: 'peer_a',
+        payload: { documentId: 'doc_1', update: encoded },
+        timestamp: Date.now(),
+      });
+
+      assert.strictEqual(localDoc.getText('monaco').toString(), 'fast crdt update', 'CollaborationClient must apply crdt_sync messages using payload.documentId');
+      client.cleanup();
+      console.log('  [PASS] 6. CollaborationClient crdt_sync convergence verified');
+    } finally {
+      if (savedWindow !== undefined) {
+        (globalThis as any).window = savedWindow;
+      }
+    }
+  }
+
+  // 7. Whiteboard 60fps Stroke Point Batching
+  {
+    const batches: Array<Array<{ x: number; y: number }>> = [];
+    const batcher = createStrokePointBatcher((pts) => batches.push(pts), 16);
+    batcher.push({ x: 1, y: 2 });
+    batcher.push({ x: 3, y: 4 });
+    batcher.push({ x: 5, y: 6 });
+    assert.strictEqual(batches.length, 0, 'Rapid stroke points should coalesce before interval');
+    batcher.flush();
+    assert.strictEqual(batches.length, 1, 'Flush emits all coalesced stroke points in one packet');
+    assert.deepStrictEqual(batches[0], [{ x: 1, y: 2 }, { x: 3, y: 4 }, { x: 5, y: 6 }]);
+    console.log('  [PASS] 7. Whiteboard 60fps stroke point batching verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Mic Hardware tests PASSED (7/7).');
+}
+
+runTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -55,11 +55,15 @@ export async function GET(
   }
 
   // Cloudflare Workers Native WebSocket forwarding to Durable Object
-  const classroomDo = (process.env as unknown as { CLASSROOM_ROOM_DO?: DurableObjectNamespace }).CLASSROOM_ROOM_DO;
+  const runtimeEnv = (globalThis as unknown as { env?: { CLASSROOM_ROOM_DO?: DurableObjectNamespace } }).env;
+  const classroomDo =
+    runtimeEnv?.CLASSROOM_ROOM_DO ||
+    (process.env as unknown as { CLASSROOM_ROOM_DO?: DurableObjectNamespace }).CLASSROOM_ROOM_DO;
   if (upgrade === 'websocket' && typeof classroomDo !== 'undefined') {
+    const normalizedRoomId = id.toUpperCase().trim();
     const authContext: AuthenticatedClassroomUser = {
       userId: user.id,
-      classroomId: id.toUpperCase().trim(),
+      classroomId: normalizedRoomId,
       role: membership.role!,
       displayName: user.name,
       email: user.email,
@@ -73,7 +77,7 @@ export async function GET(
       headers: cleanHeaders,
     });
 
-    const doId = classroomDo.idFromName(id);
+    const doId = classroomDo.idFromName(normalizedRoomId);
     const stub = classroomDo.get(doId);
     return stub.fetch(internalReq);
   }

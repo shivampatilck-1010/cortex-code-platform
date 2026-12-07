@@ -34,30 +34,39 @@ export default function GradebookPage() {
     fetchGrades();
   }, [roomId, router]);
 
+  const csvCell = (val: unknown): string => {
+    let s = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+
   const handleExportCSV = () => {
     if (!data) return;
-    const headers = ['Student Name', 'Email', ...data.assignments.map(a => a.title)];
+    const headers = ['Student Name', 'Email', ...data.assignments.map(a => a.title)].map(csvCell);
     const csvRows: string[] = [];
     csvRows.push(headers.join(','));
 
     for (const row of data.rows) {
-      const studentInfo = `"${row.student.name}","${row.student.email}"`;
+      const studentCols = [csvCell(row.student.name), csvCell(row.student.email)];
       const scores = data.assignments.map(a => {
         const cell = row.scores[a.id];
-        if (!cell || !cell.submitted) return 'Missing';
-        return cell.finalScore !== undefined ? cell.finalScore : cell.score;
+        if (!cell || !cell.submitted) return csvCell('Missing');
+        return csvCell(cell.finalScore !== undefined ? cell.finalScore : cell.score);
       });
-      csvRows.push([studentInfo, ...scores].join(','));
+      csvRows.push([...studentCols, ...scores].join(','));
     }
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + csvRows.join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', objectUrl);
     link.setAttribute('download', `gradebook_${roomId}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
   };
 
   if (loading) return <div className="p-8 text-white">Loading gradebook...</div>;
@@ -68,7 +77,7 @@ export default function GradebookPage() {
       <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <button onClick={() => router.push(`/classroom`)} className="p-2 bg-[#13141a] rounded hover:bg-[#1f212a] transition">
+            <button onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')} className="p-2 bg-[#13141a] rounded hover:bg-[#1f212a] transition">
               <ArrowLeft className="w-5 h-5 text-[#737373]" />
             </button>
             <div>
@@ -127,7 +136,7 @@ export default function GradebookPage() {
                             <span className="text-[9px] bg-red-500/20 text-red-400 px-1 py-0.5 rounded font-bold uppercase">LATE</span>
                           )}
                         </div>
-                        {(data?.rows?.length ?? 0) > 1 && cell.submissionId && (
+                        {cell.submissionId && (
                            <button
                              onClick={() => router.push(`/classroom/${roomId}/submissions/${cell.submissionId}`)}
                              className="text-[10px] text-[#ff9100] hover:underline mt-1 block"

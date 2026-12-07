@@ -239,11 +239,16 @@ export const importPresentationFromPptx = async (file: File): Promise<ImportResu
  */
 export const loadPresentationFromServer = async (
   classroomId: string,
-  sessionId: string = 'default'
+  sessionId: string = 'default',
+  liveSessionToken?: string | null
 ): Promise<{ deck: PresentationDeck; activeSlideIndex: number; isPresenting: boolean; version: number } | null> => {
   if (typeof fetch === 'undefined' || !classroomId) return null;
   try {
-    const res = await fetch(`/api/v1/classrooms/${classroomId}/presentation?sessionId=${sessionId}`);
+    const headers: Record<string, string> = {};
+    if (liveSessionToken) {
+      headers['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
+    const res = await fetch(`/api/v1/classrooms/${classroomId}/presentation?sessionId=${sessionId}`, { headers });
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.presentation?.deck) {
@@ -269,15 +274,20 @@ export const savePresentationToServer = async (
   deck: PresentationDeck,
   activeSlideIndex: number = 0,
   isPresenting: boolean = false,
-  version?: number
+  version?: number,
+  liveSessionToken?: string | null
 ): Promise<{ success: boolean; version?: number; error?: string }> => {
   if (typeof fetch === 'undefined' || !classroomId) {
     return { success: false, error: 'Network unavailable' };
   }
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (liveSessionToken) {
+      headers['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
     const res = await fetch(`/api/v1/classrooms/${classroomId}/presentation`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         sessionId,
         deck,

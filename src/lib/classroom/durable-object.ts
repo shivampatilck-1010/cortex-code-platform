@@ -25,6 +25,8 @@ export interface SessionAttachment {
   isMuted?: boolean;
   isVideoOff?: boolean;
   isScreenSharing?: boolean;
+  screenStreamId?: string;
+  screenTrackId?: string;
   isHandRaised?: boolean;
   currentModule?: string;
 }
@@ -86,6 +88,90 @@ export class ClassroomRoomDO {
   private publishedOutput: any = null;
   private observedSubscriptions: Map<string, string> = new Map();
   private studentWorkspaces: Map<string, { files: any[]; activeFileId: string; timestamp: number }> = new Map();
+  private dirtyStorageKeys: Set<string> = new Set();
+  private storageFlushTimer: any = null;
+
+  private getStorageValueForKey(key: string): any {
+    switch (key) {
+      case 'currentSequence':
+        return this.currentSequence;
+      case 'recentEvents':
+        return this.eventLog.slice(-100);
+      case 'publishedTeacherFiles':
+        return this.publishedTeacherFiles;
+      case 'publishedActiveFileId':
+        return this.publishedActiveFileId;
+      case 'latestTeacherCode':
+        return this.latestTeacherCode;
+      case 'latestTeacherOutput':
+        return this.latestTeacherOutput;
+      case 'whiteboardPages':
+        return this.whiteboardPages;
+      case 'activeWhiteboardPageIndex':
+        return this.activeWhiteboardPageIndex;
+      case 'activeSlideIndex':
+        return this.activeSlideIndex;
+      case 'presentationDeck':
+        return this.presentationDeck;
+      default:
+        return undefined;
+    }
+  }
+
+  private scheduleStorageFlush(delayMs: number = 750) {
+    if (!this.state?.storage || this.storageFlushTimer) return;
+    this.storageFlushTimer = setTimeout(() => {
+      this.storageFlushTimer = null;
+      this.flushDirtyStorage().catch(() => {});
+    }, delayMs);
+  }
+
+  private queueStorageWrite(key: string) {
+    this.dirtyStorageKeys.add(key);
+    this.scheduleStorageFlush();
+  }
+
+  private async flushDirtyStorage(): Promise<void> {
+    if (this.storageFlushTimer) {
+      clearTimeout(this.storageFlushTimer);
+      this.storageFlushTimer = null;
+    }
+    if (!this.state?.storage || this.dirtyStorageKeys.size === 0) return;
+    const keys = Array.from(this.dirtyStorageKeys);
+    this.dirtyStorageKeys.clear();
+    await Promise.all(
+      keys.map(async (k) => {
+        const val = this.getStorageValueForKey(k);
+        if (val !== undefined) {
+          try {
+            await this.state.storage.put(k, val);
+          } catch {}
+        }
+      })
+    );
+  }
+
+  private emitObserveStatusToStudent(studentId: string, targetSessionId: string) {
+    let isObserved = false;
+    for (const target of this.observedSubscriptions.values()) {
+      if (target === studentId) {
+        isObserved = true;
+        break;
+      }
+    }
+    const statusMsg = JSON.stringify({
+      version: '1.0',
+      messageId: 'obs-' + Date.now(),
+      type: 'CLASSROOM_EVENT',
+      sessionId: targetSessionId,
+      timestamp: Date.now(),
+      payload: {
+        eventName: 'OBSERVE_STATUS_CHANGED',
+        data: { studentId, isObserved },
+      },
+    });
+    this.sendToUser(studentId, statusMsg);
+  }
 
   private whiteboardPages: Array<{
     id: string;
@@ -107,6 +193,7 @@ export class ClassroomRoomDO {
   private isPresenting: boolean = false;
   private laserPos: { x: number; y: number } = { x: 50, y: 50 };
   private laserActive: boolean = false;
+  private presentationDeck: any | null = null;
   private permissions: {
     allowStudentMicrophone: boolean;
     allowStudentCamera: boolean;
@@ -185,6 +272,10 @@ export class ClassroomRoomDO {
         if (typeof storedSlideIdx === 'number') {
           this.activeSlideIndex = storedSlideIdx;
         }
+        const storedDeck = await this.state.storage.get('presentationDeck');
+        if (storedDeck && typeof storedDeck === 'object') {
+          this.presentationDeck = storedDeck;
+        }
         const storedPerms = await this.state.storage.get('permissions');
         if (storedPerms && typeof storedPerms === 'object') {
           this.permissions = { ...this.permissions, ...storedPerms };
@@ -214,9 +305,7 @@ export class ClassroomRoomDO {
 
   private getNextSequence(): number {
     this.currentSequence += 1;
-    if (this.state?.storage) {
-      this.state.storage.put('currentSequence', this.currentSequence).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-    }
+    this.queueStorageWrite('currentSequence');
     return this.currentSequence;
   }
 
@@ -226,9 +315,7 @@ export class ClassroomRoomDO {
     if (this.eventLog.length > 500) {
       this.eventLog.shift();
     }
-    if (this.state?.storage) {
-      this.state.storage.put('recentEvents', this.eventLog.slice(-100)).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-    }
+    this.queueStorageWrite('recentEvents');
   }
 
   getYDoc(documentId: string, initialContent?: string): Y.Doc {
@@ -396,6 +483,8 @@ export class ClassroomRoomDO {
         isMuted: boolean;
         isVideoOff: boolean;
         isScreenSharing: boolean;
+        screenStreamId?: string;
+        screenTrackId?: string;
         isHandRaised: boolean;
         currentModule: string;
       }
@@ -411,6 +500,8 @@ export class ClassroomRoomDO {
           isMuted: meta.isMuted ?? true,
           isVideoOff: meta.isVideoOff ?? true,
           isScreenSharing: meta.isScreenSharing ?? false,
+          screenStreamId: meta.screenStreamId,
+          screenTrackId: meta.screenTrackId,
           isHandRaised: meta.isHandRaised ?? false,
           currentModule: meta.currentModule || 'meeting',
         });
@@ -433,6 +524,8 @@ export class ClassroomRoomDO {
           isMuted: meta.isMuted ?? true,
           isVideoOff: meta.isVideoOff ?? true,
           isScreenSharing: meta.isScreenSharing ?? false,
+          screenStreamId: meta.screenStreamId,
+          screenTrackId: meta.screenTrackId,
           isHandRaised: meta.isHandRaised ?? false,
           currentModule: meta.currentModule || 'meeting',
           connectionStatus: 'connected',
@@ -475,6 +568,7 @@ export class ClassroomRoomDO {
         activeSlideIndex: this.activeSlideIndex,
         laserActive: this.laserActive,
         laserPos: this.laserPos,
+        ...(this.presentationDeck ? { deck: this.presentationDeck } : {}),
       },
       presence: {
         activeParticipants: this.getParticipantAVPresenceList(),
@@ -893,6 +987,11 @@ export class ClassroomRoomDO {
       (s) => s !== ws && this.getSessionMeta(s)?.participantId === meta.participantId
     );
     if (!userStillConnected) {
+      const previouslyObservedStudent = this.observedSubscriptions.get(meta.participantId);
+      this.observedSubscriptions.delete(meta.participantId);
+      if (previouslyObservedStudent) {
+        this.emitObserveStatusToStudent(previouslyObservedStudent, classroomId);
+      }
       const presenceSeq = this.getNextSequence();
       const presenceEvent: ClassroomRealtimeEvent = {
         id: `evt_presence_${Date.now()}_${presenceSeq}`,
@@ -914,6 +1013,7 @@ export class ClassroomRoomDO {
     }
 
     if (remainingCount === 0) {
+      await this.flushDirtyStorage();
       await this.flushToD1(classroomId);
     }
   }
@@ -925,6 +1025,7 @@ export class ClassroomRoomDO {
 
   async alarm(): Promise<void> {
     await this.ensureInitialized();
+    await this.flushDirtyStorage();
     const allSockets = this.getActiveSockets();
     const firstWs = allSockets[0];
     const meta = firstWs ? this.getSessionMeta(firstWs) : null;
@@ -1085,6 +1186,8 @@ export class ClassroomRoomDO {
               isMuted: meta.isMuted ?? true,
               isVideoOff: meta.isVideoOff ?? true,
               isScreenSharing: meta.isScreenSharing ?? false,
+              screenStreamId: meta.screenStreamId,
+              screenTrackId: meta.screenTrackId,
               isHandRaised: meta.isHandRaised ?? false,
               currentModule: meta.currentModule || 'meeting',
             },
@@ -1204,9 +1307,7 @@ export class ClassroomRoomDO {
             });
           }
           this.whiteboardPages[pageIndex].elements.push(data.element);
-          if (this.state?.storage) {
-            this.state.storage.put('whiteboardPages', this.whiteboardPages).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-          }
+          this.queueStorageWrite('whiteboardPages');
         } else if (eventName === 'WHITEBOARD_ELEMENT_DELTA') {
           const pageIndex = typeof data?.pageIndex === 'number' ? data.pageIndex : this.activeWhiteboardPageIndex;
           if (this.whiteboardPages[pageIndex]) {
@@ -1220,17 +1321,28 @@ export class ClassroomRoomDO {
                 el.id === data.elementId ? { ...el, ...data.patch } : el
               );
             }
-            if (this.state?.storage) {
-              this.state.storage.put('whiteboardPages', this.whiteboardPages).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-            }
+            this.queueStorageWrite('whiteboardPages');
           }
         } else if (eventName === 'WHITEBOARD_PAGE_CHANGED') {
           if (typeof data?.pageIndex === 'number') {
             this.activeWhiteboardPageIndex = data.pageIndex;
-            if (this.state?.storage) {
-              this.state.storage.put('activeWhiteboardPageIndex', this.activeWhiteboardPageIndex).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-            }
+            this.queueStorageWrite('activeWhiteboardPageIndex');
           }
+        } else if (eventName === 'WHITEBOARD_PAGE_SYNC' && Array.isArray(data?.pages)) {
+          const sanitizedPages = data.pages.map((p: any, idx: number) => ({
+            id: p?.id || `page_${idx + 1}`,
+            title: p?.title || `Page ${idx + 1}`,
+            background: p?.background || 'plain-white',
+            elements: Array.isArray(p?.elements) ? p.elements : [],
+            viewport: p?.viewport || { zoom: 1, pan: { x: 0, y: 0 } },
+          }));
+          this.whiteboardPages = sanitizedPages;
+          if (typeof data.activePageIndex === 'number') {
+            this.activeWhiteboardPageIndex = data.activePageIndex;
+          }
+          data.pages = sanitizedPages;
+          this.queueStorageWrite('whiteboardPages');
+          this.queueStorageWrite('activeWhiteboardPageIndex');
         }
 
         // Presentation & Laser updates
@@ -1238,9 +1350,17 @@ export class ClassroomRoomDO {
           if (typeof data?.slideIndex === 'number') {
             this.activeSlideIndex = data.slideIndex;
             this.isPresenting = true;
-            if (this.state?.storage) {
-              this.state.storage.put('activeSlideIndex', this.activeSlideIndex).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-            }
+            this.queueStorageWrite('activeSlideIndex');
+          }
+        } else if (eventName === 'PRESENTATION_STATE_SYNC' && data) {
+          if (typeof data.currentSlideIndex === 'number') {
+            this.activeSlideIndex = data.currentSlideIndex;
+            this.isPresenting = true;
+            this.queueStorageWrite('activeSlideIndex');
+          }
+          if (data.deck && typeof data.deck === 'object') {
+            this.presentationDeck = data.deck;
+            this.queueStorageWrite('presentationDeck');
           }
         } else if (eventName === 'LASER_MOVED') {
           if (data?.position) {
@@ -1368,7 +1488,16 @@ export class ClassroomRoomDO {
           if (typeof data.isRaised === 'boolean') meta.isHandRaised = data.isRaised;
           this.updateSessionMeta(senderWs, meta);
         } else if (eventName === 'SCREEN_SHARE_CHANGED' && data) {
-          if (typeof data.isScreenSharing === 'boolean') meta.isScreenSharing = data.isScreenSharing;
+          if (typeof data.isScreenSharing === 'boolean') {
+            meta.isScreenSharing = data.isScreenSharing;
+            if (data.isScreenSharing) {
+              if (typeof data.streamId === 'string') meta.screenStreamId = data.streamId;
+              if (typeof data.trackId === 'string') meta.screenTrackId = data.trackId;
+            } else {
+              delete meta.screenStreamId;
+              delete meta.screenTrackId;
+            }
+          }
           this.updateSessionMeta(senderWs, meta);
         } else if (eventName === 'MODULE_CHANGED' && data) {
           if (typeof data.currentModule === 'string') {
@@ -1454,37 +1583,308 @@ export class ClassroomRoomDO {
           }
         }
 
-        // Teacher broadcast state transitions
+        // Teacher broadcast state transitions (normalized to BROADCAST_STATE_CHANGED & TEACHER_CODE_UPDATE)
         if (eventName === 'TEACHER_START_BROADCAST') {
           this.broadcastState = 'broadcasting';
-          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-        } else if (eventName === 'TEACHER_PAUSE_BROADCAST') {
-          this.broadcastState = 'paused';
-          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-        } else if (eventName === 'TEACHER_RESUME_BROADCAST') {
-          this.broadcastState = 'broadcasting';
-          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-        } else if (eventName === 'TEACHER_STOP_BROADCAST') {
-          this.broadcastState = 'stopped';
-          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
-        } else if (eventName === 'TEACHER_CODE_BROADCAST') {
           if (Array.isArray(data?.files)) {
             this.publishedTeacherFiles = data.files;
-            if (this.state?.storage) this.state.storage.put('publishedTeacherFiles', this.publishedTeacherFiles).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
+            if (this.state?.storage) this.state.storage.put('publishedTeacherFiles', this.publishedTeacherFiles).catch(() => { /* non-critical storage write */ });
           }
-          if (data?.activeFileId) {
+          if (typeof data?.activeFileId === 'string') {
             this.publishedActiveFileId = data.activeFileId;
-            if (this.state?.storage) this.state.storage.put('publishedActiveFileId', this.publishedActiveFileId).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
+            if (this.state?.storage) this.state.storage.put('publishedActiveFileId', this.publishedActiveFileId).catch(() => { /* non-critical storage write */ });
           }
-          if (data?.code !== undefined) {
-            this.latestTeacherCode = data.code;
-            if (this.state?.storage) this.state.storage.put('latestTeacherCode', this.latestTeacherCode).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
+          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write */ });
+
+          const stateMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'evt-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2)),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'BROADCAST_STATE_CHANGED',
+              data: {
+                state: 'broadcasting',
+                files: this.publishedTeacherFiles,
+                activeFileId: this.publishedActiveFileId,
+                teacherId: meta.participantId,
+                teacherName: meta.name,
+              },
+              senderId: meta.participantId,
+            },
+          });
+          this.broadcastRaw(stateMsg);
+          return;
+        } else if (eventName === 'TEACHER_PAUSE_BROADCAST') {
+          this.broadcastState = 'paused';
+          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write */ });
+          const stateMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'evt-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2)),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'BROADCAST_STATE_CHANGED',
+              data: {
+                state: 'paused',
+              },
+              senderId: meta.participantId,
+            },
+          });
+          this.broadcastRaw(stateMsg);
+          return;
+        } else if (eventName === 'TEACHER_RESUME_BROADCAST') {
+          this.broadcastState = 'broadcasting';
+          if (Array.isArray(data?.files)) {
+            this.publishedTeacherFiles = data.files;
+            if (this.state?.storage) this.state.storage.put('publishedTeacherFiles', this.publishedTeacherFiles).catch(() => {});
           }
+          if (typeof data?.activeFileId === 'string') {
+            this.publishedActiveFileId = data.activeFileId;
+            if (this.state?.storage) this.state.storage.put('publishedActiveFileId', this.publishedActiveFileId).catch(() => {});
+          }
+          if (this.state?.storage) this.state.storage.put('broadcastState', this.broadcastState).catch(() => { /* non-critical storage write */ });
+          const stateMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'evt-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2)),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'BROADCAST_STATE_CHANGED',
+              data: {
+                state: 'broadcasting',
+                files: this.publishedTeacherFiles,
+                activeFileId: this.publishedActiveFileId,
+              },
+              senderId: meta.participantId,
+            },
+          });
+          this.broadcastRaw(stateMsg);
+          return;
+        } else if (eventName === 'TEACHER_STOP_BROADCAST') {
+          this.broadcastState = 'stopped';
+          this.publishedTeacherFiles = [];
+          this.publishedActiveFileId = '';
+          if (this.state?.storage) {
+            this.state.storage.put('broadcastState', this.broadcastState).catch(() => {});
+            this.state.storage.put('publishedTeacherFiles', []).catch(() => {});
+            this.state.storage.put('publishedActiveFileId', '').catch(() => {});
+          }
+          const stateMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'evt-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2)),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'BROADCAST_STATE_CHANGED',
+              data: {
+                state: 'stopped',
+                files: [],
+                activeFileId: '',
+              },
+              senderId: meta.participantId,
+            },
+          });
+          this.broadcastRaw(stateMsg);
+          return;
+        } else if (eventName === 'TEACHER_CODE_BROADCAST') {
+          if (this.broadcastState !== 'broadcasting') {
+            return;
+          }
+          if (Array.isArray(data?.files)) {
+            this.publishedTeacherFiles = data.files;
+            this.queueStorageWrite('publishedTeacherFiles');
+          } else if (typeof data?.fileId === 'string' && typeof data?.content === 'string') {
+            const idx = this.publishedTeacherFiles.findIndex((f) => f?.id === data.fileId);
+            if (idx >= 0) {
+              this.publishedTeacherFiles[idx] = {
+                ...this.publishedTeacherFiles[idx],
+                ...(data.fileName ? { name: data.fileName } : {}),
+                ...(data.language ? { language: data.language } : {}),
+                content: data.content,
+              };
+            } else {
+              this.publishedTeacherFiles.push({
+                id: data.fileId,
+                name: data.fileName || data.fileId,
+                language: data.language || 'typescript',
+                content: data.content,
+              });
+            }
+            this.queueStorageWrite('publishedTeacherFiles');
+          }
+          if (typeof data?.activeFileId === 'string') {
+            this.publishedActiveFileId = data.activeFileId;
+            this.queueStorageWrite('publishedActiveFileId');
+          }
+          if (data?.code !== undefined || data?.content !== undefined) {
+            this.latestTeacherCode = data?.code !== undefined ? data.code : data.content;
+            this.queueStorageWrite('latestTeacherCode');
+          }
+          const codeData = data && typeof data === 'object'
+            ? { ...data, senderId: meta.participantId, actorId: meta.participantId, senderRole: meta.role }
+            : { senderId: meta.participantId, actorId: meta.participantId, senderRole: meta.role };
+          const codeMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'evt-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2)),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'TEACHER_CODE_UPDATE',
+              data: codeData,
+              senderId: meta.participantId,
+            },
+          });
+          this.broadcastRaw(codeMsg, senderWs);
+          return;
+        } else if (eventName === 'GET_BROADCAST_STATE') {
+          const isVisible = this.broadcastState === 'broadcasting' || this.broadcastState === 'paused';
+          try {
+            senderWs.send(
+              JSON.stringify({
+                version: '1.0',
+                messageId: 'evt-' + Date.now(),
+                type: 'CLASSROOM_EVENT',
+                sessionId: targetSessionId,
+                timestamp: Date.now(),
+                payload: {
+                  eventName: 'BROADCAST_STATE_CHANGED',
+                  data: {
+                    state: this.broadcastState,
+                    files: isVisible ? this.publishedTeacherFiles : [],
+                    activeFileId: isVisible ? this.publishedActiveFileId : '',
+                  },
+                },
+              })
+            );
+          } catch {}
+          return;
+        } else if (eventName === 'OBSERVE_STUDENT_SUBSCRIBE') {
+          const studentId = data?.studentId;
+          if (!studentId || typeof studentId !== 'string') return;
+          this.observedSubscriptions.set(meta.participantId, studentId);
+          const existing = this.studentWorkspaces.get(studentId);
+          if (existing) {
+            try {
+              senderWs.send(
+                JSON.stringify({
+                  version: '1.0',
+                  messageId: 'evt-' + Date.now(),
+                  type: 'CLASSROOM_EVENT',
+                  sessionId: targetSessionId,
+                  timestamp: Date.now(),
+                  payload: {
+                    eventName: 'STUDENT_WORKSPACE_STREAM',
+                    data: {
+                      studentId,
+                      files: existing.files,
+                      activeFileId: existing.activeFileId,
+                      timestamp: existing.timestamp,
+                    },
+                  },
+                })
+              );
+            } catch {}
+          }
+          // Request fresh workspace snapshot from student in case they have unsaved local edits or haven't typed yet
+          const pullMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'pull-' + Date.now(),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'REQUEST_STUDENT_WORKSPACE',
+              data: {
+                studentId,
+                teacherId: meta.participantId,
+              },
+              senderId: meta.participantId,
+            },
+          });
+          this.sendToUser(studentId, pullMsg);
+          this.emitObserveStatusToStudent(studentId, targetSessionId);
+          return;
+        } else if (eventName === 'OBSERVE_STUDENT_UNSUBSCRIBE') {
+          const prevStudent = this.observedSubscriptions.get(meta.participantId);
+          this.observedSubscriptions.delete(meta.participantId);
+          if (prevStudent) {
+            this.emitObserveStatusToStudent(prevStudent, targetSessionId);
+          }
+          return;
+        } else if (eventName === 'STUDENT_WORKSPACE_UPDATE') {
+          const studentId = meta.participantId;
+          const prevWorkspace = this.studentWorkspaces.get(studentId);
+          let nextFiles: any[];
+          if (Array.isArray(data?.files)) {
+            nextFiles = data.files;
+          } else if (typeof data?.fileId === 'string' && typeof data?.content === 'string') {
+            const baseFiles = prevWorkspace?.files ? [...prevWorkspace.files] : [];
+            const idx = baseFiles.findIndex((f) => f?.id === data.fileId);
+            if (idx >= 0) {
+              baseFiles[idx] = {
+                ...baseFiles[idx],
+                ...(data.fileName ? { name: data.fileName } : {}),
+                ...(data.language ? { language: data.language } : {}),
+                content: data.content,
+              };
+            } else {
+              baseFiles.push({
+                id: data.fileId,
+                name: data.fileName || data.fileId,
+                language: data.language || 'typescript',
+                content: data.content,
+              });
+            }
+            nextFiles = baseFiles;
+          } else {
+            nextFiles = prevWorkspace?.files || [];
+          }
+          const activeFileId = typeof data?.activeFileId === 'string' ? data.activeFileId : (prevWorkspace?.activeFileId || '');
+          const ts = Date.now();
+          this.studentWorkspaces.set(studentId, { files: nextFiles, activeFileId, timestamp: ts });
+
+          const streamMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'evt-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2)),
+            type: 'CLASSROOM_EVENT',
+            sessionId: targetSessionId,
+            timestamp: ts,
+            payload: {
+              eventName: 'STUDENT_WORKSPACE_STREAM',
+              data: {
+                studentId,
+                files: nextFiles,
+                ...(typeof data?.fileId === 'string' ? { fileId: data.fileId, fileName: data.fileName, language: data.language, content: data.content } : {}),
+                activeFileId,
+                timestamp: ts,
+              },
+              senderId: studentId,
+            },
+          });
+
+          for (const ws of this.getActiveSockets()) {
+            if (ws.readyState !== 1) continue;
+            const m = this.getSessionMeta(ws);
+            if (!m) continue;
+            const isInstructor = m.role === 'teacher' || m.role === 'admin';
+            if (isInstructor && this.observedSubscriptions.get(m.participantId) === studentId) {
+              try {
+                ws.send(streamMsg);
+              } catch {}
+            }
+          }
+          return;
         } else if (eventName === 'TEACHER_SHARE_OUTPUT') {
           if (data?.output !== undefined) {
             this.publishedOutput = data.output;
             this.latestTeacherOutput = data.output;
-            if (this.state?.storage) this.state.storage.put('latestTeacherOutput', this.latestTeacherOutput).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
+            this.queueStorageWrite('latestTeacherOutput');
           }
         }
 

@@ -86,6 +86,7 @@ export type RealtimeMessageType =
   | 'doc_sync_step1'
   | 'doc_sync_step2'
   | 'doc_update'
+  | 'crdt_sync'
   | 'awareness_update'
   | 'cursor_update'
   | 'code_update'
@@ -230,6 +231,8 @@ export interface ParticipantAVPresence {
   isMuted: boolean;
   isVideoOff: boolean;
   isScreenSharing: boolean;
+  screenStreamId?: string;
+  screenTrackId?: string;
   isHandRaised: boolean;
   currentModule: string;
   connectionStatus: 'connected' | 'reconnecting' | 'disconnected';
@@ -281,6 +284,7 @@ export interface SessionHydrationSnapshotPayload {
     slideId?: string;
     laserActive: boolean;
     laserPos?: { x: number; y: number };
+    deck?: any;
   };
 
   presence: {

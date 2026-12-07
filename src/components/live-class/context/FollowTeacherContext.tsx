@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import { ClassroomModule, UserRole } from '@/types/classroom';
 import { TeacherActivityContext, FollowMode } from '@/types/realtime';
 import { useClassroom } from './ClassroomContext';
@@ -38,6 +38,8 @@ export const FollowTeacherProvider: React.FC<{
     return 'following';
   });
   const [teacherActivity, setTeacherActivity] = useState<TeacherActivityContext>(defaultTeacherActivity);
+  const teacherActivityRef = useRef<TeacherActivityContext>(teacherActivity);
+  teacherActivityRef.current = teacherActivity;
   const [hasUnfollowedChanges, setHasUnfollowedChanges] = useState(false);
 
   // Listen to real-time teacher surface broadcasts over WebSocket & BroadcastChannel
@@ -95,22 +97,22 @@ export const FollowTeacherProvider: React.FC<{
   // When teacher navigates or changes activity, broadcast new context across WebSocket + BroadcastChannel
   const broadcastTeacherActivity = useCallback(
     (activity: Partial<TeacherActivityContext>) => {
-      setTeacherActivity((prev) => {
-        const updated: TeacherActivityContext = {
-          ...prev,
-          ...activity,
-          timestamp: Date.now(),
-        };
-        try {
-          signalingClient?.emitClassroomEvent('TEACHER_SURFACE_BROADCAST', updated, true);
-        } catch {}
-        try {
-          const ch = new BroadcastChannel('cortex_classroom_control');
-          ch.postMessage({ type: 'TEACHER_SURFACE_BROADCAST', payload: updated });
-          ch.close();
-        } catch {}
-        return updated;
-      });
+      const prev = teacherActivityRef.current;
+      const updated: TeacherActivityContext = {
+        ...prev,
+        ...activity,
+        timestamp: Date.now(),
+      };
+      teacherActivityRef.current = updated;
+      setTeacherActivity(updated);
+      try {
+        signalingClient?.emitClassroomEvent('TEACHER_SURFACE_BROADCAST', updated, true);
+      } catch {}
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'TEACHER_SURFACE_BROADCAST', payload: updated });
+        ch.close();
+      } catch {}
     },
     [signalingClient]
   );

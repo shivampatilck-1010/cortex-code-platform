@@ -84,11 +84,18 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
     if (!videoEl) return;
 
     if (stream && hasVideoTrack) {
+      let didAttach = false;
       if (videoEl.srcObject !== stream) {
         videoEl.srcObject = stream;
+        didAttach = true;
       }
-      videoEl.play().catch(() => {});
-    } else {
+      if ('disableRemotePlayback' in videoEl) {
+        videoEl.disableRemotePlayback = true;
+      }
+      if (didAttach || videoEl.paused) {
+        videoEl.play().catch(() => {});
+      }
+    } else if (videoEl.srcObject !== null) {
       videoEl.srcObject = null;
     }
   }, [stream, hasVideoTrack]);

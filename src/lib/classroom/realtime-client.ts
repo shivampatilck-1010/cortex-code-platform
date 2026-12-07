@@ -149,80 +149,106 @@ export class ClassroomRealtimeClient {
     const isReconnecting = this.reconnectAttempt > 0;
     this.setState(isReconnecting ? 'RECONNECTING' : 'CONNECTING');
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = process.env.NODE_ENV !== 'production'
-      ? `${window.location.hostname}:3002`
-      : window.location.host;
-    // Production identity is derived server-side from the signed session cookie.
-    // The development-only identity hint keeps the local, no-login prototype
-    // usable without weakening the production trust boundary.
-    const developmentHint = process.env.NODE_ENV !== 'production'
-      ? `?userId=${encodeURIComponent(this.userId)}`
-      : '';
-    const wsUrl = `${protocol}//${host}/api/v1/classrooms/${this.classroomId}/ws${developmentHint}`;
+    const openSocket = async () => {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      let host = process.env.NODE_ENV !== 'production'
+        ? `${window.location.hostname}:3002`
+        : window.location.host;
 
-    try {
-      this.ws = new WebSocket(wsUrl);
-      const socket = this.ws;
+      // Ensure local dev WS server is started before connecting to port 3002
+      if (
+        process.env.NODE_ENV !== 'production' &&
+        process.env.NODE_ENV !== 'test' &&
+        typeof fetch === 'function'
+      ) {
+        try {
+          const probe = await fetch(`/api/v1/classrooms/${this.classroomId}/ws`, { cache: 'no-store' });
+          if (probe.ok) {
+            const info = await probe.json().catch(() => null);
+            if (info?.port) {
+              host = `${window.location.hostname}:${info.port}`;
+            }
+          }
+        } catch {}
+      }
 
-      const connTimeout = setTimeout(() => {
-        if (generation === this.connectionGeneration && this.state === 'CONNECTING' && socket.readyState !== WebSocket.OPEN) {
+      if (generation !== this.connectionGeneration || this.isExplicitlyClosed) {
+        return;
+      }
+
+      // Production identity is derived server-side from the signed session cookie.
+      // The development-only identity hint keeps the local, no-login prototype
+      // usable without weakening the production trust boundary.
+      const developmentHint = process.env.NODE_ENV !== 'production'
+        ? `?userId=${encodeURIComponent(this.userId)}`
+        : '';
+      const wsUrl = `${protocol}//${host}/api/v1/classrooms/${this.classroomId}/ws${developmentHint}`;
+
+      try {
+        this.ws = new WebSocket(wsUrl);
+        const socket = this.ws;
+
+        const connTimeout = setTimeout(() => {
+          if (generation === this.connectionGeneration && this.state === 'CONNECTING' && socket.readyState !== WebSocket.OPEN) {
+            this.ws = null;
+            try { socket.close(); } catch {}
+            this.handleDisconnect();
+          }
+        }, 8000);
+
+        this.ws.onopen = () => {
+          if (generation !== this.connectionGeneration || socket !== this.ws) {
+            socket.close();
+            return;
+          }
+          clearTimeout(connTimeout);
+          this.reconnectAttempt = 0;
+          this.setState('CONNECTED');
+
+          // Send auth handshake
+          this.sendRaw({
+            type: 'auth',
+            classroomId: this.classroomId,
+            clientId: this.userId,
+            senderName: this.userName,
+            sequence: this.lastReceivedSequence,
+            payload: {
+              role: this.role,
+              lastReceivedSequence: this.lastReceivedSequence,
+            },
+            timestamp: Date.now(),
+          });
+
+          // If we had a prior sequence, request resync to catch up on any missed events
+          if (this.lastReceivedSequence > 0) {
+            this.requestResync(this.lastReceivedSequence);
+          }
+
+          this.startHeartbeat();
+        };
+
+        this.ws.onmessage = (msgEvent) => {
+          if (generation !== this.connectionGeneration || socket !== this.ws) return;
+          this.handleMessage(msgEvent.data);
+        };
+
+        this.ws.onerror = () => {
+          clearTimeout(connTimeout);
+          // Error will trigger onclose
+        };
+
+        this.ws.onclose = () => {
+          clearTimeout(connTimeout);
+          if (generation !== this.connectionGeneration || socket !== this.ws) return;
           this.ws = null;
-          try { socket.close(); } catch {}
           this.handleDisconnect();
-        }
-      }, 8000);
-
-      this.ws.onopen = () => {
-        if (generation !== this.connectionGeneration || socket !== this.ws) {
-          socket.close();
-          return;
-        }
-        clearTimeout(connTimeout);
-        this.reconnectAttempt = 0;
-        this.setState('CONNECTED');
-
-        // Send auth handshake
-        this.sendRaw({
-          type: 'auth',
-          classroomId: this.classroomId,
-          clientId: this.userId,
-          senderName: this.userName,
-          sequence: this.lastReceivedSequence,
-          payload: {
-            role: this.role,
-            lastReceivedSequence: this.lastReceivedSequence,
-          },
-          timestamp: Date.now(),
-        });
-
-        // If we had a prior sequence, request resync to catch up on any missed events
-        if (this.lastReceivedSequence > 0) {
-          this.requestResync(this.lastReceivedSequence);
-        }
-
-        this.startHeartbeat();
-      };
-
-      this.ws.onmessage = (msgEvent) => {
-        if (generation !== this.connectionGeneration || socket !== this.ws) return;
-        this.handleMessage(msgEvent.data);
-      };
-
-      this.ws.onerror = (err) => {
-        clearTimeout(connTimeout);
-        // Error will trigger onclose
-      };
-
-      this.ws.onclose = () => {
-        clearTimeout(connTimeout);
-        if (generation !== this.connectionGeneration || socket !== this.ws) return;
-        this.ws = null;
+        };
+      } catch {
         this.handleDisconnect();
-      };
-    } catch {
-      this.handleDisconnect();
-    }
+      }
+    };
+
+    void openSocket();
   }
 
   private handleDisconnect() {

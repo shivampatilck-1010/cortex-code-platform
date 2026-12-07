@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { getRuntimeVar } from '@/lib/env';
 
 export interface RTCIceServerConfig {
   urls: string | string[];
@@ -35,12 +36,12 @@ const PUBLIC_STUN_SERVERS: RTCIceServerConfig[] = [
  * - Fallback: STUN-only development mode (Google public STUN)
  */
 export function getAuthoritativeIceServers(userId: string = 'cortex-participant'): IceServerResult {
-  const turnUrlsEnv = process.env.CORTEX_TURN_URLS || process.env.LIVE_CLASS_TURN_URL;
-  const turnSecretEnv = process.env.CORTEX_TURN_SECRET || process.env.LIVE_CLASS_TURN_SECRET;
-  const staticUsername = process.env.LIVE_CLASS_TURN_USERNAME || process.env.CORTEX_TURN_USERNAME;
-  const staticCredential = process.env.LIVE_CLASS_TURN_CREDENTIAL || process.env.CORTEX_TURN_CREDENTIAL;
-  const customIceServersJson = process.env.CORTEX_ICE_SERVERS_JSON;
-  const ttlSeconds = Number(process.env.CORTEX_TURN_TTL_SECONDS) || 7200; // 2h default
+  const turnUrlsEnv = getRuntimeVar('CORTEX_TURN_URLS') || getRuntimeVar('LIVE_CLASS_TURN_URL');
+  const turnSecretEnv = getRuntimeVar('CORTEX_TURN_SECRET') || getRuntimeVar('LIVE_CLASS_TURN_SECRET');
+  const staticUsername = getRuntimeVar('LIVE_CLASS_TURN_USERNAME') || getRuntimeVar('CORTEX_TURN_USERNAME');
+  const staticCredential = getRuntimeVar('LIVE_CLASS_TURN_CREDENTIAL') || getRuntimeVar('CORTEX_TURN_CREDENTIAL');
+  const customIceServersJson = getRuntimeVar('CORTEX_ICE_SERVERS_JSON');
+  const ttlSeconds = Number(getRuntimeVar('CORTEX_TURN_TTL_SECONDS')) || 7200; // 2h default
   const expiresAt = Date.now() + ttlSeconds * 1000;
 
   // 1. Managed custom ICE servers JSON (e.g. from Cloudflare Calls, Twilio, Metered)

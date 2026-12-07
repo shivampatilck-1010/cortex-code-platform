@@ -57,7 +57,7 @@ export default function SubmissionsDashboard() {
       <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
-            <button onClick={() => router.push(`/classroom`)} className="p-2 bg-[#13141a] rounded hover:bg-[#1f212a] transition">
+            <button onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')} className="p-2 bg-[#13141a] rounded hover:bg-[#1f212a] transition">
               <ArrowLeft className="w-5 h-5 text-[#737373]" />
             </button>
             <div>

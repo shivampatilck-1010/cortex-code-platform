@@ -12,6 +12,11 @@ import {
   CodeStudioSyncMessage,
 } from '@/types/codestudio';
 import {
+  createLeadingTrailingThrottle,
+  applyTeacherCodeUpdateFiles,
+  type LeadingTrailingController,
+} from '@/lib/classroom/sync-throttle';
+import {
   LANGUAGE_CONFIGS,
   executeCode,
   cancelActiveExecution,
@@ -186,6 +191,38 @@ export const CodeStudioModule: React.FC = () => {
   const debounceBroadcastTimerRef = useRef<any>(null);
   const debounceStudentUpdateTimerRef = useRef<any>(null);
 
+  const broadcastStateRef = useRef(broadcastState);
+  broadcastStateRef.current = broadcastState;
+  const observedStudentIdRef = useRef(observedStudentId);
+  observedStudentIdRef.current = observedStudentId;
+  const teachingFilesRef = useRef(teachingFiles);
+  teachingFilesRef.current = teachingFiles;
+  const teachingActiveFileIdRef = useRef(teachingActiveFileId);
+  teachingActiveFileIdRef.current = teachingActiveFileId;
+  const studentFilesRef = useRef(studentFiles);
+  studentFilesRef.current = studentFiles;
+  const studentActiveFileIdRef = useRef(studentActiveFileId);
+  studentActiveFileIdRef.current = studentActiveFileId;
+  const signalingClientRef = useRef(signalingClient);
+  signalingClientRef.current = signalingClient;
+  const currentUserIdRef = useRef(currentUserId);
+  currentUserIdRef.current = currentUserId;
+  const isBeingObservedRef = useRef<boolean>(false);
+  const lastTeacherActivityEmitRef = useRef<number>(0);
+  const lastTeacherActivityFileRef = useRef<string>('');
+  const teacherSyncThrottleRef = useRef<LeadingTrailingController<{
+    files: CodeFile[];
+    activeFileId: string;
+    changedFile?: CodeFile;
+    includeAllFiles?: boolean;
+  }> | null>(null);
+  const studentSyncThrottleRef = useRef<LeadingTrailingController<{
+    files: CodeFile[];
+    activeFileId: string;
+    changedFile?: CodeFile;
+    includeAllFiles?: boolean;
+  }> | null>(null);
+
   // Active files resolution
   const activeTeachingFile = teachingFiles.find((f) => f.id === teachingActiveFileId) || teachingFiles[0];
   const activeStudentFile = studentFiles.find((f) => f.id === studentActiveFileId) || studentFiles[0];
@@ -222,6 +259,104 @@ export const CodeStudioModule: React.FC = () => {
     }
   };
 
+  // --- Throttled Real-Time Sync Helpers (50ms leading+trailing; delta single-file payloads on keystrokes) ---
+  const dispatchTeacherBroadcastNow = useCallback(
+    (files: CodeFile[], activeFileId: string, changedFile?: CodeFile, includeAllFiles: boolean = true) => {
+      if (broadcastStateRef.current !== 'broadcasting') return;
+      const targetFile = changedFile || files.find((f) => f.id === activeFileId) || files[0];
+      if (!targetFile) return;
+
+      const payloadData = {
+        fileId: targetFile.id,
+        fileName: targetFile.name,
+        language: targetFile.language,
+        content: targetFile.content,
+        activeFileId,
+        ...(includeAllFiles ? { files } : {}),
+      };
+
+      if (signalingClientRef.current) {
+        signalingClientRef.current.emitClassroomEvent('TEACHER_CODE_BROADCAST', payloadData);
+      }
+      if (syncChannelRef.current) {
+        syncChannelRef.current.postMessage({
+          type: 'TEACHER_CODE_UPDATE',
+          fileId: targetFile.id,
+          fileName: targetFile.name,
+          language: targetFile.language,
+          content: targetFile.content,
+          ...(includeAllFiles ? { files } : {}),
+          activeFileId,
+          timestamp: Date.now(),
+        } as any);
+      }
+    },
+    []
+  );
+
+  const dispatchStudentWorkspaceNow = useCallback(
+    (files: CodeFile[], activeFileId: string, changedFile?: CodeFile, includeAllFiles: boolean = true) => {
+      const targetFile = changedFile || files.find((f) => f.id === activeFileId) || files[0];
+      const payloadData = includeAllFiles || !targetFile
+        ? { files, activeFileId }
+        : {
+            fileId: targetFile.id,
+            fileName: targetFile.name,
+            language: targetFile.language,
+            content: targetFile.content,
+            activeFileId,
+          };
+
+      if (signalingClientRef.current) {
+        signalingClientRef.current.emitClassroomEvent('STUDENT_WORKSPACE_UPDATE', payloadData);
+      }
+      if (syncChannelRef.current) {
+        syncChannelRef.current.postMessage({
+          type: 'STUDENT_WORKSPACE_STREAM',
+          studentId: currentUserIdRef.current,
+          files,
+          activeFileId,
+          timestamp: Date.now(),
+        } as CodeStudioSyncMessage);
+      }
+    },
+    []
+  );
+
+  if (!teacherSyncThrottleRef.current) {
+    teacherSyncThrottleRef.current = createLeadingTrailingThrottle(
+      (payload) =>
+        dispatchTeacherBroadcastNow(
+          payload.files,
+          payload.activeFileId,
+          payload.changedFile,
+          payload.includeAllFiles ?? false
+        ),
+      50
+    );
+  }
+  if (!studentSyncThrottleRef.current) {
+    studentSyncThrottleRef.current = createLeadingTrailingThrottle(
+      (payload) =>
+        dispatchStudentWorkspaceNow(
+          payload.files,
+          payload.activeFileId,
+          payload.changedFile,
+          payload.includeAllFiles ?? false
+        ),
+      50
+    );
+  }
+
+  useEffect(() => {
+    return () => {
+      teacherSyncThrottleRef.current?.cancel();
+      studentSyncThrottleRef.current?.cancel();
+      if (debounceBroadcastTimerRef.current) clearTimeout(debounceBroadcastTimerRef.current);
+      if (debounceStudentUpdateTimerRef.current) clearTimeout(debounceStudentUpdateTimerRef.current);
+    };
+  }, []);
+
   // --- Realtime WebSocket & Cross-Tab Event Handling ---
   useEffect(() => {
     // 1. Cross-Tab Channel
@@ -231,7 +366,7 @@ export const CodeStudioModule: React.FC = () => {
       syncChannelRef.current = channel;
 
       channel.onmessage = (event: MessageEvent<CodeStudioSyncMessage>) => {
-        const msg = event.data;
+        const msg = event.data as any;
         if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
 
         if (msg.type === 'BROADCAST_STATE_CHANGED') {
@@ -245,17 +380,22 @@ export const CodeStudioModule: React.FC = () => {
             setBroadcastTeachingFiles([]);
           }
         } else if (msg.type === 'TEACHER_CODE_UPDATE' && isStudent) {
-          if (broadcastState === 'broadcasting') {
+          if (broadcastStateRef.current === 'broadcasting') {
             setBroadcastTeachingFiles((prev) =>
-              prev.map((f) =>
-                f.id === msg.fileId
-                  ? { ...f, content: msg.content, language: msg.language || f.language }
-                  : f
-              )
+              applyTeacherCodeUpdateFiles(prev, {
+                files: msg.files,
+                fileId: msg.fileId,
+                fileName: msg.fileName,
+                language: msg.language,
+                content: msg.content,
+              })
             );
+            if (msg.activeFileId || msg.fileId) {
+              setBroadcastActiveFileId(msg.activeFileId || msg.fileId);
+            }
           }
         } else if (msg.type === 'STUDENT_WORKSPACE_STREAM' && isTeacher) {
-          if (observedStudentId === msg.studentId && msg.files) {
+          if (observedStudentIdRef.current === msg.studentId && msg.files) {
             setObservedStudentFiles(msg.files);
             if (msg.activeFileId) setObservedActiveFileId(msg.activeFileId);
             setObservedSyncStatus('synced');
@@ -266,9 +406,68 @@ export const CodeStudioModule: React.FC = () => {
 
     // 2. Production WebSocket Signaling Client Integration
     let unbindWs: (() => void) | null = null;
+    let unbindState: (() => void) | null = null;
+
+    const syncOnConnected = () => {
+      if (!signalingClient) return;
+      if (isTeacher && broadcastStateRef.current === 'broadcasting') {
+        signalingClient.emitClassroomEvent(
+          'TEACHER_START_BROADCAST',
+          {
+            files: teachingFilesRef.current,
+            activeFileId: teachingActiveFileIdRef.current,
+          },
+          true
+        );
+      } else {
+        signalingClient.emitClassroomEvent('GET_BROADCAST_STATE', {});
+      }
+
+      if (isTeacher && observedStudentIdRef.current) {
+        signalingClient.emitClassroomEvent(
+          'OBSERVE_STUDENT_SUBSCRIBE',
+          { studentId: observedStudentIdRef.current },
+          true
+        );
+      }
+
+      if (isStudent && isBeingObservedRef.current) {
+        signalingClient.emitClassroomEvent('STUDENT_WORKSPACE_UPDATE', {
+          files: studentFilesRef.current,
+          activeFileId: studentActiveFileIdRef.current,
+        });
+      }
+    };
+
     if (signalingClient) {
+      unbindState = signalingClient.onStateChange((state) => {
+        if (state === 'connected') {
+          syncOnConnected();
+        }
+      });
+
       unbindWs = signalingClient.onMessage((envelope) => {
-        if (!envelope || envelope.type !== 'CLASSROOM_EVENT') return;
+        if (!envelope) return;
+
+        if (envelope.type === 'SESSION_HYDRATION_SNAPSHOT') {
+          const codeSnap = (envelope.payload as any)?.code;
+          if (codeSnap?.broadcastState) {
+            setBroadcastState(codeSnap.broadcastState);
+            if (codeSnap.broadcastState === 'broadcasting' || codeSnap.broadcastState === 'paused') {
+              if (Array.isArray(codeSnap.files)) {
+                setBroadcastTeachingFiles(codeSnap.files);
+              }
+              if (codeSnap.activeFileId) {
+                setBroadcastActiveFileId(codeSnap.activeFileId);
+              }
+            } else if (codeSnap.broadcastState === 'stopped') {
+              setBroadcastTeachingFiles([]);
+            }
+          }
+          return;
+        }
+
+        if (envelope.type !== 'CLASSROOM_EVENT') return;
         const payload = envelope.payload;
         if (!payload || !payload.eventName) return;
 
@@ -288,23 +487,51 @@ export const CodeStudioModule: React.FC = () => {
             }
           }
         } else if (eventName === 'TEACHER_CODE_UPDATE' && isStudent) {
-          if (data?.fileId && data?.content !== undefined) {
-            setBroadcastTeachingFiles((prev) =>
-              prev.map((f) =>
-                f.id === data.fileId
-                  ? { ...f, content: data.content, language: data.language || f.language }
-                  : f
-              )
-            );
+          if (broadcastStateRef.current === 'stopped') {
+            setBroadcastState('broadcasting');
+          }
+          setBroadcastTeachingFiles((prev) =>
+            applyTeacherCodeUpdateFiles(prev, {
+              files: Array.isArray(data?.files) ? data.files : undefined,
+              fileId: data?.fileId,
+              fileName: data?.fileName,
+              language: data?.language,
+              content: data?.content,
+            })
+          );
+          if (data?.activeFileId || data?.fileId) {
+            setBroadcastActiveFileId(data.activeFileId || data.fileId);
           }
         } else if (eventName === 'STUDENT_WORKSPACE_STREAM' && isTeacher) {
-          if (data?.studentId === observedStudentId && Array.isArray(data.files)) {
-            setObservedStudentFiles(data.files);
-            if (data.activeFileId) setObservedActiveFileId(data.activeFileId);
+          if (data?.studentId === observedStudentIdRef.current) {
+            setObservedStudentFiles((prev) =>
+              applyTeacherCodeUpdateFiles(prev, {
+                files: Array.isArray(data.files) ? data.files : undefined,
+                fileId: data?.fileId,
+                fileName: data?.fileName,
+                language: data?.language,
+                content: data?.content,
+              })
+            );
+            if (data.activeFileId || data?.fileId) {
+              setObservedActiveFileId(data.activeFileId || data.fileId);
+            }
             setObservedSyncStatus('synced');
           }
+        } else if (eventName === 'REQUEST_STUDENT_WORKSPACE' && isStudent) {
+          if (!data?.studentId || data.studentId === currentUserIdRef.current) {
+            isBeingObservedRef.current = true;
+            dispatchStudentWorkspaceNow(studentFilesRef.current, studentActiveFileIdRef.current, undefined, true);
+          }
+        } else if (eventName === 'OBSERVE_STATUS_CHANGED' && isStudent) {
+          if (!data?.studentId || data.studentId === currentUserIdRef.current) {
+            isBeingObservedRef.current = Boolean(data?.isObserved);
+            if (!isBeingObservedRef.current) {
+              studentSyncThrottleRef.current?.cancel();
+            }
+          }
         } else if (eventName === 'OBSERVED_STUDENT_STATUS' && isTeacher) {
-          if (data?.studentId === observedStudentId && data.isOnline === false) {
+          if (data?.studentId === observedStudentIdRef.current && data.isOnline === false) {
             setObservedSyncStatus('offline');
           }
         } else if (eventName === 'TEACHER_OUTPUT_STREAM' && isStudent) {
@@ -315,15 +542,19 @@ export const CodeStudioModule: React.FC = () => {
         }
       });
 
-      // Request initial broadcast state
-      signalingClient.emitClassroomEvent('GET_BROADCAST_STATE', {});
+      if (signalingClient.getState?.() === 'connected') {
+        syncOnConnected();
+      } else {
+        signalingClient.emitClassroomEvent('GET_BROADCAST_STATE', {});
+      }
     }
 
     return () => {
       if (channel) channel.close();
       if (unbindWs) unbindWs();
+      if (unbindState) unbindState();
     };
-  }, [signalingClient, isTeacher, isStudent, broadcastState, observedStudentId]);
+  }, [signalingClient, isTeacher, isStudent, currentUserId, dispatchStudentWorkspaceNow]);
 
   // Keyboard shortcut: Ctrl+` to toggle Execution Console
   useEffect(() => {
@@ -441,43 +672,34 @@ export const CodeStudioModule: React.FC = () => {
   const handleTeachingCodeChange = (value: string | undefined) => {
     if (value === undefined || !isTeacher) return;
     teachingReportedValueRef.current = value;
-    const updated = teachingFiles.map((f) =>
-      f.id === teachingActiveFileId ? { ...f, content: value } : f
+    const activeId = teachingActiveFileIdRef.current;
+    const updated = teachingFilesRef.current.map((f) =>
+      f.id === activeId ? { ...f, content: value } : f
     );
+    teachingFilesRef.current = updated;
     setTeachingFiles(updated);
 
-    broadcastTeacherActivity({
-      module: 'code',
-      subLocation: activeTeachingFile.name,
-    });
+    const changedFile = updated.find((f) => f.id === activeId) || activeTeachingFile;
+    const now = Date.now();
+    if (
+      changedFile.name !== lastTeacherActivityFileRef.current ||
+      now - lastTeacherActivityEmitRef.current > 2000
+    ) {
+      lastTeacherActivityFileRef.current = changedFile.name;
+      lastTeacherActivityEmitRef.current = now;
+      broadcastTeacherActivity({
+        module: 'code',
+        subLocation: changedFile.name,
+      });
+    }
 
-    // If currently broadcasting, stream updates to students
-    if (broadcastState === 'broadcasting') {
-      if (debounceBroadcastTimerRef.current) {
-        clearTimeout(debounceBroadcastTimerRef.current);
-      }
-      debounceBroadcastTimerRef.current = setTimeout(() => {
-        if (signalingClient) {
-          signalingClient.emitClassroomEvent('TEACHER_CODE_BROADCAST', {
-            fileId: activeTeachingFile.id,
-            fileName: activeTeachingFile.name,
-            language: activeTeachingFile.language,
-            content: value,
-            files: updated,
-            activeFileId: activeTeachingFile.id,
-          });
-        }
-        if (syncChannelRef.current) {
-          syncChannelRef.current.postMessage({
-            type: 'TEACHER_CODE_UPDATE',
-            fileId: activeTeachingFile.id,
-            fileName: activeTeachingFile.name,
-            language: activeTeachingFile.language,
-            content: value,
-            timestamp: Date.now(),
-          } as CodeStudioSyncMessage);
-        }
-      }, 150);
+    if (broadcastStateRef.current === 'broadcasting') {
+      teacherSyncThrottleRef.current?.schedule({
+        files: updated,
+        activeFileId: activeId,
+        changedFile,
+        includeAllFiles: false,
+      });
     }
   };
 
@@ -485,32 +707,40 @@ export const CodeStudioModule: React.FC = () => {
   const handleStudentCodeChange = (value: string | undefined) => {
     if (value === undefined || !isStudent) return;
     studentReportedValueRef.current = value;
-    const updated = studentFiles.map((f) =>
-      f.id === studentActiveFileId ? { ...f, content: value } : f
+    const activeId = studentActiveFileIdRef.current;
+    const updated = studentFilesRef.current.map((f) =>
+      f.id === activeId ? { ...f, content: value } : f
     );
+    studentFilesRef.current = updated;
     setStudentFiles(updated);
 
-    // Debounced stream of student workspace to observing teachers
-    if (debounceStudentUpdateTimerRef.current) {
-      clearTimeout(debounceStudentUpdateTimerRef.current);
+    if (isBeingObservedRef.current) {
+      const changedFile = updated.find((f) => f.id === activeId);
+      studentSyncThrottleRef.current?.schedule({
+        files: updated,
+        activeFileId: activeId,
+        changedFile,
+        includeAllFiles: false,
+      });
     }
-    debounceStudentUpdateTimerRef.current = setTimeout(() => {
-      if (signalingClient) {
-        signalingClient.emitClassroomEvent('STUDENT_WORKSPACE_UPDATE', {
-          files: updated,
-          activeFileId: studentActiveFileId,
-        });
-      }
-      if (syncChannelRef.current) {
-        syncChannelRef.current.postMessage({
-          type: 'STUDENT_WORKSPACE_STREAM',
-          studentId: currentUserId,
-          files: updated,
-          activeFileId: studentActiveFileId,
-          timestamp: Date.now(),
-        } as CodeStudioSyncMessage);
-      }
-    }, 250);
+  };
+
+  const handleSelectTeachingFile = (fileId: string) => {
+    setTeachingActiveFileId(fileId);
+    teachingActiveFileIdRef.current = fileId;
+    if (broadcastStateRef.current === 'broadcasting') {
+      teacherSyncThrottleRef.current?.cancel();
+      dispatchTeacherBroadcastNow(teachingFilesRef.current, fileId, undefined, true);
+    }
+  };
+
+  const handleSelectStudentFile = (fileId: string) => {
+    setStudentActiveFileId(fileId);
+    studentActiveFileIdRef.current = fileId;
+    if (isBeingObservedRef.current) {
+      studentSyncThrottleRef.current?.cancel();
+      dispatchStudentWorkspaceNow(studentFilesRef.current, fileId, undefined, true);
+    }
   };
 
   // --- Teacher Broadcasting Lifecycle Operations ---
@@ -654,8 +884,15 @@ export const CodeStudioModule: React.FC = () => {
 
     const existingFile = targetFiles.find((f) => f.language === lang);
     if (existingFile) {
-      if (isTeacher) setTeachingActiveFileId(existingFile.id);
-      else setStudentActiveFileId(existingFile.id);
+      if (isTeacher) {
+        setTeachingActiveFileId(existingFile.id);
+        teachingActiveFileIdRef.current = existingFile.id;
+        dispatchTeacherBroadcastNow(teachingFilesRef.current, existingFile.id, existingFile);
+      } else {
+        setStudentActiveFileId(existingFile.id);
+        studentActiveFileIdRef.current = existingFile.id;
+        dispatchStudentWorkspaceNow(studentFilesRef.current, existingFile.id);
+      }
       showToast(`Switched to ${existingFile.name} (${LANGUAGE_CONFIGS[lang].label})`);
     } else {
       const config = LANGUAGE_CONFIGS[lang];
@@ -674,11 +911,19 @@ export const CodeStudioModule: React.FC = () => {
       };
 
       if (isTeacher) {
-        setTeachingFiles((prev) => [...prev, newFile]);
+        const nextFiles = [...teachingFilesRef.current, newFile];
+        teachingFilesRef.current = nextFiles;
+        teachingActiveFileIdRef.current = newFile.id;
+        setTeachingFiles(nextFiles);
         setTeachingActiveFileId(newFile.id);
+        dispatchTeacherBroadcastNow(nextFiles, newFile.id, newFile);
       } else {
-        setStudentFiles((prev) => [...prev, newFile]);
+        const nextFiles = [...studentFilesRef.current, newFile];
+        studentFilesRef.current = nextFiles;
+        studentActiveFileIdRef.current = newFile.id;
+        setStudentFiles(nextFiles);
         setStudentActiveFileId(newFile.id);
+        dispatchStudentWorkspaceNow(nextFiles, newFile.id);
       }
       showToast(`Created ${candidateName} for ${config.label}`);
     }
@@ -724,11 +969,19 @@ export const CodeStudioModule: React.FC = () => {
     };
 
     if (isTeacher) {
-      setTeachingFiles((prev) => [...prev, newFile]);
+      const nextFiles = [...teachingFilesRef.current, newFile];
+      teachingFilesRef.current = nextFiles;
+      teachingActiveFileIdRef.current = newFile.id;
+      setTeachingFiles(nextFiles);
       setTeachingActiveFileId(newFile.id);
+      dispatchTeacherBroadcastNow(nextFiles, newFile.id, newFile);
     } else {
-      setStudentFiles((prev) => [...prev, newFile]);
+      const nextFiles = [...studentFilesRef.current, newFile];
+      studentFilesRef.current = nextFiles;
+      studentActiveFileIdRef.current = newFile.id;
+      setStudentFiles(nextFiles);
       setStudentActiveFileId(newFile.id);
+      dispatchStudentWorkspaceNow(nextFiles, newFile.id);
     }
 
     setIsCreatingFile(false);
@@ -761,13 +1014,19 @@ export const CodeStudioModule: React.FC = () => {
 
     const detectedLang = detectLanguageFromFileName(trimmed);
     if (isTeacher) {
-      setTeachingFiles((prev) =>
-        prev.map((f) => (f.id === renamingFileId ? { ...f, name: trimmed, language: detectedLang } : f))
+      const nextFiles = teachingFilesRef.current.map((f) =>
+        f.id === renamingFileId ? { ...f, name: trimmed, language: detectedLang } : f
       );
+      teachingFilesRef.current = nextFiles;
+      setTeachingFiles(nextFiles);
+      dispatchTeacherBroadcastNow(nextFiles, teachingActiveFileIdRef.current);
     } else {
-      setStudentFiles((prev) =>
-        prev.map((f) => (f.id === renamingFileId ? { ...f, name: trimmed, language: detectedLang } : f))
+      const nextFiles = studentFilesRef.current.map((f) =>
+        f.id === renamingFileId ? { ...f, name: trimmed, language: detectedLang } : f
       );
+      studentFilesRef.current = nextFiles;
+      setStudentFiles(nextFiles);
+      dispatchStudentWorkspaceNow(nextFiles, studentActiveFileIdRef.current);
     }
 
     setRenamingFileId(null);
@@ -787,11 +1046,19 @@ export const CodeStudioModule: React.FC = () => {
 
     const nextFiles = currentFileList.filter((f) => f.id !== fileId);
     if (isTeacher) {
+      const nextActiveId = teachingActiveFileIdRef.current === fileId ? nextFiles[0].id : teachingActiveFileIdRef.current;
+      teachingFilesRef.current = nextFiles;
+      teachingActiveFileIdRef.current = nextActiveId;
       setTeachingFiles(nextFiles);
-      if (teachingActiveFileId === fileId) setTeachingActiveFileId(nextFiles[0].id);
+      if (teachingActiveFileId === fileId) setTeachingActiveFileId(nextActiveId);
+      dispatchTeacherBroadcastNow(nextFiles, nextActiveId);
     } else {
+      const nextActiveId = studentActiveFileIdRef.current === fileId ? nextFiles[0].id : studentActiveFileIdRef.current;
+      studentFilesRef.current = nextFiles;
+      studentActiveFileIdRef.current = nextActiveId;
       setStudentFiles(nextFiles);
-      if (studentActiveFileId === fileId) setStudentActiveFileId(nextFiles[0].id);
+      if (studentActiveFileId === fileId) setStudentActiveFileId(nextActiveId);
+      dispatchStudentWorkspaceNow(nextFiles, nextActiveId);
     }
     showToast('File deleted.');
   };
@@ -1290,7 +1557,7 @@ export const CodeStudioModule: React.FC = () => {
                   {teachingFiles.map((file) => (
                     <button
                       key={file.id}
-                      onClick={() => setTeachingActiveFileId(file.id)}
+                      onClick={() => handleSelectTeachingFile(file.id)}
                       className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs transition border shrink-0 ${
                         teachingActiveFileId === file.id
                           ? 'bg-[#1D1F27] text-white border-[#282A36] shadow-sm'
@@ -1573,8 +1840,8 @@ export const CodeStudioModule: React.FC = () => {
                       key={file.id}
                       onClick={() => {
                         if (!isRenaming) {
-                          if (isTeacher) setTeachingActiveFileId(file.id);
-                          else setStudentActiveFileId(file.id);
+                          if (isTeacher) handleSelectTeachingFile(file.id);
+                          else handleSelectStudentFile(file.id);
                         }
                       }}
                       className={`group flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs transition cursor-pointer shrink-0 border ${

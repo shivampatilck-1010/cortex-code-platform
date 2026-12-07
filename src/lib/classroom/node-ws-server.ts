@@ -19,6 +19,30 @@ declare global {
   var __cortex_node_http_server: any | undefined;
   var __cortex_node_ws_port: number | undefined;
   var __cortex_room_ydocs: Map<string, Map<string, Y.Doc>> | undefined;
+  var __cortex_node_ws_state: {
+    connectedClients: Set<ClientMeta>;
+    roomBroadcastState: Map<string, 'stopped' | 'broadcasting' | 'paused'>;
+    roomPublishedTeacherFiles: Map<string, any[]>;
+    roomPublishedActiveFileId: Map<string, string>;
+    roomObservedSubscriptions: Map<string, Map<string, string>>;
+    roomStudentWorkspaces: Map<string, Map<string, { files: any[]; activeFileId: string; timestamp: number }>>;
+    roomChatHistory: Map<string, Array<{
+      id: string;
+      senderId: string;
+      senderName: string;
+      senderRole: string;
+      text: string;
+      timestamp: number;
+      isAnnouncement?: boolean;
+    }>>;
+    roomActiveTeacherModule: Map<string, string>;
+    roomPermissions: Map<string, Record<string, boolean>>;
+    roomBlockedUserIds: Map<string, Set<string>>;
+    roomBlockedMicUserIds: Map<string, Set<string>>;
+    roomBlockedCameraUserIds: Map<string, Set<string>>;
+    roomWhiteboardState: Map<string, { activePageIndex: number; pages: any[] }>;
+    roomPresentationState: Map<string, { isPresenting: boolean; activeSlideIndex: number; laserActive: boolean; laserPos?: { x: number; y: number }; deck?: any }>;
+  } | undefined;
 }
 
 if (!globalThis.__cortex_room_ydocs) {
@@ -60,31 +84,48 @@ interface ClientMeta {
   isMuted: boolean;
   isVideoOff: boolean;
   isScreenSharing: boolean;
+  screenStreamId?: string;
+  screenTrackId?: string;
   isHandRaised: boolean;
   currentModule: string;
   unregisterRealtime?: () => void;
 }
 
-const connectedClients = new Set<ClientMeta>();
-const roomBroadcastState = new Map<string, 'stopped' | 'broadcasting' | 'paused'>();
-const roomPublishedTeacherFiles = new Map<string, any[]>();
-const roomPublishedActiveFileId = new Map<string, string>();
-const roomObservedSubscriptions = new Map<string, Map<string, string>>(); // room -> (teacherId -> studentId)
-const roomStudentWorkspaces = new Map<string, Map<string, { files: any[]; activeFileId: string; timestamp: number }>>();
-const roomChatHistory = new Map<string, Array<{
-  id: string;
-  senderId: string;
-  senderName: string;
-  senderRole: string;
-  text: string;
-  timestamp: number;
-  isAnnouncement?: boolean;
-}>>();
-const roomActiveTeacherModule = new Map<string, string>();
-const roomPermissions = new Map<string, Record<string, boolean>>();
-const roomBlockedUserIds = new Map<string, Set<string>>();
-const roomBlockedMicUserIds = new Map<string, Set<string>>();
-const roomBlockedCameraUserIds = new Map<string, Set<string>>();
+if (!globalThis.__cortex_node_ws_state) {
+  globalThis.__cortex_node_ws_state = {
+    connectedClients: new Set<ClientMeta>(),
+    roomBroadcastState: new Map<string, 'stopped' | 'broadcasting' | 'paused'>(),
+    roomPublishedTeacherFiles: new Map<string, any[]>(),
+    roomPublishedActiveFileId: new Map<string, string>(),
+    roomObservedSubscriptions: new Map<string, Map<string, string>>(),
+    roomStudentWorkspaces: new Map<string, Map<string, { files: any[]; activeFileId: string; timestamp: number }>>(),
+    roomChatHistory: new Map(),
+    roomActiveTeacherModule: new Map<string, string>(),
+    roomPermissions: new Map<string, Record<string, boolean>>(),
+    roomBlockedUserIds: new Map<string, Set<string>>(),
+    roomBlockedMicUserIds: new Map<string, Set<string>>(),
+    roomBlockedCameraUserIds: new Map<string, Set<string>>(),
+    roomWhiteboardState: new Map(),
+    roomPresentationState: new Map(),
+  };
+}
+
+const {
+  connectedClients,
+  roomBroadcastState,
+  roomPublishedTeacherFiles,
+  roomPublishedActiveFileId,
+  roomObservedSubscriptions,
+  roomStudentWorkspaces,
+  roomChatHistory,
+  roomActiveTeacherModule,
+  roomPermissions,
+  roomBlockedUserIds,
+  roomBlockedMicUserIds,
+  roomBlockedCameraUserIds,
+  roomWhiteboardState,
+  roomPresentationState,
+} = globalThis.__cortex_node_ws_state;
 
 const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_MUTE_ALL',
@@ -396,6 +437,14 @@ function setupSocketHandlers(wss: any) {
 
     ws.on('close', () => {
       connectedClients.delete(clientMeta);
+      if (clientMeta.classroomId && clientMeta.participantId) {
+        const stillOnline = Array.from(connectedClients).some(
+          (other) => other.classroomId === clientMeta.classroomId && other.participantId === clientMeta.participantId
+        );
+        if (!stillOnline) {
+          roomObservedSubscriptions.get(clientMeta.classroomId)?.delete(clientMeta.participantId);
+        }
+      }
       if (clientMeta.unregisterRealtime) {
         clientMeta.unregisterRealtime();
       }
@@ -651,6 +700,8 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
             isMuted: c.isMuted,
             isVideoOff: c.isVideoOff,
             isScreenSharing: c.isScreenSharing,
+            screenStreamId: c.screenStreamId,
+            screenTrackId: c.screenTrackId,
             isHandRaised: c.isHandRaised,
             currentModule: c.currentModule,
           }));
@@ -701,8 +752,16 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               files: (bState === 'broadcasting' || bState === 'paused') ? pubFiles : [],
               output: null,
             },
-            whiteboard: { version: 1, activePageIndex: 0, pages: [] },
-            presentation: { isPresenting: false, activeSlideIndex: 0, laserActive: false },
+            whiteboard: {
+              version: 1,
+              activePageIndex: roomWhiteboardState.get(targetSessionId)?.activePageIndex ?? 0,
+              pages: roomWhiteboardState.get(targetSessionId)?.pages ?? [],
+            },
+            presentation: roomPresentationState.get(targetSessionId) ?? {
+              isPresenting: false,
+              activeSlideIndex: 0,
+              laserActive: false,
+            },
             presence: {
               activeParticipants: activeParticipants.map((ap) => ({
                 userId: ap.id,
@@ -712,6 +771,8 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
                 isMuted: ap.isMuted,
                 isVideoOff: ap.isVideoOff,
                 isScreenSharing: ap.isScreenSharing,
+                screenStreamId: ap.screenStreamId,
+                screenTrackId: ap.screenTrackId,
                 isHandRaised: ap.isHandRaised,
                 currentModule: ap.currentModule,
                 connectionStatus: 'connected',
@@ -756,6 +817,8 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               isMuted: client.isMuted,
               isVideoOff: client.isVideoOff,
               isScreenSharing: client.isScreenSharing,
+              screenStreamId: client.screenStreamId,
+              screenTrackId: client.screenTrackId,
               isHandRaised: client.isHandRaised,
               currentModule: client.currentModule,
             },
@@ -875,8 +938,14 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
 
         if (eventName === 'TEACHER_RESUME_BROADCAST') {
           roomBroadcastState.set(roomKey, 'broadcasting');
-          const files = roomPublishedTeacherFiles.get(roomKey) || [];
-          const activeFileId = roomPublishedActiveFileId.get(roomKey) || '';
+          const files = Array.isArray(payload.data?.files)
+            ? payload.data.files
+            : roomPublishedTeacherFiles.get(roomKey) || [];
+          const activeFileId = typeof payload.data?.activeFileId === 'string'
+            ? payload.data.activeFileId
+            : roomPublishedActiveFileId.get(roomKey) || '';
+          roomPublishedTeacherFiles.set(roomKey, files);
+          roomPublishedActiveFileId.set(roomKey, activeFileId);
           const stateMsg = JSON.stringify({
             version: '1.0',
             messageId: 'evt-' + Date.now(),
@@ -915,6 +984,7 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               data: {
                 state: 'stopped',
                 files: [],
+                activeFileId: '',
               },
             },
           });
@@ -1011,6 +1081,31 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               },
             });
           }
+          // Pull fresh snapshot directly from student socket
+          const pullMsg = JSON.stringify({
+            version: '1.0',
+            messageId: 'pull-' + Date.now(),
+            type: 'CLASSROOM_EVENT',
+            sessionId: roomKey,
+            timestamp: Date.now(),
+            payload: {
+              eventName: 'REQUEST_STUDENT_WORKSPACE',
+              data: {
+                studentId,
+                teacherId: client.participantId,
+              },
+              senderId: client.participantId,
+            },
+          });
+          connectedClients.forEach((other) => {
+            if (
+              (other.classroomId === roomKey || other.roomId === roomKey) &&
+              other.participantId === studentId &&
+              other.ws.readyState === 1
+            ) {
+              try { other.ws.send(pullMsg); } catch {}
+            }
+          });
           return;
         }
 
@@ -1191,7 +1286,71 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         } else if (eventName === 'HAND_RAISED' && payload?.data) {
           if (typeof payload.data.isRaised === 'boolean') client.isHandRaised = payload.data.isRaised;
         } else if (eventName === 'SCREEN_SHARE_CHANGED' && payload?.data) {
-          if (typeof payload.data.isScreenSharing === 'boolean') client.isScreenSharing = payload.data.isScreenSharing;
+          if (typeof payload.data.isScreenSharing === 'boolean') {
+            client.isScreenSharing = payload.data.isScreenSharing;
+            if (payload.data.isScreenSharing) {
+              if (typeof payload.data.streamId === 'string') client.screenStreamId = payload.data.streamId;
+              if (typeof payload.data.trackId === 'string') client.screenTrackId = payload.data.trackId;
+            } else {
+              delete client.screenStreamId;
+              delete client.screenTrackId;
+            }
+          }
+        } else if (eventName === 'WHITEBOARD_PAGE_SYNC' && Array.isArray(payload?.data?.pages)) {
+          const sanitizedPages = payload.data.pages.map((p: any, idx: number) => ({
+            id: p?.id || `page_${idx + 1}`,
+            title: p?.title || `Page ${idx + 1}`,
+            background: p?.background || 'plain-white',
+            elements: Array.isArray(p?.elements) ? p.elements : [],
+            viewport: p?.viewport || { zoom: 1, pan: { x: 0, y: 0 } },
+          }));
+          payload.data.pages = sanitizedPages;
+          roomWhiteboardState.set(client.classroomId, {
+            activePageIndex: typeof payload.data.activePageIndex === 'number' ? payload.data.activePageIndex : 0,
+            pages: sanitizedPages,
+          });
+        } else if (eventName === 'WHITEBOARD_STROKE_END' && payload?.data?.element) {
+          const wb = roomWhiteboardState.get(client.classroomId) || {
+            activePageIndex: 0,
+            pages: [{ id: 'page_1', title: 'Page 1', background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } }],
+          };
+          const pageIndex = typeof payload.data.pageIndex === 'number' ? payload.data.pageIndex : wb.activePageIndex;
+          while (wb.pages.length <= pageIndex) {
+            wb.pages.push({ id: `page_${wb.pages.length + 1}`, title: `Page ${wb.pages.length + 1}`, background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } });
+          }
+          wb.pages[pageIndex].elements.push(payload.data.element);
+          roomWhiteboardState.set(client.classroomId, wb);
+        } else if (eventName === 'WHITEBOARD_ELEMENT_DELTA' && payload?.data) {
+          const wb = roomWhiteboardState.get(client.classroomId);
+          const pageIndex = typeof payload.data.pageIndex === 'number' ? payload.data.pageIndex : (wb?.activePageIndex ?? 0);
+          if (wb && wb.pages[pageIndex]) {
+            if (payload.data.action === 'DELETE') {
+              const removeIds = new Set(payload.data.elementIds || (payload.data.elementId ? [payload.data.elementId] : []));
+              wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.filter((el: any) => !removeIds.has(el.id));
+            } else if (payload.data.action === 'UPDATE' && payload.data.elementId && payload.data.patch) {
+              wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.map((el: any) =>
+                el.id === payload.data.elementId ? { ...el, ...payload.data.patch } : el
+              );
+            }
+          }
+        } else if (eventName === 'SLIDE_CHANGED' && payload?.data) {
+          const cur = roomPresentationState.get(client.classroomId) || { isPresenting: true, activeSlideIndex: 0, laserActive: false };
+          if (typeof payload.data.slideIndex === 'number') {
+            cur.activeSlideIndex = payload.data.slideIndex;
+            cur.isPresenting = true;
+          }
+          roomPresentationState.set(client.classroomId, cur);
+        } else if (eventName === 'LASER_MOVED' && payload?.data) {
+          const cur = roomPresentationState.get(client.classroomId) || { isPresenting: true, activeSlideIndex: 0, laserActive: false };
+          cur.laserActive = Boolean(payload.data.active);
+          if (payload.data.position) cur.laserPos = payload.data.position;
+          roomPresentationState.set(client.classroomId, cur);
+        } else if (eventName === 'PRESENTATION_STATE_SYNC' && payload?.data) {
+          const cur = roomPresentationState.get(client.classroomId) || { isPresenting: true, activeSlideIndex: 0, laserActive: false };
+          if (typeof payload.data.currentSlideIndex === 'number') cur.activeSlideIndex = payload.data.currentSlideIndex;
+          if (payload.data.deck) cur.deck = payload.data.deck;
+          cur.isPresenting = true;
+          roomPresentationState.set(client.classroomId, cur);
         } else if (eventName === 'MODULE_CHANGED' && payload?.data) {
           if (typeof payload.data.currentModule === 'string') {
             client.currentModule = payload.data.currentModule;

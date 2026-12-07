@@ -21,6 +21,15 @@ import {
 } from '@/types/classroom';
 import { WebSocketClient } from '@/services/realtime/WebSocketClient';
 import { useClassroomFullscreen } from '@/lib/classroom/useClassroomFullscreen';
+import {
+  applyPreferredVideoCodec,
+  applyVideoSenderEncodingParams,
+  buildTrackSignature,
+  classifyPeerTracks,
+  computeAdaptiveVideoParams,
+  stopAndReleaseMediaStream,
+  type PeerScreenMetadata,
+} from './media-utils';
 
 export const formatInitials = (fullName: string): string => {
   const cleaned = fullName.replace(/^(prof\.|dr\.|mr\.|ms\.|mrs\.)\s+/i, '').trim();
@@ -64,6 +73,7 @@ interface ClassroomContextValue {
   setAudioDevice: (deviceId: string) => void;
   setVideoDevice: (deviceId: string) => void;
   setAudioOutputDevice: (deviceId: string) => void;
+  updateAudioProcessing: (patch: { echoCancellation?: boolean; noiseSuppression?: boolean; autoGainControl?: boolean }) => void;
   participants: Participant[];
   muteAllStudents: () => void;
   lowerAllHands: () => void;
@@ -270,6 +280,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     cameraError: null,
     microphoneError: null,
     screenShareError: null,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
     permissionStatus: {
       microphone: 'prompt',
       camera: 'prompt',
@@ -325,12 +338,20 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   currentUserIdRef.current = currentUserId;
   const currentUserNameRef = useRef(currentUserName);
   currentUserNameRef.current = currentUserName;
+  const currentUserEmailRef = useRef(currentUserEmail);
+  currentUserEmailRef.current = currentUserEmail;
   const userRoleRef = useRef(userRole);
   userRoleRef.current = userRole;
   const participantsRef = useRef(participants);
   participantsRef.current = participants;
   const activeModuleRef = useRef(activeModule);
   activeModuleRef.current = activeModule;
+  const sessionPermissionsRef = useRef(session.permissions);
+  sessionPermissionsRef.current = session.permissions;
+  const isUnmountedRef = useRef(false);
+  const micRequestGenRef = useRef(0);
+  const camRequestGenRef = useRef(0);
+  const screenRequestGenRef = useRef(0);
 
   // Chat & Reactions
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -411,6 +432,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const makingOfferRef = useRef<Map<string, boolean>>(new Map());
   const ignoreOfferRef = useRef<Map<string, boolean>>(new Map());
+  const pendingNegotiationRef = useRef<Map<string, boolean>>(new Map());
   const iceCandidateQueueRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
 
   // Per-peer senders by track kind/purpose
@@ -421,9 +443,12 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   // Remote incoming tracks stored reliably per peer & mapped cleanly to Camera/Audio vs Screen Share
   const peerTracksRef = useRef<Map<string, Map<string, PeerTrackEntry>>>(new Map());
-  const peerScreenMetaRef = useRef<
-    Map<string, { isScreenSharing: boolean; streamId?: string; trackId?: string }>
-  >(new Map());
+  const peerScreenMetaRef = useRef<Map<string, PeerScreenMetadata>>(new Map());
+  const knownScreenTrackIdsRef = useRef<Map<string, Set<string>>>(new Map());
+  const knownScreenStreamIdsRef = useRef<Map<string, Set<string>>>(new Map());
+  const regularStreamSigRef = useRef<Map<string, string>>(new Map());
+  const screenStreamSigRef = useRef<Map<string, string>>(new Map());
+  const remoteRegularStreamsRef = useRef<Map<string, MediaStream>>(new Map());
 
   const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
   const [remoteScreenStreams, setRemoteScreenStreams] = useState<Map<string, MediaStream>>(new Map());
@@ -444,69 +469,99 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     const screenMeta = peerScreenMetaRef.current.get(peerId);
 
     if (!trackMap || trackMap.size === 0) {
-      setRemoteStreams((prev) => {
-        if (!prev.has(peerId)) return prev;
-        const next = new Map(prev);
-        next.delete(peerId);
-        return next;
-      });
-      setRemoteScreenStreams((prev) => {
-        if (!prev.has(peerId)) return prev;
-        const next = new Map(prev);
-        next.delete(peerId);
-        return next;
-      });
-      setStreamRevision((n) => n + 1);
+      const hadReg = regularStreamSigRef.current.has(peerId);
+      const hadScreen = screenStreamSigRef.current.has(peerId);
+      regularStreamSigRef.current.delete(peerId);
+      screenStreamSigRef.current.delete(peerId);
+
+      if (hadReg) {
+        setRemoteStreams((prev) => {
+          if (!prev.has(peerId)) return prev;
+          const next = new Map(prev);
+          next.delete(peerId);
+          remoteRegularStreamsRef.current = next;
+          return next;
+        });
+      }
+      if (hadScreen) {
+        setRemoteScreenStreams((prev) => {
+          if (!prev.has(peerId)) return prev;
+          const next = new Map(prev);
+          next.delete(peerId);
+          return next;
+        });
+      }
+      if (hadReg || hadScreen) {
+        setStreamRevision((n) => n + 1);
+      }
       return;
     }
 
-    const regularTracks: MediaStreamTrack[] = [];
-    const screenTracks: MediaStreamTrack[] = [];
-
-    trackMap.forEach((entry) => {
-      if (entry.track.readyState === 'ended') return;
-      const matchesScreenTrack =
-        screenMeta?.isScreenSharing &&
-        ((screenMeta.trackId && entry.track.id === screenMeta.trackId) ||
-          (screenMeta.streamId && entry.streamId === screenMeta.streamId));
-
-      if (matchesScreenTrack) {
-        screenTracks.push(entry.track);
-      } else {
-        regularTracks.push(entry.track);
-      }
-    });
-
-    // Heuristic fallback if remote peer marked isScreenSharing true before streamId arrived
-    if (screenMeta?.isScreenSharing && screenTracks.length === 0) {
-      const videoTracks = regularTracks.filter((t) => t.kind === 'video');
-      if (videoTracks.length > 0) {
-        const picked = videoTracks[videoTracks.length - 1];
-        screenTracks.push(picked);
-        const idx = regularTracks.indexOf(picked);
-        if (idx >= 0) regularTracks.splice(idx, 1);
-      }
+    let knownTrackIds = knownScreenTrackIdsRef.current.get(peerId);
+    if (!knownTrackIds) {
+      knownTrackIds = new Set<string>();
+      knownScreenTrackIdsRef.current.set(peerId, knownTrackIds);
+    }
+    let knownStreamIds = knownScreenStreamIdsRef.current.get(peerId);
+    if (!knownStreamIds) {
+      knownStreamIds = new Set<string>();
+      knownScreenStreamIdsRef.current.set(peerId, knownStreamIds);
     }
 
-    setRemoteStreams((prev) => {
-      const next = new Map(prev);
-      if (regularTracks.length > 0) {
-        next.set(peerId, new MediaStream(regularTracks));
-      } else {
-        next.delete(peerId);
-      }
-      return next;
-    });
+    const { regularTracks, screenTracks } = classifyPeerTracks(
+      trackMap.values(),
+      screenMeta,
+      knownTrackIds,
+      knownStreamIds
+    );
 
-    setRemoteScreenStreams((prev) => {
-      const next = new Map(prev);
-      if (screenTracks.length > 0 && (screenMeta?.isScreenSharing ?? true)) {
-        next.set(peerId, new MediaStream(screenTracks));
+    const nextRegularSig = buildTrackSignature(regularTracks);
+    const prevRegularSig = regularStreamSigRef.current.get(peerId) || '';
+    const regularChanged = nextRegularSig !== prevRegularSig;
+
+    const showScreen = Boolean(screenMeta?.isScreenSharing ?? true) && screenTracks.length > 0;
+    const nextScreenSig = showScreen ? buildTrackSignature(screenTracks) : '';
+    const prevScreenSig = screenStreamSigRef.current.get(peerId) || '';
+    const screenChanged = nextScreenSig !== prevScreenSig;
+
+    if (!regularChanged && !screenChanged) {
+      return;
+    }
+
+    if (regularChanged) {
+      if (nextRegularSig) {
+        regularStreamSigRef.current.set(peerId, nextRegularSig);
       } else {
-        next.delete(peerId);
+        regularStreamSigRef.current.delete(peerId);
       }
-      return next;
-    });
+      setRemoteStreams((prev) => {
+        const next = new Map(prev);
+        if (regularTracks.length > 0) {
+          next.set(peerId, new MediaStream(regularTracks));
+        } else {
+          next.delete(peerId);
+        }
+        remoteRegularStreamsRef.current = next;
+        return next;
+      });
+    }
+
+    if (screenChanged) {
+      if (nextScreenSig) {
+        screenStreamSigRef.current.set(peerId, nextScreenSig);
+      } else {
+        screenStreamSigRef.current.delete(peerId);
+      }
+      setRemoteScreenStreams((prev) => {
+        const next = new Map(prev);
+        if (showScreen) {
+          next.set(peerId, new MediaStream(screenTracks));
+        } else {
+          next.delete(peerId);
+        }
+        return next;
+      });
+    }
 
     setStreamRevision((n) => n + 1);
   }, []);
@@ -579,6 +634,11 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   }, []);
 
   const attachCurrentTracksToPeer = useCallback((peerId: string, pc: RTCPeerConnection) => {
+    const peerCount = Math.max(1, peerConnectionsRef.current.size);
+    const isInstructor = userRoleRef.current === 'teacher';
+    const currentSpeaker = activeSpeakerIdRef.current;
+    const myId = currentUserIdRef.current;
+
     const audioTrack = localAudioStreamRef.current?.getAudioTracks().find((t) => t.readyState === 'live');
     if (audioTrack && localAudioStreamRef.current) {
       const existing = audioSendersRef.current.get(peerId);
@@ -594,28 +654,50 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
     const camTrack = localVideoStreamRef.current?.getVideoTracks().find((t) => t.readyState === 'live');
     if (camTrack && localVideoStreamRef.current) {
-      const existing = cameraSendersRef.current.get(peerId);
-      if (existing) {
-        existing.replaceTrack(camTrack).catch(() => {});
+      let camSender = cameraSendersRef.current.get(peerId);
+      if (camSender) {
+        camSender.replaceTrack(camTrack).catch(() => {});
       } else {
         try {
-          const sender = pc.addTrack(camTrack, localVideoStreamRef.current);
-          cameraSendersRef.current.set(peerId, sender);
+          camSender = pc.addTrack(camTrack, localVideoStreamRef.current);
+          cameraSendersRef.current.set(peerId, camSender);
         } catch {}
       }
+      applyPreferredVideoCodec(pc, camSender, false);
+      applyVideoSenderEncodingParams(
+        camSender,
+        computeAdaptiveVideoParams({
+          isScreenShare: false,
+          peerCount,
+          isInstructor,
+          isActiveSpeakerOrSelf: currentSpeaker === myId || currentSpeaker === peerId,
+          hasActiveSpeaker: currentSpeaker !== null,
+        })
+      );
     }
 
     const screenVideo = screenShareStreamRef.current?.getVideoTracks().find((t) => t.readyState === 'live');
     if (screenVideo && screenShareStreamRef.current) {
-      const existing = screenVideoSendersRef.current.get(peerId);
-      if (existing) {
-        existing.replaceTrack(screenVideo).catch(() => {});
+      let screenSender = screenVideoSendersRef.current.get(peerId);
+      if (screenSender) {
+        screenSender.replaceTrack(screenVideo).catch(() => {});
       } else {
         try {
-          const sender = pc.addTrack(screenVideo, screenShareStreamRef.current);
-          screenVideoSendersRef.current.set(peerId, sender);
+          screenSender = pc.addTrack(screenVideo, screenShareStreamRef.current);
+          screenVideoSendersRef.current.set(peerId, screenSender);
         } catch {}
       }
+      applyPreferredVideoCodec(pc, screenSender, true);
+      applyVideoSenderEncodingParams(
+        screenSender,
+        computeAdaptiveVideoParams({
+          isScreenShare: true,
+          peerCount,
+          isInstructor,
+          isActiveSpeakerOrSelf: true,
+          hasActiveSpeaker: true,
+        })
+      );
     }
 
     const screenAudio = screenShareStreamRef.current?.getAudioTracks().find((t) => t.readyState === 'live');
@@ -633,15 +715,22 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   }, []);
 
   const getOrCreatePeerConnection = useCallback(
-    (peerId: string, initiateControlChannel: boolean = false) => {
+    (peerId: string, initiateControlChannel: boolean = false, deferAttachLocalTracks: boolean = false) => {
       let pc = peerConnectionsRef.current.get(peerId);
       if (!pc || pc.signalingState === 'closed') {
         pc = new RTCPeerConnection({
           iceServers: iceServersRef.current,
+          bundlePolicy: 'max-bundle',
+          rtcpMuxPolicy: 'require',
+          iceCandidatePoolSize: 4,
         });
 
         pc.onnegotiationneeded = async () => {
           if (pc!.signalingState === 'closed') return;
+          if (pc!.signalingState !== 'stable' || makingOfferRef.current.get(peerId)) {
+            pendingNegotiationRef.current.set(peerId, true);
+            return;
+          }
           try {
             makingOfferRef.current.set(peerId, true);
             await pc!.setLocalDescription();
@@ -660,6 +749,53 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           }
         };
 
+        const applySettledVideoEncodings = () => {
+          const peerCount = Math.max(1, peerConnectionsRef.current.size);
+          const isInstructor = userRoleRef.current === 'teacher';
+          const currentSpeaker = activeSpeakerIdRef.current;
+          const myId = currentUserIdRef.current;
+          const camSender = cameraSendersRef.current.get(peerId);
+          if (camSender) {
+            applyVideoSenderEncodingParams(
+              camSender,
+              computeAdaptiveVideoParams({
+                isScreenShare: false,
+                peerCount,
+                isInstructor,
+                isActiveSpeakerOrSelf: currentSpeaker === myId || currentSpeaker === peerId,
+                hasActiveSpeaker: currentSpeaker !== null,
+              })
+            );
+          }
+          const screenSender = screenVideoSendersRef.current.get(peerId);
+          if (screenSender) {
+            applyVideoSenderEncodingParams(
+              screenSender,
+              computeAdaptiveVideoParams({
+                isScreenShare: true,
+                peerCount,
+                isInstructor,
+                isActiveSpeakerOrSelf: true,
+                hasActiveSpeaker: true,
+              })
+            );
+          }
+        };
+
+        pc.onsignalingstatechange = () => {
+          if (pc!.signalingState === 'stable') {
+            applySettledVideoEncodings();
+            if (pendingNegotiationRef.current.get(peerId)) {
+              pendingNegotiationRef.current.delete(peerId);
+              queueMicrotask(() => {
+                if (pc && pc.signalingState === 'stable') {
+                  pc.onnegotiationneeded?.(new Event('negotiationneeded'));
+                }
+              });
+            }
+          }
+        };
+
         pc.ontrack = (event) => {
           const track = event.track;
           const incomingStream = event.streams?.[0];
@@ -671,13 +807,16 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           const map = peerTracksRef.current.get(peerId)!;
           map.set(track.id, { track, streamId });
 
-          const refresh = () => rebuildPeerMediaMaps(peerId);
           track.onended = () => {
             map.delete(track.id);
-            refresh();
+            rebuildPeerMediaMaps(peerId);
           };
-          track.onmute = refresh;
-          track.onunmute = refresh;
+          track.onmute = () => {
+            rebuildPeerMediaMaps(peerId);
+          };
+          track.onunmute = () => {
+            rebuildPeerMediaMaps(peerId);
+          };
 
           rebuildPeerMediaMaps(peerId);
         };
@@ -693,14 +832,20 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         };
 
         pc.oniceconnectionstatechange = () => {
-          if (pc!.iceConnectionState === 'failed') {
+          if (pc!.iceConnectionState === 'connected' || pc!.iceConnectionState === 'completed') {
+            applySettledVideoEncodings();
+          } else if (pc!.iceConnectionState === 'failed') {
             try {
               (pc as any).restartIce?.();
             } catch {}
           }
         };
 
-        attachCurrentTracksToPeer(peerId, pc);
+        peerConnectionsRef.current.set(peerId, pc);
+
+        if (!deferAttachLocalTracks) {
+          attachCurrentTracksToPeer(peerId, pc);
+        }
 
         // Open a lightweight signaling DataChannel from the deterministic initiator so ICE/DTLS pre-warms even while muted
         if (initiateControlChannel && pc.getSenders().length === 0) {
@@ -708,8 +853,6 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             pc.createDataChannel('meet-sync');
           } catch {}
         }
-
-        peerConnectionsRef.current.set(peerId, pc);
       }
       return pc;
     },
@@ -722,10 +865,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       if (!myId) return;
       rosterIds.forEach((peerId) => {
         if (!peerId || peerId === myId) return;
-        const hasLocalMedia = Boolean(
-          localAudioStreamRef.current || localVideoStreamRef.current || screenShareStreamRef.current
-        );
-        const shouldInitiateWarmup = myId.localeCompare(peerId) < 0 || hasLocalMedia;
+        const shouldInitiateWarmup = myId.localeCompare(peerId) < 0;
         if (!peerConnectionsRef.current.has(peerId) && shouldInitiateWarmup) {
           getOrCreatePeerConnection(peerId, true);
         }
@@ -745,22 +885,40 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     });
   }, [attachCurrentTracksToPeer, getOrCreatePeerConnection]);
 
-  // Adaptive Video Bitrates for active speaker
+  // Adaptive Video Bitrates for active speaker (never downscales screen share or small rooms)
   const updateAdaptiveVideoBitrates = useCallback((currentSpeakerId: string | null) => {
     const myId = currentUserIdRef.current;
-    peerConnectionsRef.current.forEach((pc, peerId) => {
-      try {
-        const videoSender = cameraSendersRef.current.get(peerId) || pc.getSenders().find((s) => s.track?.kind === 'video');
-        if (videoSender && typeof videoSender.getParameters === 'function') {
-          const params = videoSender.getParameters();
-          if (params?.encodings?.length) {
-            const isSpeaker = currentSpeakerId === myId || currentSpeakerId === peerId;
-            params.encodings[0].scaleResolutionDownBy = isSpeaker ? 1.0 : 2.0;
-            params.encodings[0].maxBitrate = isSpeaker ? 1_200_000 : 250_000;
-            videoSender.setParameters(params).catch(() => {});
-          }
-        }
-      } catch {}
+    const peerCount = Math.max(1, peerConnectionsRef.current.size);
+    const isInstructor = userRoleRef.current === 'teacher';
+    const hasActiveSpeaker = currentSpeakerId !== null;
+
+    peerConnectionsRef.current.forEach((_pc, peerId) => {
+      const camSender = cameraSendersRef.current.get(peerId);
+      if (camSender) {
+        applyVideoSenderEncodingParams(
+          camSender,
+          computeAdaptiveVideoParams({
+            isScreenShare: false,
+            peerCount,
+            isInstructor,
+            isActiveSpeakerOrSelf: currentSpeakerId === myId || currentSpeakerId === peerId,
+            hasActiveSpeaker,
+          })
+        );
+      }
+      const screenSender = screenVideoSendersRef.current.get(peerId);
+      if (screenSender) {
+        applyVideoSenderEncodingParams(
+          screenSender,
+          computeAdaptiveVideoParams({
+            isScreenShare: true,
+            peerCount,
+            isInstructor,
+            isActiveSpeakerOrSelf: true,
+            hasActiveSpeaker: true,
+          })
+        );
+      }
     });
   }, []);
 
@@ -772,12 +930,45 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       let maxLevel = 0;
       let loudestSpeakerId: string | null = null;
       const myId = currentUserIdRef.current;
+      const currentRemoteStreams = remoteRegularStreamsRef.current;
+
+      const hasLocalLiveAudio = Boolean(
+        !deviceStateRef.current.isMuted &&
+          localAudioStreamRef.current?.getAudioTracks().some((t) => t.readyState === 'live')
+      );
+      const activeStreamIds = new Set<string>();
+      if (hasLocalLiveAudio && localAudioStreamRef.current && myId) {
+        activeStreamIds.add(`${myId}:${localAudioStreamRef.current.id}`);
+      }
+      currentRemoteStreams.forEach((stream, peerId) => {
+        if (stream.getAudioTracks().some((t) => t.readyState === 'live')) {
+          activeStreamIds.add(`${peerId}:${stream.id}`);
+        }
+      });
+
+      // Prune stale analyser nodes when streams/peers stop
+      audioAnalysersRef.current.forEach((entry, key) => {
+        if (!activeStreamIds.has(`${key}:${entry.streamId}`)) {
+          try {
+            entry.source.disconnect();
+            entry.analyser.disconnect();
+          } catch {}
+          audioAnalysersRef.current.delete(key);
+        }
+      });
+
+      if (activeStreamIds.size === 0) {
+        if (deviceStateRef.current.audioLevel !== 0) {
+          setDeviceState((prev) => (prev.audioLevel === 0 ? prev : { ...prev, audioLevel: 0 }));
+        }
+        if (audioContextRef.current && audioContextRef.current.state === 'running') {
+          audioContextRef.current.suspend().catch(() => {});
+        }
+        return;
+      }
 
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-
-      // Only analyze if we have an active audio stream (avoid creating unused AudioContext in lobby before permission)
-      if (!localAudioStreamRef.current && remoteStreams.size === 0) return;
 
       if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
         try {
@@ -791,7 +982,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         ctx.resume().catch(() => {});
       }
 
-      if (localAudioStreamRef.current && !deviceStateRef.current.isMuted && myId) {
+      if (hasLocalLiveAudio && localAudioStreamRef.current && myId) {
         const stream = localAudioStreamRef.current;
         let entry = audioAnalysersRef.current.get(myId);
         if (!entry || entry.streamId !== stream.id) {
@@ -799,6 +990,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             const source = ctx.createMediaStreamSource(stream);
             const analyser = ctx.createAnalyser();
             analyser.fftSize = 256;
+            analyser.smoothingTimeConstant = 0.4;
             source.connect(analyser);
             entry = { source, analyser, streamId: stream.id };
             audioAnalysersRef.current.set(myId, entry);
@@ -812,14 +1004,19 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           const rms = Math.sqrt(sum / dataArray.length);
           const normalized = Math.min(100, Math.round((rms / 255) * 150));
           levels.set(myId, normalized);
+          if (Math.abs(deviceStateRef.current.audioLevel - normalized) >= 4 || (normalized === 0 && deviceStateRef.current.audioLevel !== 0)) {
+            setDeviceState((prev) => (prev.audioLevel === normalized ? prev : { ...prev, audioLevel: normalized }));
+          }
           if (normalized > 15 && normalized > maxLevel) {
             maxLevel = normalized;
             loudestSpeakerId = myId;
           }
         }
+      } else if (deviceStateRef.current.audioLevel !== 0) {
+        setDeviceState((prev) => (prev.audioLevel === 0 ? prev : { ...prev, audioLevel: 0 }));
       }
 
-      remoteStreams.forEach((stream, peerId) => {
+      currentRemoteStreams.forEach((stream, peerId) => {
         const participant = participantsRef.current.find((p) => p.id === peerId);
         const audioTracks = stream.getAudioTracks();
         if (audioTracks.length > 0 && audioTracks[0].readyState === 'live' && !participant?.isMuted) {
@@ -829,6 +1026,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
               const source = ctx.createMediaStreamSource(stream);
               const analyser = ctx.createAnalyser();
               analyser.fftSize = 256;
+              analyser.smoothingTimeConstant = 0.4;
               source.connect(analyser);
               entry = { source, analyser, streamId: stream.id };
               audioAnalysersRef.current.set(peerId, entry);
@@ -883,7 +1081,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     }, 100);
 
     return () => clearInterval(interval);
-  }, [remoteStreams, updateAdaptiveVideoBitrates]);
+  }, [updateAdaptiveVideoBitrates]);
 
   // Session Authentication Effect
   useEffect(() => {
@@ -1002,8 +1200,8 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     } catch {}
   }, []);
 
-  // Audio Analyser for local RMS level bar
-  const setupAudioAnalyser = useCallback((stream: MediaStream) => {
+  // Audio Analyser wake helper (local & remote RMS levels are measured in the shared 100ms audio loop)
+  const setupAudioAnalyser = useCallback((_stream: MediaStream) => {
     try {
       const AudioCtx =
         typeof window !== 'undefined' ? window.AudioContext || window.webkitAudioContext : null;
@@ -1012,45 +1210,31 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       if (!audioContextRef.current || audioContextRef.current.state === 'closed') {
         audioContextRef.current = new AudioCtx();
       }
-      const ctx = audioContextRef.current;
-      if (ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+      if (audioContextRef.current.state === 'suspended') {
+        audioContextRef.current.resume().catch(() => {});
       }
-
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.4;
-      source.connect(analyser);
-      analyserRef.current = analyser;
-
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      const checkAudio = () => {
-        if (!analyserRef.current) return;
-        if (deviceStateRef.current.isMuted) {
-          setDeviceState((prev) => (prev.audioLevel === 0 ? prev : { ...prev, audioLevel: 0 }));
-          analyserLoopIdRef.current = requestAnimationFrame(checkAudio);
-          return;
-        }
-        analyserRef.current.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
-        const avg = sum / dataArray.length;
-        const calculatedLevel = Math.min(100, Math.round((avg / 120) * 100));
-        setDeviceState((prev) =>
-          prev.audioLevel === calculatedLevel ? prev : { ...prev, audioLevel: calculatedLevel }
-        );
-        analyserLoopIdRef.current = requestAnimationFrame(checkAudio);
-      };
-
-      if (analyserLoopIdRef.current) cancelAnimationFrame(analyserLoopIdRef.current);
-      analyserLoopIdRef.current = requestAnimationFrame(checkAudio);
     } catch {}
   }, []);
 
   // Camera Controls
+  const stopCamera = useCallback(() => {
+    camRequestGenRef.current += 1;
+    cameraSendersRef.current.forEach((sender) => {
+      sender.replaceTrack(null).catch(() => {});
+    });
+
+    if (localVideoStreamRef.current) {
+      const stream = localVideoStreamRef.current;
+      localVideoStreamRef.current = null;
+      stopAndReleaseMediaStream(stream);
+    }
+    setLocalVideoStream(null);
+    setDeviceState((prev) => ({ ...prev, isVideoOff: true, isCameraLoading: false }));
+    broadcastMediaPresence({ isVideoOff: true });
+  }, [broadcastMediaPresence]);
+
   const startCamera = useCallback(async (): Promise<boolean> => {
-    if (userRoleRef.current === 'student' && (!session.permissions.allowStudentCamera || isMyCameraBlockedRef.current)) {
+    if (userRoleRef.current === 'student' && (!sessionPermissionsRef.current.allowStudentCamera || isMyCameraBlockedRef.current)) {
       const msg = isMyCameraBlockedRef.current
         ? 'Your camera has been blocked by the instructor'
         : 'Student cameras are locked by the instructor';
@@ -1074,11 +1258,12 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       return false;
     }
 
+    const reqId = ++camRequestGenRef.current;
     setDeviceState((prev) => ({ ...prev, isCameraLoading: true, cameraError: null }));
 
     try {
       if (localVideoStreamRef.current) {
-        localVideoStreamRef.current.getTracks().forEach((t) => t.stop());
+        stopAndReleaseMediaStream(localVideoStreamRef.current);
         localVideoStreamRef.current = null;
         setLocalVideoStream(null);
       }
@@ -1087,19 +1272,39 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       const constraints: MediaStreamConstraints = {
         video:
           devId && devId !== 'default'
-            ? { deviceId: { exact: devId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-            : { width: { ideal: 1280 }, height: { ideal: 720 } },
+            ? {
+                deviceId: { exact: devId },
+                width: { ideal: 1920, min: 640 },
+                height: { ideal: 1080, min: 360 },
+                frameRate: { ideal: 30, max: 60 },
+              }
+            : {
+                width: { ideal: 1920, min: 640 },
+                height: { ideal: 1080, min: 360 },
+                frameRate: { ideal: 30, max: 60 },
+              },
       };
 
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (isUnmountedRef.current || camRequestGenRef.current !== reqId) {
+        stopAndReleaseMediaStream(stream);
+        return false;
+      }
+
       localVideoStreamRef.current = stream;
       setLocalVideoStream(stream);
 
       const newVideoTrack = stream.getVideoTracks()[0];
       if (newVideoTrack) {
+        if ('contentHint' in newVideoTrack) {
+          try {
+            newVideoTrack.contentHint = 'motion';
+          } catch {}
+        }
         newVideoTrack.onended = () => {
-          setDeviceState((prev) => ({ ...prev, isVideoOff: true }));
-          broadcastMediaPresence({ isVideoOff: true });
+          if (localVideoStreamRef.current === stream) {
+            stopCamera();
+          }
         };
       }
 
@@ -1119,6 +1324,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       refreshDevices();
       return true;
     } catch (err: any) {
+      if (isUnmountedRef.current || camRequestGenRef.current !== reqId) {
+        return false;
+      }
       let msg = 'Failed to access camera';
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         msg = 'Camera permission denied by user or system';
@@ -1136,28 +1344,10 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       showToast(msg);
       return false;
     }
-  }, [session.permissions.allowStudentCamera, showToast, refreshDevices, syncAllConnectedPeersMedia, broadcastMediaPresence]);
-
-  const stopCamera = useCallback(() => {
-    cameraSendersRef.current.forEach((sender) => {
-      sender.replaceTrack(null).catch(() => {});
-    });
-
-    if (localVideoStreamRef.current) {
-      const stream = localVideoStreamRef.current;
-      localVideoStreamRef.current = null;
-      stream.getTracks().forEach((t) => {
-        t.onended = null;
-        t.stop();
-      });
-    }
-    setLocalVideoStream(null);
-    setDeviceState((prev) => ({ ...prev, isVideoOff: true, isCameraLoading: false }));
-    broadcastMediaPresence({ isVideoOff: true });
-  }, [broadcastMediaPresence]);
+  }, [showToast, refreshDevices, stopCamera, syncAllConnectedPeersMedia, broadcastMediaPresence]);
 
   const toggleCamera = useCallback(() => {
-    if (deviceStateRef.current.isVideoOff) {
+    if (deviceStateRef.current.isVideoOff && !deviceStateRef.current.isCameraLoading) {
       startCamera();
     } else {
       stopCamera();
@@ -1165,8 +1355,71 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   }, [startCamera, stopCamera]);
 
   // Microphone Controls
+  const stopMicrophone = useCallback(() => {
+    micRequestGenRef.current += 1;
+
+    // Update mutable ref synchronously so 100ms RMS loop, rapid toggles, or in-flight getUserMedia abort immediately
+    deviceStateRef.current = {
+      ...deviceStateRef.current,
+      isMuted: true,
+      isMicrophoneLoading: false,
+      audioLevel: 0,
+    };
+
+    const screenAudioSet = new Set(screenAudioSendersRef.current.values());
+    audioSendersRef.current.forEach((sender) => {
+      sender.replaceTrack(null).catch(() => {});
+    });
+    peerConnectionsRef.current.forEach((pc) => {
+      try {
+        pc.getSenders().forEach((sender) => {
+          if (sender.track?.kind === 'audio' && !screenAudioSet.has(sender)) {
+            sender.replaceTrack(null).catch(() => {});
+          }
+        });
+      } catch {}
+    });
+
+    if (analyserLoopIdRef.current) {
+      cancelAnimationFrame(analyserLoopIdRef.current);
+      analyserLoopIdRef.current = null;
+    }
+    analyserRef.current = null;
+
+    const prevStream = localAudioStreamRef.current;
+    const prevStreamId = prevStream?.id;
+    const myId = currentUserIdRef.current;
+
+    audioAnalysersRef.current.forEach((entry, key) => {
+      if ((myId && key === myId) || (prevStreamId && entry.streamId === prevStreamId)) {
+        try {
+          entry.source.disconnect();
+          entry.analyser.disconnect();
+        } catch {}
+        audioAnalysersRef.current.delete(key);
+      }
+    });
+
+    if (prevStream) {
+      localAudioStreamRef.current = null;
+      stopAndReleaseMediaStream(prevStream);
+    }
+
+    // Suspend AudioContext immediately if no remote unmuted live audio streams remain active
+    const hasRemoteLiveAudio = Array.from(remoteRegularStreamsRef.current.values()).some((s) =>
+      s.getAudioTracks().some((t) => t.readyState === 'live')
+    );
+    if (!hasRemoteLiveAudio && audioContextRef.current && audioContextRef.current.state === 'running') {
+      audioContextRef.current.suspend().catch(() => {});
+    }
+
+    setLocalAudioStream(null);
+    setDeviceState((prev) => ({ ...prev, isMuted: true, isMicrophoneLoading: false, audioLevel: 0 }));
+    broadcastMediaPresence({ isMuted: true });
+  }, [broadcastMediaPresence]);
+
   const startMicrophone = useCallback(async (): Promise<boolean> => {
-    if (userRoleRef.current === 'student' && (!session.permissions.allowStudentMicrophone || isMyMicBlockedRef.current)) {
+    if (userRoleRef.current === 'student' && (!sessionPermissionsRef.current.allowStudentMicrophone || isMyMicBlockedRef.current)) {
       const msg = isMyMicBlockedRef.current
         ? 'Your microphone has been blocked by the instructor'
         : 'Student microphones are locked by the instructor';
@@ -1191,33 +1444,58 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       return false;
     }
 
+    const reqId = ++micRequestGenRef.current;
+    deviceStateRef.current = { ...deviceStateRef.current, isMicrophoneLoading: true, microphoneError: null };
     setDeviceState((prev) => ({ ...prev, isMicrophoneLoading: true, microphoneError: null }));
 
     try {
       if (localAudioStreamRef.current) {
-        localAudioStreamRef.current.getTracks().forEach((t) => t.stop());
+        stopAndReleaseMediaStream(localAudioStreamRef.current);
         localAudioStreamRef.current = null;
         setLocalAudioStream(null);
       }
 
       const devId = deviceStateRef.current.audioDeviceId;
+      const echoCancellation = deviceStateRef.current.echoCancellation ?? true;
+      const noiseSuppression = deviceStateRef.current.noiseSuppression ?? true;
+      const autoGainControl = deviceStateRef.current.autoGainControl ?? true;
       const constraints: MediaStreamConstraints = {
         audio:
           devId && devId !== 'default'
             ? {
                 deviceId: { exact: devId },
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
+                echoCancellation,
+                noiseSuppression,
+                autoGainControl,
               }
-            : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            : { echoCancellation, noiseSuppression, autoGainControl },
       };
 
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (isUnmountedRef.current || micRequestGenRef.current !== reqId) {
+        stopAndReleaseMediaStream(stream);
+        return false;
+      }
+
       localAudioStreamRef.current = stream;
       setLocalAudioStream(stream);
       setupAudioAnalyser(stream);
 
+      const newAudioTrack = stream.getAudioTracks()[0];
+      if (newAudioTrack) {
+        newAudioTrack.onended = () => {
+          if (localAudioStreamRef.current === stream) {
+            stopMicrophone();
+          }
+        };
+      }
+
+      deviceStateRef.current = {
+        ...deviceStateRef.current,
+        isMuted: false,
+        isMicrophoneLoading: false,
+        microphoneError: null,
+      };
       setDeviceState((prev) => ({
         ...prev,
         isMuted: false,
@@ -1234,6 +1512,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       refreshDevices();
       return true;
     } catch (err: any) {
+      if (isUnmountedRef.current || micRequestGenRef.current !== reqId) {
+        return false;
+      }
       let msg = 'Failed to access microphone';
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
         msg = 'Microphone permission denied by user or system';
@@ -1252,29 +1533,11 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       showToast(msg);
       return false;
     }
-  }, [session.permissions.allowStudentMicrophone, showToast, refreshDevices, setupAudioAnalyser, syncAllConnectedPeersMedia, broadcastMediaPresence]);
-
-  const stopMicrophone = useCallback(() => {
-    audioSendersRef.current.forEach((sender) => {
-      sender.replaceTrack(null).catch(() => {});
-    });
-
-    if (localAudioStreamRef.current) {
-      const stream = localAudioStreamRef.current;
-      localAudioStreamRef.current = null;
-      stream.getTracks().forEach((t) => {
-        t.onended = null;
-        t.stop();
-      });
-    }
-    setLocalAudioStream(null);
-    setDeviceState((prev) => ({ ...prev, isMuted: true, isMicrophoneLoading: false, audioLevel: 0 }));
-    broadcastMediaPresence({ isMuted: true });
-  }, [broadcastMediaPresence]);
+  }, [showToast, refreshDevices, setupAudioAnalyser, stopMicrophone, syncAllConnectedPeersMedia, broadcastMediaPresence]);
 
   const toggleMicrophone = useCallback(() => {
-    if (deviceStateRef.current.isMuted) {
-      if (userRoleRef.current === 'student' && (!session.permissions.allowStudentMicrophone || isMyMicBlockedRef.current)) {
+    if (deviceStateRef.current.isMuted && !deviceStateRef.current.isMicrophoneLoading) {
+      if (userRoleRef.current === 'student' && (!sessionPermissionsRef.current.allowStudentMicrophone || isMyMicBlockedRef.current)) {
         showToast(
           isMyMicBlockedRef.current
             ? 'Your microphone has been blocked by the instructor'
@@ -1296,51 +1559,29 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         broadcastMediaPresence({ isMuted: false });
       }
     } else {
-      if (localAudioStreamRef.current) {
-        localAudioStreamRef.current.getAudioTracks().forEach((t) => {
-          t.enabled = false;
-        });
-      }
-      setDeviceState((prev) => ({ ...prev, isMuted: true, audioLevel: 0 }));
-      broadcastMediaPresence({ isMuted: true });
+      // Stop and release the hardware audio track so mic capture is completely off while muted
+      stopMicrophone();
     }
-  }, [session.permissions.allowStudentMicrophone, startMicrophone, syncAllConnectedPeersMedia, broadcastMediaPresence, showToast]);
+  }, [startMicrophone, stopMicrophone, syncAllConnectedPeersMedia, broadcastMediaPresence, showToast]);
 
   // Screen Sharing (Real WebRTC track transmission + Screen Share signal metadata)
   const stopScreenShare = useCallback(() => {
+    screenRequestGenRef.current += 1;
     const oldStreamId = screenShareStreamRef.current?.id;
+    const oldTrackId = screenShareStreamRef.current?.getVideoTracks()[0]?.id;
 
-    screenVideoSendersRef.current.forEach((sender, peerId) => {
-      const pc = peerConnectionsRef.current.get(peerId);
-      if (pc && pc.signalingState !== 'closed') {
-        try {
-          pc.removeTrack(sender);
-        } catch {
-          sender.replaceTrack(null).catch(() => {});
-        }
-      }
+    // Replace with null rather than removing the transceiver so re-sharing reuses the m-line without renegotiation gaps
+    screenVideoSendersRef.current.forEach((sender) => {
+      sender.replaceTrack(null).catch(() => {});
     });
-    screenVideoSendersRef.current.clear();
-
-    screenAudioSendersRef.current.forEach((sender, peerId) => {
-      const pc = peerConnectionsRef.current.get(peerId);
-      if (pc && pc.signalingState !== 'closed') {
-        try {
-          pc.removeTrack(sender);
-        } catch {
-          sender.replaceTrack(null).catch(() => {});
-        }
-      }
+    screenAudioSendersRef.current.forEach((sender) => {
+      sender.replaceTrack(null).catch(() => {});
     });
-    screenAudioSendersRef.current.clear();
 
     if (screenShareStreamRef.current) {
       const stream = screenShareStreamRef.current;
       screenShareStreamRef.current = null;
-      stream.getTracks().forEach((t) => {
-        t.onended = null;
-        t.stop();
-      });
+      stopAndReleaseMediaStream(stream);
     }
     setScreenShareStream(null);
     setDeviceState((prev) => ({ ...prev, isScreenSharing: false, isScreenSharingLoading: false }));
@@ -1349,6 +1590,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       participantId: currentUserIdRef.current,
       isScreenSharing: false,
       streamId: oldStreamId,
+      trackId: oldTrackId,
     };
     setParticipants((prev) =>
       prev.map((p) => (p.id === currentUserIdRef.current ? { ...p, isScreenSharing: false } : p))
@@ -1365,7 +1607,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   }, [showToast]);
 
   const startScreenShare = useCallback(async (): Promise<boolean> => {
-    if (userRoleRef.current === 'student' && !session.permissions.allowStudentScreenShare) {
+    if (userRoleRef.current === 'student' && !sessionPermissionsRef.current.allowStudentScreenShare) {
       showToast('Screen sharing is currently restricted by the instructor');
       return false;
     }
@@ -1379,19 +1621,29 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       return false;
     }
 
+    const reqId = ++screenRequestGenRef.current;
     setDeviceState((prev) => ({ ...prev, isScreenSharingLoading: true, screenShareError: null }));
 
     try {
       if (screenShareStreamRef.current) {
-        screenShareStreamRef.current.getTracks().forEach((t) => t.stop());
+        stopAndReleaseMediaStream(screenShareStreamRef.current);
         screenShareStreamRef.current = null;
         setScreenShareStream(null);
       }
 
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 30 }, width: { max: 1920 }, height: { max: 1080 } },
+        video: {
+          width: { ideal: 2560, max: 3840 },
+          height: { ideal: 1440, max: 2160 },
+          frameRate: { ideal: 30, max: 60 },
+        },
         audio: true,
       });
+      if (isUnmountedRef.current || screenRequestGenRef.current !== reqId) {
+        stopAndReleaseMediaStream(stream);
+        return false;
+      }
+
       screenShareStreamRef.current = stream;
       setScreenShareStream(stream);
 
@@ -1403,7 +1655,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           } catch {}
         }
         videoTrack.onended = () => {
-          stopScreenShare();
+          if (screenShareStreamRef.current === stream) {
+            stopScreenShare();
+          }
         };
       }
 
@@ -1437,6 +1691,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       showToast('Presenting your screen to everyone');
       return true;
     } catch (err: any) {
+      if (isUnmountedRef.current || screenRequestGenRef.current !== reqId) {
+        return false;
+      }
       let msg = 'Screen sharing cancelled';
       if (err.name === 'NotAllowedError') {
         msg = 'Screen share permission cancelled or denied';
@@ -1452,13 +1709,15 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       showToast(msg);
       return false;
     }
-  }, [session.permissions.allowStudentScreenShare, showToast, stopScreenShare, syncAllConnectedPeersMedia]);
+  }, [showToast, stopScreenShare, syncAllConnectedPeersMedia]);
 
   const toggleScreenShare = useCallback(() => {
-    if (deviceStateRef.current.isScreenSharing) {
+    if (deviceStateRef.current.isScreenSharing && !deviceStateRef.current.isScreenSharingLoading) {
       stopScreenShare();
-    } else {
+    } else if (!deviceStateRef.current.isScreenSharingLoading) {
       startScreenShare();
+    } else {
+      stopScreenShare();
     }
   }, [startScreenShare, stopScreenShare]);
 
@@ -1614,12 +1873,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     );
 
     if (userRoleRef.current === 'student') {
-      if (localAudioStreamRef.current) {
-        localAudioStreamRef.current.getAudioTracks().forEach((t) => {
-          t.enabled = false;
-        });
-      }
-      setDeviceState((prev) => ({ ...prev, isMuted: true, audioLevel: 0 }));
+      stopMicrophone();
     }
 
     try {
@@ -1633,7 +1887,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     } catch {}
 
     showToast('All student microphones muted');
-  }, [showToast]);
+  }, [stopMicrophone, showToast]);
 
   const turnOffAllStudentCameras = useCallback(() => {
     setParticipants((prev) =>
@@ -1643,12 +1897,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     );
 
     if (userRoleRef.current === 'student') {
-      if (localVideoStreamRef.current) {
-        localVideoStreamRef.current.getTracks().forEach((t) => t.stop());
-        localVideoStreamRef.current = null;
-        setLocalVideoStream(null);
-      }
-      setDeviceState((prev) => ({ ...prev, isVideoOff: true }));
+      stopCamera();
     }
 
     try {
@@ -1662,7 +1911,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     } catch {}
 
     showToast('All student cameras turned off');
-  }, [showToast]);
+  }, [stopCamera, showToast]);
 
   const muteStudent = useCallback(
     (studentId: string) => {
@@ -1978,10 +2227,45 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   const setAudioOutputDevice = useCallback(
     (audioOutputDeviceId: string) => {
+      deviceStateRef.current = { ...deviceStateRef.current, audioOutputDeviceId };
       setDeviceState((prev) => ({ ...prev, audioOutputDeviceId }));
       showToast('Speaker output device updated');
     },
     [showToast]
+  );
+
+  const updateAudioProcessing = useCallback(
+    (patch: { echoCancellation?: boolean; noiseSuppression?: boolean; autoGainControl?: boolean }) => {
+      const nextState = {
+        ...deviceStateRef.current,
+        echoCancellation: patch.echoCancellation ?? deviceStateRef.current.echoCancellation ?? true,
+        noiseSuppression: patch.noiseSuppression ?? deviceStateRef.current.noiseSuppression ?? true,
+        autoGainControl: patch.autoGainControl ?? deviceStateRef.current.autoGainControl ?? true,
+      };
+      deviceStateRef.current = nextState;
+      setDeviceState((prev) => ({
+        ...prev,
+        echoCancellation: nextState.echoCancellation,
+        noiseSuppression: nextState.noiseSuppression,
+        autoGainControl: nextState.autoGainControl,
+      }));
+      const activeAudioTrack = localAudioStreamRef.current?.getAudioTracks().find((t) => t.readyState === 'live');
+      if (activeAudioTrack && typeof activeAudioTrack.applyConstraints === 'function') {
+        activeAudioTrack
+          .applyConstraints({
+            echoCancellation: nextState.echoCancellation,
+            noiseSuppression: nextState.noiseSuppression,
+            autoGainControl: nextState.autoGainControl,
+          })
+          .catch(() => {
+            // Reacquire stream cleanly if browser disallows live constraint toggling
+            if (!deviceStateRef.current.isMuted) {
+              startMicrophone();
+            }
+          });
+      }
+    },
+    [startMicrophone]
   );
 
   const respondToMediaRequest = useCallback(
@@ -2027,6 +2311,10 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   const leaveCall = useCallback(
     async (endForAll: boolean = false) => {
+      micRequestGenRef.current += 1;
+      camRequestGenRef.current += 1;
+      screenRequestGenRef.current += 1;
+
       if (endForAll && userRoleRef.current === 'teacher') {
         try {
           signalingClientRef.current?.emitClassroomEvent(
@@ -2043,20 +2331,28 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       }
 
       if (screenShareStreamRef.current) {
-        screenShareStreamRef.current.getTracks().forEach((t) => t.stop());
+        stopAndReleaseMediaStream(screenShareStreamRef.current);
         screenShareStreamRef.current = null;
         setScreenShareStream(null);
       }
       if (localVideoStreamRef.current) {
-        localVideoStreamRef.current.getTracks().forEach((t) => t.stop());
+        stopAndReleaseMediaStream(localVideoStreamRef.current);
         localVideoStreamRef.current = null;
         setLocalVideoStream(null);
       }
       if (localAudioStreamRef.current) {
-        localAudioStreamRef.current.getTracks().forEach((t) => t.stop());
+        stopAndReleaseMediaStream(localAudioStreamRef.current);
         localAudioStreamRef.current = null;
         setLocalAudioStream(null);
       }
+
+      audioAnalysersRef.current.forEach((entry) => {
+        try {
+          entry.source.disconnect();
+          entry.analyser.disconnect();
+        } catch {}
+      });
+      audioAnalysersRef.current.clear();
 
       peerConnectionsRef.current.forEach((pc) => {
         try {
@@ -2064,6 +2360,34 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         } catch {}
       });
       peerConnectionsRef.current.clear();
+      audioSendersRef.current.clear();
+      cameraSendersRef.current.clear();
+      screenVideoSendersRef.current.clear();
+      screenAudioSendersRef.current.clear();
+      peerTracksRef.current.clear();
+      peerScreenMetaRef.current.clear();
+      knownScreenTrackIdsRef.current.clear();
+      knownScreenStreamIdsRef.current.clear();
+      regularStreamSigRef.current.clear();
+      screenStreamSigRef.current.clear();
+      makingOfferRef.current.clear();
+      ignoreOfferRef.current.clear();
+      pendingNegotiationRef.current.clear();
+      iceCandidateQueueRef.current.clear();
+      remoteRegularStreamsRef.current = new Map();
+      setRemoteStreams(new Map());
+      setRemoteScreenStreams(new Map());
+      setDeviceState((prev) => ({
+        ...prev,
+        isMuted: true,
+        isVideoOff: true,
+        isScreenSharing: false,
+        audioLevel: 0,
+        isCameraLoading: false,
+        isMicrophoneLoading: false,
+        isScreenSharingLoading: false,
+      }));
+
       signalingClientRef.current?.disconnect();
       signalingClientRef.current = null;
       await exitFullscreen();
@@ -2096,14 +2420,35 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         const pid = data.participantId || senderId;
         if (!pid || pid === myId) return;
         const sharing = Boolean(data.isScreenSharing);
+        const existingMeta = peerScreenMetaRef.current.get(pid);
+        if (data.trackId) {
+          let s = knownScreenTrackIdsRef.current.get(pid);
+          if (!s) {
+            s = new Set<string>();
+            knownScreenTrackIdsRef.current.set(pid, s);
+          }
+          s.add(data.trackId);
+        }
+        if (data.streamId) {
+          let s = knownScreenStreamIdsRef.current.get(pid);
+          if (!s) {
+            s = new Set<string>();
+            knownScreenStreamIdsRef.current.set(pid, s);
+          }
+          s.add(data.streamId);
+        }
         if (sharing) {
           peerScreenMetaRef.current.set(pid, {
             isScreenSharing: true,
-            streamId: data.streamId,
-            trackId: data.trackId,
+            streamId: data.streamId || existingMeta?.streamId,
+            trackId: data.trackId || existingMeta?.trackId,
           });
         } else {
-          peerScreenMetaRef.current.set(pid, { isScreenSharing: false });
+          peerScreenMetaRef.current.set(pid, {
+            isScreenSharing: false,
+            streamId: data.streamId || existingMeta?.streamId,
+            trackId: data.trackId || existingMeta?.trackId,
+          });
         }
         setParticipants((prev) =>
           prev.map((p) => (p.id === pid ? { ...p, isScreenSharing: sharing } : p))
@@ -2215,7 +2560,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           setParticipants((prev) => prev.filter((p) => p.id !== data.targetStudentId));
         }
       } else if (eventName === 'TEACHER_REQUEST_UNMUTE' && data?.targetStudentId === myId) {
-        if (isMyMicBlockedRef.current || !session.permissions.allowStudentMicrophone) {
+        if (isMyMicBlockedRef.current || !sessionPermissionsRef.current.allowStudentMicrophone) {
           return;
         }
         setPendingMediaRequest({
@@ -2226,7 +2571,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           timestamp: Date.now(),
         });
       } else if (eventName === 'TEACHER_REQUEST_CAMERA' && data?.targetStudentId === myId) {
-        if (isMyCameraBlockedRef.current || !session.permissions.allowStudentCamera) {
+        if (isMyCameraBlockedRef.current || !sessionPermissionsRef.current.allowStudentCamera) {
           return;
         }
         setPendingMediaRequest({
@@ -2278,8 +2623,29 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         leaveCall(false).catch(() => {});
       }
     },
-    [appendChatMessage, applyReactionForPeer, leaveCall, rebuildPeerMediaMaps, session.permissions.allowStudentCamera, session.permissions.allowStudentMicrophone, showToast, stopCamera, stopMicrophone]
+    [appendChatMessage, applyReactionForPeer, leaveCall, rebuildPeerMediaMaps, showToast, stopCamera, stopMicrophone]
   );
+
+  const handleClassroomControlEventRef = useRef(handleClassroomControlEvent);
+  handleClassroomControlEventRef.current = handleClassroomControlEvent;
+  const ensurePeersForActiveRosterRef = useRef(ensurePeersForActiveRoster);
+  ensurePeersForActiveRosterRef.current = ensurePeersForActiveRoster;
+  const getOrCreatePeerConnectionRef = useRef(getOrCreatePeerConnection);
+  getOrCreatePeerConnectionRef.current = getOrCreatePeerConnection;
+  const attachCurrentTracksToPeerRef = useRef(attachCurrentTracksToPeer);
+  attachCurrentTracksToPeerRef.current = attachCurrentTracksToPeer;
+  const drainIceCandidatesRef = useRef(drainIceCandidates);
+  drainIceCandidatesRef.current = drainIceCandidates;
+  const rebuildPeerMediaMapsRef = useRef(rebuildPeerMediaMaps);
+  rebuildPeerMediaMapsRef.current = rebuildPeerMediaMaps;
+  const stopMicrophoneRef = useRef(stopMicrophone);
+  stopMicrophoneRef.current = stopMicrophone;
+  const stopCameraRef = useRef(stopCamera);
+  stopCameraRef.current = stopCamera;
+  const leaveCallRef = useRef(leaveCall);
+  leaveCallRef.current = leaveCall;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   // Cross-tab BroadcastChannel listener
   useEffect(() => {
@@ -2289,7 +2655,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       channel.onmessage = (event: MessageEvent<any>) => {
         const msg = event.data;
         if (!msg || typeof msg !== 'object' || !msg.type) return;
-        handleClassroomControlEvent(msg.type, msg.payload);
+        handleClassroomControlEventRef.current(msg.type, msg.payload);
       };
     } catch {}
     return () => {
@@ -2297,7 +2663,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         channel?.close();
       } catch {}
     };
-  }, [handleClassroomControlEvent]);
+  }, []);
 
   // Real-time WebSocket Signaling Lifecycle (runs only once authenticated & user has clicked Join Call)
   useEffect(() => {
@@ -2336,9 +2702,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         const rej = envelope.payload as any;
         if (rej?.code === 'BLOCKED_BY_HOST') {
           setBlockedByHost(true);
-          leaveCall(false).catch(() => {});
+          leaveCallRef.current(false).catch(() => {});
         } else if (rej?.reason) {
-          showToast(rej.reason);
+          showToastRef.current(rej.reason);
         }
         return;
       }
@@ -2353,7 +2719,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           nextMap.set(myId, {
             id: myId,
             name: currentUserNameRef.current,
-            email: currentUserEmail,
+            email: currentUserEmailRef.current,
             role: userRoleRef.current,
             isMuted: deviceStateRef.current.isMuted,
             isVideoOff: deviceStateRef.current.isVideoOff,
@@ -2363,11 +2729,15 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             connectionStatus: 'connected',
           });
 
-          activeList.forEach((ap) => {
+          activeList.forEach((ap: any) => {
             if (!ap.id || ap.id === myId) return;
             peerIds.push(ap.id);
             if (ap.isScreenSharing) {
-              peerScreenMetaRef.current.set(ap.id, { isScreenSharing: true });
+              peerScreenMetaRef.current.set(ap.id, {
+                isScreenSharing: true,
+                streamId: ap.screenStreamId,
+                trackId: ap.screenTrackId,
+              });
             }
             nextMap.set(ap.id, {
               id: ap.id,
@@ -2386,7 +2756,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           return Array.from(nextMap.values());
         });
 
-        ensurePeersForActiveRoster(peerIds);
+        ensurePeersForActiveRosterRef.current(peerIds);
       } else if (envelope.type === 'SESSION_HYDRATION_SNAPSHOT') {
         const snap = envelope.payload as any;
         if (snap?.presence?.activeParticipants && Array.isArray(snap.presence.activeParticipants)) {
@@ -2398,7 +2768,11 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
               if (!pid || pid === myId) return;
               peerIds.push(pid);
               if (ap.isScreenSharing) {
-                peerScreenMetaRef.current.set(pid, { isScreenSharing: true });
+                peerScreenMetaRef.current.set(pid, {
+                  isScreenSharing: true,
+                  streamId: ap.screenStreamId,
+                  trackId: ap.screenTrackId,
+                });
               }
               map.set(pid, {
                 id: pid,
@@ -2415,7 +2789,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             });
             return Array.from(map.values());
           });
-          ensurePeersForActiveRoster(peerIds);
+          ensurePeersForActiveRosterRef.current(peerIds);
         }
         if (snap?.permissions) {
           setSession((prev) => ({
@@ -2428,7 +2802,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           if (myId && blockedMicSet.has(myId) && userRoleRef.current === 'student') {
             isMyMicBlockedRef.current = true;
             setIsMyMicBlocked(true);
-            stopMicrophone();
+            stopMicrophoneRef.current();
           }
           setParticipants((prev) =>
             prev.map((p) => ({ ...p, micBlockedByHost: blockedMicSet.has(p.id) }))
@@ -2439,7 +2813,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           if (myId && blockedCamSet.has(myId) && userRoleRef.current === 'student') {
             isMyCameraBlockedRef.current = true;
             setIsMyCameraBlocked(true);
-            stopCamera();
+            stopCameraRef.current();
           }
           setParticipants((prev) =>
             prev.map((p) => ({ ...p, cameraBlockedByHost: blockedCamSet.has(p.id) }))
@@ -2456,10 +2830,14 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           });
         }
       } else if (envelope.type === 'PARTICIPANT_JOINED') {
-        const p = (envelope.payload as ParticipantJoinedPayload)?.participant;
+        const p = (envelope.payload as ParticipantJoinedPayload)?.participant as any;
         if (p && p.id && p.id !== myId) {
           if (p.isScreenSharing) {
-            peerScreenMetaRef.current.set(p.id, { isScreenSharing: true });
+            peerScreenMetaRef.current.set(p.id, {
+              isScreenSharing: true,
+              streamId: p.screenStreamId,
+              trackId: p.screenTrackId,
+            });
           }
           setParticipants((prev) => {
             const nextEntry: Participant = {
@@ -2482,7 +2860,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             }
             return [...prev, nextEntry];
           });
-          ensurePeersForActiveRoster([p.id]);
+          ensurePeersForActiveRosterRef.current([p.id]);
         }
       } else if (envelope.type === 'PARTICIPANT_LEFT') {
         const leftId = (envelope.payload as ParticipantLeftPayload)?.participantId;
@@ -2499,9 +2877,23 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           cameraSendersRef.current.delete(leftId);
           screenVideoSendersRef.current.delete(leftId);
           screenAudioSendersRef.current.delete(leftId);
+          makingOfferRef.current.delete(leftId);
+          ignoreOfferRef.current.delete(leftId);
+          pendingNegotiationRef.current.delete(leftId);
+          iceCandidateQueueRef.current.delete(leftId);
           peerTracksRef.current.delete(leftId);
           peerScreenMetaRef.current.delete(leftId);
-          rebuildPeerMediaMaps(leftId);
+          knownScreenTrackIdsRef.current.delete(leftId);
+          knownScreenStreamIdsRef.current.delete(leftId);
+          const analyserEntry = audioAnalysersRef.current.get(leftId);
+          if (analyserEntry) {
+            try {
+              analyserEntry.source.disconnect();
+              analyserEntry.analyser.disconnect();
+            } catch {}
+            audioAnalysersRef.current.delete(leftId);
+          }
+          rebuildPeerMediaMapsRef.current(leftId);
         }
       } else if (envelope.type === 'CLASSROOM_EVENT') {
         const eventPayload = envelope.payload as ClassroomEventPayload | undefined;
@@ -2518,7 +2910,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         if (eventName === 'WEBRTC_OFFER' && data?.targetUserId === myId && data?.sdp) {
           const senderId = envelope.senderId || data.senderId;
           if (!senderId || senderId === myId) return;
-          const pc = getOrCreatePeerConnection(senderId, false);
+          const pc = getOrCreatePeerConnectionRef.current(senderId, false, true);
           const isPolite = myId.localeCompare(senderId) > 0;
           const isMakingOffer = Boolean(makingOfferRef.current.get(senderId));
           const offerCollision = isMakingOffer || pc.signalingState !== 'stable';
@@ -2533,7 +2925,8 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
                 await pc.setLocalDescription({ type: 'rollback' });
               }
               await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: data.sdp }));
-              await drainIceCandidates(senderId, pc);
+              await drainIceCandidatesRef.current(senderId, pc);
+              attachCurrentTracksToPeerRef.current(senderId, pc);
               const answer = await pc.createAnswer();
               await pc.setLocalDescription(answer);
               signalingClientRef.current?.emitClassroomEvent('WEBRTC_ANSWER', {
@@ -2556,7 +2949,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
             (async () => {
               try {
                 await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp: data.sdp }));
-                await drainIceCandidates(senderId, pc);
+                await drainIceCandidatesRef.current(senderId, pc);
               } catch (e) {
                 console.warn('[WebRTC] Error setting answer:', e);
               }
@@ -2567,6 +2960,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
         if (eventName === 'WEBRTC_ICE_CANDIDATE' && data?.targetUserId === myId && data?.candidate) {
           const senderId = envelope.senderId || data.senderId;
+          if (ignoreOfferRef.current.get(senderId)) return;
           const pc = peerConnectionsRef.current.get(senderId);
           if (pc && pc.remoteDescription && pc.remoteDescription.type) {
             pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
@@ -2578,7 +2972,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           return;
         }
 
-        handleClassroomControlEvent(eventName, data, envelope.senderId);
+        handleClassroomControlEventRef.current(eventName, data, envelope.senderId);
       }
     });
 
@@ -2631,20 +3025,16 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         } catch {}
       });
       peerConnectionsRef.current.clear();
+      audioSendersRef.current.clear();
+      cameraSendersRef.current.clear();
+      screenVideoSendersRef.current.clear();
+      screenAudioSendersRef.current.clear();
+      makingOfferRef.current.clear();
+      ignoreOfferRef.current.clear();
+      pendingNegotiationRef.current.clear();
+      iceCandidateQueueRef.current.clear();
     };
-  }, [
-    classroomId,
-    session.id,
-    authStatus,
-    liveSessionToken,
-    hasJoinedCall,
-    currentUserEmail,
-    ensurePeersForActiveRoster,
-    getOrCreatePeerConnection,
-    drainIceCandidates,
-    rebuildPeerMediaMaps,
-    handleClassroomControlEvent,
-  ]);
+  }, [classroomId, session.id, authStatus, liveSessionToken, hasJoinedCall]);
 
   // Hardware device discovery
   useEffect(() => {
@@ -2660,10 +3050,25 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   // Complete cleanup on unmount
   useEffect(() => {
+    isUnmountedRef.current = false;
     return () => {
-      localVideoStreamRef.current?.getTracks().forEach((t) => t.stop());
-      localAudioStreamRef.current?.getTracks().forEach((t) => t.stop());
-      screenShareStreamRef.current?.getTracks().forEach((t) => t.stop());
+      isUnmountedRef.current = true;
+      micRequestGenRef.current += 1;
+      camRequestGenRef.current += 1;
+      screenRequestGenRef.current += 1;
+      stopAndReleaseMediaStream(localVideoStreamRef.current);
+      stopAndReleaseMediaStream(localAudioStreamRef.current);
+      stopAndReleaseMediaStream(screenShareStreamRef.current);
+      localVideoStreamRef.current = null;
+      localAudioStreamRef.current = null;
+      screenShareStreamRef.current = null;
+      audioAnalysersRef.current.forEach((entry) => {
+        try {
+          entry.source.disconnect();
+          entry.analyser.disconnect();
+        } catch {}
+      });
+      audioAnalysersRef.current.clear();
       if (analyserLoopIdRef.current) cancelAnimationFrame(analyserLoopIdRef.current);
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         audioContextRef.current.close().catch(() => {});
@@ -2692,6 +3097,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         setAudioDevice,
         setVideoDevice,
         setAudioOutputDevice,
+        updateAudioProcessing,
         participants,
         muteAllStudents,
         lowerAllHands,

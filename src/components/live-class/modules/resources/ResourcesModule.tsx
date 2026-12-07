@@ -23,44 +23,7 @@ interface ResourceItem {
   url: string;
 }
 
-const DEFAULT_RESOURCES: ResourceItem[] = [
-  {
-    id: 'res-1',
-    title: 'Lecture 14: Balanced Search Trees & Red-Black Invariants',
-    category: 'Slides',
-    size: '4.2 MB',
-    updatedAt: 'Today 14:00',
-    description: 'Complete slide deck with step-by-step rotation diagrams.',
-    url: '/assets/sample-slides.pdf',
-  },
-  {
-    id: 'res-2',
-    title: 'AVL Tree and BST Rotation C++ Reference Implementation',
-    category: 'Code',
-    size: '18 KB',
-    updatedAt: 'Yesterday',
-    description: 'Header-only C++ template library for balanced trees.',
-    url: '/assets/sample-code.cpp',
-  },
-  {
-    id: 'res-3',
-    title: 'Big-O Asymptotic Complexity Reference Matrix',
-    category: 'Cheatsheet',
-    size: '850 KB',
-    updatedAt: 'Oct 20, 2026',
-    description: 'Time and space complexity for all primary tree and graph algorithms.',
-    url: '/assets/sample-cheatsheet.pdf',
-  },
-  {
-    id: 'res-4',
-    title: 'CS 201 Course Syllabus & Grading Rubric',
-    category: 'Notes',
-    size: '320 KB',
-    updatedAt: 'Oct 01, 2026',
-    description: 'Course policies, project deadlines, and office hour schedules.',
-    url: '/assets/sample-syllabus.pdf',
-  },
-];
+const DEFAULT_RESOURCES: ResourceItem[] = [];
 
 function mapTypeToCategory(type: string, unit?: string): 'Notes' | 'Slides' | 'Code' | 'Cheatsheet' {
   const normUnit = (unit || '').toLowerCase();
@@ -103,27 +66,39 @@ function formatResourceDate(timestamp: number): string {
 }
 
 export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomId: propClassroomId }) => {
-  const { showToast, session, classroomId: contextClassroomId } = useClassroom();
+  const { showToast, session, classroomId: contextClassroomId, liveSessionToken, userRole } = useClassroom();
   const params = useParams();
   const routeRoomId = typeof params?.roomId === 'string' ? params.roomId : undefined;
   const roomId = propClassroomId || contextClassroomId || session?.id || routeRoomId || '';
 
   const [resources, setResources] = useState<ResourceItem[]>(DEFAULT_RESOURCES);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
   const categories = ['All', 'Slides', 'Code', 'Cheatsheet', 'Notes'];
 
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId) {
+      setIsLoading(false);
+      return;
+    }
     let isMounted = true;
     setIsLoading(true);
 
-    fetch(`/api/v1/classrooms/${roomId}/resources`)
+    const headers: Record<string, string> = {};
+    if (liveSessionToken) {
+      headers['Authorization'] = `Bearer ${liveSessionToken}`;
+    }
+
+    fetch(`/api/v1/classrooms/${roomId}/resources`, { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!isMounted || !data?.resources || !Array.isArray(data.resources)) return;
+        if (!isMounted) return;
+        if (!data?.resources || !Array.isArray(data.resources)) {
+          setResources([]);
+          return;
+        }
         if (data.resources.length > 0) {
           const mapped: ResourceItem[] = data.resources.map((r: ClassroomResource) => ({
             id: r.id,
@@ -141,6 +116,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
       })
       .catch((err) => {
         console.warn('[ResourcesModule] Failed to fetch server resources:', err);
+        if (isMounted) setResources([]);
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -149,7 +125,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
     return () => {
       isMounted = false;
     };
-  }, [roomId]);
+  }, [roomId, liveSessionToken]);
 
   const filteredResources = resources.filter((res) => {
     const matchesCategory = categoryFilter === 'All' || res.category === categoryFilter;
@@ -208,7 +184,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
           <span className="font-semibold text-white">Classroom Resources & Documents</span>
         </div>
         <span className="text-[11px] text-[#71717A] font-mono">
-          Course Library ({session?.courseCode || 'CS-201'})
+          Course Library ({session?.courseCode || roomId || 'Classroom'})
         </span>
       </div>
 
@@ -253,11 +229,26 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
             </p>
           </div>
           <button
-            onClick={() => showToast('Opening remote course GitHub repository...')}
+            onClick={() => {
+              const repoResource = resources.find((r) => /github\.com|gitlab\.com|bitbucket\.org/i.test(r.url));
+              if (repoResource?.url) {
+                window.open(repoResource.url, '_blank', 'noopener,noreferrer');
+                return;
+              }
+              if (roomId) {
+                window.open(`/classroom?classroomId=${encodeURIComponent(roomId)}&tab=teams`, '_blank', 'noopener,noreferrer');
+                return;
+              }
+              showToast(
+                userRole === 'teacher'
+                  ? 'Upload a repository link resource in the classroom hub to share it here.'
+                  : 'No course repository link has been published by the instructor yet.'
+              );
+            }}
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#1D1F27] text-xs text-white transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5 text-[#06B6D4]" />
-            <span>Course GitHub Repo</span>
+            <span>Course Repository</span>
           </button>
         </div>
 
