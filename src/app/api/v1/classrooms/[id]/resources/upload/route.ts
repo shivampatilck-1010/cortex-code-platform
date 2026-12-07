@@ -10,17 +10,23 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const user = await ClassroomAuth.getCurrentUser(req);
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
 
     if (!auth.authorized) {
       const status = auth.error?.includes('Authentication required') ? 401 : 403;
       return NextResponse.json({ error: auth.error || 'Teacher privileges required to upload resources.' }, { status });
     }
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
 
     const bucket = getAssetsBucket();
 
-    const formData = await req.formData();
+    const formData = await req.formData().catch(() => null);
+    if (!formData) {
+      return NextResponse.json({ error: 'Expected multipart form-data payload.' }, { status: 400 });
+    }
     const file = formData.get('file') as File | null;
     const description = formData.get('description') as string || '';
     const unit = formData.get('unit') as string || 'General Resources';
