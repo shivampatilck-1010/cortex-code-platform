@@ -986,7 +986,135 @@ async function runTests() {
     console.log('  [PASS] 18. ClassroomAuth live session token binding & tamper defense verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (18/18).');
+  // 19. Exam grader edge cases: empty response objects, T/F {} trap, duplicate keys, tolerance & server programming score
+  {
+    const { gradeQuestionResponse } = await import('../src/lib/classroom/exam-grader');
+
+    // Empty object {} must NOT award full marks when True/False expected answer is false
+    const tfBlank = gradeQuestionResponse(
+      {
+        id: 'q_tf',
+        examId: 'ex1',
+        questionType: 'true_false',
+        promptText: 'Is 1 > 2?',
+        options: [],
+        points: 4,
+        negativeMarks: 1,
+        numericalTolerance: 0,
+        correctAnswer: { value: false },
+        sortOrder: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {}
+    );
+    assert.strictEqual(tfBlank.earnedPoints, 0, 'Empty object {} on T/F=false must be treated as Unanswered (0 pts), never correct or negative');
+    assert.strictEqual(tfBlank.isCorrect, false);
+
+    // Blank short answer { text: '  ' } must not apply negative marks
+    const shortBlank = gradeQuestionResponse(
+      {
+        id: 'q_sa',
+        examId: 'ex1',
+        questionType: 'short_answer',
+        promptText: 'Capital of France',
+        options: [],
+        points: 5,
+        negativeMarks: 2,
+        numericalTolerance: 0,
+        correctAnswer: { acceptedAnswers: ['Paris'] },
+        sortOrder: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      { text: '   ' }
+    );
+    assert.strictEqual(shortBlank.earnedPoints, 0);
+
+    // Empty mcq_multiple with partialCredit:false must not penalize unanswered []
+    const multiBlank = gradeQuestionResponse(
+      {
+        id: 'q_mm',
+        examId: 'ex1',
+        questionType: 'mcq_multiple',
+        promptText: 'Select primes',
+        options: [],
+        points: 4,
+        negativeMarks: 1,
+        numericalTolerance: 0,
+        correctAnswer: { optionIds: ['a', 'b', 'a'], partialCredit: false },
+        sortOrder: 2,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      { optionIds: [] }
+    );
+    assert.strictEqual(multiBlank.earnedPoints, 0);
+
+    // Duplicate keys in expected optionIds must still yield 100% credit for ['a', 'b']
+    const multiFull = gradeQuestionResponse(
+      {
+        id: 'q_mm2',
+        examId: 'ex1',
+        questionType: 'mcq_multiple',
+        promptText: 'Select primes',
+        options: [],
+        points: 4,
+        negativeMarks: 1,
+        numericalTolerance: 0,
+        correctAnswer: { optionIds: ['a', 'b', 'a'], partialCredit: true },
+        sortOrder: 3,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      { optionIds: ['a', 'b'] }
+    );
+    assert.strictEqual(multiFull.earnedPoints, 4);
+    assert.strictEqual(multiFull.isCorrect, true);
+
+    // Numerical tolerance & programming anti-forgery check
+    const numOk = gradeQuestionResponse(
+      {
+        id: 'q_num',
+        examId: 'ex1',
+        questionType: 'numerical',
+        promptText: 'Pi approx',
+        options: [],
+        points: 3,
+        negativeMarks: 1,
+        numericalTolerance: 0.02,
+        correctAnswer: { value: 3.14 },
+        sortOrder: 4,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      { value: '3.15' }
+    );
+    assert.strictEqual(numOk.earnedPoints, 3);
+
+    const progSpoof = gradeQuestionResponse(
+      {
+        id: 'q_prog',
+        examId: 'ex1',
+        questionType: 'programming',
+        promptText: 'Sort array',
+        options: [],
+        points: 10,
+        negativeMarks: 0,
+        numericalTolerance: 0,
+        sortOrder: 5,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      { earnedPoints: 999, code: 'print(1)' }
+    );
+    assert.strictEqual(progSpoof.status, 'pending');
+    assert.strictEqual(progSpoof.earnedPoints, 0);
+
+    console.log('  [PASS] 19. Exam grader edge cases, empty-object safety & anti-forgery verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (19/19).');
 }
 
 runTests().catch((err) => {

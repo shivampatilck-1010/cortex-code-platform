@@ -11,7 +11,8 @@ export async function GET(
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);
@@ -34,7 +35,8 @@ export async function POST(
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);

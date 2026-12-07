@@ -21,13 +21,15 @@ export function gradeQuestionResponse(
   studentResponse: any,
   options?: { trustedExecution?: { passedTests: number; totalTests: number } }
 ): GradeResult {
-  const points = typeof question.points === 'number'
+  const rawPoints = typeof question.points === 'number'
     ? question.points
     : (question.points !== undefined && question.points !== null ? Number(question.points) : 1.0);
-  const negative = Math.abs(question.negativeMarks || 0.0);
+  const points = Number.isFinite(rawPoints) && rawPoints >= 0 ? rawPoints : 1.0;
+  const rawNeg = Number(question.negativeMarks || 0.0);
+  const negative = Number.isFinite(rawNeg) ? Math.abs(rawNeg) : 0.0;
   const penalty = negative > 0 ? -negative : 0;
 
-  // If no response provided, award 0 points (no negative penalty unless specified)
+  // If no response provided, award 0 points (no negative penalty unless answered)
   if (studentResponse === undefined || studentResponse === null || studentResponse === '') {
     return {
       earnedPoints: 0,
@@ -47,10 +49,16 @@ export function gradeQuestionResponse(
         ? correctAnswer
         : (correctAnswer.optionId || correctAnswer.selectedOptionId);
       const selectedId = typeof studentResponse === 'string'
-        ? studentResponse
-        : (studentResponse?.optionId || studentResponse?.selectedOptionId);
+        ? studentResponse.trim()
+        : (typeof (studentResponse?.optionId ?? studentResponse?.selectedOptionId) === 'string'
+            ? (studentResponse.optionId ?? studentResponse.selectedOptionId).trim()
+            : '');
 
-      if (selectedId && expectedId && selectedId === expectedId) {
+      if (!selectedId) {
+        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded', feedback: 'Unanswered' };
+      }
+
+      if (expectedId && selectedId === expectedId) {
         return { earnedPoints: points, maxPoints: points, isCorrect: true, status: 'auto_graded' };
       } else {
         return { earnedPoints: penalty, maxPoints: points, isCorrect: false, status: 'auto_graded' };
@@ -61,17 +69,20 @@ export function gradeQuestionResponse(
       // Expected correctAnswer: { optionIds: string[], partialCredit?: boolean } or { selectedOptionIds: string[] }
       const expectedIds: string[] = Array.isArray(correctAnswer)
         ? correctAnswer
-        : (correctAnswer.optionIds || correctAnswer.selectedOptionIds || []);
+        : (Array.isArray(correctAnswer.optionIds) ? correctAnswer.optionIds : (Array.isArray(correctAnswer.selectedOptionIds) ? correctAnswer.selectedOptionIds : []));
       const selectedIds: string[] = Array.isArray(studentResponse)
         ? studentResponse
-        : (studentResponse?.optionIds || studentResponse?.selectedOptionIds || []);
-
-      if (expectedIds.length === 0) {
-        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded' };
-      }
+        : (Array.isArray(studentResponse?.optionIds) ? studentResponse.optionIds : (Array.isArray(studentResponse?.selectedOptionIds) ? studentResponse.selectedOptionIds : []));
 
       const expectedSet = new Set(expectedIds);
       const selectedSet = new Set(selectedIds);
+
+      if (selectedSet.size === 0) {
+        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded', feedback: 'Unanswered' };
+      }
+      if (expectedSet.size === 0) {
+        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded' };
+      }
 
       // Check if any selected option is incorrect
       let wrongSelected = 0;
@@ -87,13 +98,13 @@ export function gradeQuestionResponse(
 
       const allowPartial = correctAnswer.partialCredit !== false;
 
-      if (wrongSelected === 0 && correctSelected === expectedIds.length) {
+      if (wrongSelected === 0 && correctSelected === expectedSet.size) {
         return { earnedPoints: points, maxPoints: points, isCorrect: true, status: 'auto_graded' };
       }
 
       if (allowPartial) {
         // Partial score: correct selections minus wrong selections
-        const fraction = Math.max(0, (correctSelected - wrongSelected) / expectedIds.length);
+        const fraction = Math.max(0, (correctSelected - wrongSelected) / expectedSet.size);
         const earned = Math.round(fraction * points * 100) / 100;
         return {
           earnedPoints: earned,
@@ -107,13 +118,27 @@ export function gradeQuestionResponse(
     }
 
     case 'true_false': {
-      // Expected correctAnswer: boolean or { value: boolean }
+      // Expected correctAnswer: boolean or { value: boolean | 'true' | 'false' }
       const expectedVal = typeof correctAnswer === 'boolean'
         ? correctAnswer
-        : (typeof correctAnswer.value === 'boolean' ? correctAnswer.value : String(correctAnswer).toLowerCase() === 'true');
-      const studentVal = typeof studentResponse === 'boolean'
-        ? studentResponse
-        : (typeof studentResponse.value === 'boolean' ? studentResponse.value : String(studentResponse).toLowerCase() === 'true');
+        : (typeof correctAnswer.value === 'boolean' ? correctAnswer.value : String(correctAnswer.value ?? correctAnswer).trim().toLowerCase() === 'true');
+      let studentVal: boolean | null = null;
+      if (typeof studentResponse === 'boolean') {
+        studentVal = studentResponse;
+      } else if (typeof studentResponse?.value === 'boolean') {
+        studentVal = studentResponse.value;
+      } else {
+        const rawStr = typeof studentResponse === 'string'
+          ? studentResponse
+          : (typeof studentResponse?.value === 'string' ? studentResponse.value : '');
+        const norm = rawStr.trim().toLowerCase();
+        if (norm === 'true') studentVal = true;
+        else if (norm === 'false') studentVal = false;
+      }
+
+      if (studentVal === null) {
+        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded', feedback: 'Unanswered' };
+      }
 
       if (studentVal === expectedVal) {
         return { earnedPoints: points, maxPoints: points, isCorrect: true, status: 'auto_graded' };
@@ -127,12 +152,19 @@ export function gradeQuestionResponse(
       const expectedNum = typeof correctAnswer === 'number'
         ? correctAnswer
         : parseFloat(correctAnswer.value !== undefined ? correctAnswer.value : correctAnswer);
-      const tolerance = question.numericalTolerance || correctAnswer.tolerance || 0.0;
-      const studentNum = typeof studentResponse === 'number'
-        ? studentResponse
-        : parseFloat(studentResponse.value !== undefined ? studentResponse.value : studentResponse);
+      const rawTol = question.numericalTolerance || correctAnswer.tolerance || 0.0;
+      const tolerance = Number.isFinite(Number(rawTol)) ? Math.max(0, Number(rawTol)) : 0.0;
+      const rawStudentVal = typeof studentResponse === 'object' && studentResponse !== null
+        ? studentResponse.value
+        : studentResponse;
+      if (rawStudentVal === undefined || rawStudentVal === null || String(rawStudentVal).trim() === '') {
+        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded', feedback: 'Unanswered' };
+      }
+      const studentNum = typeof rawStudentVal === 'number'
+        ? rawStudentVal
+        : parseFloat(String(rawStudentVal));
 
-      if (isNaN(studentNum) || isNaN(expectedNum)) {
+      if (!Number.isFinite(studentNum) || !Number.isFinite(expectedNum)) {
         return { earnedPoints: penalty, maxPoints: points, isCorrect: false, status: 'auto_graded' };
       }
 
@@ -162,9 +194,17 @@ export function gradeQuestionResponse(
         : (Array.isArray(correctAnswer.acceptedAnswers) ? correctAnswer.acceptedAnswers : [String(correctAnswer.text || correctAnswer)]);
 
       const caseSensitive = !!correctAnswer.caseSensitive;
-      const studentText = String(studentResponse.text !== undefined ? studentResponse.text : studentResponse).trim();
+      const rawText = typeof studentResponse === 'string'
+        ? studentResponse
+        : (typeof studentResponse?.text === 'string' ? studentResponse.text : '');
+      const studentText = rawText.trim();
+
+      if (!studentText) {
+        return { earnedPoints: 0, maxPoints: points, isCorrect: false, status: 'auto_graded', feedback: 'Unanswered' };
+      }
 
       const isMatch = accepted.some((item) => {
+        if (typeof item !== 'string') return false;
         const normItem = item.trim();
         return caseSensitive
           ? normItem === studentText

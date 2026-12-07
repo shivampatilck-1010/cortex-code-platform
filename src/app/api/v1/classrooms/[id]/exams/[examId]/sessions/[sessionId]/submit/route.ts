@@ -13,10 +13,14 @@ export async function POST(
     const { id, examId, sessionId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
 
     const session = await classroomDb.getExamSession(sessionId);
     if (!session || session.examId !== examId) {
@@ -91,7 +95,7 @@ export async function POST(
     const rawBody = await req.json().catch(() => ({}));
     const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
     const canAcceptFinalAnswers = now <= session.expiresAt;
-    if (canAcceptFinalAnswers && body.finalResponses && typeof body.finalResponses === 'object') {
+    if (canAcceptFinalAnswers && body.finalResponses && typeof body.finalResponses === 'object' && !Array.isArray(body.finalResponses)) {
       for (const [qId, respVal] of Object.entries(body.finalResponses)) {
         let cleanVal = respVal;
         if (respVal && typeof respVal === 'object' && !Array.isArray(respVal)) {

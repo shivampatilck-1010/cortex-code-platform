@@ -12,10 +12,14 @@ export async function GET(
     const { id, examId, sessionId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const session = await classroomDb.getExamSession(sessionId);
 
     if (!session || session.examId !== examId) {
@@ -24,6 +28,8 @@ export async function GET(
 
     const classroom = await classroomDb.getClassroom(id);
     const isTeacher =
+      auth.context?.isAdmin ||
+      auth.context?.isTeacher ||
       user.role === 'admin' ||
       auth.context?.membership?.role === 'teacher' ||
       classroom?.teacherId === user.id;
@@ -78,10 +84,14 @@ export async function PUT(
     const { id, examId, sessionId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.authenticateRequest(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const exam = await classroomDb.getExam(examId);
     if (!exam || (exam.classroomId !== id && exam.classroomId !== id.toUpperCase().trim() && exam.classroomId.toLowerCase() !== id.toLowerCase().trim())) {
       return NextResponse.json({ error: 'Examination not found' }, { status: 404 });
