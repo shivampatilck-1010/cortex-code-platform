@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import {
   X,
   Mic,
@@ -47,6 +48,9 @@ export const DeviceSettingsModal: React.FC = () => {
   const [isTestingSpeaker, setIsTestingSpeaker] = useState(false);
 
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const handleEscapeClose = useCallback(() => setIsSettingsOpen(false), [setIsSettingsOpen]);
+  useFocusTrap(modalRef, isSettingsOpen, handleEscapeClose);
 
   // Bind local video stream to preview element
   useEffect(() => {
@@ -147,6 +151,7 @@ export const DeviceSettingsModal: React.FC = () => {
       className="cortex-modal-backdrop fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
     >
       <div
+        ref={modalRef}
         className="cortex-modal-surface w-full max-w-xl rounded-2xl border border-white/[0.1] bg-[#111216] shadow-2xl flex flex-col overflow-hidden"
         role="dialog"
         aria-modal="true"

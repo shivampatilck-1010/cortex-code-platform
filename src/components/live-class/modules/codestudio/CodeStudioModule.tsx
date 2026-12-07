@@ -134,6 +134,7 @@ export const CodeStudioModule: React.FC = () => {
   const [broadcastTeachingFiles, setBroadcastTeachingFiles] = useState<CodeFile[]>([]);
   const [broadcastActiveFileId, setBroadcastActiveFileId] = useState<string>('');
   const [copyModalOpen, setCopyModalOpen] = useState<boolean>(false);
+  const [isCompareWithMine, setIsCompareWithMine] = useState<boolean>(false);
 
   // --- Teacher Files (Teaching Workspace — Broadcast) ---
   const [teachingFiles, setTeachingFiles] = useState<CodeFile[]>(initialTeachingFiles);
@@ -1885,6 +1886,22 @@ export const CodeStudioModule: React.FC = () => {
               </div>
 
               <div className="flex items-center space-x-2 mr-2">
+                {(broadcastTeachingFiles?.length ?? 0) > 0 && broadcastState !== 'stopped' && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCompareWithMine((prev) => !prev)}
+                    aria-pressed={isCompareWithMine}
+                    className={`flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-medium border transition ${
+                      isCompareWithMine
+                        ? 'bg-[#06B6D4]/15 text-[#06B6D4] border-[#06B6D4]/40'
+                        : 'bg-[#15161C] text-[#A1A1AA] border-[#282A36] hover:text-white'
+                    }`}
+                    title="Compare instructor demonstration side-by-side with your active workspace file"
+                  >
+                    <Columns className="w-3 h-3" />
+                    <span>{isCompareWithMine ? 'Hide My File' : 'Compare with Mine'}</span>
+                  </button>
+                )}
                 <span className="text-[10px] font-mono text-[#FF9100] flex items-center space-x-1">
                   <Lock className="w-3 h-3" />
                   <span>Protected Read-Only</span>
@@ -1906,6 +1923,82 @@ export const CodeStudioModule: React.FC = () => {
                   >
                     Go to My Workspace
                   </button>
+                </div>
+              ) : isCompareWithMine ? (
+                <div className="h-full grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#282A36]">
+                  <div className="flex flex-col h-full min-h-0">
+                    <div className="h-7 px-3 bg-[#15161C] border-b border-[#282A36] flex items-center justify-between text-[11px] shrink-0">
+                      <span className="font-medium text-[#FF9100]">
+                        Instructor: {activeBroadcastDemoFile?.name || 'demo'}
+                      </span>
+                      <span className="text-[#71717A] font-mono">
+                        {(activeBroadcastDemoFile?.content || '').split('\n').length} lines · Read-only
+                      </span>
+                    </div>
+                    <div className="flex-1 min-h-0">
+                      <Editor
+                        height="100%"
+                        language={activeBroadcastDemoFile?.language || 'typescript'}
+                        value={activeBroadcastDemoFile?.content || ''}
+                        theme="vs-dark"
+                        options={{
+                          readOnly: true,
+                          fontSize: 13,
+                          fontFamily: "'Fira Code', 'Courier New', monospace",
+                          minimap: { enabled: false },
+                          scrollBeyondLastLine: false,
+                          automaticLayout: true,
+                          lineNumbers: 'on',
+                          renderLineHighlight: 'none',
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col h-full min-h-0">
+                    <div className="h-7 px-3 bg-[#15161C] border-b border-[#282A36] flex items-center justify-between text-[11px] shrink-0">
+                      <div className="flex items-center space-x-2">
+                        <span className="font-medium text-[#06B6D4]">
+                          My File: {activeStudentFile?.name || 'untitled'}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                            (activeStudentFile?.content || '') === (activeBroadcastDemoFile?.content || '')
+                              ? 'bg-[#10B981]/15 text-[#10B981]'
+                              : 'bg-[#FF9100]/15 text-[#FF9100]'
+                          }`}
+                        >
+                          {(activeStudentFile?.content || '') === (activeBroadcastDemoFile?.content || '')
+                            ? 'Matches Demo'
+                            : 'Differs'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStudentTab('my_workspace')}
+                        className="text-[11px] font-medium text-[#06B6D4] hover:underline"
+                      >
+                        Edit My File
+                      </button>
+                    </div>
+                    <div className="flex-1 min-h-0">
+                      <Editor
+                        height="100%"
+                        language={activeStudentFile?.language || 'typescript'}
+                        value={activeStudentFile?.content || ''}
+                        theme="vs-dark"
+                        options={{
+                          readOnly: true,
+                          fontSize: 13,
+                          fontFamily: "'Fira Code', 'Courier New', monospace",
+                          minimap: { enabled: false },
+                          scrollBeyondLastLine: false,
+                          automaticLayout: true,
+                          lineNumbers: 'on',
+                          renderLineHighlight: 'none',
+                        }}
+                      />
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <Editor

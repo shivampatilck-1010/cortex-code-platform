@@ -118,8 +118,26 @@ export class ClassroomRoomDO {
     }
   }
 
+  private lastRoomId: string = '';
+  private alarmScheduledAt: number = 0;
+
   private scheduleStorageFlush(delayMs: number = 750) {
-    if (!this.state?.storage || this.storageFlushTimer) return;
+    if (!this.state?.storage) return;
+    if (
+      typeof this.state.storage.setAlarm === 'function' &&
+      (!this.alarmScheduledAt || Date.now() >= this.alarmScheduledAt)
+    ) {
+      const nextAlarmAt = Date.now() + 15_000;
+      this.alarmScheduledAt = nextAlarmAt;
+      try {
+        Promise.resolve(this.state.storage.setAlarm(nextAlarmAt)).catch(() => {
+          this.alarmScheduledAt = 0;
+        });
+      } catch {
+        this.alarmScheduledAt = 0;
+      }
+    }
+    if (this.storageFlushTimer) return;
     this.storageFlushTimer = setTimeout(() => {
       this.storageFlushTimer = null;
       this.flushDirtyStorage().catch(() => {});
@@ -642,6 +660,10 @@ export class ClassroomRoomDO {
       }
 
       let client: any;
+      if (auth.classroomId && this.lastRoomId !== auth.classroomId) {
+        this.lastRoomId = auth.classroomId;
+        this.state?.storage?.put?.('meta:lastRoomId', auth.classroomId);
+      }
       let server: any;
       const WsPairClass = typeof WebSocketPair !== 'undefined'
         ? WebSocketPair
@@ -803,6 +825,10 @@ export class ClassroomRoomDO {
           const payload = body.payload;
           const actor = body.actor || { id: 'system', name: 'System' };
           const classroomId = body.classroomId || '';
+          if (classroomId && this.lastRoomId !== classroomId) {
+            this.lastRoomId = classroomId;
+            this.state?.storage?.put?.('meta:lastRoomId', classroomId);
+          }
 
           const seq = this.getNextSequence();
           const evt: ClassroomRealtimeEvent = {
@@ -1024,12 +1050,20 @@ export class ClassroomRoomDO {
   }
 
   async alarm(): Promise<void> {
+    this.alarmScheduledAt = 0;
     await this.ensureInitialized();
     await this.flushDirtyStorage();
     const allSockets = this.getActiveSockets();
     const firstWs = allSockets[0];
     const meta = firstWs ? this.getSessionMeta(firstWs) : null;
-    const room = meta?.auth?.classroomId;
+    let room = meta?.auth?.classroomId || this.lastRoomId;
+    if (!room && typeof this.state?.storage?.get === 'function') {
+      const storedRoom = await this.state.storage.get('meta:lastRoomId').catch(() => null);
+      if (typeof storedRoom === 'string' && storedRoom) {
+        room = storedRoom;
+        this.lastRoomId = storedRoom;
+      }
+    }
     if (room) {
       await this.flushToD1(room);
     }

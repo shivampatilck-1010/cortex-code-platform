@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Assignment, TestCase, RubricCriterion, AssignmentDifficulty, AssignmentStatus } from '@/types/assignments';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import { X, Plus, Trash2, AlertCircle } from 'lucide-react';
 
 interface AssignmentModalProps {
@@ -28,6 +29,8 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [rubricCriteria, setRubricCriteria] = useState<RubricCriterion[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(modalRef, isOpen, onClose);
 
   useEffect(() => {
     if (assignmentToEdit) {
@@ -137,6 +140,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
       className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto"
     >
       <div
+        ref={modalRef}
         className="w-full max-w-2xl rounded-xl border border-[#282A36] bg-[#111216] shadow-2xl flex flex-col my-8 max-h-[90vh] overflow-hidden"
         role="dialog"
         aria-modal="true"

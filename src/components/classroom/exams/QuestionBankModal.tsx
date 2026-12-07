@@ -22,6 +22,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { QuestionBankItem, QuestionBankDifficulty, ExamQuestionType, ExamOption, ExamQuestionTestCase } from '@/lib/classroom/models';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 
 interface QuestionBankModalProps {
   onClose: () => void;
@@ -34,6 +35,8 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(modalRef, true, onClose);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState('');
@@ -384,7 +387,13 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[#0b0c0e] border border-white/[0.1] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden cortex-modal-surface">
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={pickerMode ? 'Import from Question Bank' : 'Question Bank'}
+        className="bg-[#0b0c0e] border border-white/[0.1] rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden cortex-modal-surface"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div>

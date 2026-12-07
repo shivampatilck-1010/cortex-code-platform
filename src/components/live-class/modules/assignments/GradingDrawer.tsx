@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Assignment, AssignmentSubmission } from '@/types/assignments';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import {
   X,
   CheckCircle2,
@@ -47,6 +48,8 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   const [rubricScores, setRubricScores] = useState<Record<string, number>>({});
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(drawerRef, isOpen, onClose);
 
   useEffect(() => {
     if (selectedSubmission) {
@@ -147,6 +150,7 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
 
   return (
     <div
+      ref={drawerRef}
       role="dialog"
       aria-label="Student Submissions & Grading Drawer"
       aria-modal="true"

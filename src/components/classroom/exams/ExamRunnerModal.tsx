@@ -47,6 +47,7 @@ import {
   THEME_PRESETS,
 } from '@/lib/classroom/seb-client';
 import { copyTextSafely } from '@/lib/classroom/clipboard';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 
 // Dynamic Monaco editor import to avoid SSR issues
 const MonacoEditor = dynamic(
@@ -139,6 +140,26 @@ export function ExamRunnerModal({
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const retryCountRef = useRef<number>(0);
   const retryTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const examContainerRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(examContainerRef, Boolean(session && !sebRequiredInfo && !isLoading));
+
+  const persistPendingQueueToStorage = useCallback((sessionId: string) => {
+    if (typeof window === 'undefined' || !sessionId) return;
+    try {
+      const serialized: Record<string, { val: any; flagged: boolean; seq: number }> = {};
+      pendingQueueRef.current.forEach((v, k) => {
+        serialized[k] = v;
+      });
+      const storageKey = `cortex_exam_${sessionId}_pending`;
+      if (Object.keys(serialized).length === 0) {
+        localStorage.removeItem(storageKey);
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(serialized));
+      }
+    } catch {
+      // ignore localStorage quota errors
+    }
+  }, []);
 
   // Fullscreen & integrity warnings
   const [integrityWarning, setIntegrityWarning] = useState<string | null>(null);
@@ -267,6 +288,7 @@ export function ExamRunnerModal({
         if (currentInQueue && currentInQueue.seq === item.seq) {
           pendingQueueRef.current.delete(qId);
           setDirtyQuestions((prev) => prev.filter((id) => id !== qId));
+          persistPendingQueueToStorage(session.id);
         }
 
         retryCountRef.current = 0;
@@ -295,7 +317,17 @@ export function ExamRunnerModal({
       setAutosaveStatus('saved');
       setLastSavedAt(Date.now());
     }
-  }, [classroomId, examId, session, getSebHeaders, exam?.securityLevel, launchToken]);
+  }, [classroomId, examId, session, getSebHeaders, exam?.securityLevel, launchToken, persistPendingQueueToStorage]);
+
+  // Auto-flush restored offline edits when resuming an active session online
+  useEffect(() => {
+    if (!session || isOffline || pendingQueueRef.current.size === 0) return;
+    if (autosaveStatus !== 'reconnected') return;
+    const t = setTimeout(() => {
+      processPendingQueue();
+    }, 150);
+    return () => clearTimeout(t);
+  }, [session, isOffline, autosaveStatus, processPendingQueue]);
 
   // Schedule autosave helper
   const scheduleAutosave = (qId: string, answerVal: any, flagged: boolean = false) => {
@@ -315,6 +347,7 @@ export function ExamRunnerModal({
         const currentBackup = JSON.parse(localStorage.getItem(`cortex_exam_${session.id}_responses`) || '{}');
         currentBackup[qId] = answerVal;
         localStorage.setItem(`cortex_exam_${session.id}_responses`, JSON.stringify(currentBackup));
+        persistPendingQueueToStorage(session.id);
       }
     } catch (err) {
       console.warn('[ExamRunnerModal] Non-fatal backup cache error:', err);
@@ -441,6 +474,7 @@ export function ExamRunnerModal({
       try {
         if (typeof window !== 'undefined') {
           localStorage.removeItem(`cortex_exam_${session.id}_responses`);
+          localStorage.removeItem(`cortex_exam_${session.id}_pending`);
         }
       } catch (err) {
         console.warn('[ExamRunnerModal] Non-fatal cache eviction error:', err);
@@ -559,6 +593,7 @@ export function ExamRunnerModal({
         });
       }
 
+      const restoredDirtyIds: string[] = [];
       if (typeof window !== 'undefined' && data.session?.id) {
         try {
           const localBackup = localStorage.getItem(`cortex_exam_${data.session.id}_responses`);
@@ -570,6 +605,29 @@ export function ExamRunnerModal({
               }
             });
           }
+
+          const pendingRaw = localStorage.getItem(`cortex_exam_${data.session.id}_pending`);
+          if (pendingRaw) {
+            const parsedPending = JSON.parse(pendingRaw) as Record<
+              string,
+              { val: any; flagged: boolean; seq: number }
+            >;
+            let maxSeq = seqCounterRef.current;
+            Object.entries(parsedPending).forEach(([qId, entry]) => {
+              if (!entry || typeof entry !== 'object') return;
+              const nextSeq = Math.max(entry.seq || 1, maxSeq + 1);
+              maxSeq = nextSeq;
+              initialResp[qId] = entry.val;
+              if (entry.flagged) initialFlags[qId] = true;
+              pendingQueueRef.current.set(qId, {
+                val: entry.val,
+                flagged: Boolean(entry.flagged),
+                seq: nextSeq,
+              });
+              restoredDirtyIds.push(qId);
+            });
+            seqCounterRef.current = maxSeq;
+          }
         } catch (err) {
           console.warn('[ExamRunnerModal] Non-fatal local cache restore error:', err);
         }
@@ -577,8 +635,17 @@ export function ExamRunnerModal({
 
       setResponses(initialResp);
       setFlaggedQuestions(initialFlags);
-      setAutosaveStatus('saved');
-      setLastSavedAt(Date.now());
+      if (restoredDirtyIds.length > 0) {
+        setDirtyQuestions(restoredDirtyIds);
+        if (typeof window !== 'undefined' && window.navigator.onLine) {
+          setAutosaveStatus('reconnected');
+        } else {
+          setAutosaveStatus('offline');
+        }
+      } else {
+        setAutosaveStatus('saved');
+        setLastSavedAt(Date.now());
+      }
 
       const serverTime = typeof data.serverTime === 'number' ? data.serverTime : Date.now();
       const expiresAt = data.session.expiresAt;
@@ -847,7 +914,9 @@ export function ExamRunnerModal({
       return (
         <span className="flex items-center gap-1.5 text-rose-400 font-medium text-xs">
           <WifiOff className="w-3.5 h-3.5" />
-          <span>Offline (saved locally)</span>
+          <span>
+            Offline (saved locally){dirtyQuestions.length > 0 ? ` · ${dirtyQuestions.length} queued` : ''}
+          </span>
         </span>
       );
     }
@@ -1025,6 +1094,10 @@ export function ExamRunnerModal({
 
   return (
     <div
+      ref={examContainerRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={exam?.title || 'Examination'}
       style={themeStyles as React.CSSProperties}
       className="fixed inset-0 z-50 bg-[#08080a] flex flex-col overflow-hidden text-white font-sans select-none"
     >
