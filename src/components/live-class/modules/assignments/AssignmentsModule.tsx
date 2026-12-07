@@ -69,7 +69,7 @@ export const AssignmentsModule: React.FC = () => {
       headers['Authorization'] = `Bearer ${liveSessionToken}`;
     }
 
-    fetch(`/api/v1/classrooms/${classroomId}/assignments`, { headers })
+    fetch(`/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments`, { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted || !data?.assignments || !Array.isArray(data.assignments) || data.assignments.length === 0) return;

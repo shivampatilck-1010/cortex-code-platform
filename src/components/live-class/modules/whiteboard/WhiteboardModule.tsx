@@ -213,7 +213,8 @@ export const WhiteboardModule: React.FC = () => {
       headers['Authorization'] = `Bearer ${liveSessionToken}`;
     }
 
-    fetch(`/api/v1/classrooms/${classroomId}/whiteboard?sessionId=${classroomId}`, { headers })
+    const encodedRoom = encodeURIComponent(classroomId);
+    fetch(`/api/v1/classrooms/${encodedRoom}/whiteboard?sessionId=${encodedRoom}`, { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted || !data?.whiteboard?.pages) return;
@@ -341,7 +342,7 @@ export const WhiteboardModule: React.FC = () => {
       }
 
       const cleanPages = stripWhiteboardHistory(doc.pages);
-      fetch(`/api/v1/classrooms/${classroomId}/whiteboard`, {
+      fetch(`/api/v1/classrooms/${encodeURIComponent(classroomId)}/whiteboard`, {
         method: 'PUT',
         headers,
         body: JSON.stringify({

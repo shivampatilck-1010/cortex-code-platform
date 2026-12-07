@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Users, 
   Search, 
@@ -50,6 +50,15 @@ export const UserListPanel: React.FC<UserListPanelProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmRemoveId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmRemoveId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmRemoveId]);
 
   const participantList = Object.values(participants || {})
     .filter((p) => p && p.id && p.name && p.name !== 'Classroom Host')

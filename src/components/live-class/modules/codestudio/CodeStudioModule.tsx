@@ -1139,14 +1139,15 @@ export const CodeStudioModule: React.FC = () => {
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.session) {
-          setTraceSession(data.session);
-        }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.session) {
+        setTraceSession(data.session);
+      } else {
+        showToast(data?.error || 'Trace visualization is unavailable for this code.');
       }
     } catch (err) {
       console.error('Visualization error:', err);
+      showToast('Failed to generate trace visualization.');
     } finally {
       setIsTracing(false);
     }
@@ -1228,25 +1229,31 @@ export const CodeStudioModule: React.FC = () => {
 
   // --- Fullscreen Toggle Operation ---
   const handleToggleFullscreen = async () => {
-    if (!document.fullscreenElement) {
-      if (containerRef.current?.requestFullscreen) {
-        await containerRef.current.requestFullscreen();
-      } else if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
+    try {
+      if (!document.fullscreenElement) {
+        if (containerRef.current?.requestFullscreen) {
+          await containerRef.current.requestFullscreen();
+        } else if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        setIsFullscreen(true);
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+        setIsFullscreen(false);
       }
-      setIsFullscreen(true);
-    } else {
-      if (document.exitFullscreen) {
-        await document.exitFullscreen();
-      }
-      setIsFullscreen(false);
+    } catch {
+      showToast('Fullscreen is blocked by the browser.');
     }
   };
 
   const handleExitFullscreen = async () => {
-    if (document.fullscreenElement && document.exitFullscreen) {
-      await document.exitFullscreen();
-    }
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+      }
+    } catch {}
     setIsFullscreen(false);
   };
 

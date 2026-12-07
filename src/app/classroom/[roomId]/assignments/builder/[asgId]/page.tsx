@@ -308,11 +308,28 @@ export default function AssignmentBuilderPage({
   const [importError, setImportError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showImportModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowImportModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showImportModal]);
 
   const showNotice = (message: string, type: 'success' | 'error' = 'success', duration = 4000) => {
     setNotice({ type, message });
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     if (duration > 0) {
-      setTimeout(() => setNotice(null), duration);
+      noticeTimerRef.current = setTimeout(() => setNotice(null), duration);
     }
   };
 
@@ -326,10 +343,13 @@ export default function AssignmentBuilderPage({
         setAsgId(activeAsgId);
         
         if (activeAsgId !== 'new' && activeRoomId) {
-          fetch(`/api/v1/classrooms/${activeRoomId}/assignments/${activeAsgId}`)
-            .then(res => res.json())
-            .then(data => {
-              if (data.assignment) {
+          fetch(
+            `/api/v1/classrooms/${encodeURIComponent(activeRoomId)}/assignments/${encodeURIComponent(activeAsgId)}`,
+            { headers: getClassroomAuthHeaders() }
+          )
+            .then((res) => (res.ok ? res.json().catch(() => null) : null))
+            .then((data) => {
+              if (data?.assignment) {
                 const a = data.assignment;
                 setTitle(a.title || '');
                 setDescription(a.description || '');
@@ -464,16 +484,33 @@ export default function AssignmentBuilderPage({
       return;
     }
 
+    const parsedMaxMarks = Number(maxMarks);
+    const parsedAttempts = parseInt(String(attemptsAllowed), 10);
+    const parsedDuration = parseInt(String(durationMinutes), 10);
+
+    if (!Number.isFinite(parsedMaxMarks) || parsedMaxMarks <= 0 || parsedMaxMarks > 10000) {
+      showNotice("Max marks must be a positive number", "error");
+      return;
+    }
+    if (!Number.isFinite(parsedAttempts) || parsedAttempts < 1 || parsedAttempts > 100) {
+      showNotice("Attempts allowed must be between 1 and 100", "error");
+      return;
+    }
+    if (securityLevel === 'seb' && (!Number.isFinite(parsedDuration) || parsedDuration <= 0 || parsedDuration > 1440)) {
+      showNotice("Time limit must be between 1 and 1440 minutes", "error");
+      return;
+    }
+
     setIsSaving(true);
     const payload = {
-      title,
-      description,
+      title: title.trim(),
+      description: description.trim(),
       instructions,
       language,
       difficulty,
       starterCode,
-      maxMarks,
-      attemptsAllowed,
+      maxMarks: parsedMaxMarks,
+      attemptsAllowed: parsedAttempts,
       aiPolicy,
       plagiarismPolicy,
       testCases,
@@ -481,26 +518,27 @@ export default function AssignmentBuilderPage({
       sebQuitPassword: sebQuitPassword.trim() || undefined,
       sebAllowReload,
       sebShowReloadWarning,
-      durationMinutes,
+      durationMinutes: Number.isFinite(parsedDuration) && parsedDuration > 0 ? parsedDuration : 60,
       status: 'published'
     };
 
     try {
+      const encodedRoom = encodeURIComponent(roomId);
       const url = asgId === 'new' 
-        ? `/api/v1/classrooms/${roomId}/assignments` 
-        : `/api/v1/classrooms/${roomId}/assignments/${asgId}`;
+        ? `/api/v1/classrooms/${encodedRoom}/assignments` 
+        : `/api/v1/classrooms/${encodedRoom}/assignments/${encodeURIComponent(asgId)}`;
         
       const method = asgId === 'new' ? 'POST' : 'PATCH';
       
       const res = await fetch(url, {
         method,
-        headers: getClassroomAuthHeaders(),
+        headers: { 'Content-Type': 'application/json', ...getClassroomAuthHeaders() },
         body: JSON.stringify(payload)
       });
       
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && (data.success || data.assignment)) {
-        router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}&tab=assignments` : '/classroom');
+        router.push(roomId ? `/classroom?classroomId=${encodedRoom}&tab=assignments` : '/classroom');
       } else {
         showNotice(data.error || "Failed to publish assignment", "error");
       }
@@ -1061,7 +1099,12 @@ export default function AssignmentBuilderPage({
 
       {/* Import / Upload Modal */}
       {showImportModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowImportModal(false);
+          }}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="w-full max-w-2xl bg-[#111217] border border-zinc-700 rounded-2xl shadow-2xl p-6 space-y-5 animate-in fade-in duration-200">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <div className="flex items-center space-x-2">
