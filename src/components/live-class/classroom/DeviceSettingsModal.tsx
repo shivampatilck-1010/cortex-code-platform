@@ -33,6 +33,10 @@ export const DeviceSettingsModal: React.FC = () => {
     stopCamera,
     startMicrophone,
     stopMicrophone,
+    isDataSaverMode,
+    toggleDataSaverMode,
+    isSoundAlertsEnabled,
+    toggleSoundAlerts,
     showToast,
   } = useClassroom();
 
@@ -367,6 +371,20 @@ export const DeviceSettingsModal: React.FC = () => {
                     className="accent-[#FF9100] w-4 h-4 cursor-pointer"
                   />
                 </label>
+                <label className="flex items-center justify-between cursor-pointer">
+                  <div>
+                    <span className="text-white block text-xs">Hand-Raise Notification Chimes</span>
+                    <span className="text-[#71717A] text-[10px]">
+                      Play a subtle audio chime when a student raises their hand
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isSoundAlertsEnabled}
+                    onChange={() => toggleSoundAlerts()}
+                    className="accent-[#FF9100] w-4 h-4 cursor-pointer"
+                  />
+                </label>
               </div>
             </div>
           )}
@@ -452,6 +470,23 @@ export const DeviceSettingsModal: React.FC = () => {
                     </div>
                   )}
                 </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#282A36]">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <div>
+                    <span className="text-white block text-xs">Data Saver Mode (Audio + Screen Only)</span>
+                    <span className="text-[#71717A] text-[10px]">
+                      Pauses incoming remote cameras while keeping audio and screen shares crisp
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={isDataSaverMode}
+                    onChange={() => toggleDataSaverMode()}
+                    className="accent-[#FF9100] w-4 h-4 cursor-pointer"
+                  />
+                </label>
               </div>
             </div>
           )}

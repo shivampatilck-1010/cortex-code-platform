@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Users, Award, Shield, AlertTriangle, Clock, CheckCircle, RefreshCw, Edit3, Save, ArrowLeft } from 'lucide-react';
+import { X, Users, Award, Shield, AlertTriangle, Clock, CheckCircle, RefreshCw, Edit3, Save, ArrowLeft, Download, Search } from 'lucide-react';
 import { ExamSession, ExamIntegrityEvent } from '@/lib/classroom/models';
 
 interface ExamSubmissionsModalProps {
@@ -12,6 +12,7 @@ interface ExamSubmissionsModalProps {
 
 export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmissionsModalProps) {
   const [submissions, setSubmissions] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -152,6 +153,45 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {!activeGradingSession && submissions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const safeCell = (val: unknown) => {
+                    let s = String(val ?? '');
+                    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+                    return `"${s.replace(/"/g, '""')}"`;
+                  };
+                  const header = ['Student Name', 'Email', 'Attempt', 'Status', 'Earned Points', 'Integrity Flags', 'Submitted At'].map(safeCell);
+                  const rows = submissions.map((s) =>
+                    [
+                      safeCell(s.userName || 'Student'),
+                      safeCell(s.userEmail || ''),
+                      safeCell(s.attemptNumber ?? 1),
+                      safeCell(s.status || ''),
+                      safeCell(s.totalScore ?? s.earnedPoints ?? 0),
+                      safeCell(Array.isArray(s.integrityEvents) ? s.integrityEvents.length : 0),
+                      safeCell(s.submittedAt ? new Date(s.submittedAt).toISOString() : ''),
+                    ].join(',')
+                  );
+                  const csv = [header.join(','), ...rows].join('\n');
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `exam_results_${examId}.csv`;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                }}
+                className="h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-zinc-200 flex items-center gap-1.5 text-xs transition-colors cursor-pointer"
+                title="Export exam results CSV"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Export CSV</span>
+              </button>
+            )}
             {!activeGradingSession && (
               <button
                 type="button"
@@ -342,22 +382,44 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
               )}
 
               {!isLoading && (submissions?.length ?? 0) > 0 && (
-                <div className="border border-[#22242c] rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#121318] border-b border-[#22242c] text-gray-400 font-semibold">
-                      <tr>
-                        <th className="p-3">Student</th>
-                        <th className="p-3">Attempt</th>
-                        <th className="p-3">Status</th>
-                        <th className="p-3">Started At</th>
-                        <th className="p-3">Submitted At</th>
-                        <th className="p-3">Score</th>
-                        <th className="p-3">Integrity Events</th>
-                        <th className="p-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#1c1d24]">
-                      {submissions.map((s) => (
+                <div className="space-y-3">
+                  {submissions.length >= 3 && (
+                    <div className="relative max-w-sm">
+                      <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Filter by student name or email..."
+                        className="w-full h-8 pl-8 pr-3 rounded-lg bg-[#121318] border border-[#22242c] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FF9100]"
+                      />
+                    </div>
+                  )}
+                  <div className="border border-[#22242c] rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#121318] border-b border-[#22242c] text-gray-400 font-semibold">
+                        <tr>
+                          <th className="p-3">Student</th>
+                          <th className="p-3">Attempt</th>
+                          <th className="p-3">Status</th>
+                          <th className="p-3">Started At</th>
+                          <th className="p-3">Submitted At</th>
+                          <th className="p-3">Score</th>
+                          <th className="p-3">Integrity Events</th>
+                          <th className="p-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1c1d24]">
+                        {submissions
+                          .filter((s) => {
+                            const q = searchQuery.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              (s.userName || '').toLowerCase().includes(q) ||
+                              (s.userEmail || '').toLowerCase().includes(q)
+                            );
+                          })
+                          .map((s) => (
                         <tr key={s.id} className="hover:bg-[#14151b] transition">
                           <td className="p-3">
                             <div className="font-semibold text-white">{s.userName || 'Student'}</div>
@@ -423,6 +485,7 @@ export function ExamSubmissionsModal({ classroomId, examId, onClose }: ExamSubmi
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </>
