@@ -7,10 +7,7 @@ import {
   TestResult,
   AssignmentStatus,
 } from '@/types/assignments';
-import {
-  DEFAULT_ASSIGNMENTS,
-  DEFAULT_SUBMISSIONS,
-} from './assignmentDefaults';
+import { DEFAULT_ASSIGNMENTS } from './assignmentDefaults';
 import {
   loadAssignments,
   saveAssignments,
@@ -20,22 +17,34 @@ import {
 import { evaluateAssignmentCodeWithSandbox } from './assignmentEvaluator';
 import { AssignmentModal } from './AssignmentModal';
 import { GradingDrawer } from './GradingDrawer';
+import { MonacoCodeEditor } from '@/components/editor/MonacoCodeEditor';
 import {
-  CheckSquare,
-  FileCode,
-  CheckCircle2,
-  XCircle,
-  Play,
-  ArrowRight,
-  Clock,
+  PracticeBottomTab,
+  PracticeWorkspace,
+  PracticeWorkspaceResultSummary,
+} from '@/components/practice/PracticeWorkspace';
+import {
+  PracticeSubmissionRecord,
+  ProblemDetailsPanel,
+} from '@/components/panels/ProblemDetailsPanel';
+import { getLanguageConfig } from '@/config/languages';
+import { getMonacoLanguage } from '@/lib/editor/language-detector';
+import { Challenge } from '@/lib/challenges/challenges-data';
+import { ProjectFile, TestCase as ExecTestCase } from '@/lib/execution/types';
+import {
+  AlertCircle,
   Award,
-  Plus,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
   Edit3,
+  FileCode,
+  Plus,
+  Search,
   Trash2,
   Users,
-  RotateCcw,
-  Check,
-  AlertCircle,
+  X,
 } from 'lucide-react';
 
 function normalizeServerDifficulty(raw: unknown): Assignment['difficulty'] {
@@ -79,6 +88,108 @@ function normalizeServerTestResults(rawResults: unknown): TestResult[] {
     };
   });
 }
+
+function mapAssignmentLanguageId(rawLang?: string): string {
+  const lower = (rawLang || '').toLowerCase();
+  if (lower.includes('c++') || lower === 'cpp') return 'cpp';
+  if (lower.includes('python') || lower === 'py') return 'python';
+  if (lower.includes('typescript') || lower === 'ts') return 'typescript';
+  if (lower.includes('rust') || lower === 'rs') return 'rust';
+  if (lower.includes('sql')) return 'sql';
+  if (lower.includes('java') && !lower.includes('javascript')) return 'java';
+  return 'javascript';
+}
+
+function getAssignmentExtension(langId: string): string {
+  const cfg = getLanguageConfig(langId);
+  if (cfg?.fileExtension) return cfg.fileExtension.replace(/^\./, '');
+  switch (langId) {
+    case 'cpp':
+      return 'cpp';
+    case 'python':
+      return 'py';
+    case 'typescript':
+      return 'ts';
+    case 'rust':
+      return 'rs';
+    case 'sql':
+      return 'sql';
+    case 'java':
+      return 'java';
+    default:
+      return 'js';
+  }
+}
+
+function buildLabTopicTags(title: string, category?: string): string[] {
+  const tags: string[] = [];
+  if (category && category.trim()) tags.push(category.trim());
+  const lower = (title || '').toLowerCase();
+  if (lower.includes('tree') || lower.includes('avl') || lower.includes('red-black')) {
+    tags.push('Trees');
+  }
+  if (lower.includes('hash')) tags.push('Hash Table');
+  if (lower.includes('graph') || lower.includes('bfs') || lower.includes('dfs')) {
+    tags.push('Graphs');
+  }
+  if (lower.includes('dp') || lower.includes('dynamic')) tags.push('Dynamic Programming');
+  if (tags.length === 0) tags.push('Lab Task');
+  return Array.from(new Set(tags)).slice(0, 4);
+}
+
+function buildDefaultPracticeCases(
+  assignment: Assignment,
+  includeHidden: boolean
+): ExecTestCase[] {
+  const allCases = assignment.testCases || [];
+  const visible = includeHidden ? allCases : allCases.filter((tc) => !tc.isHidden);
+  if (visible.length === 0) {
+    return [
+      {
+        id: 'custom_1',
+        name: 'Case 1',
+        stdin: '',
+        expectedStdout: '',
+        isHidden: false,
+      },
+    ];
+  }
+  return visible.map((tc, idx) => ({
+    id: String(tc.id ?? idx + 1),
+    name: tc.name || `Case ${idx + 1}`,
+    stdin: tc.input || '',
+    expectedStdout: tc.expectedOutput || '',
+    isHidden: Boolean(tc.isHidden),
+    timeMs: tc.runtimeMs,
+  }));
+}
+
+function formatLabConsoleOutput(
+  results: TestResult[],
+  summaryMessage: string,
+  maskHidden: boolean,
+  assignment: Assignment
+): string {
+  const hiddenIds = new Set(
+    (assignment.testCases || [])
+      .filter((tc) => Boolean(tc.isHidden))
+      .map((tc) => String(tc.id))
+  );
+  const lines = results.map((r, idx) => {
+    const isHidden = maskHidden && hiddenIds.has(String(r.id));
+    const header = `Case ${idx + 1} (${r.passed ? 'Passed' : 'Failed'} · ${r.runtimeMs}ms)`;
+    if (isHidden) {
+      return `${header}: [Hidden test case]`;
+    }
+    if (r.error) {
+      return `${header}:\n  Error: ${r.error}\n  Output: ${r.actualOutput || '(none)'}`;
+    }
+    return `${header}:\n  Input: ${r.input || '(none)'}\n  Output: ${r.actualOutput || '(empty)'}\n  Expected: ${r.expectedOutput}`;
+  });
+  return [summaryMessage, ...lines].filter(Boolean).join('\n\n');
+}
+
+const EMPTY_BREAKPOINTS: number[] = [];
 
 export const AssignmentsModule: React.FC = () => {
   const { setActiveModule, showToast, userRole, session, currentUserId, currentUserName, currentUserEmail, liveSessionToken, signalingClient } = useClassroom();
@@ -220,6 +331,12 @@ export const AssignmentsModule: React.FC = () => {
         setAssignments((prev) => (prev.some((a) => a.id === d.assignment.id) ? prev : [d.assignment, ...prev]));
       } else if (evt === 'ASSIGNMENT_UPDATED' && d.assignment) {
         setAssignments((prev) => prev.map((a) => (a.id === d.assignment.id ? d.assignment : a)));
+        setCustomCasesMap((prev) => {
+          if (!(d.assignment.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[d.assignment.id];
+          return next;
+        });
       } else if (evt === 'ASSIGNMENT_DELETED' && d.assignmentId) {
         setAssignments((prev) => prev.filter((a) => a.id !== d.assignmentId));
       } else if (evt === 'ASSIGNMENT_SUBMITTED' && d.submission) {
@@ -237,10 +354,77 @@ export const AssignmentsModule: React.FC = () => {
     return () => { unsub(); };
   }, [signalingClient]);
 
+  // Filter state for teacher view & Practice workbench drawer
+  const [statusFilter, setStatusFilter] = useState<'all' | AssignmentStatus>('all');
+  const [drawerSearch, setDrawerSearch] = useState('');
+  const [drawerDiffFilter, setDrawerDiffFilter] = useState<'all' | 'Easy' | 'Medium' | 'Hard'>('all');
+  const [isQuestionDrawerOpen, setIsQuestionDrawerOpen] = useState(false);
+
+  // Practice workbench layout & editor preferences
+  const [isLeftCollapsed, setIsLeftCollapsed] = useState(false);
+  const [leftMaximized, setLeftMaximized] = useState(false);
+  const [bottomTab, setBottomTab] = useState<PracticeBottomTab>('testcase');
+  const [activeCaseIdx, setActiveCaseIdx] = useState(0);
+  const [customCasesMap, setCustomCasesMap] = useState<Record<string, ExecTestCase[]>>({});
+  const [lastResultMap, setLastResultMap] = useState<
+    Record<string, PracticeWorkspaceResultSummary | null>
+  >({});
+  const [consoleOutputMap, setConsoleOutputMap] = useState<Record<string, string>>({});
+  const [runningMode, setRunningMode] = useState<'run' | 'submit' | null>(null);
+  const [fontSize, setFontSize] = useState(13);
+  const [tabSize, setTabSize] = useState(4);
+  const [cursorPos, setCursorPos] = useState({ line: 1, col: 1 });
+  const formatFnRef = useRef<(() => void) | null>(null);
+
+  // Modals and Drawers
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [assignmentToEdit, setAssignmentToEdit] = useState<Assignment | null>(null);
+  const [isGradingDrawerOpen, setIsGradingDrawerOpen] = useState(false);
+  const [assignmentToDelete, setAssignmentToDelete] = useState<Assignment | null>(null);
+  const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  const questionDrawerRef = useRef<HTMLDivElement | null>(null);
+
+  const handleCloseCreateModal = useCallback(() => {
+    setIsCreateModalOpen(false);
+    setAssignmentToEdit(null);
+  }, []);
+
+  const handleCloseGradingDrawer = useCallback(() => {
+    setIsGradingDrawerOpen(false);
+  }, []);
+
+  const handleCloseDeleteModal = useCallback(() => {
+    setAssignmentToDelete(null);
+  }, []);
+
+  const handleCloseQuestionDrawer = useCallback(() => {
+    setIsQuestionDrawerOpen(false);
+  }, []);
+
+  useFocusTrap(deleteModalRef, Boolean(assignmentToDelete), handleCloseDeleteModal);
+  useFocusTrap(questionDrawerRef, isQuestionDrawerOpen, handleCloseQuestionDrawer);
+
+  // Filtered assignments list (must precede selectedAssignment so students never land on drafts)
+  const filteredAssignments = useMemo(() => {
+    let list = assignments;
+    if (userRole !== 'teacher') {
+      list = list.filter((a) => a.status === 'published');
+    } else if (statusFilter !== 'all') {
+      list = list.filter((a) => a.status === statusFilter);
+    }
+    return list;
+  }, [assignments, statusFilter, userRole]);
+
   // Active assignment object
   const selectedAssignment = useMemo(() => {
-    return assignments.find((a) => a.id === selectedAssignmentId) || assignments[0] || DEFAULT_ASSIGNMENTS[0];
-  }, [assignments, selectedAssignmentId]);
+    const pool = filteredAssignments.length > 0 ? filteredAssignments : assignments;
+    return (
+      pool.find((a) => a.id === selectedAssignmentId) ||
+      assignments.find((a) => a.id === selectedAssignmentId) ||
+      pool[0] ||
+      DEFAULT_ASSIGNMENTS[0]
+    );
+  }, [filteredAssignments, assignments, selectedAssignmentId]);
 
   // Code editor state per assignment
   const [codeBuffers, setCodeBuffers] = useState<Record<string, string>>(() => {
@@ -256,34 +440,6 @@ export const AssignmentsModule: React.FC = () => {
   const [hasRunTestsMap, setHasRunTestsMap] = useState<Record<string, boolean>>({});
   const [isRunningTests, setIsRunningTests] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Filter state for teacher view
-  const [statusFilter, setStatusFilter] = useState<'all' | AssignmentStatus>('all');
-
-  // Modals and Drawers
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [assignmentToEdit, setAssignmentToEdit] = useState<Assignment | null>(null);
-  const [isGradingDrawerOpen, setIsGradingDrawerOpen] = useState(false);
-  const [assignmentToDelete, setAssignmentToDelete] = useState<Assignment | null>(null);
-  const deleteModalRef = useRef<HTMLDivElement | null>(null);
-
-  const handleCloseCreateModal = useCallback(() => {
-    setIsCreateModalOpen(false);
-    setAssignmentToEdit(null);
-  }, []);
-
-  const handleCloseGradingDrawer = useCallback(() => {
-    setIsGradingDrawerOpen(false);
-  }, []);
-
-  const handleCloseDeleteModal = useCallback(() => {
-    setAssignmentToDelete(null);
-  }, []);
-
-  useFocusTrap(deleteModalRef, Boolean(assignmentToDelete), handleCloseDeleteModal);
-
-  // Mobile responsive tab
-  const [mobileTab, setMobileTab] = useState<'list' | 'workspace'>('list');
 
   // Active student identity from authenticated classroom context
   const currentStudentId = currentUserId || '';
@@ -310,28 +466,74 @@ export const AssignmentsModule: React.FC = () => {
     }
   }, [selectedAssignment, codeBuffers]);
 
-  // Filtered assignments list
-  const filteredAssignments = useMemo(() => {
-    let list = assignments;
-    // Hide drafts from students
-    if (userRole !== 'teacher') {
-      list = list.filter((a) => a.status === 'published');
-    } else if (statusFilter !== 'all') {
-      list = list.filter((a) => a.status === statusFilter);
-    }
-    return list;
-  }, [assignments, statusFilter, userRole]);
+  useEffect(() => {
+    setActiveCaseIdx(0);
+  }, [selectedAssignment.id]);
 
   // Current code buffer
   const currentCode = codeBuffers[selectedAssignment.id] ?? selectedAssignment.starterCode;
 
+  // Normalized language & Monaco file descriptors
+  const activeLangId = useMemo(
+    () => mapAssignmentLanguageId(selectedAssignment.starterLanguage),
+    [selectedAssignment.starterLanguage]
+  );
+  const editorFileId = `lab-${selectedAssignment.id}`;
+  const editorFileName = useMemo(
+    () => `solution.${getAssignmentExtension(activeLangId)}`,
+    [activeLangId]
+  );
+  const editorFiles = useMemo<ProjectFile[]>(
+    () => [
+      {
+        id: editorFileId,
+        name: editorFileName,
+        path: `/${editorFileName}`,
+        content: currentCode,
+      },
+    ],
+    [editorFileId, editorFileName, currentCode]
+  );
+
   // Current test run status
   const hasTestsRun = !!hasRunTestsMap[selectedAssignment.id];
   const currentTestResults = testResultsMap[selectedAssignment.id] || [];
-  const allTestsPassed =
-    hasTestsRun &&
-    currentTestResults.length > 0 &&
-    currentTestResults.every((r) => r.passed);
+
+  // Default visible test cases vs user-editable test cases in the bottom Testcase tab
+  const defaultPracticeCases = useMemo(
+    () => buildDefaultPracticeCases(selectedAssignment, userRole === 'teacher'),
+    [selectedAssignment, userRole]
+  );
+
+  const activePracticeCases = useMemo<ExecTestCase[]>(() => {
+    const baseCases = customCasesMap[selectedAssignment.id] || defaultPracticeCases;
+    const resultById = new Map<string, TestResult>();
+    currentTestResults.forEach((r) => resultById.set(String(r.id), r));
+    return baseCases.map((tc, idx) => {
+      const res =
+        currentTestResults.length === baseCases.length
+          ? currentTestResults[idx]
+          : resultById.get(String(tc.id)) ?? currentTestResults[idx];
+      if (!hasTestsRun || !res) {
+        return { ...tc, passed: undefined, actualStdout: undefined, error: undefined };
+      }
+      const maskHidden = Boolean(tc.isHidden) && userRole !== 'teacher';
+      return {
+        ...tc,
+        passed: res.passed,
+        actualStdout: maskHidden ? '[Hidden]' : res.actualOutput,
+        error: maskHidden && res.error ? 'Failed hidden test case' : res.error,
+        timeMs: res.runtimeMs ?? tc.timeMs,
+      };
+    });
+  }, [
+    customCasesMap,
+    selectedAssignment.id,
+    defaultPracticeCases,
+    currentTestResults,
+    hasTestsRun,
+    userRole,
+  ]);
 
   // Current user's latest submission for this assignment
   const userSubmission = useMemo(() => {
@@ -347,15 +549,243 @@ export const AssignmentsModule: React.FC = () => {
     return submissions.filter((s) => s.assignmentId === selectedAssignment.id);
   }, [submissions, selectedAssignment.id]);
 
-  // Run Test Suites (Isolated Evaluation)
+  // Submission history adapted for ProblemDetailsPanel Submissions tab
+  const panelSubmissionRecords = useMemo<PracticeSubmissionRecord[]>(() => {
+    const relevant = submissions.filter(
+      (s) =>
+        s.assignmentId === selectedAssignment.id &&
+        (userRole === 'teacher' || s.studentId === currentStudentId)
+    );
+    return relevant.map((sub) => {
+      const passedCount = (sub.testResults || []).filter((r) => r.passed).length;
+      const totalCount =
+        (sub.testResults || []).length || selectedAssignment.testCases.length || 1;
+      const totalRuntimeMs = (sub.testResults || []).reduce(
+        (acc, r) => acc + (r.runtimeMs || 0),
+        0
+      );
+      const hasRuntimeErr = (sub.testResults || []).some(
+        (r) => !r.passed && (r.errorType === 'runtime_error' || r.errorType === 'syntax_error' || r.errorType === 'timeout')
+      );
+      const allPassed = passedCount === totalCount || sub.score >= sub.maxScore;
+      return {
+        id: sub.id,
+        challengeId: sub.assignmentId,
+        status: allPassed ? 'Accepted' : hasRuntimeErr ? 'Runtime Error' : 'Wrong Answer',
+        runtime: `${totalRuntimeMs || 4} ms`,
+        language:
+          userRole === 'teacher' && sub.studentName
+            ? `${sub.studentName} · ${sub.language}`
+            : sub.language,
+        passedCount,
+        totalCount,
+        timestamp: sub.submittedAt,
+        code: sub.code,
+      };
+    });
+  }, [submissions, selectedAssignment.id, selectedAssignment.testCases.length, userRole, currentStudentId]);
+
+  const currentQuestionIdx = useMemo(
+    () => filteredAssignments.findIndex((a) => a.id === selectedAssignment.id),
+    [filteredAssignments, selectedAssignment.id]
+  );
+
+  const prevAssignment =
+    currentQuestionIdx > 0 ? filteredAssignments[currentQuestionIdx - 1] : null;
+  const nextAssignment =
+    currentQuestionIdx >= 0 && currentQuestionIdx < filteredAssignments.length - 1
+      ? filteredAssignments[currentQuestionIdx + 1]
+      : null;
+
+  const indexedDrawerAssignments = useMemo(() => {
+    const q = drawerSearch.trim().toLowerCase();
+    return filteredAssignments
+      .map((item, idx) => ({ item, number: idx + 1 }))
+      .filter(({ item }) => {
+        if (drawerDiffFilter !== 'all' && item.difficulty !== drawerDiffFilter) return false;
+        if (q) {
+          const hit =
+            item.title.toLowerCase().includes(q) ||
+            (item.starterLanguage || '').toLowerCase().includes(q) ||
+            (item.description || '').toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
+  }, [filteredAssignments, drawerDiffFilter, drawerSearch]);
+
+  const mappedChallenge = useMemo<Challenge>(() => {
+    const allCases = selectedAssignment.testCases || [];
+    const publicCases = allCases.filter((tc) => !tc.isHidden);
+    const hiddenCount = allCases.length - publicCases.length;
+    const langCfg = getLanguageConfig(activeLangId);
+    const langDisplay =
+      selectedAssignment.starterLanguage ||
+      (langCfg ? `${langCfg.name} (${langCfg.version})` : activeLangId.toUpperCase());
+    const level: Challenge['level'] =
+      selectedAssignment.difficulty === 'Easy'
+        ? 'Beginner'
+        : selectedAssignment.difficulty === 'Hard'
+        ? 'Advanced'
+        : 'Intermediate';
+    const isSql = activeLangId === 'sql';
+
+    return {
+      id: selectedAssignment.id,
+      slug: selectedAssignment.id,
+      title: selectedAssignment.title,
+      difficulty: selectedAssignment.difficulty,
+      track: isSql ? 'SQL' : 'DSA',
+      topicCategory: isSql ? 'Database' : 'Algorithms',
+      level,
+      category: selectedAssignment.category || 'Classroom Lab',
+      tags: buildLabTopicTags(selectedAssignment.title, selectedAssignment.category),
+      companyTags: [],
+      acceptanceRate: `${selectedAssignment.points} pts · ${publicCases.length} Public${
+        hiddenCount > 0 ? ` | ${hiddenCount} Hidden` : ''
+      }`,
+      description:
+        selectedAssignment.description ||
+        selectedAssignment.instructions ||
+        'Complete the lab implementation.',
+      examples: publicCases.map((tc) => ({
+        input: tc.input || '(none)',
+        output: tc.expectedOutput || '',
+        explanation: tc.name,
+      })),
+      constraints: [
+        `Language: ${langDisplay}`,
+        `Max Points: ${selectedAssignment.points}`,
+        `Due: ${selectedAssignment.dueTime || 'End of Lecture'}`,
+        ...(hiddenCount > 0
+          ? [`Hidden test cases: ${hiddenCount} (verified automatically on Submit)`]
+          : []),
+      ],
+      starterTemplates: { [activeLangId]: selectedAssignment.starterCode },
+      testCases: activePracticeCases,
+      hints: [],
+    };
+  }, [selectedAssignment, activeLangId, activePracticeCases]);
+
+  const problemStatus = useMemo<'solved' | 'attempted' | 'unsolved'>(() => {
+    if (userSubmission) {
+      if (userSubmission.status === 'graded' || userSubmission.score >= userSubmission.maxScore) {
+        return 'solved';
+      }
+      return 'attempted';
+    }
+    if (hasTestsRun) {
+      return currentTestResults.length > 0 && currentTestResults.every((r) => r.passed)
+        ? 'solved'
+        : 'attempted';
+    }
+    if (currentCode.trim() !== (selectedAssignment.starterCode || '').trim()) {
+      return 'attempted';
+    }
+    return 'unsolved';
+  }, [
+    userSubmission,
+    hasTestsRun,
+    currentTestResults,
+    currentCode,
+    selectedAssignment.starterCode,
+  ]);
+
+  const summarizeResults = useCallback(
+    (
+      mode: 'run' | 'submit',
+      results: TestResult[],
+      summaryMessage: string,
+      targetAssignment: Assignment,
+      maskHidden: boolean
+    ) => {
+      const targetId = targetAssignment.id;
+      const passedCount = results.filter((r) => r.passed).length;
+      const totalCount = results.length;
+      const allPassed = totalCount > 0 && passedCount === totalCount;
+      const hasError = results.some(
+        (r) =>
+          !r.passed &&
+          (r.errorType === 'runtime_error' ||
+            r.errorType === 'syntax_error' ||
+            r.errorType === 'timeout' ||
+            r.errorType === 'worker_error')
+      );
+      const totalRuntimeMs = results.reduce((acc, r) => acc + (r.runtimeMs || 0), 0);
+
+      setTestResultsMap((prev) => ({
+        ...prev,
+        [targetId]: results,
+      }));
+      setHasRunTestsMap((prev) => ({
+        ...prev,
+        [targetId]: true,
+      }));
+      setLastResultMap((prev) => ({
+        ...prev,
+        [targetId]: {
+          mode,
+          passed: allPassed,
+          status: allPassed ? 'Accepted' : hasError ? 'Runtime Error' : 'Wrong Answer',
+          passedCount,
+          totalCount,
+          runtimeMs: totalRuntimeMs,
+        },
+      }));
+      setConsoleOutputMap((prev) => ({
+        ...prev,
+        [targetId]: formatLabConsoleOutput(results, summaryMessage, maskHidden, targetAssignment),
+      }));
+
+      return { passedCount, totalCount, allPassed };
+    },
+    []
+  );
+
+  // Run Test Suites against current editable test cases
   const handleRunTests = async () => {
+    if (isRunningTests || isSubmitting) return;
     const targetAssignment = selectedAssignment;
     const targetId = targetAssignment.id;
     const targetTitle = targetAssignment.title;
+    const casesToRun = activePracticeCases;
+    const usedIds = new Set<number>();
+    casesToRun.forEach((tc) => {
+      const n = Number(tc.id);
+      if (Number.isFinite(n)) usedIds.add(n);
+    });
+    let nextSynthId = 1;
+
+    const runTargetAssignment: Assignment = {
+      ...targetAssignment,
+      testCases: casesToRun.map((tc) => {
+        let numericId = Number(tc.id);
+        if (!Number.isFinite(numericId)) {
+          while (usedIds.has(nextSynthId)) nextSynthId++;
+          numericId = nextSynthId;
+          usedIds.add(numericId);
+        }
+        const officialMatch = targetAssignment.testCases.find(
+          (orig) => String(orig.id) === String(tc.id)
+        );
+        return {
+          id: numericId,
+          name: tc.name,
+          input: tc.isHidden && officialMatch ? officialMatch.input : tc.stdin,
+          expectedOutput:
+            tc.isHidden && officialMatch ? officialMatch.expectedOutput : tc.expectedStdout,
+          runtimeMs: tc.timeMs,
+          isHidden: tc.isHidden,
+        };
+      }),
+    };
+
     setIsRunningTests(true);
+    setRunningMode('run');
+    setBottomTab('result');
 
     try {
-      const outcome = await evaluateAssignmentCodeWithSandbox(targetAssignment, currentCode);
+      const outcome = await evaluateAssignmentCodeWithSandbox(runTargetAssignment, currentCode);
       const results = outcome.results;
 
       if (
@@ -366,56 +796,97 @@ export const AssignmentsModule: React.FC = () => {
         return;
       }
 
-      setTestResultsMap((prev) => ({
-        ...prev,
-        [targetId]: results,
-      }));
-      setHasRunTestsMap((prev) => ({
-        ...prev,
-        [targetId]: true,
-      }));
+      const { passedCount, totalCount, allPassed } = summarizeResults(
+        'run',
+        results,
+        outcome.summaryMessage,
+        runTargetAssignment,
+        userRole !== 'teacher'
+      );
 
-      const passedCount = results.filter((r) => r.passed).length;
-      const totalCount = results.length;
-      if (passedCount === totalCount && totalCount > 0) {
+      if (allPassed) {
         showToast(
           `Automated test suites passed for ${targetTitle} (${passedCount}/${totalCount})`
         );
       } else {
-        showToast(
-          `Test results for ${targetTitle}: ${passedCount}/${totalCount} passed`
-        );
+        showToast(`Test results for ${targetTitle}: ${passedCount}/${totalCount} passed`);
       }
     } catch (err) {
+      setConsoleOutputMap((prev) => ({
+        ...prev,
+        [targetId]: `Execution error: ${String(err)}`,
+      }));
       showToast('Error during test suite evaluation: ' + String(err));
     } finally {
       setIsRunningTests(false);
+      setRunningMode(null);
     }
   };
 
-  // Submit Assignment
+  // Submit Assignment (always evaluates official test cases including hidden suites)
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || isRunningTests) return;
 
     if (selectedAssignment.status === 'closed') {
       showToast('This assignment is closed and is no longer accepting submissions.');
       return;
     }
 
-    if (!hasTestsRun) {
-      showToast('Please run automated test suites before submitting.');
-      return;
-    }
+    const targetAssignment = selectedAssignment;
+    const targetId = targetAssignment.id;
+    const codeSnapshot = currentCode;
 
     setIsSubmitting(true);
+    setRunningMode('submit');
+    setBottomTab('result');
+
+    // Align bottom Testcase/Result pills with official suites on Submit
+    setCustomCasesMap((prev) => {
+      if (!(targetId in prev)) return prev;
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setActiveCaseIdx(0);
 
     try {
-      const passedCount = currentTestResults.filter((r) => r.passed).length;
-      const totalCount = currentTestResults.length || (selectedAssignment?.testCases?.length ?? 0) || 1;
-      const computedScore = Math.round((passedCount / totalCount) * (selectedAssignment?.points || 100));
+      const outcome = await evaluateAssignmentCodeWithSandbox(targetAssignment, codeSnapshot);
+      const results = outcome.results;
+
+      if (
+        results.length === 0 &&
+        !outcome.passedAll &&
+        outcome.summaryMessage?.toLowerCase().includes('superseded')
+      ) {
+        return;
+      }
+
+      const { passedCount, totalCount, allPassed } = summarizeResults(
+        'submit',
+        results,
+        outcome.summaryMessage,
+        targetAssignment,
+        userRole !== 'teacher'
+      );
+
+      if (!allPassed) {
+        showToast(
+          `Verification failed (${passedCount}/${totalCount} passed). Fix failing test cases before submitting.`
+        );
+        return;
+      }
+
+      if (userRole === 'teacher') {
+        showToast(`All ${totalCount} official test suites passed (Teacher preview mode)`);
+        return;
+      }
+
+      const computedScore = Math.round(
+        (passedCount / Math.max(1, totalCount)) * (targetAssignment.points || 100)
+      );
 
       const existingAttempts = submissions.filter(
-        (s) => s.assignmentId === selectedAssignment.id && s.studentId === currentStudentId
+        (s) => s.assignmentId === targetId && s.studentId === currentStudentId
       );
       const attemptNumber =
         existingAttempts.length > 0
@@ -423,28 +894,18 @@ export const AssignmentsModule: React.FC = () => {
           : 1;
 
       const newSub: AssignmentSubmission = {
-        id: `sub_${currentStudentId}_${selectedAssignment.id}_att${attemptNumber}_${Date.now()}`,
-        assignmentId: selectedAssignment.id,
+        id: `sub_${currentStudentId}_${targetId}_att${attemptNumber}_${Date.now()}`,
+        assignmentId: targetId,
         studentId: currentStudentId,
         studentName: currentStudentName,
         studentEmail: currentStudentEmail,
         attemptNumber,
-        code: currentCode,
-        language: selectedAssignment.starterLanguage,
-        testResults:
-          currentTestResults.length > 0
-            ? currentTestResults
-            : selectedAssignment.testCases.map((tc) => ({
-                id: tc.id,
-                passed: true,
-                input: tc.input,
-                expectedOutput: tc.expectedOutput,
-                actualOutput: tc.expectedOutput,
-                runtimeMs: tc.runtimeMs || 4,
-              })),
+        code: codeSnapshot,
+        language: targetAssignment.starterLanguage,
+        testResults: results,
         status: 'submitted',
         score: computedScore,
-        maxScore: selectedAssignment.points,
+        maxScore: targetAssignment.points,
         submittedAt: Date.now(),
       };
 
@@ -456,13 +917,13 @@ export const AssignmentsModule: React.FC = () => {
           headers['Authorization'] = `Bearer ${liveSessionToken}`;
         }
         const res = await fetch(
-          `/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments/${encodeURIComponent(selectedAssignment.id)}/submit`,
+          `/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments/${encodeURIComponent(targetId)}/submit`,
           {
             method: 'POST',
             headers,
             body: JSON.stringify({
-              code: currentCode,
-              language: selectedAssignment.starterLanguage,
+              code: codeSnapshot,
+              language: targetAssignment.starterLanguage,
             }),
           }
         );
@@ -481,7 +942,10 @@ export const AssignmentsModule: React.FC = () => {
               id: serverSub.id,
               attemptNumber: serverSub.version ?? attemptNumber,
               score: typeof serverSub.score === 'number' ? serverSub.score : computedScore,
-              maxScore: typeof serverSub.maxScore === 'number' ? serverSub.maxScore : selectedAssignment.points,
+              maxScore:
+                typeof serverSub.maxScore === 'number'
+                  ? serverSub.maxScore
+                  : targetAssignment.points,
               testResults:
                 Array.isArray(serverSub.testResults) && serverSub.testResults.length > 0
                   ? normalizeServerTestResults(serverSub.testResults)
@@ -494,28 +958,123 @@ export const AssignmentsModule: React.FC = () => {
       // Preserve attempt history locally once accepted (or in offline sandbox mode)
       setSubmissions((prev) => [finalSubmission, ...prev]);
       if (signalingClient) {
-        signalingClient.emitClassroomEvent('ASSIGNMENT_SUBMITTED', { submission: finalSubmission });
+        signalingClient.emitClassroomEvent('ASSIGNMENT_SUBMITTED', {
+          submission: finalSubmission,
+        });
       }
       showToast(`Assignment submitted successfully (Attempt #${finalSubmission.attemptNumber})`);
     } catch (err: any) {
       showToast(err?.message || 'Network error while submitting assignment');
     } finally {
       setIsSubmitting(false);
+      setRunningMode(null);
     }
   };
 
   // Reset code to starter code
-  const handleResetCode = () => {
+  const handleResetCode = useCallback(() => {
+    const targetId = selectedAssignment.id;
     setCodeBuffers((prev) => ({
       ...prev,
-      [selectedAssignment.id]: selectedAssignment.starterCode,
+      [targetId]: selectedAssignment.starterCode,
     }));
     setHasRunTestsMap((prev) => ({
       ...prev,
-      [selectedAssignment.id]: false,
+      [targetId]: false,
     }));
+    setTestResultsMap((prev) => {
+      if (!(targetId in prev)) return prev;
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setLastResultMap((prev) => ({
+      ...prev,
+      [targetId]: null,
+    }));
+    setConsoleOutputMap((prev) => ({
+      ...prev,
+      [targetId]: '',
+    }));
+    setCustomCasesMap((prev) => {
+      if (!(targetId in prev)) return prev;
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
+    setActiveCaseIdx(0);
     showToast('Code reset to assignment starter template');
-  };
+  }, [selectedAssignment.id, selectedAssignment.starterCode, showToast]);
+
+  const handleAddPracticeTestCase = useCallback(() => {
+    const targetId = selectedAssignment.id;
+    setCustomCasesMap((prev) => {
+      const current = prev[targetId] || defaultPracticeCases;
+      const next = [
+        ...current,
+        {
+          id: `custom_${Date.now()}`,
+          name: `Case ${current.length + 1}`,
+          stdin: '',
+          expectedStdout: '',
+          isHidden: false,
+        },
+      ];
+      setActiveCaseIdx(next.length - 1);
+      return { ...prev, [targetId]: next };
+    });
+  }, [selectedAssignment.id, defaultPracticeCases]);
+
+  const handleDeletePracticeTestCase = useCallback(
+    (id: string) => {
+      const targetId = selectedAssignment.id;
+      setCustomCasesMap((prev) => {
+        const current = prev[targetId] || defaultPracticeCases;
+        if (current.length <= 1) return prev;
+        const filtered = current.filter((tc) => tc.id !== id);
+        setActiveCaseIdx((idx) => Math.min(idx, filtered.length - 1));
+        return { ...prev, [targetId]: filtered };
+      });
+    },
+    [selectedAssignment.id, defaultPracticeCases]
+  );
+
+  const handleUpdatePracticeTestCase = useCallback(
+    (idx: number, field: 'stdin' | 'expectedStdout', value: string) => {
+      const targetId = selectedAssignment.id;
+      setCustomCasesMap((prev) => {
+        const current = prev[targetId] || defaultPracticeCases;
+        const next = current.map((tc, i) => {
+          if (i !== idx) return tc;
+          if (tc.isHidden && userRole !== 'teacher') return tc;
+          return { ...tc, [field]: value };
+        });
+        return { ...prev, [targetId]: next };
+      });
+    },
+    [selectedAssignment.id, defaultPracticeCases, userRole]
+  );
+
+  const handleEditorContentChange = useCallback(
+    (val: string) => {
+      setCodeBuffers((prev) => ({
+        ...prev,
+        [selectedAssignment.id]: val,
+      }));
+    },
+    [selectedAssignment.id]
+  );
+
+  const handleCursorChange = useCallback((line: number, col: number) => {
+    setCursorPos({ line, col });
+  }, []);
+
+  const handleFormatReady = useCallback((fn: () => void) => {
+    formatFnRef.current = fn;
+  }, []);
+
+  const noopEditorSelect = useCallback((_id: string) => {}, []);
+  const noopBreakpoint = useCallback((_line: number) => {}, []);
 
   // Teacher Save Assignment (Create / Edit)
   const handleSaveAssignment = async (saved: Assignment) => {
@@ -530,6 +1089,12 @@ export const AssignmentsModule: React.FC = () => {
       setAssignments((prev) =>
         prev.map((a) => (a.id === saved.id ? nextEdited : a))
       );
+      setCustomCasesMap((prev) => {
+        if (!(saved.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[saved.id];
+        return next;
+      });
       if (classroomId && userRole === 'teacher') {
         try {
           const res = await fetch(
@@ -730,434 +1295,554 @@ export const AssignmentsModule: React.FC = () => {
     showToast('Student grade and qualitative feedback saved');
   }, [classroomId, userRole, liveSessionToken, submissions, signalingClient, showToast]);
 
-  return (
-    <div className="flex-1 flex flex-col h-full bg-[#0B0C0E] overflow-hidden select-none">
-      {/* Module Header */}
-      <div className="h-11 border-b border-[#282A36] bg-[#111216] px-4 flex items-center justify-between">
-        <div className="flex items-center space-x-2 text-xs text-[#A1A1AA]">
-          <CheckSquare className="w-3.5 h-3.5 text-[#10B981]" />
-          <span className="font-semibold text-white">Classroom Assignments & Labs</span>
-        </div>
-        <div className="flex items-center space-x-3">
-          {/* Teacher Action Controls */}
-          {userRole === 'teacher' && (
-            <div className="flex items-center space-x-2">
+  const leftExtraContent = useMemo(() => {
+    const isClosed = selectedAssignment.status === 'closed';
+    const hasGrade = userSubmission && userSubmission.status === 'graded';
+    const hasInstructions = Boolean(selectedAssignment.instructions?.trim());
+    const hasRubric = (selectedAssignment.rubricCriteria?.length ?? 0) > 0;
+    if (!isClosed && !hasGrade && !hasInstructions && !hasRubric && !userSubmission) return null;
+
+    return (
+      <div className="space-y-4 pt-3 border-t border-white/[0.06]">
+        {isClosed && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[12px] text-rose-300">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>This lab is closed and no longer accepting credit submissions.</span>
+          </div>
+        )}
+
+        {userSubmission && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.07] text-[12px]">
+            <span className="text-zinc-300">
+              {userSubmission.status === 'graded'
+                ? `Graded (Attempt #${userSubmission.attemptNumber})`
+                : `Submitted for review (Attempt #${userSubmission.attemptNumber})`}
+            </span>
+            <span className="font-mono text-[11.5px] text-emerald-400">
+              {userSubmission.score} / {userSubmission.maxScore} pts
+            </span>
+          </div>
+        )}
+
+        {hasGrade && userSubmission && (
+          <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/[0.08] p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="text-[12.5px] font-semibold text-white">
+                  Graded Assessment Report
+                </span>
+              </div>
+              <span className="px-2 py-0.5 rounded bg-emerald-500 text-black text-[11px] font-bold font-mono">
+                {userSubmission.score} / {userSubmission.maxScore} (
+                {Math.round((userSubmission.score / Math.max(1, userSubmission.maxScore)) * 100)}%)
+              </span>
+            </div>
+            {userSubmission.teacherFeedback && (
+              <div className="p-2.5 rounded-md bg-black/30 border border-emerald-500/20">
+                <span className="text-[10.5px] font-semibold text-emerald-400 block mb-0.5">
+                  Instructor Feedback
+                </span>
+                <p className="text-[12px] text-zinc-200 leading-relaxed italic">
+                  "{userSubmission.teacherFeedback}"
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {hasInstructions && (
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 block">
+              Implementation Guidelines
+            </span>
+            <div className="rounded-lg bg-white/[0.03] border border-white/[0.06] p-3 text-[12px] font-mono text-zinc-300 whitespace-pre-line leading-relaxed">
+              {selectedAssignment.instructions}
+            </div>
+          </div>
+        )}
+
+        {hasRubric && (
+          <div className="space-y-2">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400 block">
+              Grading Rubric
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {selectedAssignment.rubricCriteria.map((rc) => (
+                <div
+                  key={rc.id}
+                  className="p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06] text-[12px] space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2 text-zinc-100 font-medium">
+                    <span className="truncate">{rc.title}</span>
+                    <span className="text-amber-400 font-mono text-[11px] shrink-0">
+                      {rc.maxPoints} pts
+                    </span>
+                  </div>
+                  {rc.description && (
+                    <p className="text-[11px] text-zinc-400 line-clamp-2">{rc.description}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }, [
+    selectedAssignment.status,
+    selectedAssignment.instructions,
+    selectedAssignment.rubricCriteria,
+    userSubmission,
+  ]);
+
+  const headerMetaNode = useMemo(() => {
+    return (
+      <div className="hidden md:flex items-center gap-1.5 ml-1">
+        {selectedAssignment.status !== 'published' && (
+          <span
+            className={`h-6 px-2 inline-flex items-center rounded-md text-[11px] font-semibold uppercase tracking-wide border ${
+              selectedAssignment.status === 'closed'
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                : 'bg-zinc-500/15 border-zinc-500/30 text-zinc-300'
+            }`}
+          >
+            {selectedAssignment.status}
+          </span>
+        )}
+        <span
+          className="h-6 px-2 inline-flex items-center gap-1 rounded-md bg-white/[0.04] border border-white/[0.07] text-[11px] font-mono text-zinc-400"
+          title={`Due: ${selectedAssignment.dueTime}`}
+        >
+          <Clock className="w-3 h-3 text-amber-400 shrink-0" />
+          <span className="max-w-[160px] truncate">{selectedAssignment.dueTime}</span>
+        </span>
+      </div>
+    );
+  }, [selectedAssignment.status, selectedAssignment.dueTime]);
+
+  const extraRightControlsNode = useMemo(() => {
+    return (
+      <div className="flex items-center gap-1.5 mr-1">
+        {userRole === 'teacher' && (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setAssignmentToEdit(null);
+                setIsCreateModalOpen(true);
+              }}
+              className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11.5px] font-medium transition-colors cursor-pointer"
+              title="Create a new lab assignment"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">New Lab</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsGradingDrawerOpen(true)}
+              className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-zinc-200 text-[11.5px] font-medium transition-colors cursor-pointer"
+              title="Review student submissions and grading"
+            >
+              <Users className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden xl:inline">Submissions</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 text-[10px] font-mono font-semibold tabular-nums">
+                {assignmentSubmissions.length}
+              </span>
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => setActiveModule('code')}
+          className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-[11.5px] font-medium transition-colors cursor-pointer"
+          title="Open Code Studio workspace"
+        >
+          <FileCode className="w-3.5 h-3.5" />
+          <span className="hidden lg:inline">Code Studio</span>
+        </button>
+      </div>
+    );
+  }, [userRole, assignmentSubmissions.length, setActiveModule]);
+
+  const titleRightActionNode = useMemo(() => {
+    if (userRole !== 'teacher') return null;
+    return (
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setAssignmentToEdit(selectedAssignment);
+            setIsCreateModalOpen(true);
+          }}
+          className="h-6 px-2 inline-flex items-center gap-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 text-[11px] font-medium transition-colors cursor-pointer"
+          title="Edit this lab assignment"
+        >
+          <Edit3 className="w-3 h-3 text-cyan-400" />
+          <span>Edit</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAssignmentToDelete(selectedAssignment)}
+          disabled={assignments.length <= 1}
+          className="h-6 px-2 inline-flex items-center gap-1 rounded-md bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-[11px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          title={
+            assignments.length <= 1
+              ? 'Cannot delete the only remaining lab'
+              : 'Delete lab assignment'
+          }
+        >
+          <Trash2 className="w-3 h-3" />
+          <span>Delete</span>
+        </button>
+      </div>
+    );
+  }, [userRole, selectedAssignment, assignments.length]);
+
+  const questionDrawerOverlay = isQuestionDrawerOpen ? (
+    <div
+      className="fixed inset-0 z-50 flex"
+      onClick={() => setIsQuestionDrawerOpen(false)}
+    >
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px]" />
+      <aside
+        ref={questionDrawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Classroom Lab Tasks"
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full max-w-[420px] h-full bg-[#1C1C1E] border-r border-white/[0.09] shadow-2xl flex flex-col text-zinc-100"
+      >
+        <div className="h-12 shrink-0 px-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[13.5px] font-semibold text-white truncate">
+              Classroom Labs
+            </span>
+            <span className="text-[11px] font-mono text-zinc-400 px-1.5 py-0.5 rounded bg-white/[0.06] tabular-nums">
+              {filteredAssignments.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {userRole === 'teacher' && (
               <button
+                type="button"
                 onClick={() => {
+                  setIsQuestionDrawerOpen(false);
                   setAssignmentToEdit(null);
                   setIsCreateModalOpen(true);
                 }}
-                className="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-[#10B981] hover:bg-[#059669] text-white text-xs font-semibold transition-colors"
-                title="Create a new assignment"
+                className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11.5px] font-medium transition-colors cursor-pointer"
               >
-                <Plus className="w-3 h-3" />
-                <span className="hidden sm:inline">New Assignment</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>New</span>
               </button>
-              <button
-                onClick={() => setIsGradingDrawerOpen(true)}
-                className="flex items-center space-x-1.5 px-2.5 py-1 rounded border border-[#282A36] bg-[#15161C] hover:bg-[#282A36] text-[#E4E4E7] text-xs font-medium transition-colors"
-                title="Review student submissions"
-              >
-                <Users className="w-3 h-3 text-[#FF9100]" />
-                <span className="hidden sm:inline">Submissions</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-[#FF9100]/20 text-[#FF9100] text-[10px] font-bold">
-                  {assignmentSubmissions.length}
-                </span>
-              </button>
-            </div>
-          )}
-          <span className="text-[11px] text-[#71717A] font-mono hidden md:inline">
-            In-class lab tasks and automated evaluation
-          </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsQuestionDrawerOpen(false)}
+              aria-label="Close lab list"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.07] transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
-      </div>
 
-      {/* Mobile Tab Switcher (< md) */}
-      <div className="flex md:hidden border-b border-[#282A36] bg-[#0E0F13]">
-        <button
-          onClick={() => setMobileTab('list')}
-          className={`flex-1 py-2 text-xs font-semibold text-center border-b-2 transition-colors ${
-            mobileTab === 'list'
-              ? 'border-[#FF9100] text-white bg-[#15161C]'
-              : 'border-transparent text-[#71717A] hover:text-[#A1A1AA]'
-          }`}
-        >
-          Assignments ({filteredAssignments.length})
-        </button>
-        <button
-          onClick={() => setMobileTab('workspace')}
-          className={`flex-1 py-2 text-xs font-semibold text-center border-b-2 transition-colors ${
-            mobileTab === 'workspace'
-              ? 'border-[#10B981] text-white bg-[#15161C]'
-              : 'border-transparent text-[#71717A] hover:text-[#A1A1AA]'
-          }`}
-        >
-          Workspace & Testing
-        </button>
-      </div>
+        <div className="p-3 border-b border-white/[0.06] space-y-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={drawerSearch}
+              onChange={(e) => setDrawerSearch(e.target.value)}
+              placeholder="Filter labs by title or language..."
+              aria-label="Search classroom labs"
+              className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#262629] border border-white/[0.08] text-[12px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/50"
+            />
+            {drawerSearch && (
+              <button
+                type="button"
+                onClick={() => setDrawerSearch('')}
+                aria-label="Clear search"
+                className="p-0.5 rounded text-zinc-400 hover:text-white absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
 
-      {/* Main Content Split: Left Assignment List, Right Detail */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Column: Assignment List */}
-        <div
-          className={`${
-            mobileTab === 'list' ? 'flex' : 'hidden'
-          } md:flex flex-col w-full md:w-80 border-r border-[#282A36] bg-[#0E0F13] p-4 space-y-3 overflow-y-auto`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#71717A]">
-              Active Assignments
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {(['all', 'Easy', 'Medium', 'Hard'] as const).map((diff) => (
+                <button
+                  key={diff}
+                  type="button"
+                  onClick={() => setDrawerDiffFilter(diff)}
+                  className={`h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                    drawerDiffFilter === diff
+                      ? 'bg-zinc-100 text-zinc-950 font-semibold'
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {diff === 'all' ? 'All' : diff}
+                </button>
+              ))}
+            </div>
+
             {userRole === 'teacher' && (
-              <div className="flex items-center space-x-1">
+              <div className="flex items-center gap-1">
                 {(['all', 'published', 'draft'] as const).map((st) => (
                   <button
                     key={st}
+                    type="button"
                     onClick={() => setStatusFilter(st)}
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                    className={`h-6 px-2 rounded-md text-[10.5px] font-medium transition-colors cursor-pointer ${
                       statusFilter === st
-                        ? 'bg-[#282A36] text-white'
-                        : 'text-[#71717A] hover:text-[#A1A1AA]'
+                        ? 'bg-white/[0.12] text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    {st === 'all' ? 'All Tasks' : st.charAt(0).toUpperCase() + st.slice(1)}
+                    {st === 'all' ? 'Any' : st.charAt(0).toUpperCase() + st.slice(1)}
                   </button>
                 ))}
               </div>
             )}
           </div>
+        </div>
 
-          <div className="space-y-2.5">
-            {filteredAssignments.map((asg) => {
-              const isSelected = asg.id === selectedAssignment.id;
-              const subCount = submissions.filter((s) => s.assignmentId === asg.id).length;
+        <div className="flex-1 overflow-y-auto divide-y divide-white/[0.05]">
+          {indexedDrawerAssignments.length === 0 ? (
+            <div className="p-8 text-center text-[12px] text-zinc-500">
+              No matching lab tasks found.
+            </div>
+          ) : (
+            indexedDrawerAssignments.map(({ item, number }) => {
+              const isCurrent = item.id === selectedAssignment.id;
+              const subCount = submissions.filter((s) => s.assignmentId === item.id).length;
+              const mySub = submissions.find(
+                (s) => s.assignmentId === item.id && s.studentId === currentStudentId
+              );
+              const itemPassed =
+                mySub && (mySub.status === 'graded' || mySub.score >= mySub.maxScore);
+              const diffColor =
+                item.difficulty === 'Easy'
+                  ? 'text-emerald-400'
+                  : item.difficulty === 'Hard'
+                  ? 'text-rose-400'
+                  : 'text-amber-400';
+
               return (
-                <div
-                  key={asg.id}
+                <button
+                  key={item.id}
+                  type="button"
                   onClick={() => {
-                    setSelectedAssignmentId(asg.id);
-                    setMobileTab('workspace');
+                    setSelectedAssignmentId(item.id);
+                    setIsQuestionDrawerOpen(false);
                   }}
-                  className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                    isSelected
-                      ? 'border-[#FF9100] bg-[#1D1F27] shadow-sm'
-                      : 'border-[#282A36] bg-[#15161C] hover:border-[#3E4251]'
+                  className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                    isCurrent
+                      ? 'bg-amber-500/[0.12] border-l-2 border-l-amber-500'
+                      : 'hover:bg-white/[0.04]'
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center space-x-2">
-                      <span className="text-[10px] font-mono text-[#FF9100] font-semibold">
-                        {asg.difficulty}
-                      </span>
-                      {asg.status !== 'published' && (
-                        <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#71717A]/20 text-[#A1A1AA] uppercase">
-                          {asg.status}
-                        </span>
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <span className="w-4 h-4 shrink-0 inline-flex items-center justify-center">
+                      {itemPassed ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : mySub || hasRunTestsMap[item.id] ? (
+                        <Clock className="w-3.5 h-3.5 text-amber-400" />
+                      ) : (
+                        <span className="w-2 h-2 rounded-full border border-zinc-600" />
                       )}
-                    </div>
-                    <span className="text-[10px] text-[#71717A] flex items-center">
-                      <Clock className="w-3 h-3 mr-1" />
-                      {asg.dueTime}
                     </span>
-                  </div>
-                  <h4 className="text-xs font-semibold text-white leading-snug">{asg.title}</h4>
-                  <div className="mt-3 flex items-center justify-between text-[11px] pt-2 border-t border-[#282A36]">
-                    <span className="text-[#A1A1AA]">{asg.points} Points</span>
-                    <div className="flex items-center space-x-2">
-                      {userRole === 'teacher' ? (
-                        <span className="text-[10px] text-[#06B6D4] font-medium">
-                          {subCount} Submissions
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[11px] font-mono text-zinc-500 shrink-0">
+                          {number}.
                         </span>
-                      ) : (
-                        <span className="text-[#10B981] font-mono font-medium">Auto-Graded</span>
-                      )}
+                        <span
+                          className={`text-[12.5px] font-medium truncate ${
+                            isCurrent ? 'text-white font-semibold' : 'text-zinc-200'
+                          }`}
+                        >
+                          {item.title}
+                        </span>
+                        {item.status !== 'published' && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase bg-zinc-700/70 text-zinc-300 shrink-0">
+                            {item.status}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5 text-[10.5px] font-mono text-zinc-500">
+                        <span>{item.starterLanguage}</span>
+                        <span>·</span>
+                        <span>{item.points} pts</span>
+                        <span>·</span>
+                        <span>
+                          {userRole === 'teacher'
+                            ? `${subCount} sub${subCount === 1 ? '' : 's'}`
+                            : 'Auto-Graded'}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
+                  <span className={`text-[11px] font-medium shrink-0 ${diffColor}`}>
+                    {item.difficulty}
+                  </span>
+                </button>
               );
-            })}
-          </div>
-        </div>
-
-        {/* Right Column: Problem Specification, Solution Editor, Test Suites, and Submission */}
-        <div
-          className={`${
-            mobileTab === 'workspace' ? 'flex' : 'hidden'
-          } md:flex flex-1 flex-col p-4 md:p-6 bg-[#0B0C0E] overflow-y-auto space-y-6`}
-        >
-          {/* Problem Header Card */}
-          <div className="rounded-xl border border-[#282A36] bg-[#111216] p-5 md:p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs font-mono text-[#06B6D4] uppercase font-semibold">
-                    Lab Task Specification
-                  </span>
-                  <span className="text-xs px-2 py-0.5 rounded bg-[#282A36] text-[#A1A1AA] font-mono">
-                    {selectedAssignment.starterLanguage}
-                  </span>
-                  <span className="text-xs px-2 py-0.5 rounded bg-[#FF9100]/15 text-[#FF9100] font-medium">
-                    {selectedAssignment.points} Points
-                  </span>
-                </div>
-                <h2 className="text-lg font-bold text-white mt-1">
-                  {selectedAssignment.title}
-                </h2>
-              </div>
-              <div className="flex items-center space-x-2">
-                {userRole === 'teacher' && (
-                  <>
-                    <button
-                      onClick={() => {
-                        setAssignmentToEdit(selectedAssignment);
-                        setIsCreateModalOpen(true);
-                      }}
-                      className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#282A36] text-white text-xs font-medium transition-colors"
-                      title="Edit this assignment"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 text-[#06B6D4]" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      onClick={() => setAssignmentToDelete(selectedAssignment)}
-                      disabled={assignments.length <= 1}
-                      className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#7F1D1D]/30 text-[#EF4444] text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                      title={
-                        assignments.length <= 1
-                          ? 'Cannot delete the only remaining assignment'
-                          : 'Delete assignment'
-                      }
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  onClick={() => setActiveModule('code')}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4] text-xs font-medium hover:bg-[#06B6D4]/20 transition-colors"
-                >
-                  <FileCode className="w-3.5 h-3.5" />
-                  <span>Open in Code Studio</span>
-                  <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                </button>
-              </div>
-            </div>
-
-            <p className="text-xs text-[#E4E4E7] leading-relaxed bg-[#15161C] p-4 rounded-lg border border-[#282A36]">
-              {selectedAssignment.description}
-            </p>
-
-            {selectedAssignment.instructions && (
-              <div className="text-xs text-[#A1A1AA] bg-[#0E0F13] p-3 rounded-lg border border-[#282A36] space-y-1">
-                <span className="font-semibold text-white block mb-1">Implementation Guidelines:</span>
-                <div className="whitespace-pre-line leading-relaxed font-mono text-[11px]">
-                  {selectedAssignment.instructions}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Released Grade Card (if student submission is graded) */}
-          {userSubmission && userSubmission.status === 'graded' && (
-            <div className="rounded-xl border border-[#10B981]/50 bg-[#10B981]/10 p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Award className="w-5 h-5 text-[#10B981]" />
-                  <span className="text-sm font-bold text-white">Graded Assessment Report</span>
-                </div>
-                <span className="px-3 py-1 rounded-md text-xs font-bold bg-[#10B981] text-black">
-                  Score: {userSubmission.score} / {userSubmission.maxScore} (
-                  {Math.round((userSubmission.score / userSubmission.maxScore) * 100)}%)
-                </span>
-              </div>
-              {userSubmission.teacherFeedback && (
-                <div className="p-3 bg-[#111216] rounded-lg border border-[#10B981]/30">
-                  <span className="text-[11px] font-semibold text-[#10B981] block mb-1">
-                    Instructor Qualitative Feedback:
-                  </span>
-                  <p className="text-xs text-[#E4E4E7] leading-relaxed italic">
-                    "{userSubmission.teacherFeedback}"
-                  </p>
-                </div>
-              )}
-            </div>
+            })
           )}
-
-          {/* Interactive Solution Code Editor */}
-          <div className="rounded-xl border border-[#282A36] bg-[#111216] p-5 md:p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <FileCode className="w-4 h-4 text-[#06B6D4]" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-white">
-                  Solution Code Editor ({selectedAssignment.starterLanguage})
-                </h3>
-              </div>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={handleResetCode}
-                  className="flex items-center space-x-1 px-2.5 py-1 rounded border border-[#282A36] bg-[#15161C] hover:bg-[#282A36] text-[#A1A1AA] hover:text-white text-xs transition-colors"
-                  title="Reset code to default template"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset Template</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="relative">
-              <textarea
-                value={currentCode}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCodeBuffers((prev) => ({
-                    ...prev,
-                    [selectedAssignment.id]: val,
-                  }));
-                }}
-                spellCheck={false}
-                aria-label="Assignment Solution Code"
-                rows={10}
-                className="w-full p-4 rounded-lg bg-[#0E0F13] border border-[#282A36] font-mono text-xs text-[#E4E4E7] leading-relaxed focus:outline-none focus:border-[#10B981] resize-y"
-              />
-            </div>
-          </div>
-
-          {/* Automated Test Suites */}
-          <div className="rounded-xl border border-[#282A36] bg-[#111216] p-5 md:p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Award className="w-4 h-4 text-[#FF9100]" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-white">
-                  Automated Test Suites (Isolated Evaluation)
-                </h3>
-              </div>
-              <button
-                onClick={handleRunTests}
-                disabled={isRunningTests}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-[#FF9100] text-black font-semibold text-xs hover:bg-[#E08000] disabled:opacity-40 transition-colors"
-              >
-                <Play className="w-3.5 h-3.5 fill-black" />
-                <span>{isRunningTests ? 'Executing Suites...' : 'Run Test Suites'}</span>
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {selectedAssignment.testCases.map((tc) => {
-                const result = currentTestResults.find((r) => r.id === tc.id);
-                const passed = hasTestsRun ? (result ? result.passed : true) : false;
-
-                return (
-                  <div
-                    key={tc.id}
-                    className="p-3.5 rounded-lg bg-[#15161C] border border-[#282A36] flex flex-col sm:flex-row sm:items-center justify-between text-xs font-mono gap-2"
-                  >
-                    <div className="flex items-center space-x-3">
-                      {hasTestsRun ? (
-                        passed ? (
-                          <CheckCircle2 className="w-4 h-4 text-[#10B981] flex-shrink-0" />
-                        ) : (
-                          <XCircle className="w-4 h-4 text-[#EF4444] flex-shrink-0" />
-                        )
-                      ) : (
-                        <Clock className="w-4 h-4 text-[#71717A] flex-shrink-0" />
-                      )}
-                      <div>
-                        <span className="text-white font-semibold">
-                          Test Case #{tc.id}
-                          {tc.name ? ` (${tc.name})` : ''}:
-                        </span>
-                        <span className="text-[#A1A1AA] ml-2">{tc.input}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-[11px] text-[#71717A]">Expected:</span>
-                      <span className="text-[#06B6D4]">{tc.expectedOutput}</span>
-                      {hasTestsRun ? (
-                        passed ? (
-                          <span className="ml-3 px-2 py-0.5 rounded bg-[#10B981]/20 text-[#10B981] text-[10px] font-bold">
-                            PASSED ({result?.runtimeMs || tc.runtimeMs || 4}ms)
-                          </span>
-                        ) : (
-                          <span className="ml-3 px-2 py-0.5 rounded bg-[#EF4444]/20 text-[#EF4444] text-[10px] font-bold">
-                            {result?.errorType === 'timeout'
-                              ? 'TIMEOUT (1000ms)'
-                              : result?.errorType === 'syntax_error'
-                              ? 'SYNTAX ERROR'
-                              : result?.errorType === 'worker_error'
-                              ? 'WORKER ERROR'
-                              : 'FAILED'}
-                          </span>
-                        )
-                      ) : (
-                        <span className="ml-3 px-2 py-0.5 rounded bg-[#282A36] text-[#A1A1AA] text-[10px] font-mono">
-                          PENDING
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Rubric Criteria Overview (if present) */}
-            {(selectedAssignment?.rubricCriteria?.length ?? 0) > 0 && (
-              <div className="pt-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#71717A] block mb-2">
-                  Grading Rubric
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {selectedAssignment.rubricCriteria.map((rc) => (
-                    <div
-                      key={rc.id}
-                      className="p-2.5 rounded-lg bg-[#0E0F13] border border-[#282A36] text-xs"
-                    >
-                      <div className="flex items-center justify-between text-white font-semibold mb-1">
-                        <span>{rc.title}</span>
-                        <span className="text-[#FF9100] font-mono">{rc.maxPoints} pts</span>
-                      </div>
-                      <p className="text-[11px] text-[#71717A] line-clamp-2">{rc.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Submission Footer */}
-            <div className="pt-4 border-t border-[#282A36] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <span className="text-xs text-[#71717A]">
-                {selectedAssignment.status === 'closed'
-                  ? 'Status: Closed (Submissions concluded)'
-                  : hasTestsRun && !allTestsPassed
-                  ? 'Status: Test failures or timeout detected (Submission locked until passing)'
-                  : userSubmission
-                  ? userSubmission.status === 'graded'
-                    ? `Status: Graded (${userSubmission.score}/${userSubmission.maxScore} recorded, Attempt #${userSubmission.attemptNumber})`
-                    : `Status: Submitted for grading (Attempt #${userSubmission.attemptNumber})`
-                  : hasTestsRun
-                  ? 'Status: Verification suites passed (Ready to submit)'
-                  : 'Status: Unsubmitted (Pending test execution)'}
-              </span>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={handleSubmit}
-                  disabled={!hasTestsRun || !allTestsPassed || selectedAssignment.status === 'closed' || isSubmitting}
-                  className="px-4 py-2 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white font-semibold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>
-                    {selectedAssignment.status === 'closed'
-                      ? 'Assignment Closed'
-                      : userSubmission
-                      ? 'Resubmit Assignment for Credit'
-                      : 'Submit Assignment for Credit'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
-      </div>
+
+        <div className="h-11 shrink-0 px-3 border-t border-white/[0.07] bg-[#161618] flex items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={!prevAssignment}
+            onClick={() => {
+              if (!prevAssignment) return;
+              setSelectedAssignmentId(prevAssignment.id);
+              setIsQuestionDrawerOpen(false);
+            }}
+            className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md text-[11.5px] font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span>Previous</span>
+          </button>
+          <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
+            {filteredAssignments.length > 0 && currentQuestionIdx >= 0
+              ? `${currentQuestionIdx + 1} / ${filteredAssignments.length}`
+              : '0 / 0'}
+          </span>
+          <button
+            type="button"
+            disabled={!nextAssignment}
+            onClick={() => {
+              if (!nextAssignment) return;
+              setSelectedAssignmentId(nextAssignment.id);
+              setIsQuestionDrawerOpen(false);
+            }}
+            className="h-7 px-2.5 inline-flex items-center gap-1 rounded-md text-[11.5px] font-medium text-zinc-200 hover:bg-white/[0.06] disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <span>Next</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </aside>
+    </div>
+  ) : null;
+
+  return (
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-[#0F0F10] overflow-hidden select-none">
+      <PracticeWorkspace
+        problem={mappedChallenge}
+        language={activeLangId}
+        languages={[activeLangId]}
+        onLanguageChange={() => {}}
+        onFormatCode={() => formatFnRef.current?.()}
+        onResetCode={handleResetCode}
+        onRun={handleRunTests}
+        onSubmit={handleSubmit}
+        isRunning={isRunningTests || isSubmitting}
+        runningMode={runningMode}
+        aiAssistEnabled={false}
+        onToggleAiAssist={() => {}}
+        hideAiToggle={true}
+        backLabel="Stage"
+        onBackToHub={() => setActiveModule('meeting')}
+        hideProblemNav={filteredAssignments.length <= 1}
+        hideShuffle={true}
+        disablePrev={!prevAssignment}
+        disableNext={!nextAssignment}
+        onPrevProblem={() => prevAssignment && setSelectedAssignmentId(prevAssignment.id)}
+        onNextProblem={() => nextAssignment && setSelectedAssignmentId(nextAssignment.id)}
+        onShuffleProblem={() => {}}
+        onOpenProblemList={() => setIsQuestionDrawerOpen(true)}
+        problemListLabel={`Labs (${currentQuestionIdx >= 0 ? currentQuestionIdx + 1 : 1}/${filteredAssignments.length || 1})`}
+        lockedLanguage={true}
+        headerMeta={headerMetaNode}
+        extraRightControls={extraRightControlsNode}
+        hideThemeToggle={true}
+        isDarkMode={true}
+        onToggleDarkMode={() => {}}
+        disableShortcuts={
+          isCreateModalOpen ||
+          isGradingDrawerOpen ||
+          Boolean(assignmentToDelete) ||
+          isQuestionDrawerOpen
+        }
+        overlaySlot={questionDrawerOverlay}
+        isLeftCollapsed={isLeftCollapsed}
+        onExpandLeftPanel={() => setIsLeftCollapsed(false)}
+        leftMaximized={leftMaximized}
+        onRequestRestoreLeft={() => setLeftMaximized(false)}
+        leftPanel={
+          <ProblemDetailsPanel
+            challenge={mappedChallenge}
+            problemNumber={currentQuestionIdx >= 0 ? currentQuestionIdx + 1 : 1}
+            isDarkMode={true}
+            status={problemStatus}
+            submissions={panelSubmissionRecords}
+            isChallengeFileActive={true}
+            activeFileName={editorFileName}
+            activeTestCasesCount={selectedAssignment.testCases.length}
+            onLoadSubmissionCode={(code) => {
+              setCodeBuffers((prev) => ({
+                ...prev,
+                [selectedAssignment.id]: code,
+              }));
+              setHasRunTestsMap((prev) => ({
+                ...prev,
+                [selectedAssignment.id]: false,
+              }));
+              showToast('Loaded previous submission into editor');
+            }}
+            isMaximized={leftMaximized}
+            onToggleMaximize={() => setLeftMaximized((prev) => !prev)}
+            onClosePanel={() => setIsLeftCollapsed(true)}
+            titleRightAction={titleRightActionNode}
+            extraDescriptionContent={leftExtraContent}
+          />
+        }
+        editorSlot={
+          <MonacoCodeEditor
+            practiceMode={true}
+            hideChrome={false}
+            files={editorFiles}
+            openFileIds={[editorFileId]}
+            activeFileId={editorFileId}
+            onSelectFile={noopEditorSelect}
+            onCloseFile={noopEditorSelect}
+            breakpoints={EMPTY_BREAKPOINTS}
+            onToggleBreakpoint={noopBreakpoint}
+            onContentChange={handleEditorContentChange}
+            language={getMonacoLanguage(activeLangId)}
+            fontSize={fontSize}
+            tabSize={tabSize}
+            wordWrap="on"
+            isDarkMode={true}
+            onCursorChange={handleCursorChange}
+            onFormatReady={handleFormatReady}
+          />
+        }
+        assistantSlot={null}
+        testCases={activePracticeCases}
+        activeCaseIdx={activeCaseIdx}
+        onSelectCaseIdx={setActiveCaseIdx}
+        onAddTestCase={handleAddPracticeTestCase}
+        onDeleteTestCase={handleDeletePracticeTestCase}
+        onUpdateTestCase={handleUpdatePracticeTestCase}
+        lastResult={lastResultMap[selectedAssignment.id] || null}
+        consoleOutput={consoleOutputMap[selectedAssignment.id] || ''}
+        cursorPos={cursorPos}
+        saveStatus="saved"
+        fontSize={fontSize}
+        onChangeFontSize={setFontSize}
+        tabSize={tabSize}
+        onChangeTabSize={setTabSize}
+        bottomTab={bottomTab}
+        onBottomTabChange={setBottomTab}
+      />
 
       {/* Teacher Create / Edit Assignment Modal */}
       <AssignmentModal

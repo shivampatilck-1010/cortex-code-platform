@@ -49,6 +49,8 @@ export interface ProblemDetailsPanelProps {
   isMaximized?: boolean;
   onToggleMaximize?: () => void;
   onClosePanel?: () => void;
+  titleRightAction?: React.ReactNode;
+  extraDescriptionContent?: React.ReactNode;
 }
 
 const DIFFICULTY_CLASS: Record<Challenge['difficulty'], string> = {
@@ -139,6 +141,8 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
   isMaximized = false,
   onToggleMaximize,
   onClosePanel,
+  titleRightAction,
+  extraDescriptionContent,
 }) => {
   const [leftTab, setLeftTab] = useState<ProblemPanelTab>('description');
   const [showTopics, setShowTopics] = useState(false);
@@ -251,17 +255,20 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
                   {problemNumber ? `${problemNumber}. ` : ''}
                   {challenge.title}
                 </h1>
-                {status === 'solved' ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Solved</span>
-                  </span>
-                ) : status === 'attempted' ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 shrink-0">
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>Attempted</span>
-                  </span>
-                ) : null}
+                <div className="flex items-center gap-2 shrink-0">
+                  {titleRightAction}
+                  {status === 'solved' ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Solved</span>
+                    </span>
+                  ) : status === 'attempted' ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-600 dark:text-amber-400 shrink-0">
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Attempted</span>
+                    </span>
+                  ) : null}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
@@ -473,6 +480,8 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
                 </ul>
               </div>
             )}
+            {/* Additional Classroom / Workbench Sections */}
+            {extraDescriptionContent}
           </>
         )}
 

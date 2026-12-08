@@ -67,6 +67,9 @@ export interface PracticeWorkspaceProps {
   problemListLabel?: string;
   lockedLanguage?: boolean;
   headerMeta?: React.ReactNode;
+  extraRightControls?: React.ReactNode;
+  hideThemeToggle?: boolean;
+  disableShortcuts?: boolean;
   overlaySlot?: React.ReactNode;
   onBackToHub: () => void;
   onExitToIde?: () => void;
@@ -136,6 +139,9 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   problemListLabel = 'Problem List',
   lockedLanguage = false,
   headerMeta,
+  extraRightControls,
+  hideThemeToggle = false,
+  disableShortcuts = false,
   overlaySlot,
   onBackToHub,
   onExitToIde,
@@ -268,12 +274,15 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   const onRunRef = useRef(onRun);
   const onSubmitRef = useRef(onSubmit);
   const isRunningRef = useRef(isRunning);
+  const disableShortcutsRef = useRef(disableShortcuts);
   onRunRef.current = onRun;
   onSubmitRef.current = onSubmit;
   isRunningRef.current = isRunning;
+  disableShortcutsRef.current = disableShortcuts;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (disableShortcutsRef.current) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
@@ -494,8 +503,9 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Right: Timer, Settings Popover, Theme Toggle, Optional IDE Link */}
+        {/* Right: Extra Controls, Timer, Settings Popover, Theme Toggle, Optional IDE Link */}
         <div className="flex items-center gap-1 shrink-0">
+          {extraRightControls}
           {/* Stopwatch Toggle */}
           <div className="flex items-center">
             <button
@@ -601,22 +611,24 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           </div>
 
           {/* Minimal Theme Toggle */}
-          <button
-            type="button"
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              onToggleDarkMode({
-                x: e.clientX || rect.left + rect.width / 2,
-                y: e.clientY || rect.top + rect.height / 2,
-              });
-            }}
-            title={isDarkMode ? 'Light Mode' : 'Dark Mode'}
-            aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-            data-testid="practice-workspace-theme-toggle"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-          >
-            {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-          </button>
+          {!hideThemeToggle && (
+            <button
+              type="button"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onToggleDarkMode({
+                  x: e.clientX || rect.left + rect.width / 2,
+                  y: e.clientY || rect.top + rect.height / 2,
+                });
+              }}
+              title={isDarkMode ? 'Light Mode' : 'Dark Mode'}
+              aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              data-testid="practice-workspace-theme-toggle"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+            >
+              {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+          )}
 
           {onExitToIde && (
             <button
