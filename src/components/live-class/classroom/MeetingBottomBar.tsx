@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useClassroom } from '@/context/ClassroomContext';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import { useLectureRecorder } from '@/lib/classroom/useLectureRecorder';
 import { ParticipantReaction } from '@/types/classroom';
 import {
@@ -98,7 +99,10 @@ export const MeetingBottomBar: React.FC = () => {
   const [isExportingSummary, setIsExportingSummary] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
+  const leaveModalRef = useRef<HTMLDivElement | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeLeaveConfirm = useCallback(() => setShowLeaveConfirm(false), []);
+  useFocusTrap(leaveModalRef, showLeaveConfirm, closeLeaveConfirm);
 
   useEffect(() => {
     return () => {
@@ -774,13 +778,19 @@ export const MeetingBottomBar: React.FC = () => {
       {showLeaveConfirm && (
         <div
           onClick={(e) => {
-            if (e.target === e.currentTarget) setShowLeaveConfirm(false);
+            if (e.target === e.currentTarget) closeLeaveConfirm();
           }}
           className="cortex-modal-backdrop fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
         >
-          <div className="cortex-modal-surface w-full max-w-sm rounded-2xl border border-white/[0.1] bg-[#141519] p-6 shadow-2xl space-y-4">
+          <div
+            ref={leaveModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-modal-title"
+            className="cortex-modal-surface w-full max-w-sm rounded-2xl border border-white/[0.1] bg-[#141519] p-6 shadow-2xl space-y-4"
+          >
             <div>
-              <h3 className="text-base font-semibold text-white">
+              <h3 id="leave-modal-title" className="text-base font-semibold text-white">
                 {userRole === 'teacher' ? 'Leave or end class?' : 'Leave live class?'}
               </h3>
               <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">

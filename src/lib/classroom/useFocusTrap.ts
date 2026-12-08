@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, RefObject } from 'react';
+import { useEffect, useRef, RefObject } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -28,6 +28,9 @@ export function useFocusTrap(
   active: boolean,
   onEscape?: () => void
 ) {
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+
   useEffect(() => {
     if (!active || typeof document === 'undefined') return;
     const container = containerRef.current;
@@ -53,9 +56,9 @@ export function useFocusTrap(
       if (event.defaultPrevented) return;
       const targetEl = event.target as HTMLElement | null;
 
-      if (event.key === 'Escape' && onEscape) {
+      if (event.key === 'Escape' && onEscapeRef.current) {
         event.stopPropagation();
-        onEscape();
+        onEscapeRef.current();
         return;
       }
 
@@ -91,5 +94,5 @@ export function useFocusTrap(
         previouslyFocused.focus();
       }
     };
-  }, [containerRef, active, onEscape]);
+  }, [containerRef, active]);
 }
