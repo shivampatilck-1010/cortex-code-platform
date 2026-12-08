@@ -34,7 +34,16 @@ declare global {
       text: string;
       timestamp: number;
       isAnnouncement?: boolean;
+      upvoterIds?: string[];
     }>>;
+    roomActivePoll: Map<string, {
+      id: string;
+      question: string;
+      options: Array<{ id: string; label: string; voterIds: string[] }>;
+      createdBy: string;
+      createdAt: number;
+      isOpen: boolean;
+    } | null>;
     roomActiveTeacherModule: Map<string, string>;
     roomPermissions: Map<string, Record<string, boolean>>;
     roomBlockedUserIds: Map<string, Set<string>>;
@@ -100,6 +109,7 @@ if (!globalThis.__cortex_node_ws_state) {
     roomObservedSubscriptions: new Map<string, Map<string, string>>(),
     roomStudentWorkspaces: new Map<string, Map<string, { files: any[]; activeFileId: string; timestamp: number }>>(),
     roomChatHistory: new Map(),
+    roomActivePoll: new Map(),
     roomActiveTeacherModule: new Map<string, string>(),
     roomPermissions: new Map<string, Record<string, boolean>>(),
     roomBlockedUserIds: new Map<string, Set<string>>(),
@@ -118,6 +128,7 @@ const {
   roomObservedSubscriptions,
   roomStudentWorkspaces,
   roomChatHistory,
+  roomActivePoll,
   roomActiveTeacherModule,
   roomPermissions,
   roomBlockedUserIds,
@@ -159,6 +170,18 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_SURFACE_BROADCAST',
   'OBSERVE_STUDENT_SUBSCRIBE',
   'OBSERVE_STUDENT_UNSUBSCRIBE',
+  'ASSIGNMENT_CREATED',
+  'ASSIGNMENT_UPDATED',
+  'ASSIGNMENT_DELETED',
+  'ASSIGNMENT_GRADED',
+  'RESOURCE_ADDED',
+  'RESOURCE_DELETED',
+  'LIVE_POLL_STARTED',
+  'LIVE_POLL_CLOSED',
+  'SLIDE_CHANGED',
+  'LASER_MOVED',
+  'PRESENTATION_STATE_SYNC',
+  'TEACHER_OUTPUT_STREAM',
 ]);
 
 const PLATFORM_TEACHER_EVENTS = new Set([
@@ -811,6 +834,7 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
             },
             permissions: roomPerms,
             chatMessages: (roomChatHistory.get(targetSessionId) || []).slice(-50),
+            activePoll: roomActivePoll.get(targetSessionId) ?? null,
             activeTeacherModule: roomActiveTeacherModule.get(targetSessionId) || 'meeting',
             blockedMicUserIds: Array.from(roomBlockedMicUserIds.get(targetSessionId) || []),
             blockedCameraUserIds: Array.from(roomBlockedCameraUserIds.get(targetSessionId) || []),
@@ -1671,6 +1695,7 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
             text: rawText,
             timestamp: Date.now(),
             isAnnouncement: Boolean(isInstructor && payload.data.isAnnouncement),
+            upvoterIds: [] as string[],
           };
           payload.data.id = chatEntry.id;
           payload.data.senderId = chatEntry.senderId;
@@ -1679,9 +1704,61 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           payload.data.timestamp = chatEntry.timestamp;
           payload.data.text = chatEntry.text;
           payload.data.isAnnouncement = chatEntry.isAnnouncement;
+          payload.data.upvoterIds = [];
           const history = roomChatHistory.get(client.classroomId) || [];
           history.push(chatEntry);
           roomChatHistory.set(client.classroomId, history.slice(-50));
+        } else if (eventName === 'CHAT_UPVOTE' && payload?.data?.messageId) {
+          const currentPerms = roomPermissions.get(client.classroomId) || {};
+          const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+          if (!isInstructor && currentPerms.allowStudentChat === false) {
+            sendProtocolError(client.ws, 'FORBIDDEN_EVENT', 'Q&A interactions are disabled while chat is turned off.', client.classroomId);
+            return;
+          }
+          payload.data.voterId = client.participantId;
+          const history = roomChatHistory.get(client.classroomId) || [];
+          const targetMsg = history.find((m) => m.id === payload.data.messageId);
+          if (targetMsg) {
+            const cur = Array.isArray(targetMsg.upvoterIds) ? targetMsg.upvoterIds : [];
+            targetMsg.upvoterIds = cur.includes(client.participantId)
+              ? cur.filter((id) => id !== client.participantId)
+              : [...cur, client.participantId];
+          }
+        } else if (eventName === 'LIVE_POLL_STARTED' && payload?.data?.id && Array.isArray(payload?.data?.options)) {
+          const pollRecord = {
+            id: String(payload.data.id),
+            question: String(payload.data.question || '').slice(0, 500),
+            options: payload.data.options.slice(0, 6).map((opt: any, idx: number) => ({
+              id: String(opt?.id || `opt_${idx + 1}`),
+              label: String(opt?.label || `Option ${idx + 1}`).slice(0, 200),
+              voterIds: [],
+            })),
+            createdBy: client.participantName,
+            createdAt: Date.now(),
+            isOpen: true,
+          };
+          payload.data.createdBy = client.participantName;
+          payload.data.isOpen = true;
+          roomActivePoll.set(client.classroomId, pollRecord);
+        } else if (eventName === 'LIVE_POLL_VOTE' && payload?.data?.pollId && payload?.data?.optionId) {
+          payload.data.voterId = client.participantId;
+          const active = roomActivePoll.get(client.classroomId);
+          if (active && active.id === payload.data.pollId && active.isOpen) {
+            roomActivePoll.set(client.classroomId, {
+              ...active,
+              options: active.options.map((opt) => {
+                const without = opt.voterIds.filter((id) => id !== client.participantId);
+                return opt.id === payload.data.optionId
+                  ? { ...opt, voterIds: [...without, client.participantId] }
+                  : { ...opt, voterIds: without };
+              }),
+            });
+          }
+        } else if (eventName === 'LIVE_POLL_CLOSED' && payload?.data?.pollId) {
+          const active = roomActivePoll.get(client.classroomId);
+          if (active && active.id === payload.data.pollId) {
+            roomActivePoll.set(client.classroomId, { ...active, isOpen: false });
+          }
         }
 
         // Broadcast to all other peers in the room

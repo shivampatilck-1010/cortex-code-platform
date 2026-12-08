@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import {
   Assignment,
   AssignmentSubmission,
@@ -36,6 +37,48 @@ import {
   Check,
   AlertCircle,
 } from 'lucide-react';
+
+function normalizeServerDifficulty(raw: unknown): Assignment['difficulty'] {
+  if (raw === 'Easy' || raw === 'Medium' || raw === 'Hard') return raw;
+  if (raw === 'Beginner') return 'Easy';
+  if (raw === 'Advanced') return 'Hard';
+  return 'Medium';
+}
+
+function normalizeServerTestResults(rawResults: unknown): TestResult[] {
+  if (!Array.isArray(rawResults)) return [];
+  return rawResults.map((tr: any, idx: number) => {
+    const numericId =
+      typeof tr?.id === 'number' && Number.isFinite(tr.id)
+        ? tr.id
+        : Number.isFinite(Number(tr?.testCaseId))
+        ? Number(tr.testCaseId)
+        : idx + 1;
+    const passed =
+      typeof tr?.passed === 'boolean'
+        ? tr.passed
+        : tr?.status === 'passed';
+    const rawTime = tr?.runtimeMs ?? tr?.executionTimeMs;
+    const runtimeMs = typeof rawTime === 'number' && Number.isFinite(rawTime) ? rawTime : 0;
+    const errorType: TestResult['errorType'] =
+      tr?.errorType ||
+      (tr?.status === 'timeout'
+        ? 'timeout'
+        : tr?.status === 'error'
+        ? 'runtime_error'
+        : undefined);
+    return {
+      id: numericId,
+      passed,
+      input: String(tr?.input ?? ''),
+      expectedOutput: String(tr?.expectedOutput ?? ''),
+      actualOutput: String(tr?.actualOutput ?? ''),
+      runtimeMs,
+      error: tr?.error,
+      errorType,
+    };
+  });
+}
 
 export const AssignmentsModule: React.FC = () => {
   const { setActiveModule, showToast, userRole, session, currentUserId, currentUserName, currentUserEmail, liveSessionToken, signalingClient } = useClassroom();
@@ -79,23 +122,35 @@ export const AssignmentsModule: React.FC = () => {
           title: a.title,
           description: a.description || a.instructions || '',
           instructions: a.instructions || '',
-          points: typeof a.maxMarks === 'number' ? a.maxMarks : 100,
+          points: typeof a.maxMarks === 'number' ? a.maxMarks : (typeof a.points === 'number' ? a.points : 100),
           status: a.status || 'published',
           starterCode: a.starterCode || a.startercode || '',
           starterLanguage: a.language || 'C++17',
-          difficulty: a.difficulty || 'Medium',
+          difficulty: normalizeServerDifficulty(a.difficulty),
           category: 'Core Curriculum',
           dueTime: a.dueAt ? new Date(a.dueAt).toLocaleDateString() : 'End of Lecture',
           deadlineTimestamp: a.dueAt || Date.now() + 86400000,
           testCases: Array.isArray(a.testCases) ? a.testCases.map((tc: any, idx: number) => ({
-            id: tc.id || idx + 1,
+            id:
+              typeof tc.id === 'number' && Number.isFinite(tc.id)
+                ? tc.id
+                : Number.isFinite(Number(tc.id))
+                ? Number(tc.id)
+                : idx + 1,
             name: tc.name || `Test Case ${idx + 1}`,
             input: tc.input || '',
             expectedOutput: tc.expectedOutput || '',
             isHidden: Boolean(tc.visibility === 'hidden' || tc.isHidden),
             weight: typeof tc.weight === 'number' ? tc.weight : 25,
           })) : [],
-          rubricCriteria: Array.isArray(a.rubric) ? a.rubric : [],
+          rubricCriteria: Array.isArray(a.rubric)
+            ? a.rubric.map((rc: any, idx: number) => ({
+                id: rc.id || `crit-${idx + 1}`,
+                title: rc.title || rc.name || `Criterion ${idx + 1}`,
+                maxPoints: typeof rc.maxPoints === 'number' ? rc.maxPoints : 0,
+                description: rc.description || '',
+              }))
+            : [],
           createdAt: a.createdAt || Date.now(),
           updatedAt: a.updatedAt || Date.now(),
         }));
@@ -123,7 +178,7 @@ export const AssignmentsModule: React.FC = () => {
     if (liveSessionToken) {
       headers['Authorization'] = `Bearer ${liveSessionToken}`;
     }
-    fetch(`/api/v1/classrooms/${classroomId}/submissions`, { headers })
+    fetch(`/api/v1/classrooms/${encodeURIComponent(classroomId)}/submissions`, { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!isMounted || !Array.isArray(data?.submissions)) return;
@@ -133,10 +188,10 @@ export const AssignmentsModule: React.FC = () => {
           studentId: s.studentId,
           studentName: s.studentName || 'Student',
           studentEmail: s.studentEmail || '',
-          attemptNumber: s.attemptNumber || 1,
+          attemptNumber: s.version || s.attemptNumber || 1,
           code: s.code || '',
           language: s.language || 'C++17',
-          testResults: Array.isArray(s.testResults) ? s.testResults : [],
+          testResults: normalizeServerTestResults(s.testResults),
           status: s.grade?.releasedAt ? 'graded' : 'submitted',
           score: s.grade?.finalScore ?? s.score ?? 0,
           maxScore: s.maxScore || 100,
@@ -210,6 +265,22 @@ export const AssignmentsModule: React.FC = () => {
   const [assignmentToEdit, setAssignmentToEdit] = useState<Assignment | null>(null);
   const [isGradingDrawerOpen, setIsGradingDrawerOpen] = useState(false);
   const [assignmentToDelete, setAssignmentToDelete] = useState<Assignment | null>(null);
+  const deleteModalRef = useRef<HTMLDivElement | null>(null);
+
+  const handleCloseCreateModal = useCallback(() => {
+    setIsCreateModalOpen(false);
+    setAssignmentToEdit(null);
+  }, []);
+
+  const handleCloseGradingDrawer = useCallback(() => {
+    setIsGradingDrawerOpen(false);
+  }, []);
+
+  const handleCloseDeleteModal = useCallback(() => {
+    setAssignmentToDelete(null);
+  }, []);
+
+  useFocusTrap(deleteModalRef, Boolean(assignmentToDelete), handleCloseDeleteModal);
 
   // Mobile responsive tab
   const [mobileTab, setMobileTab] = useState<'list' | 'workspace'>('list');
@@ -278,30 +349,41 @@ export const AssignmentsModule: React.FC = () => {
 
   // Run Test Suites (Isolated Evaluation)
   const handleRunTests = async () => {
+    const targetAssignment = selectedAssignment;
+    const targetId = targetAssignment.id;
+    const targetTitle = targetAssignment.title;
     setIsRunningTests(true);
 
     try {
-      const outcome = await evaluateAssignmentCodeWithSandbox(selectedAssignment, currentCode);
+      const outcome = await evaluateAssignmentCodeWithSandbox(targetAssignment, currentCode);
       const results = outcome.results;
+
+      if (
+        results.length === 0 &&
+        !outcome.passedAll &&
+        outcome.summaryMessage?.toLowerCase().includes('superseded')
+      ) {
+        return;
+      }
 
       setTestResultsMap((prev) => ({
         ...prev,
-        [selectedAssignment.id]: results,
+        [targetId]: results,
       }));
       setHasRunTestsMap((prev) => ({
         ...prev,
-        [selectedAssignment.id]: true,
+        [targetId]: true,
       }));
 
       const passedCount = results.filter((r) => r.passed).length;
       const totalCount = results.length;
       if (passedCount === totalCount && totalCount > 0) {
         showToast(
-          `Automated test suites passed for ${selectedAssignment.title} (${passedCount}/${totalCount})`
+          `Automated test suites passed for ${targetTitle} (${passedCount}/${totalCount})`
         );
       } else {
         showToast(
-          `Test results for ${selectedAssignment.title}: ${passedCount}/${totalCount} passed`
+          `Test results for ${targetTitle}: ${passedCount}/${totalCount} passed`
         );
       }
     } catch (err) {
@@ -367,34 +449,54 @@ export const AssignmentsModule: React.FC = () => {
       };
 
       // Synchronize with server if in live classroom context
+      let finalSubmission: AssignmentSubmission = newSub;
       if (classroomId) {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (liveSessionToken) {
           headers['Authorization'] = `Bearer ${liveSessionToken}`;
         }
-        const res = await fetch(`/api/v1/classrooms/${classroomId}/assignments/${selectedAssignment.id}/submit`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            code: currentCode,
-            language: selectedAssignment.starterLanguage,
-          }),
-        });
+        const res = await fetch(
+          `/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments/${encodeURIComponent(selectedAssignment.id)}/submit`,
+          {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              code: currentCode,
+              language: selectedAssignment.starterLanguage,
+            }),
+          }
+        );
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           if (res.status !== 404) {
             showToast(errData?.error || `Submission failed (${res.status})`);
             return;
           }
+        } else {
+          const resData = await res.json().catch(() => null);
+          const serverSub = resData?.submission;
+          if (serverSub?.id) {
+            finalSubmission = {
+              ...newSub,
+              id: serverSub.id,
+              attemptNumber: serverSub.version ?? attemptNumber,
+              score: typeof serverSub.score === 'number' ? serverSub.score : computedScore,
+              maxScore: typeof serverSub.maxScore === 'number' ? serverSub.maxScore : selectedAssignment.points,
+              testResults:
+                Array.isArray(serverSub.testResults) && serverSub.testResults.length > 0
+                  ? normalizeServerTestResults(serverSub.testResults)
+                  : newSub.testResults,
+            };
+          }
         }
       }
 
       // Preserve attempt history locally once accepted (or in offline sandbox mode)
-      setSubmissions((prev) => [newSub, ...prev]);
+      setSubmissions((prev) => [finalSubmission, ...prev]);
       if (signalingClient) {
-        signalingClient.emitClassroomEvent('ASSIGNMENT_SUBMITTED', { submission: newSub });
+        signalingClient.emitClassroomEvent('ASSIGNMENT_SUBMITTED', { submission: finalSubmission });
       }
-      showToast(`Assignment submitted successfully (Attempt #${attemptNumber})`);
+      showToast(`Assignment submitted successfully (Attempt #${finalSubmission.attemptNumber})`);
     } catch (err: any) {
       showToast(err?.message || 'Network error while submitting assignment');
     } finally {
@@ -423,49 +525,56 @@ export const AssignmentsModule: React.FC = () => {
     }
 
     if (assignmentToEdit) {
+      const prevAssignments = assignments;
+      const nextEdited = { ...saved, updatedAt: Date.now() };
       setAssignments((prev) =>
-        prev.map((a) => (a.id === saved.id ? { ...saved, updatedAt: Date.now() } : a))
+        prev.map((a) => (a.id === saved.id ? nextEdited : a))
       );
       if (classroomId && userRole === 'teacher') {
         try {
-          const res = await fetch(`/api/v1/classrooms/${classroomId}/assignments/${saved.id}`, {
-            method: 'PATCH',
-            headers: authHeaders,
-            body: JSON.stringify({
-              title: saved.title,
-              description: saved.description,
-              instructions: saved.instructions || saved.description,
-              difficulty: saved.difficulty || 'Medium',
-              language: saved.starterLanguage || 'cpp',
-              starterCode: saved.starterCode,
-              maxMarks: saved.points || 100,
-              status: saved.status,
-              testCases: saved.testCases,
-              rubric: saved.rubricCriteria,
-            }),
-          });
+          const res = await fetch(
+            `/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments/${encodeURIComponent(saved.id)}`,
+            {
+              method: 'PATCH',
+              headers: authHeaders,
+              body: JSON.stringify({
+                title: saved.title,
+                description: saved.description,
+                instructions: saved.instructions || saved.description,
+                difficulty: saved.difficulty || 'Medium',
+                language: saved.starterLanguage || 'cpp',
+                starterCode: saved.starterCode,
+                maxMarks: saved.points || 100,
+                status: saved.status,
+                testCases: saved.testCases,
+                rubric: saved.rubricCriteria,
+              }),
+            }
+          );
           if (!res.ok && res.status !== 404) {
+            setAssignments(prevAssignments);
             const err = await res.json().catch(() => ({}));
             showToast(err?.error || `Failed to persist assignment edit (${res.status})`);
           } else {
-            signalingClient?.emitClassroomEvent('ASSIGNMENT_UPDATED', { assignment: saved });
+            signalingClient?.emitClassroomEvent('ASSIGNMENT_UPDATED', { assignment: nextEdited }, { requiresTeacher: true });
             showToast(`Updated assignment: ${saved.title}`);
           }
         } catch {
           showToast('Saved locally; server unreachable');
         }
       } else {
-        signalingClient?.emitClassroomEvent('ASSIGNMENT_UPDATED', { assignment: saved });
+        signalingClient?.emitClassroomEvent('ASSIGNMENT_UPDATED', { assignment: nextEdited }, { requiresTeacher: true });
         showToast(`Updated assignment: ${saved.title}`);
       }
     } else {
+      const prevSelectedId = selectedAssignmentId;
       setAssignments((prev) => [saved, ...prev]);
       setSelectedAssignmentId(saved.id);
 
       // Create on platform backend
       if (classroomId && userRole === 'teacher') {
         try {
-          const res = await fetch(`/api/v1/classrooms/${classroomId}/assignments`, {
+          const res = await fetch(`/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments`, {
             method: 'POST',
             headers: authHeaders,
             body: JSON.stringify({
@@ -476,7 +585,7 @@ export const AssignmentsModule: React.FC = () => {
               difficulty: saved.difficulty || 'Medium',
               language: saved.starterLanguage || 'cpp',
               starterCode: saved.starterCode,
-              dueAt: Date.now() + 7 * 86400000,
+              dueAt: saved.deadlineTimestamp || Date.now() + 7 * 86400000,
               maxMarks: saved.points || 100,
               testCases: saved.testCases,
               rubric: saved.rubricCriteria,
@@ -490,17 +599,19 @@ export const AssignmentsModule: React.FC = () => {
               setAssignments((prev) => prev.map((a) => (a.id === saved.id ? finalSaved : a)));
               setSelectedAssignmentId(serverId);
             }
-            signalingClient?.emitClassroomEvent('ASSIGNMENT_CREATED', { assignment: finalSaved });
+            signalingClient?.emitClassroomEvent('ASSIGNMENT_CREATED', { assignment: finalSaved }, { requiresTeacher: true });
             showToast(`Created new assignment: ${saved.title}`);
           } else {
+            setAssignments((prev) => prev.filter((a) => a.id !== saved.id));
+            setSelectedAssignmentId(prevSelectedId);
             const err = await res.json().catch(() => ({}));
-            showToast(err?.error || `Created locally; server returned ${res.status}`);
+            showToast(err?.error || `Failed to create assignment (${res.status})`);
           }
         } catch {
           showToast('Created locally; server unreachable');
         }
       } else {
-        signalingClient?.emitClassroomEvent('ASSIGNMENT_CREATED', { assignment: saved });
+        signalingClient?.emitClassroomEvent('ASSIGNMENT_CREATED', { assignment: saved }, { requiresTeacher: true });
         showToast(`Created new assignment: ${saved.title}`);
       }
     }
@@ -514,10 +625,12 @@ export const AssignmentsModule: React.FC = () => {
       showToast('Cannot delete the last remaining assignment.');
       return;
     }
+    const prevAssignments = assignments;
+    const prevSelectedId = selectedAssignmentId;
     const toDelete = assignments.find((a) => a.id === id);
-    setAssignments((prev) => prev.filter((a) => a.id !== id));
+    const remaining = assignments.filter((a) => a.id !== id);
+    setAssignments(remaining);
     if (selectedAssignmentId === id) {
-      const remaining = assignments.filter((a) => a.id !== id);
       setSelectedAssignmentId(remaining[0]?.id || '');
     }
     setAssignmentToDelete(null);
@@ -527,22 +640,40 @@ export const AssignmentsModule: React.FC = () => {
       if (liveSessionToken) {
         headers['Authorization'] = `Bearer ${liveSessionToken}`;
       }
-      fetch(`/api/v1/classrooms/${classroomId}/assignments/${id}`, {
-        method: 'DELETE',
-        headers,
-      }).catch(() => {});
+      try {
+        const res = await fetch(
+          `/api/v1/classrooms/${encodeURIComponent(classroomId)}/assignments/${encodeURIComponent(id)}`,
+          {
+            method: 'DELETE',
+            headers,
+          }
+        );
+        if (!res.ok && res.status !== 404) {
+          setAssignments(prevAssignments);
+          setSelectedAssignmentId(prevSelectedId);
+          const err = await res.json().catch(() => ({}));
+          showToast(err?.error || `Failed to delete assignment (${res.status})`);
+          return;
+        }
+      } catch {
+        setAssignments(prevAssignments);
+        setSelectedAssignmentId(prevSelectedId);
+        showToast('Network error while deleting assignment');
+        return;
+      }
     }
-    signalingClient?.emitClassroomEvent('ASSIGNMENT_DELETED', { assignmentId: id });
+    signalingClient?.emitClassroomEvent('ASSIGNMENT_DELETED', { assignmentId: id }, { requiresTeacher: true });
     showToast(`Deleted assignment: ${toDelete?.title || id}`);
   };
 
   // Teacher Save Grade & Feedback
-  const handleSaveGrade = async (
+  const handleSaveGrade = useCallback(async (
     submissionId: string,
     score: number,
     feedback: string,
     rubricScores?: Record<string, number>
   ) => {
+    const prevSubmissions = submissions;
     setSubmissions((prev) =>
       prev.map((s) => {
         if (s.id === submissionId) {
@@ -564,25 +695,40 @@ export const AssignmentsModule: React.FC = () => {
       if (liveSessionToken) {
         headers['Authorization'] = `Bearer ${liveSessionToken}`;
       }
-      fetch(`/api/v1/classrooms/${classroomId}/submissions/${submissionId}/grade`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          finalScore: score,
-          feedbackText: feedback,
-          rubricScores,
-          isDraft: false,
-        }),
-      }).catch(() => {});
+      try {
+        const res = await fetch(
+          `/api/v1/classrooms/${encodeURIComponent(classroomId)}/submissions/${encodeURIComponent(submissionId)}/grade`,
+          {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              finalScore: score,
+              feedbackText: feedback,
+              rubricScores,
+              isDraft: false,
+            }),
+          }
+        );
+        if (!res.ok && res.status !== 404) {
+          setSubmissions(prevSubmissions);
+          const err = await res.json().catch(() => ({}));
+          showToast(err?.error || `Failed to save grade (${res.status})`);
+          return;
+        }
+      } catch {
+        setSubmissions(prevSubmissions);
+        showToast('Network error while saving grade');
+        return;
+      }
     }
     signalingClient?.emitClassroomEvent('ASSIGNMENT_GRADED', {
       submissionId,
       score,
       feedback,
       rubricScores,
-    });
+    }, { requiresTeacher: true });
     showToast('Student grade and qualitative feedback saved');
-  };
+  }, [classroomId, userRole, liveSessionToken, submissions, signalingClient, showToast]);
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#0B0C0E] overflow-hidden select-none">
@@ -1016,10 +1162,7 @@ export const AssignmentsModule: React.FC = () => {
       {/* Teacher Create / Edit Assignment Modal */}
       <AssignmentModal
         isOpen={isCreateModalOpen}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          setAssignmentToEdit(null);
-        }}
+        onClose={handleCloseCreateModal}
         assignmentToEdit={assignmentToEdit}
         onSave={handleSaveAssignment}
       />
@@ -1030,9 +1173,15 @@ export const AssignmentsModule: React.FC = () => {
           role="dialog"
           aria-label="Confirm Assignment Deletion"
           aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) handleCloseDeleteModal();
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
         >
-          <div className="w-full max-w-md bg-[#111216] border border-[#282A36] rounded-xl p-5 shadow-2xl space-y-4">
+          <div
+            ref={deleteModalRef}
+            className="w-full max-w-md bg-[#111216] border border-[#282A36] rounded-xl p-5 shadow-2xl space-y-4"
+          >
             <div className="flex items-center space-x-3 text-[#EF4444]">
               <AlertCircle className="w-5 h-5 flex-shrink-0" />
               <h3 className="text-sm font-bold text-white">Delete Assignment</h3>
@@ -1044,12 +1193,14 @@ export const AssignmentsModule: React.FC = () => {
             </p>
             <div className="flex justify-end space-x-2 pt-2">
               <button
-                onClick={() => setAssignmentToDelete(null)}
+                type="button"
+                onClick={handleCloseDeleteModal}
                 className="px-3 py-1.5 rounded-lg border border-[#282A36] bg-[#15161C] hover:bg-[#282A36] text-[#A1A1AA] hover:text-white text-xs font-medium transition-colors"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => handleDeleteAssignment(assignmentToDelete.id)}
                 className="px-3 py-1.5 rounded-lg bg-[#EF4444] hover:bg-[#DC2626] text-white text-xs font-semibold transition-colors"
               >
@@ -1063,7 +1214,7 @@ export const AssignmentsModule: React.FC = () => {
       {/* Teacher Submissions & Grading Drawer */}
       <GradingDrawer
         isOpen={isGradingDrawerOpen}
-        onClose={() => setIsGradingDrawerOpen(false)}
+        onClose={handleCloseGradingDrawer}
         assignment={selectedAssignment}
         submissions={submissions}
         onSaveGrade={handleSaveGrade}

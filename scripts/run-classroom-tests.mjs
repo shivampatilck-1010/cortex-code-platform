@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const suites = [
   'tests/classroom-perf-and-mic.test.ts',
+  'tests/wave2-classroom-hardening.test.ts',
   'tests/live-classroom-mesh.ts',
   'tests/m1-do-hibernation.test.ts',
   'tests/adversarial-m1-signaling.test.ts',

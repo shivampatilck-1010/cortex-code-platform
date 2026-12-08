@@ -21,6 +21,7 @@ export interface WebSocketClientOptions {
   initialReconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
   heartbeatIntervalMs?: number;
+  connectionTimeoutMs?: number;
 }
 
 export class WebSocketClient {
@@ -32,10 +33,14 @@ export class WebSocketClient {
   private initialReconnectDelayMs: number;
   private maxReconnectDelayMs: number;
   private heartbeatIntervalMs: number;
+  private connectionTimeoutMs: number;
 
   private reconnectAttempts = 0;
   private reconnectTimer: any = null;
+  private connectTimer: any = null;
   private heartbeatTimer: any = null;
+  private missedPongs = 0;
+  private pendingMessages: string[] = [];
   private isExplicitlyClosed = false;
   private onlineHandler: (() => void) | null = null;
 
@@ -65,6 +70,7 @@ export class WebSocketClient {
     this.initialReconnectDelayMs = options.initialReconnectDelayMs ?? 800;
     this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? 10000;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 25000;
+    this.connectionTimeoutMs = options.connectionTimeoutMs ?? 12000;
   }
 
   private resolveDefaultUrl(): string {
@@ -110,7 +116,13 @@ export class WebSocketClient {
       return;
     }
 
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
     this.isExplicitlyClosed = false;
+    this.missedPongs = 0;
     this.setState(this.reconnectAttempts > 0 ? 'reconnecting' : 'connecting');
 
     if (typeof window !== 'undefined' && !this.onlineHandler) {
@@ -131,11 +143,26 @@ export class WebSocketClient {
       this.cleanupSocket();
       this.ws = new WebSocket(this.url);
 
+      if (this.connectTimer) clearTimeout(this.connectTimer);
+      this.connectTimer = setTimeout(() => {
+        if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+          this.notifyError({
+            code: 'CONNECT_TIMEOUT',
+            message: 'Connection to live classroom timed out. Retrying...',
+          });
+          this.handleClose({ code: 4008, reason: 'Connect timeout' } as CloseEvent);
+        }
+      }, this.connectionTimeoutMs);
+
       this.ws.onopen = this.handleOpen.bind(this);
       this.ws.onmessage = this.handleMessage.bind(this);
-      this.ws.onclose = this.handleClose.bind(this);
+      this.ws.onclose = (ev: CloseEvent) => this.handleClose(ev);
       this.ws.onerror = this.handleError.bind(this);
     } catch (err) {
+      this.notifyError({
+        code: 'SOCKET_CREATE_FAILED',
+        message: err instanceof Error ? err.message : 'Unable to establish WebSocket connection',
+      });
       this.handleClose();
     }
   }
@@ -143,6 +170,7 @@ export class WebSocketClient {
   public disconnect(): void {
     this.isExplicitlyClosed = true;
     this.clearTimers();
+    this.pendingMessages = [];
     if (typeof window !== 'undefined' && this.onlineHandler) {
       window.removeEventListener('online', this.onlineHandler);
       this.onlineHandler = null;
@@ -153,7 +181,12 @@ export class WebSocketClient {
   }
 
   private handleOpen(): void {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     this.reconnectAttempts = 0;
+    this.missedPongs = 0;
 
     // Join (or auto-rejoin after reconnect) BEFORE notifying 'connected' listeners so
     // module sync events emitted on 'connected' never precede JOIN_CLASSROOM on the wire.
@@ -164,6 +197,17 @@ export class WebSocketClient {
         joinToken: this.activeJoinToken,
         ...this.activeInitialMediaState,
       });
+    }
+
+    if (this.pendingMessages.length > 0 && this.ws?.readyState === WebSocket.OPEN) {
+      const queued = this.pendingMessages.splice(0, this.pendingMessages.length);
+      for (const raw of queued) {
+        try {
+          this.ws.send(raw);
+        } catch {
+          break;
+        }
+      }
     }
 
     this.setState('connected');
@@ -184,6 +228,8 @@ export class WebSocketClient {
       return;
     }
 
+    this.missedPongs = 0;
+
     // Process internal protocol events
     if (envelope.type === 'SERVER_HELLO') {
       // Handshake established
@@ -195,8 +241,12 @@ export class WebSocketClient {
         this.activeSessionId = payload.sessionId;
       }
     } else if (envelope.type === 'JOIN_REJECTED') {
+      const rejCode = envelope.payload?.code || 'JOIN_REJECTED';
+      if (rejCode === 'BLOCKED_BY_HOST' || rejCode === 'UNAUTHORIZED' || rejCode === 'INVALID_TOKEN') {
+        this.isExplicitlyClosed = true;
+      }
       this.notifyError({
-        code: envelope.payload?.code || 'JOIN_REJECTED',
+        code: rejCode,
         message: envelope.payload?.reason || 'Failed to join classroom',
       });
     } else if (envelope.type === 'PROTOCOL_ERROR') {
@@ -219,11 +269,16 @@ export class WebSocketClient {
     });
   }
 
-  private handleClose(): void {
+  private handleClose(closeEvent?: CloseEvent): void {
     this.cleanupSocket();
     this.clearTimers();
 
+    if (closeEvent?.code === 4003) {
+      this.isExplicitlyClosed = true;
+    }
+
     if (this.isExplicitlyClosed) {
+      this.pendingMessages = [];
       this.setState('disconnected');
       return;
     }
@@ -232,6 +287,13 @@ export class WebSocketClient {
       this.setState('reconnecting');
       this.scheduleReconnect();
     } else {
+      this.pendingMessages = [];
+      if (this.autoReconnect) {
+        this.notifyError({
+          code: 'RECONNECT_EXHAUSTED',
+          message: 'Disconnected from live classroom after repeated retries.',
+        });
+      }
       this.setState('disconnected');
     }
   }
@@ -266,6 +328,12 @@ export class WebSocketClient {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = setInterval(() => {
       if (this.state === 'connected' && this.ws?.readyState === WebSocket.OPEN) {
+        if (this.missedPongs >= 2) {
+          this.missedPongs = 0;
+          this.handleClose({ code: 4009, reason: 'Heartbeat pong timeout' } as CloseEvent);
+          return;
+        }
+        this.missedPongs += 1;
         this.send({
           version: PROTOCOL_VERSION,
           messageId: `ping-${Date.now()}`,
@@ -279,6 +347,10 @@ export class WebSocketClient {
   }
 
   private clearTimers(): void {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -379,7 +451,7 @@ export class WebSocketClient {
     let data: any;
     let requiresTeacher: boolean;
 
-    if (typeof arg2 === 'string') {
+    if (typeof arg2 === 'string' && typeof arg3 !== 'boolean' && arg3 !== undefined) {
       // Called with (sessionId, eventName, data, requiresTeacher)
       targetSessionId = arg1;
       eventName = arg2;
@@ -408,12 +480,27 @@ export class WebSocketClient {
   }
 
   public send(envelope: ProtocolEnvelope): boolean {
+    let encoded: string;
+    try {
+      encoded = JSON.stringify(envelope);
+    } catch {
+      return false;
+    }
+
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      if (
+        !this.isExplicitlyClosed &&
+        envelope.type === 'CLASSROOM_EVENT' &&
+        (this.state === 'connecting' || this.state === 'reconnecting') &&
+        this.pendingMessages.length < 40
+      ) {
+        this.pendingMessages.push(encoded);
+      }
       return false;
     }
 
     try {
-      this.ws.send(JSON.stringify(envelope));
+      this.ws.send(encoded);
       return true;
     } catch {
       return false;

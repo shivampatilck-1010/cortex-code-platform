@@ -187,21 +187,44 @@ export const MeetingBottomBar: React.FC = () => {
       let codeFiles: any[] = [];
       let whiteboardPages: any[] = [];
       if (typeof window !== 'undefined' && window.localStorage) {
+        const exportKeys = Array.from(
+          new Set(
+            [
+              (classroomId || session.id || 'session').toUpperCase().trim(),
+              roomCode,
+              session.id,
+              classroomId,
+            ].filter(Boolean)
+          )
+        );
         try {
-          const rawCode = window.localStorage.getItem(`cortex_codestudio_export_${roomCode}`);
-          if (rawCode) {
-            const parsed = JSON.parse(rawCode);
-            if (Array.isArray(parsed)) codeFiles = parsed;
+          for (const k of exportKeys) {
+            const rawCode = window.localStorage.getItem(`cortex_codestudio_export_${k}`);
+            if (rawCode) {
+              const parsed = JSON.parse(rawCode);
+              if (Array.isArray(parsed)) {
+                codeFiles = parsed;
+                break;
+              }
+            }
           }
         } catch {}
         try {
-          const rawWb =
-            window.localStorage.getItem(`cortex_whiteboard_export_${roomCode}`) ||
-            window.localStorage.getItem(`cortex_whiteboard_${roomCode}`);
-          if (rawWb) {
-            const parsedWb = JSON.parse(rawWb);
-            if (Array.isArray(parsedWb)) whiteboardPages = parsedWb;
-            else if (Array.isArray(parsedWb?.pages)) whiteboardPages = parsedWb.pages;
+          for (const k of exportKeys) {
+            const rawWb =
+              window.localStorage.getItem(`cortex_whiteboard_export_${k}`) ||
+              window.localStorage.getItem(`cortex_whiteboard_${k}`);
+            if (rawWb) {
+              const parsedWb = JSON.parse(rawWb);
+              if (Array.isArray(parsedWb)) {
+                whiteboardPages = parsedWb;
+                break;
+              }
+              if (Array.isArray(parsedWb?.pages)) {
+                whiteboardPages = parsedWb.pages;
+                break;
+              }
+            }
           }
         } catch {}
       }

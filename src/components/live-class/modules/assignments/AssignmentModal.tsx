@@ -44,8 +44,28 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
       setDueTime(assignmentToEdit.dueTime);
       setStarterLanguage(assignmentToEdit.starterLanguage);
       setStarterCode(assignmentToEdit.starterCode);
-      setTestCases(assignmentToEdit.testCases ? [...assignmentToEdit.testCases] : []);
-      setRubricCriteria(assignmentToEdit.rubricCriteria ? [...assignmentToEdit.rubricCriteria] : []);
+      setTestCases(
+        Array.isArray(assignmentToEdit.testCases)
+          ? assignmentToEdit.testCases.map((tc: any, idx: number) => ({
+              id: typeof tc.id === 'number' && Number.isFinite(tc.id) ? tc.id : idx + 1,
+              name: tc.name || `Test Case #${idx + 1}`,
+              input: tc.input ?? '',
+              expectedOutput: tc.expectedOutput ?? '',
+              runtimeMs: tc.runtimeMs,
+              isHidden: tc.isHidden,
+            }))
+          : []
+      );
+      setRubricCriteria(
+        Array.isArray(assignmentToEdit.rubricCriteria)
+          ? assignmentToEdit.rubricCriteria.map((rc: any, idx: number) => ({
+              id: rc.id || `crit-${idx + 1}`,
+              title: rc.title || rc.name || `Criterion ${idx + 1}`,
+              maxPoints: typeof rc.maxPoints === 'number' ? rc.maxPoints : 0,
+              description: rc.description || '',
+            }))
+          : []
+      );
     } else {
       setTitle('');
       setDescription('');
@@ -68,15 +88,6 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
     setErrors({});
   }, [assignmentToEdit, isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const validate = (): boolean => {
@@ -90,7 +101,10 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
   };
 
   const handleAddTestCase = () => {
-    const nextId = testCases.length > 0 ? Math.max(...testCases.map((t) => t.id)) + 1 : 1;
+    const numericIds = testCases
+      .map((t) => Number(t.id))
+      .filter((n) => Number.isFinite(n));
+    const nextId = numericIds.length > 0 ? Math.max(0, ...numericIds) + 1 : 1;
     setTestCases([
       ...testCases,
       { id: nextId, name: `Test Case #${nextId}`, input: 'testInput()', expectedOutput: 'expectedResult', runtimeMs: 5 },
@@ -120,6 +134,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
       category: category.trim() || 'Algorithms',
       status,
       dueTime: dueTime.trim(),
+      deadlineTimestamp: assignmentToEdit?.deadlineTimestamp ?? Date.now() + 7 * 86400000,
       starterLanguage,
       starterCode,
       testCases,
@@ -152,6 +167,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
             {assignmentToEdit ? 'Edit Coding Lab Assignment' : 'Create New Coding Lab Assignment'}
           </h2>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded text-[#71717A] hover:text-white hover:bg-[#1D1F27] transition-colors"
             aria-label="Close dialog"
@@ -225,10 +241,13 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 type="number"
                 min="1"
                 max="1000"
-                value={points}
-                onChange={(e) => setPoints(Number(e.target.value))}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0B0C0E] border border-[#282A36] text-white text-xs focus:border-[#06B6D4] focus:outline-none"
+                value={Number.isFinite(points) ? points : ''}
+                onChange={(e) => setPoints(e.target.value === '' ? 0 : Number(e.target.value))}
+                className={`w-full px-2.5 py-1.5 rounded-lg bg-[#0B0C0E] border text-white text-xs focus:outline-none ${
+                  errors.points ? 'border-[#EF4444]' : 'border-[#282A36] focus:border-[#06B6D4]'
+                }`}
               />
+              {errors.points && <span className="text-[10px] text-[#EF4444] mt-1 block">{errors.points}</span>}
             </div>
 
             <div>
@@ -278,6 +297,7 @@ export const AssignmentModal: React.FC<AssignmentModalProps> = ({
                 errors.description ? 'border-[#EF4444]' : 'border-[#282A36] focus:border-[#06B6D4]'
               }`}
             />
+            {errors.description && <span className="text-[10px] text-[#EF4444] mt-1 block">{errors.description}</span>}
           </div>
 
           {/* Instructions */}

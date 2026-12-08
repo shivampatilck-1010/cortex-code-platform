@@ -19,6 +19,7 @@ export const SlideAnnotationCanvas: React.FC<SlideAnnotationCanvasProps> = ({
   slideRef,
 }) => {
   const [currentStroke, setCurrentStroke] = useState<SlideAnnotationStroke | null>(null);
+  const currentStrokeRef = useRef<SlideAnnotationStroke | null>(null);
   const isDrawingRef = useRef(false);
 
   const getNormalizedPoint = useCallback(
@@ -49,33 +50,44 @@ export const SlideAnnotationCanvas: React.FC<SlideAnnotationCanvasProps> = ({
       width: penWidth,
       points: [pt],
     };
+    currentStrokeRef.current = newStroke;
     setCurrentStroke(newStroke);
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDrawingRef.current || activeTool !== 'pen' || !currentStroke) return;
+    if (!isDrawingRef.current || activeTool !== 'pen' || !currentStrokeRef.current) return;
     const pt = getNormalizedPoint(e);
     if (!pt) return;
 
-    setCurrentStroke((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        points: [...prev.points, pt],
-      };
-    });
+    const updatedStroke: SlideAnnotationStroke = {
+      ...currentStrokeRef.current,
+      points: [...currentStrokeRef.current.points, pt],
+    };
+    currentStrokeRef.current = updatedStroke;
+    setCurrentStroke(updatedStroke);
+  };
+
+  const finishStroke = (e?: React.PointerEvent) => {
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
+    if (e) {
+      try {
+        (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
+      } catch {}
+    }
+
+    const finished = currentStrokeRef.current;
+    currentStrokeRef.current = null;
+    setCurrentStroke(null);
+
+    if (finished && finished.points.length > 1) {
+      const nextStrokes = [...(annotations.strokes || []), finished];
+      onUpdateAnnotations({ strokes: nextStrokes });
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (!isDrawingRef.current || activeTool !== 'pen' || !currentStroke) return;
-    isDrawingRef.current = false;
-    (e.target as HTMLElement).releasePointerCapture?.(e.pointerId);
-
-    if ((currentStroke?.points?.length ?? 0) > 1) {
-      const nextStrokes = [...(annotations.strokes || []), currentStroke];
-      onUpdateAnnotations({ strokes: nextStrokes });
-    }
-    setCurrentStroke(null);
+    finishStroke(e);
   };
 
   // Convert normalized points array to SVG path string
@@ -98,6 +110,7 @@ export const SlideAnnotationCanvas: React.FC<SlideAnnotationCanvasProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onLostPointerCapture={() => finishStroke()}
       className={`absolute inset-0 w-full h-full z-20 ${
         isInteractive ? 'cursor-crosshair pointer-events-auto' : 'pointer-events-none'
       }`}

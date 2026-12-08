@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
 import type { ClassroomResource } from '@/lib/classroom/models';
 import { useParams } from 'next/navigation';
@@ -84,6 +84,27 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
   const [newCategory, setNewCategory] = useState<'Slides' | 'Code' | 'Cheatsheet' | 'Notes'>('Slides');
   const [newDescription, setNewDescription] = useState('');
   const [isSavingResource, setIsSavingResource] = useState(false);
+  const revokeTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    const timers = revokeTimersRef.current;
+    return () => {
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showAddForm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setShowAddForm(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddForm]);
 
   const categories = ['All', 'Slides', 'Code', 'Cheatsheet', 'Notes'];
 
@@ -187,7 +208,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
         url: r.url,
       };
       setResources((prev) => [mapped, ...prev]);
-      signalingClient?.emitClassroomEvent('RESOURCE_ADDED', { resource: mapped });
+      signalingClient?.emitClassroomEvent('RESOURCE_ADDED', { resource: mapped }, { requiresTeacher: true });
       setNewTitle('');
       setNewUrl('');
       setNewDescription('');
@@ -202,11 +223,8 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
 
   const handleDeleteResource = async (resourceId: string) => {
     if (!roomId || userRole !== 'teacher') return;
-    let previousResources: ResourceItem[] = [];
-    setResources((prev) => {
-      previousResources = prev;
-      return prev.filter((r) => r.id !== resourceId);
-    });
+    const previousResources = resources;
+    setResources((prev) => prev.filter((r) => r.id !== resourceId));
     const headers: Record<string, string> = {};
     if (liveSessionToken) {
       headers['Authorization'] = `Bearer ${liveSessionToken}`;
@@ -220,7 +238,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
         }
       );
       if (res.ok) {
-        signalingClient?.emitClassroomEvent('RESOURCE_DELETED', { resourceId });
+        signalingClient?.emitClassroomEvent('RESOURCE_DELETED', { resourceId }, { requiresTeacher: true });
         showToast('Resource removed');
       } else {
         setResources(previousResources);
@@ -251,7 +269,11 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
 
     try {
       if (rawUrl.startsWith('/') || (typeof window !== 'undefined' && rawUrl.startsWith(window.location.origin))) {
-        const response = await fetch(rawUrl);
+        const dlHeaders: Record<string, string> = {};
+        if (liveSessionToken) {
+          dlHeaders['Authorization'] = `Bearer ${liveSessionToken}`;
+        }
+        const response = await fetch(rawUrl, { headers: dlHeaders });
         if (!response.ok) {
           throw new Error(`Server returned ${response.status}`);
         }
@@ -263,7 +285,11 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+        const timerId = setTimeout(() => {
+          window.URL.revokeObjectURL(objectUrl);
+          revokeTimersRef.current.delete(timerId);
+        }, 1000);
+        revokeTimersRef.current.add(timerId);
       } else {
         const link = document.createElement('a');
         link.href = rawUrl;
@@ -370,7 +396,7 @@ export const ResourcesModule: React.FC<{ classroomId?: string }> = ({ classroomI
                   return;
                 }
                 if (roomId) {
-                  window.open(`/classroom?classroomId=${encodeURIComponent(roomId)}&tab=teams`, '_blank', 'noopener,noreferrer');
+                  window.open(`/classroom?classroomId=${encodeURIComponent(roomId)}`, '_blank', 'noopener,noreferrer');
                   return;
                 }
                 showToast(

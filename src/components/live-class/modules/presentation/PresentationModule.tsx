@@ -63,6 +63,8 @@ export const PresentationModule: React.FC = () => {
   const lastBroadcastTimeRef = useRef<number>(0);
   const rafIdRef = useRef<number | null>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasWsDeckUpdateRef = useRef<boolean>(false);
+  const laserSourceRef = useRef<'ws' | 'context' | null>(null);
 
   // Deck State
   const classroomId = session?.id || '';
@@ -79,12 +81,12 @@ export const PresentationModule: React.FC = () => {
     };
   }, []);
 
-  // Server presentation load on mount
+  // Server presentation load on mount (never overwrite newer WS deck state)
   useEffect(() => {
     if (!classroomId || typeof window === 'undefined') return;
     let isMounted = true;
     loadPresentationFromServer(classroomId, classroomId, liveSessionToken).then((serverData) => {
-      if (!isMounted || !serverData) return;
+      if (!isMounted || !serverData || hasWsDeckUpdateRef.current) return;
       versionRef.current = serverData.version;
       if (serverData.deck && Array.isArray(serverData.deck.slides) && serverData.deck.slides.length > 0) {
         setDeck(serverData.deck);
@@ -130,13 +132,14 @@ export const PresentationModule: React.FC = () => {
 
   // Debounced persistence helper
   const triggerSave = useCallback((newDeck: PresentationDeck) => {
+    hasWsDeckUpdateRef.current = true;
     setSaveStatus('Saving...');
     if (isTeacher && signalingClient) {
       const idx = Math.max(0, newDeck.slides.findIndex((s) => s.id === newDeck.activeSlideId));
       signalingClient.emitClassroomEvent('PRESENTATION_STATE_SYNC', {
         currentSlideIndex: idx,
         deck: newDeck,
-      });
+      }, { requiresTeacher: true });
     }
     if (saveTimeoutRef.current) {
       clearTimeout(saveTimeoutRef.current);
@@ -158,13 +161,14 @@ export const PresentationModule: React.FC = () => {
           versionRef.current = res.version;
           setSaveStatus('Saved');
         } else {
-          setSaveStatus(ok ? 'Saved' : 'Save failed');
+          setSaveStatus('Save failed');
+          showToast('Failed to sync presentation changes to server');
         }
       } else {
         setSaveStatus(ok ? 'Saved' : 'Save failed');
       }
     }, 400);
-  }, [classroomId, isTeacher, signalingClient, liveSessionToken]);
+  }, [classroomId, isTeacher, signalingClient, liveSessionToken, showToast]);
 
   // Initialize cross-tab / cross-window BroadcastChannel for real-time synchronization
   useEffect(() => {
@@ -190,6 +194,7 @@ export const PresentationModule: React.FC = () => {
             }
           } else if (msg.type === 'LASER_MOVE') {
             if (isStudent) {
+              laserSourceRef.current = 'ws';
               setRemoteLaserSlideIndex(msg.slideIndex);
               setIsRemoteLaserActive(msg.laserActive);
               if (msg.laserPos) {
@@ -198,6 +203,7 @@ export const PresentationModule: React.FC = () => {
             }
           } else if (msg.type === 'LASER_TOGGLE') {
             if (isStudent) {
+              laserSourceRef.current = 'ws';
               setIsRemoteLaserActive(msg.laserActive);
               if (!msg.laserActive) {
                 setRemoteLaserPos(null);
@@ -224,6 +230,7 @@ export const PresentationModule: React.FC = () => {
       if (envelope.type === 'SESSION_HYDRATION_SNAPSHOT') {
         const pres = (envelope.payload as any)?.presentation;
         if (!pres) return;
+        hasWsDeckUpdateRef.current = true;
         if (pres.deck && Array.isArray(pres.deck.slides) && pres.deck.slides.length > 0) {
           setDeck((prev) => {
             const targetSlide =
@@ -242,6 +249,7 @@ export const PresentationModule: React.FC = () => {
           setRemoteLaserSlideIndex(pres.activeSlideIndex);
         }
         if (isStudent && pres.laserActive && pres.laserPos) {
+          laserSourceRef.current = 'ws';
           setIsRemoteLaserActive(true);
           setRemoteLaserPos(pres.laserPos);
         }
@@ -253,6 +261,7 @@ export const PresentationModule: React.FC = () => {
       const data = envelope.payload?.data;
 
       if (eventName === 'SLIDE_CHANGED' && typeof data?.slideIndex === 'number') {
+        hasWsDeckUpdateRef.current = true;
         if (isStudent && followMode === 'following') {
           setDeck((prev) => {
             const targetSlide = prev.slides?.[data.slideIndex];
@@ -261,6 +270,7 @@ export const PresentationModule: React.FC = () => {
           setRemoteLaserSlideIndex(data.slideIndex);
         }
       } else if (eventName === 'PRESENTATION_STATE_SYNC' && data) {
+        hasWsDeckUpdateRef.current = true;
         if (isStudent && data.deck && Array.isArray(data.deck.slides) && data.deck.slides.length > 0) {
           setDeck(data.deck);
         } else if (isStudent && followMode === 'following' && typeof data.currentSlideIndex === 'number') {
@@ -271,6 +281,7 @@ export const PresentationModule: React.FC = () => {
         }
       } else if (eventName === 'LASER_MOVED' && data) {
         if (isStudent) {
+          laserSourceRef.current = 'ws';
           if (typeof data.slideIndex === 'number') {
             setRemoteLaserSlideIndex(data.slideIndex);
           }
@@ -303,7 +314,7 @@ export const PresentationModule: React.FC = () => {
     }
   }, [isStudent, followMode, teacherActivity, currentSlideIndex, deck.slides]);
 
-  // Synchronize student laser pointer from FollowTeacherContext
+  // Synchronize student laser pointer from FollowTeacherContext without clobbering WS laser stream
   useEffect(() => {
     if (isStudent) {
       if (
@@ -313,13 +324,15 @@ export const PresentationModule: React.FC = () => {
         teacherActivity.cursorPosition.laserX !== undefined &&
         teacherActivity.cursorPosition.laserY !== undefined
       ) {
+        laserSourceRef.current = 'context';
         setIsRemoteLaserActive(true);
         setRemoteLaserPos({
           x: teacherActivity.cursorPosition.laserX,
           y: teacherActivity.cursorPosition.laserY,
         });
         setRemoteLaserSlideIndex(teacherActivity.cursorPosition.slideIndex);
-      } else {
+      } else if (teacherActivity.module !== 'presentation' || laserSourceRef.current === 'context') {
+        laserSourceRef.current = null;
         setIsRemoteLaserActive(false);
         setRemoteLaserPos(null);
       }
@@ -358,6 +371,10 @@ export const PresentationModule: React.FC = () => {
   // Broadcast laser pointer updates
   const broadcastLaserUpdate = useCallback(
     (active: boolean, pos?: { x: number; y: number }) => {
+      if (!active && rafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       const now = Date.now();
       if (!active || now - lastBroadcastTimeRef.current >= 30) {
         lastBroadcastTimeRef.current = now;
@@ -378,7 +395,7 @@ export const PresentationModule: React.FC = () => {
             position: pos || { x: 50, y: 50 },
             active,
             slideIndex: currentSlideIndex,
-          });
+          }, { requiresTeacher: true });
         }
 
         if (broadcastChannelRef.current) {
@@ -395,16 +412,21 @@ export const PresentationModule: React.FC = () => {
         }
       }
     },
-    [broadcastTeacherActivity, currentSlideIndex, deck.slides, session?.id, signalingClient]
+    [broadcastTeacherActivity, currentSlideIndex, deck.slides, session?.id, classroomId, signalingClient]
   );
 
   // Broadcast slide changes
   const broadcastSlideChange = useCallback(
-    (slideIdx: number) => {
+    (slideIdx: number, slideTitle?: string, slideId?: string) => {
+      if (rafIdRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       if (isTeacher) {
+        const targetSlide = deck.slides[slideIdx];
         broadcastTeacherActivity({
           module: 'presentation',
-          subLocation: `Slide ${slideIdx + 1}: ${deck.slides[slideIdx]?.title || ''}`,
+          subLocation: `Slide ${slideIdx + 1}: ${slideTitle ?? targetSlide?.title ?? ''}`,
           cursorPosition: {
             slideIndex: slideIdx,
             laserActive: false,
@@ -414,8 +436,8 @@ export const PresentationModule: React.FC = () => {
         if (signalingClient) {
           signalingClient.emitClassroomEvent('SLIDE_CHANGED', {
             slideIndex: slideIdx,
-            slideId: deck.slides[slideIdx]?.id,
-          });
+            slideId: slideId ?? targetSlide?.id,
+          }, { requiresTeacher: true });
         }
 
         if (broadcastChannelRef.current) {
@@ -431,7 +453,7 @@ export const PresentationModule: React.FC = () => {
         }
       }
     },
-    [isTeacher, broadcastTeacherActivity, deck.slides, session?.id, signalingClient]
+    [isTeacher, broadcastTeacherActivity, deck.slides, session?.id, classroomId, signalingClient]
   );
 
   // Slide Navigation Handlers (Instructor-driven)
@@ -490,6 +512,7 @@ export const PresentationModule: React.FC = () => {
     };
     setDeck(newDeck);
     triggerSave(newDeck);
+    broadcastSlideChange(insertIndex, newSlide.title, newSlide.id);
     showToast(`Added Slide ${insertIndex + 1}`);
   };
 
@@ -530,6 +553,7 @@ export const PresentationModule: React.FC = () => {
     };
     setDeck(newDeck);
     triggerSave(newDeck);
+    broadcastSlideChange(idx + 1, duplicatedSlide.title, duplicatedSlide.id);
     showToast(`Duplicated slide "${sourceSlide.title}"`);
   };
 
@@ -557,6 +581,7 @@ export const PresentationModule: React.FC = () => {
     };
     setDeck(newDeck);
     triggerSave(newDeck);
+    broadcastSlideChange(nextActiveIndex, nextSlides[nextActiveIndex].title, nextActiveId);
     showToast(`Deleted slide "${deletedTitle}"`);
   };
 
@@ -578,6 +603,8 @@ export const PresentationModule: React.FC = () => {
     };
     setDeck(newDeck);
     triggerSave(newDeck);
+    const newActiveIdx = Math.max(0, nextSlides.findIndex((s) => s.id === deck.activeSlideId));
+    broadcastSlideChange(newActiveIdx, nextSlides[newActiveIdx]?.title, nextSlides[newActiveIdx]?.id);
   };
 
   // Content Editing Handler
@@ -739,25 +766,20 @@ export const PresentationModule: React.FC = () => {
       if (
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
         target?.isContentEditable ||
         Boolean(target?.closest('.monaco-editor')) ||
         Boolean(activeEl?.closest('.monaco-editor')) ||
         activeEl instanceof HTMLInputElement ||
         activeEl instanceof HTMLTextAreaElement ||
+        activeEl instanceof HTMLSelectElement ||
         activeEl?.isContentEditable
       ) {
         return;
       }
 
-      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-        if (!isTeacher) return;
-        e.preventDefault();
-        handleNextSlide();
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        if (!isTeacher) return;
-        e.preventDefault();
-        handlePrevSlide();
-      } else if (e.key === 'Escape') {
+      const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+      if (e.key === 'Escape') {
         if (isFullscreen || isFullscreenFallback) {
           if (document.fullscreenElement && document.exitFullscreen) {
             document.exitFullscreen().catch(() => { /* browser may already be in windowed mode */ });
@@ -770,20 +792,28 @@ export const PresentationModule: React.FC = () => {
           setIsPointerOverSlide(false);
           broadcastLaserUpdate(false);
         }
-      } else if (e.key === 'f' || e.key === 'F') {
+      } else if (!hasModifier && (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ')) {
+        if (!isTeacher) return;
+        e.preventDefault();
+        handleNextSlide();
+      } else if (!hasModifier && (e.key === 'ArrowLeft' || e.key === 'PageUp')) {
+        if (!isTeacher) return;
+        e.preventDefault();
+        handlePrevSlide();
+      } else if (!hasModifier && (e.key === 'f' || e.key === 'F')) {
         e.preventDefault();
         handleToggleFullscreen();
-      } else if (e.key === 'l' || e.key === 'L') {
+      } else if (!hasModifier && (e.key === 'l' || e.key === 'L')) {
         if (isTeacher) {
           e.preventDefault();
           handleToggleLaser();
         }
-      } else if (e.key === 'a' || e.key === 'A') {
+      } else if (!hasModifier && (e.key === 'a' || e.key === 'A')) {
         if (isTeacher) {
           e.preventDefault();
           handleTogglePen();
         }
-      } else if (e.key === 'p' || e.key === 'P') {
+      } else if (!hasModifier && (e.key === 'p' || e.key === 'P')) {
         if (isTeacher) {
           e.preventDefault();
           setIsDrawerOpen((prev) => !prev);
@@ -803,7 +833,7 @@ export const PresentationModule: React.FC = () => {
     activeModule,
   ]);
 
-  // Clean up on unmount
+  // Clean up pending timers on unmount without clobbering activeModule navigation
   useEffect(() => {
     return () => {
       if (rafIdRef.current) {
@@ -812,15 +842,8 @@ export const PresentationModule: React.FC = () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
       }
-      if (isTeacher) {
-        broadcastTeacherActivity({
-          module: 'presentation',
-          subLocation: undefined,
-          cursorPosition: undefined,
-        });
-      }
     };
-  }, [isTeacher, broadcastTeacherActivity]);
+  }, []);
 
   // Determine active visible laser: teacher's own pointer OR remote teacher pointer on student view
   const activeLaserPoint = isTeacher
@@ -1218,10 +1241,17 @@ export const PresentationModule: React.FC = () => {
         onImportSuccess={(newDeck) => {
           setDeck(newDeck);
           triggerSave(newDeck);
+          const idx = Math.max(0, newDeck.slides.findIndex((s) => s.id === newDeck.activeSlideId));
+          broadcastSlideChange(idx, newDeck.slides[idx]?.title, newDeck.slides[idx]?.id);
         }}
         onResetToDefault={() => {
           setDeck(DEFAULT_PRESENTATION_DECK);
           triggerSave(DEFAULT_PRESENTATION_DECK);
+          broadcastSlideChange(
+            0,
+            DEFAULT_PRESENTATION_DECK.slides[0]?.title,
+            DEFAULT_PRESENTATION_DECK.slides[0]?.id
+          );
         }}
         showToast={showToast}
       />

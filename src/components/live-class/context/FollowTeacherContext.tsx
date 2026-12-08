@@ -28,7 +28,8 @@ export const FollowTeacherProvider: React.FC<{
   activeModule: ClassroomModule;
   onModuleChange: (module: ClassroomModule) => void;
 }> = ({ children, userRole, activeModule, onModuleChange }) => {
-  const { signalingClient, lastNetworkEvent } = useClassroom();
+  const { signalingClient, lastNetworkEvent, session, classroomId } = useClassroom();
+  const allowIndependent = Boolean(session?.permissions?.allowIndependentMode);
   const [followMode, setFollowModeState] = useState<FollowMode>(() => {
     if (userRole === 'student') return 'following';
     if (typeof window !== 'undefined' && window.location) {
@@ -40,6 +41,8 @@ export const FollowTeacherProvider: React.FC<{
   const [teacherActivity, setTeacherActivity] = useState<TeacherActivityContext>(defaultTeacherActivity);
   const teacherActivityRef = useRef<TeacherActivityContext>(teacherActivity);
   teacherActivityRef.current = teacherActivity;
+  const classroomIdRef = useRef<string>(classroomId || session.id || '');
+  classroomIdRef.current = classroomId || session.id || '';
   const [hasUnfollowedChanges, setHasUnfollowedChanges] = useState(false);
 
   // Listen to real-time teacher surface broadcasts over WebSocket & BroadcastChannel
@@ -50,11 +53,20 @@ export const FollowTeacherProvider: React.FC<{
       setTeacherActivity((prev) => ({
         ...prev,
         ...lastNetworkEvent.payload,
+        subLocation:
+          lastNetworkEvent.payload.subLocation !== undefined
+            ? lastNetworkEvent.payload.subLocation
+            : nextMod !== prev.module
+              ? undefined
+              : prev.subLocation,
         module: nextMod,
         timestamp: lastNetworkEvent.timestamp || Date.now(),
       }));
+      if (userRole === 'student' && followMode === 'independent') {
+        setHasUnfollowedChanges(true);
+      }
     }
-  }, [lastNetworkEvent]);
+  }, [lastNetworkEvent, userRole, followMode]);
 
   useEffect(() => {
     if (!signalingClient) return;
@@ -65,6 +77,7 @@ export const FollowTeacherProvider: React.FC<{
           setTeacherActivity((prev) => ({
             ...prev,
             module: mod as ClassroomModule,
+            subLocation: mod !== prev.module ? undefined : prev.subLocation,
             timestamp: Date.now(),
           }));
         }
@@ -77,13 +90,23 @@ export const FollowTeacherProvider: React.FC<{
     let channel: BroadcastChannel | null = null;
     try {
       channel = new BroadcastChannel('cortex_classroom_control');
-      const prevOnMessage = channel.onmessage;
       channel.onmessage = (ev: MessageEvent<any>) => {
-        prevOnMessage?.call(channel, ev);
         if (ev.data?.type === 'TEACHER_SURFACE_BROADCAST' && ev.data?.payload?.module) {
+          const targetRoom = ev.data?.classroomId;
+          if (targetRoom && classroomIdRef.current && targetRoom !== classroomIdRef.current) {
+            return;
+          }
+          const nextMod = ev.data.payload.module as ClassroomModule;
           setTeacherActivity((prev) => ({
             ...prev,
             ...ev.data.payload,
+            subLocation:
+              ev.data.payload.subLocation !== undefined
+                ? ev.data.payload.subLocation
+                : nextMod !== prev.module
+                  ? undefined
+                  : prev.subLocation,
+            module: nextMod,
             timestamp: Date.now(),
           }));
         }
@@ -98,9 +121,17 @@ export const FollowTeacherProvider: React.FC<{
   const broadcastTeacherActivity = useCallback(
     (activity: Partial<TeacherActivityContext>) => {
       const prev = teacherActivityRef.current;
+      const nextModule = activity.module ?? prev.module;
       const updated: TeacherActivityContext = {
         ...prev,
         ...activity,
+        subLocation:
+          activity.subLocation !== undefined
+            ? activity.subLocation
+            : activity.module && activity.module !== prev.module
+              ? undefined
+              : prev.subLocation,
+        module: nextModule,
         timestamp: Date.now(),
       };
       teacherActivityRef.current = updated;
@@ -110,28 +141,42 @@ export const FollowTeacherProvider: React.FC<{
       } catch {}
       try {
         const ch = new BroadcastChannel('cortex_classroom_control');
-        ch.postMessage({ type: 'TEACHER_SURFACE_BROADCAST', payload: updated });
+        ch.postMessage({
+          type: 'TEACHER_SURFACE_BROADCAST',
+          classroomId: classroomIdRef.current,
+          payload: updated,
+        });
         ch.close();
       } catch {}
     },
     [signalingClient]
   );
 
-  // Students strictly follow instructor navigation at all times
+  // Students follow instructor navigation unless instructor enabled allowIndependentMode
   const notifyStudentNavigation = useCallback(
-    (_targetModule: ClassroomModule, _subLocation?: string) => {
+    (targetModule: ClassroomModule, _subLocation?: string) => {
       if (userRole === 'student') {
-        setFollowModeState('following');
-        setHasUnfollowedChanges(false);
-        onModuleChange(teacherActivity.module);
+        if (!allowIndependent) {
+          setFollowModeState('following');
+          setHasUnfollowedChanges(false);
+          onModuleChange(teacherActivity.module);
+          return;
+        }
+        if (targetModule === teacherActivity.module) {
+          setFollowModeState('following');
+          setHasUnfollowedChanges(false);
+        } else {
+          setFollowModeState('independent');
+        }
+        onModuleChange(targetModule);
       }
     },
-    [userRole, teacherActivity.module, onModuleChange]
+    [userRole, allowIndependent, teacherActivity.module, onModuleChange]
   );
 
   const setFollowMode = useCallback(
     (mode: FollowMode) => {
-      if (userRole === 'student') {
+      if (userRole === 'student' && !allowIndependent) {
         setFollowModeState('following');
         setHasUnfollowedChanges(false);
         onModuleChange(teacherActivity.module);
@@ -143,7 +188,7 @@ export const FollowTeacherProvider: React.FC<{
         onModuleChange(teacherActivity.module);
       }
     },
-    [userRole, teacherActivity.module, onModuleChange]
+    [userRole, allowIndependent, teacherActivity.module, onModuleChange]
   );
 
   const returnToTeacher = useCallback(() => {
@@ -152,20 +197,29 @@ export const FollowTeacherProvider: React.FC<{
     onModuleChange(teacherActivity.module);
   }, [teacherActivity.module, onModuleChange]);
 
-  // Keep student synchronized strictly to instructor's active surface
+  // Synchronize students strictly when Following (or when allowIndependentMode is OFF)
   useEffect(() => {
     if (userRole === 'student') {
-      if (followMode !== 'following') {
-        setFollowModeState('following');
-      }
-      if (hasUnfollowedChanges) {
-        setHasUnfollowedChanges(false);
-      }
-      if (activeModule !== teacherActivity.module) {
-        onModuleChange(teacherActivity.module);
+      if (!allowIndependent) {
+        if (followMode !== 'following') {
+          setFollowModeState('following');
+        }
+        if (hasUnfollowedChanges) {
+          setHasUnfollowedChanges(false);
+        }
+        if (activeModule !== teacherActivity.module) {
+          onModuleChange(teacherActivity.module);
+        }
+      } else if (followMode === 'following') {
+        if (hasUnfollowedChanges) {
+          setHasUnfollowedChanges(false);
+        }
+        if (activeModule !== teacherActivity.module) {
+          onModuleChange(teacherActivity.module);
+        }
       }
     }
-  }, [userRole, followMode, hasUnfollowedChanges, teacherActivity.module, activeModule, onModuleChange]);
+  }, [userRole, allowIndependent, followMode, hasUnfollowedChanges, teacherActivity.module, activeModule, onModuleChange]);
 
   return (
     <FollowTeacherContext.Provider

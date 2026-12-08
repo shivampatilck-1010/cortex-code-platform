@@ -130,6 +130,7 @@ interface ClassroomContextValue {
   startPoll: (question: string, options: string[]) => void;
   votePoll: (pollId: string, optionId: string) => void;
   closePoll: (pollId: string) => void;
+  dismissPoll: () => void;
   activeReactionByPeer: Map<string, ParticipantReaction>;
   sendReaction: (type: ParticipantReaction['type'], label: string) => void;
   mediaStats: {
@@ -191,6 +192,7 @@ interface ClassroomContextValue {
   toggleStudentScreenShareLock: () => void;
   toggleMultipleScreenSharesLock: () => void;
   toggleStudentWhiteboardLock: () => void;
+  toggleIndependentModeLock: () => void;
   updateClassroomPermissions: (patch: Partial<ClassroomPermissions>) => void;
   pendingMediaRequest: StudentMediaRequest | null;
   respondToMediaRequest: (type: 'unmute' | 'camera', accept: boolean) => Promise<void>;
@@ -789,6 +791,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         prev.map((p) => (p.id === currentUserIdRef.current ? { ...p, ...payload } : p))
       );
       try {
+        signalingClientRef.current?.updateInitialMediaState(payload);
         signalingClientRef.current?.emitClassroomEvent('PARTICIPANT_MEDIA_CHANGED', payload);
       } catch {}
       try {
@@ -812,6 +815,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         prev.map((p) => (p.id === currentUserIdRef.current ? { ...p, currentModule: mod } : p))
       );
       try {
+        signalingClientRef.current?.updateInitialMediaState({ currentModule: mod });
         signalingClientRef.current?.emitClassroomEvent('MODULE_CHANGED', {
           participantId: currentUserIdRef.current,
           currentModule: mod,
@@ -1940,6 +1944,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       prev.map((p) => (p.id === currentUserIdRef.current ? { ...p, isScreenSharing: false } : p))
     );
     try {
+      signalingClientRef.current?.updateInitialMediaState({ isScreenSharing: false });
       signalingClientRef.current?.emitClassroomEvent('SCREEN_SHARE_CHANGED', screenPayload);
     } catch {}
     try {
@@ -2025,6 +2030,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         prev.map((p) => (p.id === currentUserIdRef.current ? { ...p, isScreenSharing: true } : p))
       );
       try {
+        signalingClientRef.current?.updateInitialMediaState({ isScreenSharing: true });
         signalingClientRef.current?.emitClassroomEvent('SCREEN_SHARE_CHANGED', screenPayload);
       } catch {}
       try {
@@ -2087,6 +2093,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       isRaised: next,
     };
     try {
+      signalingClientRef.current?.updateInitialMediaState({ isHandRaised: next });
       signalingClientRef.current?.emitClassroomEvent('HAND_RAISED', payload);
     } catch {}
     try {
@@ -2105,6 +2112,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       setDeviceState((prev) => ({ ...prev, isHandRaised: false }));
     }
     try {
+      if (participantId === currentUserIdRef.current) {
+        signalingClientRef.current?.updateInitialMediaState({ isHandRaised: false });
+      }
       signalingClientRef.current?.emitClassroomEvent('HAND_RAISED', {
         participantId,
         isRaised: false,
@@ -2116,6 +2126,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     setParticipants((prev) => prev.map((p) => ({ ...p, isHandRaised: false })));
     setDeviceState((prev) => ({ ...prev, isHandRaised: false }));
     try {
+      signalingClientRef.current?.updateInitialMediaState({ isHandRaised: false });
       signalingClientRef.current?.emitClassroomEvent('LOWER_ALL_HANDS', {}, true);
     } catch {}
     try {
@@ -2188,12 +2199,13 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     (text: string, isQuestion: boolean = false, isAnnouncement: boolean = false) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      if (userRoleRef.current === 'student' && !session.permissions.allowStudentChat) {
+      if (userRoleRef.current === 'student' && !sessionPermissionsRef.current.allowStudentChat) {
         showToast('Chat is currently disabled by the instructor');
         return;
       }
 
-      const finalText = isQuestion && !trimmed.startsWith('[Q]') ? `[Q] ${trimmed}` : trimmed;
+      const finalText =
+        isQuestion && !/^\[(Q|QUESTION)\]\s*/i.test(trimmed) ? `[Q] ${trimmed}` : trimmed;
       const newMsg: ChatMessage = {
         id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         senderId: currentUserIdRef.current || `usr_${Date.now()}`,
@@ -2233,8 +2245,15 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   const upvoteQuestion = useCallback(
     (messageId: string) => {
+      if (userRoleRef.current === 'student' && sessionPermissionsRef.current.allowStudentChat === false) {
+        showToast('Q&A interactions are disabled while chat is turned off');
+        return;
+      }
       const voterId = currentUserIdRef.current;
-      if (!voterId) return;
+      if (!voterId) {
+        showToast('Joining classroom... try upvoting again in a moment');
+        return;
+      }
       toggleQuestionUpvoteLocally(messageId, voterId);
       try {
         signalingClientRef.current?.emitClassroomEvent('CHAT_UPVOTE', { messageId, voterId });
@@ -2245,7 +2264,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         ch.close();
       } catch {}
     },
-    [toggleQuestionUpvoteLocally]
+    [showToast, toggleQuestionUpvoteLocally]
   );
 
   const applyPollVoteLocally = useCallback((pollId: string, optionId: string, voterId: string) => {
@@ -2291,7 +2310,14 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
   const votePoll = useCallback(
     (pollId: string, optionId: string) => {
       const voterId = currentUserIdRef.current;
-      if (!voterId) return;
+      if (!voterId) {
+        showToast('Joining classroom... please wait a moment before voting');
+        return;
+      }
+      const alreadyVotedSame = activePoll?.id === pollId &&
+        activePoll.options.some((opt) => opt.id === optionId && opt.voterIds.includes(voterId));
+      if (alreadyVotedSame) return;
+
       applyPollVoteLocally(pollId, optionId, voterId);
       try {
         signalingClientRef.current?.emitClassroomEvent('LIVE_POLL_VOTE', { pollId, optionId, voterId });
@@ -2302,20 +2328,24 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         ch.close();
       } catch {}
     },
-    [applyPollVoteLocally]
+    [activePoll, applyPollVoteLocally, showToast]
   );
 
   const closePoll = useCallback((pollId: string) => {
     if (userRoleRef.current !== 'teacher') return;
     setActivePoll((prev) => (prev && prev.id === pollId ? { ...prev, isOpen: false } : prev));
     try {
-      signalingClientRef.current?.emitClassroomEvent('LIVE_POLL_CLOSED', { pollId });
+      signalingClientRef.current?.emitClassroomEvent('LIVE_POLL_CLOSED', { pollId }, true);
     } catch {}
     try {
       const ch = new BroadcastChannel('cortex_classroom_control');
       ch.postMessage({ type: 'LIVE_POLL_CLOSED', payload: { pollId } });
       ch.close();
     } catch {}
+  }, []);
+
+  const dismissPoll = useCallback(() => {
+    setActivePoll(null);
   }, []);
 
   // Moderation actions
@@ -2722,6 +2752,14 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     );
   }, [updateClassroomPermissions]);
 
+  const toggleIndependentModeLock = useCallback(() => {
+    const nextVal = !Boolean(sessionPermissionsRef.current.allowIndependentMode);
+    updateClassroomPermissions(
+      { allowIndependentMode: nextVal },
+      nextVal ? 'Students can browse surfaces independently' : 'Students locked to follow instructor view'
+    );
+  }, [updateClassroomPermissions]);
+
   const setAudioDevice = useCallback(
     (audioDeviceId: string) => {
       const next = { ...deviceStateRef.current, audioDeviceId };
@@ -3052,9 +3090,11 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           isAnnouncement: Boolean(data.isAnnouncement),
           upvoterIds: Array.isArray(data.upvoterIds) ? data.upvoterIds : [],
         });
-      } else if (eventName === 'CHAT_UPVOTE' && data?.messageId && (data?.voterId || senderId)) {
-        const voter = data.voterId || senderId;
-        if (voter && voter !== myId) {
+      } else if (eventName === 'CHAT_UPVOTE' && data?.messageId) {
+        const isBroadcast = !senderId;
+        const voter = isBroadcast ? data.voterId : senderId;
+        if (voter && (!isBroadcast || voter !== myId ? true : false)) {
+          if (senderId && senderId === myId) return;
           toggleQuestionUpvoteLocally(data.messageId, voter);
         }
       } else if (eventName === 'LIVE_POLL_STARTED' && data?.id && Array.isArray(data?.options)) {
@@ -3062,9 +3102,10 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         if (userRoleRef.current !== 'teacher') {
           showToast(`New live poll: ${data.question}`);
         }
-      } else if (eventName === 'LIVE_POLL_VOTE' && data?.pollId && data?.optionId && (data?.voterId || senderId)) {
-        const voter = data.voterId || senderId;
-        if (voter && voter !== myId) {
+      } else if (eventName === 'LIVE_POLL_VOTE' && data?.pollId && data?.optionId) {
+        if (senderId && senderId === myId) return;
+        const voter = senderId || data.voterId;
+        if (voter) {
           applyPollVoteLocally(data.pollId, data.optionId, voter);
         }
       } else if (eventName === 'LIVE_POLL_CLOSED' && data?.pollId) {
@@ -3203,6 +3244,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           ...(data.allowStudentScreenShare !== undefined ? { allowStudentScreenShare: data.allowStudentScreenShare } : {}),
           ...(data.allowMultipleScreenShares !== undefined ? { allowMultipleScreenShares: data.allowMultipleScreenShares } : {}),
           ...(data.allowStudentWhiteboard !== undefined ? { allowStudentWhiteboard: data.allowStudentWhiteboard } : {}),
+          ...(data.allowIndependentMode !== undefined ? { allowIndependentMode: data.allowIndependentMode } : {}),
         };
         sessionPermissionsRef.current = nextPerms;
         setSession((prev) => ({ ...prev, permissions: nextPerms }));
@@ -3319,6 +3361,17 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         setConnectionStatus('reconnecting');
       } else {
         setConnectionStatus('disconnected');
+      }
+    });
+
+    const unsubError = client.onError((err) => {
+      if (
+        err?.message &&
+        (err.code === 'CONNECT_TIMEOUT' ||
+          err.code === 'RECONNECT_EXHAUSTED' ||
+          err.code === 'SOCKET_CREATE_FAILED')
+      ) {
+        showToastRef.current(err.message);
       }
     });
 
@@ -3448,13 +3501,19 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         }
         if (Array.isArray(snap?.chatMessages) && snap.chatMessages.length > 0) {
           setChatMessages((prev) => {
-            const existing = new Set(prev.map((m) => m.id));
-            const merged = [...prev];
+            const byId = new Map(prev.map((m) => [m.id, m]));
             snap.chatMessages.forEach((m: ChatMessage) => {
-              if (!existing.has(m.id)) merged.push(m);
+              const incoming = {
+                ...m,
+                upvoterIds: Array.isArray(m.upvoterIds) ? m.upvoterIds : byId.get(m.id)?.upvoterIds || [],
+              };
+              byId.set(m.id, incoming);
             });
-            return merged;
+            return Array.from(byId.values()).sort((a, b) => a.timestamp - b.timestamp);
           });
+        }
+        if (snap?.activePoll && typeof snap.activePoll === 'object') {
+          setActivePoll(snap.activePoll);
         }
       } else if (envelope.type === 'PARTICIPANT_JOINED') {
         const p = (envelope.payload as ParticipantJoinedPayload)?.participant as any;
@@ -3651,6 +3710,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     return () => {
       isCancelled = true;
       unsubState();
+      unsubError();
       unsubMessage();
       client.disconnect();
       signalingClientRef.current = null;
@@ -3873,6 +3933,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         toggleStudentScreenShareLock,
         toggleMultipleScreenSharesLock,
         toggleStudentWhiteboardLock,
+        toggleIndependentModeLock,
         updateClassroomPermissions,
         pendingMediaRequest,
         respondToMediaRequest,
@@ -3911,6 +3972,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         startPoll,
         votePoll,
         closePoll,
+        dismissPoll,
         activeReactionByPeer,
         sendReaction,
         mediaStats,

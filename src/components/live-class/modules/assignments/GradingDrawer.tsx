@@ -49,13 +49,23 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useFocusTrap(drawerRef, isOpen, onClose);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current) {
+        clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = null;
+      }
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (selectedSubmission) {
       setScore(selectedSubmission.score);
       setFeedback(selectedSubmission.teacherFeedback || '');
-      setRubricScores(selectedSubmission.rubricScores || {});
+      setRubricScores(selectedSubmission.rubricScores ? { ...selectedSubmission.rubricScores } : {});
       setScoreError(null);
       setSavedSuccess(false);
     }
@@ -70,15 +80,14 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (!selectedSubmission) return;
-        if (score >= 0 && score <= assignment.points) {
+        if (Number.isFinite(score) && score >= 0 && score <= assignment.points) {
           onSaveGrade(selectedSubmission.id, score, feedback, rubricScores);
           setSavedSuccess(true);
-          setTimeout(() => setSavedSuccess(false), 2500);
+          if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+          savedTimerRef.current = setTimeout(() => setSavedSuccess(false), 2500);
         } else {
           setScoreError(`Please provide a valid score between 0 and ${assignment.points}`);
         }
@@ -86,13 +95,13 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose, selectedSubmission, score, assignment.points, feedback, rubricScores, onSaveGrade]);
+  }, [isOpen, selectedSubmission, score, assignment.points, feedback, rubricScores, onSaveGrade]);
 
   if (!isOpen) return null;
 
   const handleScoreChange = (raw: string) => {
     if (raw.trim() === '') {
-      setScore(0);
+      setScore(Number.NaN);
       setScoreError('Score cannot be empty');
       return;
     }
@@ -129,14 +138,15 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
   const handleSave = () => {
     if (!selectedSubmission) return;
 
-    if (score < 0 || score > assignment.points) {
+    if (!Number.isFinite(score) || score < 0 || score > assignment.points) {
       setScoreError(`Please provide a valid score between 0 and ${assignment.points}`);
       return;
     }
 
     onSaveGrade(selectedSubmission.id, score, feedback, rubricScores);
     setSavedSuccess(true);
-    setTimeout(() => {
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => {
       setSavedSuccess(false);
     }, 2500);
   };
@@ -198,6 +208,7 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
               </div>
             )}
             <button
+              type="button"
               onClick={onClose}
               aria-label="Close grading drawer"
               className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-[#282A36] transition-colors cursor-pointer"
@@ -324,9 +335,9 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
                     </span>
                   </div>
                   <div className="space-y-2">
-                    {(selectedSubmission?.testResults || []).map((tr) => (
+                    {(selectedSubmission?.testResults || []).map((tr, trIdx) => (
                       <div
-                        key={tr.id}
+                        key={tr.id ?? (tr as any).testCaseId ?? trIdx}
                         className={`p-3 rounded-lg border text-xs font-mono flex items-center justify-between ${
                           tr.passed
                             ? 'bg-[#15161C] border-[#282A36]'
@@ -385,14 +396,26 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
                               type="number"
                               min="0"
                               max={crit.maxPoints}
-                              value={rubricScores[crit.id] ?? crit.maxPoints}
-                              onChange={(e) =>
+                              placeholder={String(crit.maxPoints)}
+                              value={rubricScores[crit.id] ?? ''}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (raw === '') {
+                                  const nextRubric = { ...rubricScores };
+                                  delete nextRubric[crit.id];
+                                  setRubricScores(nextRubric);
+                                  const sum = Object.values(nextRubric).reduce((acc, curr) => acc + curr, 0);
+                                  setScore(sum);
+                                  setScoreError(sum > assignment.points ? `Score cannot exceed maximum points (${assignment.points})` : null);
+                                  return;
+                                }
+                                const parsed = parseInt(raw, 10);
                                 handleRubricScoreChange(
                                   crit.id,
-                                  parseInt(e.target.value, 10) || 0,
+                                  Number.isFinite(parsed) ? parsed : 0,
                                   crit.maxPoints
-                                )
-                              }
+                                );
+                              }}
                               aria-label={`Score for ${crit.title}`}
                               className="w-16 px-2 py-1 rounded bg-[#0E0F13] border border-[#282A36] text-white text-xs font-mono text-right focus:outline-none focus:border-[#10B981]"
                             />
@@ -460,6 +483,7 @@ export const GradingDrawer: React.FC<GradingDrawerProps> = ({
                       )}
                     </span>
                     <button
+                      type="button"
                       onClick={handleSave}
                       className="px-4 py-2 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white text-xs font-semibold transition-colors flex items-center space-x-1.5"
                     >

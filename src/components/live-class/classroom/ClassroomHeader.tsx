@@ -79,13 +79,16 @@ export const ClassroomHeader: React.FC = () => {
   }, [callJoinedAt]);
 
   const handleSelectSurface = (modId: ClassroomModule) => {
-    if (userRole !== 'teacher') return;
-    setActiveModule(modId);
-    broadcastTeacherActivity({
-      module: modId,
-      subLocation: SURFACE_TABS.find((t) => t.id === modId)?.label,
-      timestamp: Date.now(),
-    });
+    if (userRole === 'teacher') {
+      setActiveModule(modId);
+      broadcastTeacherActivity({
+        module: modId,
+        subLocation: SURFACE_TABS.find((t) => t.id === modId)?.label,
+        timestamp: Date.now(),
+      });
+    } else if (session?.permissions?.allowIndependentMode) {
+      notifyStudentNavigation(modId, SURFACE_TABS.find((t) => t.id === modId)?.label);
+    }
   };
 
   const handleExportNotes = async () => {
@@ -199,8 +202,8 @@ export const ClassroomHeader: React.FC = () => {
         </div>
       </div>
 
-      {/* Center: Teacher Surface Switcher OR Read-Only Student Follow Pill */}
-      {userRole === 'teacher' ? (
+      {/* Center: Surface Switcher (Teacher always, or Student when allowIndependentMode is ON) */}
+      {userRole === 'teacher' || session?.permissions?.allowIndependentMode ? (
         <nav
           aria-label="Live Class Surfaces"
           className="flex items-center space-x-1 h-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0"

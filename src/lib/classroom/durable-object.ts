@@ -69,6 +69,18 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_SURFACE_BROADCAST',
   'OBSERVE_STUDENT_SUBSCRIBE',
   'OBSERVE_STUDENT_UNSUBSCRIBE',
+  'ASSIGNMENT_CREATED',
+  'ASSIGNMENT_UPDATED',
+  'ASSIGNMENT_DELETED',
+  'ASSIGNMENT_GRADED',
+  'RESOURCE_ADDED',
+  'RESOURCE_DELETED',
+  'LIVE_POLL_STARTED',
+  'LIVE_POLL_CLOSED',
+  'SLIDE_CHANGED',
+  'LASER_MOVED',
+  'PRESENTATION_STATE_SYNC',
+  'TEACHER_OUTPUT_STREAM',
 ]);
 
 export class ClassroomRoomDO {
@@ -242,7 +254,16 @@ export class ClassroomRoomDO {
     text: string;
     timestamp: number;
     isAnnouncement?: boolean;
+    upvoterIds?: string[];
   }> = [];
+  private activePoll: {
+    id: string;
+    question: string;
+    options: Array<{ id: string; label: string; voterIds: string[] }>;
+    createdBy: string;
+    createdAt: number;
+    isOpen: boolean;
+  } | null = null;
   private activeTeacherModule: string = 'meeting';
 
   constructor(state: DurableObjectState | any, env: Env | any) {
@@ -316,6 +337,10 @@ export class ClassroomRoomDO {
         const storedChat = await this.state.storage.get('liveChatHistory');
         if (Array.isArray(storedChat)) {
           this.liveChatHistory = storedChat.slice(-50);
+        }
+        const storedPoll = await this.state.storage.get('activePoll');
+        if (storedPoll && typeof storedPoll === 'object') {
+          this.activePoll = storedPoll as any;
         }
         const storedBlockedUsers = await this.state.storage.get('blockedUserIds');
         if (Array.isArray(storedBlockedUsers)) {
@@ -616,6 +641,7 @@ export class ClassroomRoomDO {
         allowIndependentMode: this.permissions.allowIndependentMode,
       },
       chatMessages: this.liveChatHistory.slice(-50),
+      activePoll: this.activePoll,
       activeTeacherModule: this.activeTeacherModule,
       blockedMicUserIds: Array.from(this.blockedMicUserIds),
       blockedCameraUserIds: Array.from(this.blockedCameraUserIds),
@@ -1779,6 +1805,7 @@ export class ClassroomRoomDO {
             text: rawText,
             timestamp: Date.now(),
             isAnnouncement: Boolean(isInstructor && data.isAnnouncement),
+            upvoterIds: [] as string[],
           };
           data.id = chatEntry.id;
           data.senderId = chatEntry.senderId;
@@ -1787,12 +1814,84 @@ export class ClassroomRoomDO {
           data.timestamp = chatEntry.timestamp;
           data.text = chatEntry.text;
           data.isAnnouncement = chatEntry.isAnnouncement;
+          data.upvoterIds = [];
           this.liveChatHistory.push(chatEntry);
           if (this.liveChatHistory.length > 50) {
             this.liveChatHistory = this.liveChatHistory.slice(-50);
           }
           if (this.state?.storage) {
             this.state.storage.put('liveChatHistory', this.liveChatHistory).catch(() => {});
+          }
+        } else if (eventName === 'CHAT_UPVOTE' && data?.messageId) {
+          const isInstructor = meta.role === 'teacher' || meta.role === 'admin';
+          if (!isInstructor && this.permissions.allowStudentChat === false) {
+            senderWs.send(
+              JSON.stringify({
+                version: '1.0',
+                messageId: 'err-' + Date.now(),
+                type: 'PROTOCOL_ERROR',
+                sessionId: targetSessionId,
+                timestamp: Date.now(),
+                payload: {
+                  code: 'FORBIDDEN_EVENT',
+                  message: 'Q&A interactions are disabled while chat is turned off.',
+                },
+              })
+            );
+            return;
+          }
+          data.voterId = meta.participantId;
+          const targetMsg = this.liveChatHistory.find((m) => m.id === data.messageId);
+          if (targetMsg) {
+            const cur = Array.isArray(targetMsg.upvoterIds) ? targetMsg.upvoterIds : [];
+            const exists = cur.includes(meta.participantId);
+            targetMsg.upvoterIds = exists
+              ? cur.filter((id) => id !== meta.participantId)
+              : [...cur, meta.participantId];
+            if (this.state?.storage) {
+              this.state.storage.put('liveChatHistory', this.liveChatHistory).catch(() => {});
+            }
+          }
+        } else if (eventName === 'LIVE_POLL_STARTED' && data?.id && Array.isArray(data?.options)) {
+          this.activePoll = {
+            id: String(data.id),
+            question: String(data.question || '').slice(0, 500),
+            options: data.options.slice(0, 6).map((opt: any, idx: number) => ({
+              id: String(opt?.id || `opt_${idx + 1}`),
+              label: String(opt?.label || `Option ${idx + 1}`).slice(0, 200),
+              voterIds: [],
+            })),
+            createdBy: meta.name,
+            createdAt: Date.now(),
+            isOpen: true,
+          };
+          data.createdBy = meta.name;
+          data.isOpen = true;
+          if (this.state?.storage) {
+            this.state.storage.put('activePoll', this.activePoll).catch(() => {});
+          }
+        } else if (eventName === 'LIVE_POLL_VOTE' && data?.pollId && data?.optionId) {
+          data.voterId = meta.participantId;
+          if (this.activePoll && this.activePoll.id === data.pollId && this.activePoll.isOpen) {
+            this.activePoll = {
+              ...this.activePoll,
+              options: this.activePoll.options.map((opt) => {
+                const without = opt.voterIds.filter((id) => id !== meta.participantId);
+                return opt.id === data.optionId
+                  ? { ...opt, voterIds: [...without, meta.participantId] }
+                  : { ...opt, voterIds: without };
+              }),
+            };
+            if (this.state?.storage) {
+              this.state.storage.put('activePoll', this.activePoll).catch(() => {});
+            }
+          }
+        } else if (eventName === 'LIVE_POLL_CLOSED' && data?.pollId) {
+          if (this.activePoll && this.activePoll.id === data.pollId) {
+            this.activePoll = { ...this.activePoll, isOpen: false };
+            if (this.state?.storage) {
+              this.state.storage.put('activePoll', this.activePoll).catch(() => {});
+            }
           }
         } else if (eventName === 'PERMISSIONS_UPDATED' && data) {
           this.permissions = { ...this.permissions, ...data };

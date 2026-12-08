@@ -70,6 +70,7 @@ export const DeviceSettingsModal: React.FC = () => {
     toggleMultipleScreenSharesLock,
     toggleStudentWhiteboardLock,
     toggleStudentChatLock,
+    toggleIndependentModeLock,
     showToast,
   } = useClassroom();
 
@@ -599,6 +600,13 @@ export const DeviceSettingsModal: React.FC = () => {
                         onChange={() => toggleStudentChatLock()}
                         icon={<MessageSquare className="w-3.5 h-3.5 text-emerald-400" />}
                       />
+                      <ToggleCard
+                        label="Independent Browse Mode"
+                        description="Let students switch between Stage, Labs & Files freely"
+                        checked={perms.allowIndependentMode}
+                        onChange={() => toggleIndependentModeLock()}
+                        icon={<Sliders className="w-3.5 h-3.5 text-amber-400" />}
+                      />
                     </div>
                   </div>
                 </>
@@ -616,6 +624,7 @@ export const DeviceSettingsModal: React.FC = () => {
                       { label: 'Multi-Screen', allowed: perms.allowMultipleScreenShares ?? true },
                       { label: 'Whiteboard Edit', allowed: perms.allowStudentWhiteboard ?? false },
                       { label: 'Class Chat', allowed: perms.allowStudentChat },
+                      { label: 'Free Browse', allowed: perms.allowIndependentMode },
                     ].map((rule) => (
                       <div
                         key={rule.label}

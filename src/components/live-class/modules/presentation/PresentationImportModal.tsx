@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { PresentationDeck } from '@/types/presentation';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import {
   importPresentationFromJson,
   importPresentationFromPptx,
@@ -38,21 +39,15 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(modalRef, isOpen, onClose);
 
   useEffect(() => {
     if (!isOpen) {
       setErrorMessage(null);
       setSuccessMessage(null);
-      return;
     }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -64,8 +59,9 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const isJson = file.name.endsWith('.json') || file.type === 'application/json';
-    const isPptx = file.name.endsWith('.pptx') || file.name.endsWith('.pptm');
+    const lowerName = file.name.toLowerCase();
+    const isJson = lowerName.endsWith('.json') || file.type === 'application/json';
+    const isPptx = lowerName.endsWith('.pptx') || lowerName.endsWith('.pptm');
 
     try {
       if (isJson) {
@@ -141,6 +137,7 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
       className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4"
     >
       <div
+        ref={modalRef}
         className="w-full max-w-lg rounded-xl border border-[#282A36] bg-[#111216] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         role="dialog"
         aria-modal="true"
@@ -162,6 +159,7 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded text-[#71717A] hover:text-white hover:bg-[#15161C] transition-colors"
             aria-label="Close dialog"
@@ -198,7 +196,7 @@ export const PresentationImportModal: React.FC<PresentationImportModalProps> = (
             <input
               ref={fileInputRef}
               type="file"
-              accept=".json,.pptx,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+              accept=".json,.pptx,.pptm,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation"
               onChange={handleFileChange}
               disabled={isProcessing}
               className="hidden"

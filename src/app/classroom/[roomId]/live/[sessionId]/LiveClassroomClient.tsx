@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { Manrope } from 'next/font/google';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import { ClassroomProvider, useClassroom } from '@/components/live-class/context/ClassroomContext';
 import { FollowTeacherProvider } from '@/components/live-class/context/FollowTeacherContext';
 import { ClassroomHeader } from '@/components/live-class/classroom/ClassroomHeader';
+import { FollowTeacherBanner } from '@/components/live-class/classroom/FollowTeacherBanner';
 import { PreJoinLobby } from '@/components/live-class/classroom/PreJoinLobby';
 import { RemoteAudioSink } from '@/components/live-class/classroom/RemoteAudioSink';
 import { FloatingVideoStagePip } from '@/components/live-class/classroom/FloatingVideoStagePip';
@@ -34,6 +36,7 @@ interface LiveClassroomClientProps {
 
 const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomId, sessionId }) => {
   const router = useRouter();
+  const consentModalRef = useRef<HTMLDivElement | null>(null);
   const {
     authStatus,
     authErrorMessage,
@@ -48,16 +51,13 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
     blockedByHost,
   } = useClassroom();
 
-  useEffect(() => {
-    if (!pendingMediaRequest) return;
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        respondToMediaRequest(pendingMediaRequest.type, false);
-      }
-    };
-    window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
+  const handleDeclineMediaRequest = useCallback(() => {
+    if (pendingMediaRequest) {
+      respondToMediaRequest(pendingMediaRequest.type, false);
+    }
   }, [pendingMediaRequest, respondToMediaRequest]);
+
+  useFocusTrap(consentModalRef, Boolean(pendingMediaRequest), handleDeclineMediaRequest);
 
   if (authStatus === 'loading') {
     return (
@@ -161,11 +161,48 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
           </div>
           <div className="pt-2">
             <button
+              type="button"
               onClick={() => router.push('/classroom')}
               className="inline-flex items-center space-x-2 py-2.5 px-5 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Classrooms</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === 'error') {
+    return (
+      <div className={`${manrope.className} h-screen w-screen flex flex-col items-center justify-center bg-[#070708] text-white p-4`}>
+        <div className="bg-[#111216] border border-red-500/25 rounded-2xl p-8 max-w-md w-full text-center space-y-5 shadow-2xl">
+          <div className="w-12 h-12 rounded-full bg-red-500/10 border border-red-500/25 text-red-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold">Unable to load live session</h2>
+            <p className="text-xs text-zinc-400">
+              {authErrorMessage || 'A network or server error occurred while connecting to this classroom.'}
+            </p>
+          </div>
+          <div className="flex flex-col space-y-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined') window.location.reload();
+              }}
+              className="w-full py-2.5 px-4 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
+            >
+              Retry Connection
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(roomId ? `/classroom?classroomId=${encodeURIComponent(roomId)}` : '/classroom')}
+              className="w-full py-2 px-4 rounded-full text-zinc-400 hover:text-white text-xs transition cursor-pointer"
+            >
+              Return to Classroom
             </button>
           </div>
         </div>
@@ -235,6 +272,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
         {toastMessage && (
           <div
             role="status"
+            aria-live="polite"
             className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#18191E] border border-white/[0.12] text-zinc-100 px-4 py-2 rounded-full text-xs shadow-2xl flex items-center space-x-2"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
@@ -259,6 +297,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
         <LiveModuleErrorBoundary moduleName="Header Navigation">
           <ClassroomHeader />
         </LiveModuleErrorBoundary>
+        <FollowTeacherBanner />
 
         {/* Primary Canvas Stage and Sidebars */}
         <main className="flex-1 flex overflow-hidden relative min-h-0" role="main">
@@ -319,12 +358,19 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
 
         {/* Student AV Consent Dialog */}
         {pendingMediaRequest && (
-          <div className="cortex-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) handleDeclineMediaRequest();
+            }}
+            className="cortex-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          >
             <div
+              ref={consentModalRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="av-consent-title"
-              className="cortex-modal-surface bg-[#111216] border border-white/[0.1] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl"
+              tabIndex={-1}
+              className="cortex-modal-surface bg-[#111216] border border-white/[0.1] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl focus:outline-none"
             >
               <div className="w-10 h-10 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-400 flex items-center justify-center">
                 {pendingMediaRequest.type === 'unmute' ? <Mic className="w-5 h-5" /> : <Video className="w-5 h-5" />}
@@ -339,12 +385,14 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
               </div>
               <div className="flex items-center space-x-2 pt-2">
                 <button
-                  onClick={() => respondToMediaRequest(pendingMediaRequest.type, false)}
+                  type="button"
+                  onClick={handleDeclineMediaRequest}
                   className="flex-1 py-2 px-3 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-white text-xs font-medium transition cursor-pointer"
                 >
                   Decline
                 </button>
                 <button
+                  type="button"
                   onClick={() => respondToMediaRequest(pendingMediaRequest.type, true)}
                   className="flex-1 py-2 px-3 rounded-full bg-amber-400 hover:bg-amber-300 text-black text-xs font-semibold transition cursor-pointer"
                 >

@@ -1,5 +1,5 @@
 import { CodeLanguage, CodeFile, ExecutionResult, LanguageConfig } from '@/types/codestudio';
-import { executeJavaScriptInWorker, executePythonInPyodide } from '@/lib/execution/wasm-runner';
+import { executeJavaScriptInWorker, executeTypeScriptInWorker, executePythonInPyodide } from '@/lib/execution/wasm-runner';
 
 export const LANGUAGE_CONFIGS: Record<CodeLanguage, LanguageConfig> = {
   typescript: {
@@ -511,9 +511,19 @@ self.onmessage = function(e) {
 let activeWorker: Worker | null = null;
 let activeWatchdog: any = null;
 let activeWorkerUrl: string | null = null;
+let activeFetchController: AbortController | null = null;
 let currentExecutionId = 0;
 
 export function cancelActiveExecution(): void {
+  currentExecutionId++;
+  if (activeFetchController) {
+    try {
+      activeFetchController.abort();
+    } catch {
+      // Ignore abort errors
+    }
+    activeFetchController = null;
+  }
   if (activeWorker) {
     activeWorker.terminate();
     activeWorker = null;
@@ -538,13 +548,27 @@ export async function executeCode(
   timeoutMs: number = 10000
 ): Promise<ExecutionResult> {
   cancelActiveExecution();
+  const runId = ++currentExecutionId;
   const startTime = performance.now();
+
+  const makeCancelledResult = (): ExecutionResult => ({
+    status: 'error',
+    stdout: '',
+    stderr: '[Process manually terminated by user]\n',
+    executionTimeMs: Math.round(performance.now() - startTime),
+    exitCode: 130,
+    engine: 'client-worker',
+  });
 
   // 1. Instant Client-Side Web Worker Execution for JavaScript & TypeScript
   if (file.language === 'javascript' || file.language === 'typescript') {
     if (typeof window !== 'undefined' && typeof Worker !== 'undefined') {
       try {
-        const wasmRes = await executeJavaScriptInWorker(file.content, stdin, timeoutMs);
+        const wasmRes =
+          file.language === 'typescript'
+            ? await executeTypeScriptInWorker(file.content, stdin, timeoutMs)
+            : await executeJavaScriptInWorker(file.content, stdin, timeoutMs);
+        if (runId !== currentExecutionId) return makeCancelledResult();
         return {
           status: wasmRes.status,
           stdout: wasmRes.stdout ? `[INSTANT CLIENT WORKER]\n${wasmRes.stdout}` : '',
@@ -554,6 +578,7 @@ export async function executeCode(
           engine: 'client-worker',
         };
       } catch (err: any) {
+        if (runId !== currentExecutionId) return makeCancelledResult();
         console.warn('[ExecutionEngine] Web Worker execution failed, falling back to backend:', err);
       }
     }
@@ -564,6 +589,7 @@ export async function executeCode(
     if (typeof window !== 'undefined') {
       try {
         const pyRes = await executePythonInPyodide(file.content, stdin, timeoutMs);
+        if (runId !== currentExecutionId) return makeCancelledResult();
         return {
           status: pyRes.status,
           stdout: pyRes.stdout ? `[INSTANT PYTHON WASM]\n${pyRes.stdout}` : '',
@@ -573,6 +599,7 @@ export async function executeCode(
           engine: 'client-wasm',
         };
       } catch (err: any) {
+        if (runId !== currentExecutionId) return makeCancelledResult();
         console.warn('[ExecutionEngine] Pyodide Wasm execution failed, falling back to backend:', err);
       }
     }
@@ -580,10 +607,13 @@ export async function executeCode(
 
   // 3. Authoritative backend execution service (/api/v1/execute) for native compiled languages (C++, Rust) or fallbacks
   if (typeof fetch !== 'undefined') {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeFetchController = controller;
     try {
       const res = await fetch('/api/v1/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller?.signal,
         body: JSON.stringify({
           language: file.language,
           files: [{ name: file.name, content: file.content }],
@@ -591,10 +621,15 @@ export async function executeCode(
         }),
       });
 
+      if (runId !== currentExecutionId) {
+        return makeCancelledResult();
+      }
+
       if (res.ok) {
         const data = await res.json();
-        const executionTimeMs = typeof data.executionTime === 'number'
-          ? data.executionTime
+        const rawTime = data.execution_time ?? data.executionTimeMs ?? data.executionTime;
+        const executionTimeMs = typeof rawTime === 'number' && Number.isFinite(rawTime)
+          ? rawTime
           : Math.round(performance.now() - startTime);
         const isSuccess = data.status === 'success' || (data.exitCode === 0 && !data.error);
 
@@ -618,6 +653,9 @@ export async function executeCode(
         };
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError' || runId !== currentExecutionId) {
+        return makeCancelledResult();
+      }
       return {
         status: 'error',
         stdout: '',
@@ -626,6 +664,10 @@ export async function executeCode(
         exitCode: 1,
         engine: 'cloud-runner',
       };
+    } finally {
+      if (activeFetchController === controller) {
+        activeFetchController = null;
+      }
     }
   }
 

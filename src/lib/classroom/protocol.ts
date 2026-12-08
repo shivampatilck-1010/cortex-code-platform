@@ -246,6 +246,22 @@ export interface LiveChatMessageRecord {
   text: string;
   timestamp: number;
   isAnnouncement?: boolean;
+  upvoterIds?: string[];
+}
+
+export interface LivePollOptionRecord {
+  id: string;
+  label: string;
+  voterIds: string[];
+}
+
+export interface LivePollRecord {
+  id: string;
+  question: string;
+  options: LivePollOptionRecord[];
+  createdBy: string;
+  createdAt: number;
+  isOpen: boolean;
 }
 
 export interface SessionHydrationSnapshotPayload {
@@ -302,6 +318,7 @@ export interface SessionHydrationSnapshotPayload {
   };
 
   chatMessages?: LiveChatMessageRecord[];
+  activePoll?: LivePollRecord | null;
   activeTeacherModule?: string;
   blockedMicUserIds?: string[];
   blockedCameraUserIds?: string[];

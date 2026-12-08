@@ -18,6 +18,7 @@ export const ChatSidebar: React.FC = () => {
     startPoll,
     votePoll,
     closePoll,
+    dismissPoll,
     toggleStudentChatLock,
   } = useClassroom();
 
@@ -29,21 +30,36 @@ export const ChatSidebar: React.FC = () => {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptionsText, setPollOptionsText] = useState('Got it!\nNeed one more example\nStuck - please review');
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const exportUrlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const normalizedChatSearch = searchQuery.trim().toLowerCase();
 
   useEffect(() => {
-    if (isChatOpen) {
+    return () => {
+      if (exportUrlTimerRef.current) {
+        clearTimeout(exportUrlTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isChatOpen) {
+      setShowPollCreator(false);
+      return;
+    }
+    if (filter === 'all' && !normalizedChatSearch) {
       feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [chatMessages.length, isChatOpen]);
+  }, [chatMessages.length, isChatOpen, filter, normalizedChatSearch]);
 
   useEffect(() => {
-    if (!showPollCreator) return;
+    if (!isChatOpen || !showPollCreator) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setShowPollCreator(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showPollCreator]);
+  }, [isChatOpen, showPollCreator]);
 
   if (!isChatOpen) return null;
 
@@ -57,11 +73,10 @@ export const ChatSidebar: React.FC = () => {
     setIsQuestionMode(false);
   };
 
-  const normalizedChatSearch = searchQuery.trim().toLowerCase();
   const filteredMessages = chatMessages
     .filter((m) => {
       if (filter === 'questions') {
-        const isQ = m.text.includes('?') || m.text.startsWith('[Q]') || m.text.startsWith('[QUESTION]');
+        const isQ = m.text.includes('?') || /^\[(Q|QUESTION)\]/i.test(m.text);
         if (!isQ) return false;
       }
       if (normalizedChatSearch) {
@@ -96,7 +111,8 @@ export const ChatSidebar: React.FC = () => {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (exportUrlTimerRef.current) clearTimeout(exportUrlTimerRef.current);
+    exportUrlTimerRef.current = setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const pollOptionsParsed = pollOptionsText.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -268,9 +284,12 @@ export const ChatSidebar: React.FC = () => {
             rows={3}
             value={pollOptionsText}
             onChange={(e) => setPollOptionsText(e.target.value)}
-            placeholder="One option per line..."
+            placeholder="One option per line (up to 6)..."
             className="w-full bg-[#0B0C0E] border border-white/[0.1] rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400/60 resize-none"
           />
+          {pollOptionsParsed.length > 6 && (
+            <p className="text-[10px] text-amber-300">Only the first 6 options will be included.</p>
+          )}
           <div className="flex justify-end space-x-2">
             <button
               type="button"
@@ -298,7 +317,7 @@ export const ChatSidebar: React.FC = () => {
               <BarChart2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span className="font-semibold text-white">{activePoll.question}</span>
             </div>
-            {userRole === 'teacher' && activePoll.isOpen && (
+            {userRole === 'teacher' && activePoll.isOpen ? (
               <button
                 type="button"
                 onClick={() => closePoll(activePoll.id)}
@@ -306,7 +325,15 @@ export const ChatSidebar: React.FC = () => {
               >
                 End
               </button>
-            )}
+            ) : !activePoll.isOpen ? (
+              <button
+                type="button"
+                onClick={dismissPoll}
+                className="text-[10px] px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300 hover:text-white shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             {activePoll.options.map((opt) => {
@@ -373,8 +400,8 @@ export const ChatSidebar: React.FC = () => {
           filteredMessages.map((msg) => {
             const isSelf = msg.senderId === currentUserId;
             const isTeacher = msg.senderRole === 'teacher';
-            const isQuestion = msg.text.startsWith('[Q]') || msg.text.startsWith('[QUESTION]') || msg.text.includes('?');
-            const cleanText = msg.text.replace(/^\[(Q|QUESTION)\]\s*/i, '');
+            const isQuestion = /^\[(Q|QUESTION)\]/i.test(msg.text) || msg.text.includes('?');
+            const cleanText = msg.text.replace(/^\[(Q|QUESTION)\]\s*/i, '') || msg.text;
 
             return (
               <div key={msg.id} className="space-y-1">
@@ -400,18 +427,19 @@ export const ChatSidebar: React.FC = () => {
                     })}
                   </span>
                 </div>
-                <div className="text-xs text-zinc-200 leading-relaxed break-words pl-6.5 bg-white/[0.03] rounded-xl px-3 py-2 border border-white/[0.05] flex items-start justify-between gap-2">
+                <div className="text-xs text-zinc-200 leading-relaxed break-words bg-white/[0.03] rounded-xl px-3 py-2 border border-white/[0.05] flex items-start justify-between gap-2">
                   <p className="flex-1 min-w-0">{cleanText}</p>
                   {isQuestion && (
                     <button
                       type="button"
+                      disabled={!canStudentChat}
                       onClick={() => upvoteQuestion(msg.id)}
-                      className={`shrink-0 inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full text-[10px] border transition cursor-pointer ${
+                      className={`shrink-0 inline-flex items-center space-x-1 px-1.5 py-0.5 rounded-full text-[10px] border transition disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed ${
                         msg.upvoterIds?.includes(currentUserId)
                           ? 'bg-sky-500/20 border-sky-400/40 text-sky-300'
                           : 'bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white'
                       }`}
-                      title="Upvote question"
+                      title={canStudentChat ? 'Upvote question' : 'Q&A is disabled while chat is turned off'}
                     >
                       <ThumbsUp className="w-2.5 h-2.5" />
                       <span>{msg.upvoterIds?.length || 0}</span>
@@ -451,6 +479,7 @@ export const ChatSidebar: React.FC = () => {
             <div className="flex items-center space-x-2">
               <input
                 type="text"
+                maxLength={2000}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder={isQuestionMode ? 'Ask a question...' : 'Send a message'}

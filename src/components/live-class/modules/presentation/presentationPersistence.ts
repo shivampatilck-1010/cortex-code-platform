@@ -183,20 +183,27 @@ export const importPresentationFromPptx = async (file: File): Promise<ImportResu
       const xmlContent = await zip.file(entry.name)?.async('text');
       if (!xmlContent) continue;
 
-      // Extract text content from XML tags: <a:t>text</a:t>
-      const textMatches = Array.from(xmlContent.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((m) =>
-        m[1]
+      const decodeXml = (raw: string) =>
+        raw
           .replace(/&amp;/g, '&')
           .replace(/&lt;/g, '<')
           .replace(/&gt;/g, '>')
           .replace(/&quot;/g, '"')
           .replace(/&apos;/g, "'")
           .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
-          .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
-          .trim()
-      );
+          .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 
-      const validLines = textMatches.filter((t) => t.length > 0);
+      // Extract text grouped by paragraph (<a:p>) so inline runs (<a:t>) within one paragraph stay joined
+      const paragraphMatches = Array.from(xmlContent.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g)).map((pm) => {
+        const runs = Array.from(pm[1].matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((rm) => decodeXml(rm[1]));
+        return runs.join('').replace(/\s+/g, ' ').trim();
+      });
+      const fallbackFlat =
+        paragraphMatches.length === 0
+          ? Array.from(xmlContent.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)).map((m) => decodeXml(m[1]).trim())
+          : paragraphMatches;
+
+      const validLines = fallbackFlat.filter((t) => t.length > 0);
       const title = validLines.length > 0 ? validLines[0] : `Imported Slide ${i + 1}`;
       const subtitle = validLines.length > 1 ? validLines[1] : `Imported from ${file.name}`;
       const bullets = validLines.length > 2 ? validLines.slice(2, 8) : ['Content extracted from presentation file.'];
@@ -217,7 +224,7 @@ export const importPresentationFromPptx = async (file: File): Promise<ImportResu
       return { success: false, error: 'Could not extract readable text slides from PPTX.' };
     }
 
-    const baseTitle = file.name.replace(/\.pptx$/i, '').replace(/[-_]/g, ' ');
+    const baseTitle = file.name.replace(/\.(pptx|pptm)$/i, '').replace(/[-_]/g, ' ');
     const deck: PresentationDeck = {
       id: `deck_${Date.now()}`,
       title: baseTitle || 'Imported PowerPoint Deck',

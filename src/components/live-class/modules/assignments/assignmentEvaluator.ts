@@ -11,14 +11,25 @@ export interface EvaluationOptions {
   workerFactory?: () => Worker;
 }
 
-// Active worker tracking pool for lifecycle management and immediate termination
+// Active worker & fetch tracking pools for lifecycle management and immediate cancellation
 let activeWorkerPool: Worker[] = [];
+let activeAbortControllers: AbortController[] = [];
 let currentExecutionId = 0;
 
 /**
- * Terminates all running assignment workers and clears the active pool.
+ * Terminates all running assignment workers, aborts pending sandbox HTTP calls,
+ * and advances execution generation so in-flight runs stop cleanly.
  */
 export function cancelActiveAssignmentExecution(): void {
+  currentExecutionId++;
+  for (const controller of activeAbortControllers) {
+    try {
+      controller.abort();
+    } catch {
+      // Ignore abort errors
+    }
+  }
+  activeAbortControllers = [];
   for (const worker of activeWorkerPool) {
     try {
       worker.onmessage = null;
@@ -147,8 +158,8 @@ export function executeTestCaseWithWorker(
         const isValidStructure =
           data &&
           typeof data === 'object' &&
-          typeof data.id === 'number' &&
-          data.id === tc.id &&
+          (typeof data.id === 'number' || typeof data.id === 'string') &&
+          String(data.id) === String(tc.id) &&
           typeof data.passed === 'boolean' &&
           typeof data.output === 'string' &&
           typeof data.runtimeMs === 'number' &&
@@ -293,7 +304,7 @@ export const evaluateAssignmentCode = async (
   const results: TestResult[] = [];
   let allPassed = true;
 
-  if (assignment.id === 'lab-04' || lang.includes('c++')) {
+  if (assignment.id === 'lab-04' || /rotateLeftRight\s*\(/.test(assignment.starterCode || '')) {
     // Requirements for AVL Left-Right double rotation:
     // 1. Must perform rotateLeft on z->left (or child)
     // 2. Must perform rotateRight on z (or root)
@@ -372,7 +383,7 @@ export const evaluateAssignmentCode = async (
         });
       }
     }
-  } else if (assignment.id === 'lab-03' || lang.includes('python')) {
+  } else if (assignment.id === 'lab-03' || /probeSequence\s*\(/.test(assignment.starterCode || '')) {
     // Requirements for quadratic probing:
     // formula: (h(k) + c1*i + c2*i**2) % m
     const hasModulo = /%\s*m\b/.test(cleanCode);
@@ -429,7 +440,9 @@ export const evaluateAssignmentCode = async (
     for (const tc of assignment.testCases) {
       const tcStart = performance.now();
       const elapsed = Math.max(1, Math.round(performance.now() - tcStart));
-      const hasContent = cleanCode.length > 25 && /return\b|function\b|def\b|fn\b/.test(cleanCode);
+      const hasContent =
+        cleanCode.length > 15 &&
+        /return\b|function\b|def\b|fn\b|std::cout|cout\b|print\s*\(|console\.log\s*\(/.test(cleanCode);
       results.push({
         id: tc.id,
         passed: hasContent,
@@ -483,54 +496,93 @@ export async function evaluateAssignmentCodeWithSandbox(
     return evaluateAssignmentCode(assignment, code, options);
   }
 
+  cancelActiveAssignmentExecution();
+  const runId = ++currentExecutionId;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (controller) {
+    activeAbortControllers.push(controller);
+  }
+
   const mapped = mapLanguageForExecuteApi(langLower);
   const startTime = Date.now();
   const results: TestResult[] = [];
   let allPassed = true;
   let backendAvailable = true;
+  let aborted = false;
 
-  for (const tc of assignment.testCases) {
-    try {
-      const res = await fetch('/api/v1/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language: mapped.id,
-          stdin: tc.input || '',
-          files: [{ name: mapped.filename, content: code }],
-        }),
-      });
+  try {
+    for (const tc of assignment.testCases) {
+      if (runId !== currentExecutionId || controller?.signal.aborted) {
+        aborted = true;
+        break;
+      }
+      try {
+        const res = await fetch('/api/v1/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller?.signal,
+          body: JSON.stringify({
+            language: mapped.id,
+            stdin: tc.input || '',
+            files: [{ name: mapped.filename, content: code }],
+          }),
+        });
 
-      if (!res.ok) {
+        if (!res.ok) {
+          backendAvailable = false;
+          break;
+        }
+
+        const data = await res.json();
+        const exec = data?.result || data;
+        const stdout = String(exec?.stdout ?? '').replace(/\r\n/g, '\n').trim();
+        const stderr = String(exec?.stderr ?? exec?.compileOutput ?? '').replace(/\r\n/g, '\n').trim();
+        const exitCode = typeof exec?.exitCode === 'number' ? exec.exitCode : 0;
+        const expected = String(tc.expectedOutput ?? '').replace(/\r\n/g, '\n').trim();
+        const rawTime = exec?.execution_time ?? exec?.executionTimeMs ?? exec?.executionTime;
+        const runtimeMs = typeof rawTime === 'number' && Number.isFinite(rawTime) ? rawTime : Date.now() - startTime;
+
+        const passed = exitCode === 0 && (expected === '' || stdout === expected);
+        if (!passed) allPassed = false;
+
+        results.push({
+          id: tc.id,
+          passed,
+          input: tc.input,
+          expectedOutput: tc.expectedOutput,
+          actualOutput: stdout || stderr || (passed ? tc.expectedOutput : 'No output'),
+          runtimeMs,
+          error: passed ? undefined : stderr || `Expected "${expected}", got "${stdout}"`,
+          errorType:
+            exitCode !== 0
+              ? stderr.toLowerCase().includes('error')
+                ? 'syntax_error'
+                : 'runtime_error'
+              : passed
+              ? undefined
+              : 'runtime_error',
+        });
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || runId !== currentExecutionId) {
+          aborted = true;
+          break;
+        }
         backendAvailable = false;
         break;
       }
-
-      const data = await res.json();
-      const exec = data?.result || data;
-      const stdout = String(exec?.stdout ?? '').trim();
-      const stderr = String(exec?.stderr ?? exec?.compileOutput ?? '').trim();
-      const exitCode = typeof exec?.exitCode === 'number' ? exec.exitCode : 0;
-      const expected = String(tc.expectedOutput ?? '').trim();
-      const runtimeMs = typeof exec?.executionTimeMs === 'number' ? exec.executionTimeMs : Date.now() - startTime;
-
-      const passed = exitCode === 0 && (expected === '' || stdout === expected || stdout.includes(expected));
-      if (!passed) allPassed = false;
-
-      results.push({
-        id: tc.id,
-        passed,
-        input: tc.input,
-        expectedOutput: tc.expectedOutput,
-        actualOutput: stdout || stderr || (passed ? tc.expectedOutput : 'No output'),
-        runtimeMs,
-        error: passed ? undefined : stderr || `Expected "${expected}", got "${stdout}"`,
-        errorType: exitCode !== 0 ? (stderr.toLowerCase().includes('error') ? 'syntax_error' : 'runtime_error') : passed ? undefined : 'runtime_error',
-      });
-    } catch {
-      backendAvailable = false;
-      break;
     }
+  } finally {
+    if (controller) {
+      activeAbortControllers = activeAbortControllers.filter((c) => c !== controller);
+    }
+  }
+
+  if (aborted || runId !== currentExecutionId) {
+    return {
+      passedAll: false,
+      results: [],
+      summaryMessage: 'Evaluation superseded by subsequent execution.',
+    };
   }
 
   if (!backendAvailable || results.length !== assignment.testCases.length) {

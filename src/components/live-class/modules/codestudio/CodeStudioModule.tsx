@@ -22,6 +22,7 @@ import {
   cancelActiveExecution,
 } from './codeExecutionEngine';
 import { copyTextSafely } from '@/lib/classroom/clipboard';
+import { useFocusTrap } from '@/lib/classroom/useFocusTrap';
 import { CodeVisualizationWorkspace } from '@/components/visualization/CodeVisualizationWorkspace';
 import { TraceSession } from '@/lib/visualization/types';
 import {
@@ -106,6 +107,8 @@ export const CodeStudioModule: React.FC = () => {
   const {
     userRole,
     session,
+    classroomId,
+    activeModule,
     currentUserId,
     currentUserName,
     participants,
@@ -113,6 +116,10 @@ export const CodeStudioModule: React.FC = () => {
     showToast,
   } = useClassroom();
   const { broadcastTeacherActivity } = useFollowTeacher();
+  const scopeId = (session?.id || classroomId || 'live').toUpperCase().trim();
+  const scopeIdRef = useRef(scopeId);
+  scopeIdRef.current = scopeId;
+  const copyModalRef = useRef<HTMLDivElement | null>(null);
 
   const isTeacher = userRole === 'teacher';
   const isStudent = userRole === 'student';
@@ -244,7 +251,8 @@ export const CodeStudioModule: React.FC = () => {
 
   // Helper to detect language from file extension
   const detectLanguageFromFileName = (name: string): CodeLanguage => {
-    const ext = name.slice(name.lastIndexOf('.')).toLowerCase();
+    const dotIdx = name.lastIndexOf('.');
+    const ext = dotIdx >= 0 ? name.slice(dotIdx).toLowerCase() : '';
     switch (ext) {
       case '.ts':
       case '.tsx':
@@ -288,6 +296,7 @@ export const CodeStudioModule: React.FC = () => {
       if (syncChannelRef.current) {
         syncChannelRef.current.postMessage({
           type: 'TEACHER_CODE_UPDATE',
+          sessionId: scopeIdRef.current,
           fileId: targetFile.id,
           fileName: targetFile.name,
           language: targetFile.language,
@@ -320,6 +329,7 @@ export const CodeStudioModule: React.FC = () => {
       if (syncChannelRef.current) {
         syncChannelRef.current.postMessage({
           type: 'STUDENT_WORKSPACE_STREAM',
+          sessionId: scopeIdRef.current,
           studentId: currentUserIdRef.current,
           files,
           activeFileId,
@@ -375,6 +385,7 @@ export const CodeStudioModule: React.FC = () => {
       channel.onmessage = (event: MessageEvent<CodeStudioSyncMessage>) => {
         const msg = event.data as any;
         if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+        if (msg.sessionId && String(msg.sessionId).toUpperCase().trim() !== scopeIdRef.current) return;
 
         if (msg.type === 'BROADCAST_STATE_CHANGED') {
           setBroadcastState(msg.state);
@@ -549,8 +560,12 @@ export const CodeStudioModule: React.FC = () => {
         } else if (eventName === 'STUDENT_HELP_REQUEST' && isTeacher) {
           const sid = data?.studentId || envelope.payload?.senderId;
           if (sid) {
-            setHelpQueueIds((prev) => (prev.includes(sid) ? prev : [...prev, sid]));
-            showToast(`${data?.studentName || 'A student'} requested code review help (${data?.fileName || 'workspace'})`);
+            if (data?.cleared) {
+              setHelpQueueIds((prev) => prev.filter((id) => id !== sid));
+            } else {
+              setHelpQueueIds((prev) => (prev.includes(sid) ? prev : [...prev, sid]));
+              showToast(`${data?.studentName || 'A student'} requested code review help (${data?.fileName || 'workspace'})`);
+            }
           }
         }
       });
@@ -571,8 +586,27 @@ export const CodeStudioModule: React.FC = () => {
 
   // Keyboard shortcut: Ctrl+` to toggle Execution Console, Ctrl+Enter to run active code
   const runCodeRef = useRef<() => void>(() => {});
+  const closeCopyModal = useCallback(() => setCopyModalOpen(false), []);
+  useFocusTrap(copyModalRef, copyModalOpen, closeCopyModal);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (activeModule !== 'code') return;
+      const target = e.target as HTMLElement | null;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const inMonaco = Boolean(target?.closest('.monaco-editor')) || Boolean(activeEl?.closest('.monaco-editor'));
+      const isPlainInput =
+        !inMonaco &&
+        (target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement ||
+          target instanceof HTMLSelectElement ||
+          Boolean(target?.isContentEditable) ||
+          activeEl instanceof HTMLInputElement ||
+          activeEl instanceof HTMLTextAreaElement ||
+          activeEl instanceof HTMLSelectElement ||
+          Boolean(activeEl?.isContentEditable));
+      if (isPlainInput) return;
+
       if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.code === 'Backquote')) {
         e.preventDefault();
         setIsConsoleOpen((prev) => !prev);
@@ -587,7 +621,7 @@ export const CodeStudioModule: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFullscreen]);
+  }, [isFullscreen, activeModule]);
 
   // Fullscreen change listener
   useEffect(() => {
@@ -707,15 +741,26 @@ export const CodeStudioModule: React.FC = () => {
     }
   }, [studentActiveFileId, activeStudentFile?.content, isStudent]);
 
-  // Export bridge for ClassroomHeader lecture bundle zip
+  // Export bridge for ClassroomHeader & MeetingBottomBar lecture bundle zip
   useEffect(() => {
     if (typeof window === 'undefined' || !window.localStorage) return;
-    const roomKey = session?.id || 'live';
     const exportList = isTeacher ? teachingFiles : studentFiles;
+    const keys = Array.from(
+      new Set(
+        [
+          session?.id || 'live',
+          classroomId || '',
+          scopeId,
+        ].filter(Boolean)
+      )
+    );
     try {
-      window.localStorage.setItem(`cortex_codestudio_export_${roomKey}`, JSON.stringify(exportList));
+      const serialized = JSON.stringify(exportList);
+      for (const k of keys) {
+        window.localStorage.setItem(`cortex_codestudio_export_${k}`, serialized);
+      }
     } catch {}
-  }, [teachingFiles, studentFiles, isTeacher, session?.id]);
+  }, [teachingFiles, studentFiles, isTeacher, session?.id, classroomId, scopeId]);
 
   // --- Teacher Code Change Handler ---
   const handleTeachingCodeChange = (value: string | undefined) => {
@@ -879,6 +924,8 @@ export const CodeStudioModule: React.FC = () => {
       signalingClient.emitClassroomEvent('OBSERVE_STUDENT_UNSUBSCRIBE', { studentId: observedStudentId }, true);
     }
 
+    setObservedStudentFiles([]);
+    setObservedActiveFileId('');
     setObservedStudentId(studentId);
     setObservedSyncStatus('syncing');
 
@@ -895,6 +942,9 @@ export const CodeStudioModule: React.FC = () => {
     if (observedStudentId && signalingClient) {
       signalingClient.emitClassroomEvent('OBSERVE_STUDENT_UNSUBSCRIBE', { studentId: observedStudentId }, true);
     }
+    setObservedStudentId(null);
+    setObservedStudentFiles([]);
+    setObservedActiveFileId('');
     setTeacherMode('broadcast');
     setIsSplitView(false);
   };
@@ -918,8 +968,12 @@ export const CodeStudioModule: React.FC = () => {
       isReadOnly: false,
     };
 
-    setStudentFiles((prev) => [...prev, copiedFile]);
+    const nextStudentFiles = [...studentFilesRef.current, copiedFile];
+    studentFilesRef.current = nextStudentFiles;
+    studentActiveFileIdRef.current = copiedFile.id;
+    setStudentFiles(nextStudentFiles);
     setStudentActiveFileId(copiedFile.id);
+    dispatchStudentWorkspaceNow(nextStudentFiles, copiedFile.id, copiedFile, true);
     setStudentTab('my_workspace');
     setCopyModalOpen(false);
     showToast(`Copied demonstration code into My Workspace as "${candidateName}".`);
@@ -927,6 +981,10 @@ export const CodeStudioModule: React.FC = () => {
 
   // --- Language Switching ---
   const handleSelectLanguage = (lang: CodeLanguage) => {
+    if (isTeacher && teacherMode === 'observe' && !isSplitView) {
+      showToast('Observation view is read-only. Switch to Teaching Workspace to change languages.');
+      return;
+    }
     const targetFiles = isTeacher ? teachingFiles : studentFiles;
     const activeFile = isTeacher ? activeTeachingFile : activeStudentFile;
 
@@ -1055,24 +1113,36 @@ export const CodeStudioModule: React.FC = () => {
       setFileErrorMessage('File name cannot be empty.');
       return;
     }
-
+    if (!/^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9]+)?$/.test(trimmed)) {
+      setFileErrorMessage('Invalid characters in file name.');
+      return;
+    }
     const currentFileList = isTeacher ? teachingFiles : studentFiles;
-    if (currentFileList.some((f) => f.id !== renamingFileId && f.name.toLowerCase() === trimmed.toLowerCase())) {
-      setFileErrorMessage(`A file named "${trimmed}" already exists.`);
+    const oldFile = currentFileList.find((f) => f.id === renamingFileId);
+    let finalName = trimmed;
+    if (!finalName.includes('.')) {
+      const oldExtIdx = oldFile?.name.lastIndexOf('.') ?? -1;
+      const fallbackExt =
+        oldFile && oldExtIdx >= 0 ? oldFile.name.slice(oldExtIdx) : activeLangConfig.extension;
+      finalName += fallbackExt;
+    }
+
+    if (currentFileList.some((f) => f.id !== renamingFileId && f.name.toLowerCase() === finalName.toLowerCase())) {
+      setFileErrorMessage(`A file named "${finalName}" already exists.`);
       return;
     }
 
-    const detectedLang = detectLanguageFromFileName(trimmed);
+    const detectedLang = detectLanguageFromFileName(finalName);
     if (isTeacher) {
       const nextFiles = teachingFilesRef.current.map((f) =>
-        f.id === renamingFileId ? { ...f, name: trimmed, language: detectedLang } : f
+        f.id === renamingFileId ? { ...f, name: finalName, language: detectedLang } : f
       );
       teachingFilesRef.current = nextFiles;
       setTeachingFiles(nextFiles);
       dispatchTeacherBroadcastNow(nextFiles, teachingActiveFileIdRef.current);
     } else {
       const nextFiles = studentFilesRef.current.map((f) =>
-        f.id === renamingFileId ? { ...f, name: trimmed, language: detectedLang } : f
+        f.id === renamingFileId ? { ...f, name: finalName, language: detectedLang } : f
       );
       studentFilesRef.current = nextFiles;
       setStudentFiles(nextFiles);
@@ -1082,7 +1152,7 @@ export const CodeStudioModule: React.FC = () => {
     setRenamingFileId(null);
     setRenameInput('');
     setFileErrorMessage(null);
-    showToast(`Renamed file to: ${trimmed}`);
+    showToast(`Renamed file to: ${finalName}`);
   };
 
   // --- File Delete Operations ---
@@ -1120,8 +1190,13 @@ export const CodeStudioModule: React.FC = () => {
     setIsConsoleOpen(true);
     setActiveTerminalTab('visualize');
 
-    const targetFile = isTeacher ? activeTeachingFile : activeStudentFile;
-    const targetFiles = isTeacher ? teachingFiles : studentFiles;
+    const isObservingOnly = isTeacher && teacherMode === 'observe' && !isSplitView;
+    const targetFile = isObservingOnly
+      ? (activeObservedFile || activeTeachingFile)
+      : (isTeacher ? activeTeachingFile : activeStudentFile);
+    const targetFiles = isObservingOnly
+      ? (observedStudentFiles.length > 0 ? observedStudentFiles : teachingFiles)
+      : (isTeacher ? teachingFiles : studentFiles);
 
     try {
       const res = await fetch('/api/v1/visualize', {
@@ -1160,7 +1235,15 @@ export const CodeStudioModule: React.FC = () => {
     setIsConsoleOpen(true);
     setIsExecuting(true);
 
-    const targetFile = isTeacher ? activeTeachingFile : activeStudentFile;
+    const isObservingOnly = isTeacher && teacherMode === 'observe' && !isSplitView;
+    const targetFile = isObservingOnly
+      ? (activeObservedFile || activeTeachingFile)
+      : (isTeacher ? activeTeachingFile : activeStudentFile);
+    if (!targetFile) {
+      setIsExecuting(false);
+      showToast('No code file available to execute yet.');
+      return;
+    }
 
     setExecutionResult({
       status: 'running',
@@ -1182,7 +1265,7 @@ export const CodeStudioModule: React.FC = () => {
       if (isTeacher && shareOutputWithStudents && signalingClient) {
         signalingClient.emitClassroomEvent('TEACHER_OUTPUT_STREAM', {
           result,
-        });
+        }, { requiresTeacher: true });
       }
 
       if (result.exitCode === 0) {
@@ -1320,8 +1403,7 @@ export const CodeStudioModule: React.FC = () => {
             <div className="flex items-center space-x-1 bg-white/[0.04] border border-white/[0.08] rounded-full p-0.5 shrink-0">
               <button
                 onClick={() => {
-                  setTeacherMode('broadcast');
-                  setIsSplitView(false);
+                  handleReturnToTeachingWorkspace();
                 }}
                 className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                   teacherMode === 'broadcast' && !isSplitView
@@ -1359,9 +1441,15 @@ export const CodeStudioModule: React.FC = () => {
 
               <button
                 onClick={() => {
-                  setIsSplitView((prev) => !prev);
-                  if (!isSplitView && !observedStudentId && (studentParticipants?.length ?? 0) > 0) {
+                  const nextSplit = !isSplitView;
+                  setIsSplitView(nextSplit);
+                  if (nextSplit && !observedStudentId && (studentParticipants?.length ?? 0) > 0) {
                     handleSelectStudentForObservation(studentParticipants[0].id);
+                  } else if (!nextSplit && teacherMode !== 'observe' && observedStudentId) {
+                    signalingClient?.emitClassroomEvent('OBSERVE_STUDENT_UNSUBSCRIBE', { studentId: observedStudentId }, true);
+                    setObservedStudentId(null);
+                    setObservedStudentFiles([]);
+                    setObservedActiveFileId('');
                   }
                 }}
                 className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
@@ -1408,7 +1496,7 @@ export const CodeStudioModule: React.FC = () => {
           <select
             value={currentEditorFile?.language || 'typescript'}
             onChange={(e) => handleSelectLanguage(e.target.value as CodeLanguage)}
-            disabled={isStudent && studentTab === 'instructor_demo'}
+            disabled={(isStudent && studentTab === 'instructor_demo') || (isTeacher && teacherMode === 'observe' && !isSplitView)}
             className="bg-[#141519] border border-white/[0.08] text-zinc-200 text-xs rounded-full px-3 py-1 focus:outline-none focus:border-amber-400/60 cursor-pointer disabled:opacity-50"
             aria-label="Select Code Language"
           >
@@ -1526,6 +1614,10 @@ export const CodeStudioModule: React.FC = () => {
                         });
                         showToast('Instructor notified that you need help in Code Studio');
                       } else {
+                        signalingClient?.emitClassroomEvent('STUDENT_HELP_REQUEST', {
+                          studentId: currentUserId,
+                          cleared: true,
+                        });
                         showToast('Help request cleared');
                       }
                     }}
@@ -1624,7 +1716,7 @@ export const CodeStudioModule: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  const file = activeTeachingFile || broadcastTeachingFiles[0];
+                  const file = activeBroadcastDemoFile || broadcastTeachingFiles[0];
                   if (!file) return;
                   const blob = new Blob([file.content || ''], { type: 'text/plain;charset=utf-8' });
                   const url = URL.createObjectURL(blob);
@@ -1695,7 +1787,14 @@ export const CodeStudioModule: React.FC = () => {
                   language={activeTeachingFile.language}
                   defaultValue={activeTeachingFile.content}
                   onChange={handleTeachingCodeChange}
-                  onMount={(editor) => (monacoTeachingRef.current = editor)}
+                  onMount={(editor) => {
+                    monacoTeachingRef.current = editor;
+                    editor.onDidDispose?.(() => {
+                      if (monacoTeachingRef.current === editor) {
+                        monacoTeachingRef.current = null;
+                      }
+                    });
+                  }}
                   theme="vs-dark"
                   options={{
                     fontSize: 13,
@@ -2174,8 +2273,21 @@ export const CodeStudioModule: React.FC = () => {
                 defaultValue={isTeacher ? activeTeachingFile.content : activeStudentFile.content}
                 onChange={isTeacher ? handleTeachingCodeChange : handleStudentCodeChange}
                 onMount={(editor) => {
-                  if (isTeacher) monacoTeachingRef.current = editor;
-                  else monacoStudentRef.current = editor;
+                  if (isTeacher) {
+                    monacoTeachingRef.current = editor;
+                    editor.onDidDispose?.(() => {
+                      if (monacoTeachingRef.current === editor) {
+                        monacoTeachingRef.current = null;
+                      }
+                    });
+                  } else {
+                    monacoStudentRef.current = editor;
+                    editor.onDidDispose?.(() => {
+                      if (monacoStudentRef.current === editor) {
+                        monacoStudentRef.current = null;
+                      }
+                    });
+                  }
                 }}
                 theme="vs-dark"
                 options={{
@@ -2395,13 +2507,24 @@ export const CodeStudioModule: React.FC = () => {
 
       {/* SAFE COPY CONFIRMATION MODAL (FOR STUDENTS) */}
       {copyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-[#111216] border border-[#282A36] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeCopyModal();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+        >
+          <div
+            ref={copyModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="safe-copy-modal-title"
+            className="bg-[#111216] border border-[#282A36] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl"
+          >
             <div className="w-12 h-12 rounded-xl bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100] flex items-center justify-center">
               <Copy className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-white">
+              <h3 id="safe-copy-modal-title" className="text-sm font-semibold text-white">
                 Copy Demonstration to My Workspace?
               </h3>
               <p className="text-xs text-[#A1A1AA] mt-1.5 leading-relaxed">
@@ -2410,12 +2533,14 @@ export const CodeStudioModule: React.FC = () => {
             </div>
             <div className="flex items-center space-x-2 pt-2">
               <button
-                onClick={() => setCopyModalOpen(false)}
+                type="button"
+                onClick={closeCopyModal}
                 className="flex-1 py-2 px-3 rounded-lg bg-[#1D1F27] hover:bg-[#282A36] border border-[#282A36] text-white text-xs font-medium transition"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleConfirmCopyToOwnWorkspace}
                 className="flex-1 py-2 px-3 rounded-lg bg-[#FF9100] hover:bg-[#E08000] text-black text-xs font-semibold shadow-md transition"
               >
