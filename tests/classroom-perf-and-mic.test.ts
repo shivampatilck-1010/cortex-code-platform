@@ -7,6 +7,7 @@ import {
   computeAdaptiveVideoParams,
   applyVideoSenderEncodingParams,
 } from '../src/components/live-class/context/media-utils';
+import { resolveStageFocus } from '../src/components/live-class/modules/meeting/stage-utils';
 import {
   createLeadingTrailingThrottle,
   applyTeacherCodeUpdateFiles,
@@ -1680,7 +1681,303 @@ async function runTests() {
     console.log('  [PASS] 26. Two-peer authenticated DO WebRTC signaling & Poll integration smoke verified');
   }
 
-  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (26/26).');
+  // 27. Multi-Screencast Focus, Pinning & Stale Pin Resolution (stage-utils)
+  {
+    const makeParticipant = (id: string, name: string, role: 'teacher' | 'student', isScreenSharing = false) => ({
+      id,
+      name,
+      email: `${id}@cortex.test`,
+      role,
+      isMuted: false,
+      isVideoOff: false,
+      isScreenSharing,
+      isHandRaised: false,
+      currentModule: 'meeting' as const,
+      connectionStatus: 'connected' as const,
+    });
+    const makeMockStream = (id: string, live = true) =>
+      ({
+        id,
+        getVideoTracks: () => [{ id: `${id}_v`, kind: 'video', readyState: live ? 'live' : 'ended', enabled: true }],
+      } as any);
+
+    const selfP = makeParticipant('t_1', 'Prof. Ada', 'teacher', true);
+    const stuA = makeParticipant('s_a', 'Alice', 'student', true);
+    const stuB = makeParticipant('s_b', 'Bob', 'student', true);
+    const localScreen = makeMockStream('scr_self');
+    const localCam = makeMockStream('cam_self');
+    const remoteCams = new Map<string, any>([
+      ['s_a', makeMockStream('cam_a')],
+      ['s_b', makeMockStream('cam_b')],
+    ]);
+    const remoteScreens = new Map<string, any>([
+      ['s_a', makeMockStream('scr_a')],
+      ['s_b', makeMockStream('scr_b')],
+    ]);
+
+    // Default auto focus puts all 3 active screen shares in presentations
+    const base = resolveStageFocus({
+      selfParticipant: selfP,
+      remoteParticipants: [stuA, stuB],
+      deviceState: { isScreenSharing: true },
+      localCameraStream: localCam,
+      localScreenStream: localScreen,
+      remoteCameraStreams: remoteCams,
+      remoteScreenStreams: remoteScreens,
+      viewMode: 'auto',
+    });
+    assert.strictEqual(base.presentations.length, 3, 'All 3 simultaneous screens must be listed');
+    assert.strictEqual(base.useStageLayout, true);
+    assert.strictEqual(base.primary.participant.id, 't_1');
+    assert.strictEqual(base.primary.isScreenShare, true);
+
+    // PiP mode prefers remote presenter over local screen when nothing is pinned
+    const pipFocus = resolveStageFocus({
+      selfParticipant: selfP,
+      remoteParticipants: [stuA, stuB],
+      deviceState: { isScreenSharing: true },
+      localCameraStream: localCam,
+      localScreenStream: localScreen,
+      remoteCameraStreams: remoteCams,
+      remoteScreenStreams: remoteScreens,
+      preferRemoteScreenOverLocal: true,
+    });
+    assert.strictEqual(pipFocus.primary.participant.id, 's_a', 'PiP must prefer remote screen share when unpinned');
+    assert.strictEqual(pipFocus.primary.isScreenShare, true);
+
+    // Explicit pin on Bob's screen overrides both self share and Alice's share
+    const pinBobScreen = resolveStageFocus({
+      selfParticipant: selfP,
+      remoteParticipants: [stuA, stuB],
+      deviceState: { isScreenSharing: true },
+      localCameraStream: localCam,
+      localScreenStream: localScreen,
+      remoteCameraStreams: remoteCams,
+      remoteScreenStreams: remoteScreens,
+      pinnedTarget: { participantId: 's_b', media: 'screen' },
+      viewMode: 'auto',
+    });
+    assert.strictEqual(pinBobScreen.primary.participant.id, 's_b');
+    assert.strictEqual(pinBobScreen.primary.reason, 'pinned-screen');
+    assert.strictEqual(pinBobScreen.presentations.length, 3, 'Other presenters remain switchable');
+
+    // Pinning Alice's camera shows camera on stage despite active screens
+    const pinAliceCam = resolveStageFocus({
+      selfParticipant: selfP,
+      remoteParticipants: [stuA, stuB],
+      deviceState: { isScreenSharing: true },
+      localCameraStream: localCam,
+      localScreenStream: localScreen,
+      remoteCameraStreams: remoteCams,
+      remoteScreenStreams: remoteScreens,
+      pinnedTarget: { participantId: 's_a', media: 'camera' },
+      viewMode: 'auto',
+    });
+    assert.strictEqual(pinAliceCam.primary.participant.id, 's_a');
+    assert.strictEqual(pinAliceCam.primary.isScreenShare, false);
+    assert.strictEqual(pinAliceCam.primary.reason, 'pinned-camera');
+
+    // Explicit Grid view respects user choice instead of snapping back to stage
+    const explicitGrid = resolveStageFocus({
+      selfParticipant: selfP,
+      remoteParticipants: [stuA, stuB],
+      deviceState: { isScreenSharing: true },
+      localCameraStream: localCam,
+      localScreenStream: localScreen,
+      remoteCameraStreams: remoteCams,
+      remoteScreenStreams: remoteScreens,
+      viewMode: 'grid',
+    });
+    assert.strictEqual(explicitGrid.useStageLayout, false, 'Explicit grid view must stay in grid layout during presentations');
+
+    // Ending Bob's screen share marks screen pin stale and gracefully falls back
+    remoteScreens.delete('s_b');
+    const afterBobStopped = resolveStageFocus({
+      selfParticipant: selfP,
+      remoteParticipants: [stuA, stuB],
+      deviceState: { isScreenSharing: true },
+      localCameraStream: localCam,
+      localScreenStream: localScreen,
+      remoteCameraStreams: remoteCams,
+      remoteScreenStreams: remoteScreens,
+      pinnedTarget: { participantId: 's_b', media: 'screen' },
+      viewMode: 'auto',
+    });
+    assert.strictEqual(afterBobStopped.pinnedIsStale, true, 'Ended screen pin must be flagged stale');
+    assert.strictEqual(afterBobStopped.primary.isScreenShare, true);
+    console.log('  [PASS] 27. Multi-screencast resolution, media-specific pinning, grid mode & stale-pin cleanup verified');
+  }
+
+  // 28. ClassroomRoomDO Multi-Screen vs Single-Presenter & TEACHER_STOP_SCREEN_SHARE
+  {
+    const mockStorage = new MockStorage();
+    const doRoom = new ClassroomRoomDO({ storage: mockStorage } as any, {});
+    const roomId = 'CLS_SCR_CONFLICT';
+    const tWs = createMockWs({ userId: 't_scr', displayName: 'Prof', role: 'teacher', classroomId: roomId });
+    const s1Ws = createMockWs({ userId: 's_scr_1', displayName: 'Stu One', role: 'student', classroomId: roomId });
+    const s2Ws = createMockWs({ userId: 's_scr_2', displayName: 'Stu Two', role: 'student', classroomId: roomId });
+    const s3Ws = createMockWs({ userId: 's_scr_3', displayName: 'Stu Three', role: 'student', classroomId: roomId });
+    doRoom.sessions.set(tWs, tWs.deserializeAttachment());
+    doRoom.sessions.set(s1Ws, s1Ws.deserializeAttachment());
+    doRoom.sessions.set(s2Ws, s2Ws.deserializeAttachment());
+    doRoom.sessions.set(s3Ws, s3Ws.deserializeAttachment());
+    (doRoom as any).initialized = true;
+
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'PERMISSIONS_UPDATED', data: { allowStudentScreenShare: true, allowMultipleScreenShares: true } },
+    }));
+
+    // Two students share simultaneously when multi-screen is allowed
+    await doRoom.webSocketMessage(s1Ws, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'SCREEN_SHARE_CHANGED', data: { isScreenSharing: true, streamId: 'st1', trackId: 'tr1' } },
+    }));
+    await doRoom.webSocketMessage(s2Ws, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'SCREEN_SHARE_CHANGED', data: { isScreenSharing: true, streamId: 'st2', trackId: 'tr2' } },
+    }));
+    let sharingPeers = doRoom.getActiveParticipants().filter((p) => p.isScreenSharing);
+    assert.strictEqual(sharingPeers.length, 2, 'Both students may screencast concurrently by default');
+
+    // Switching to single-presenter mode rejects a third student start
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'PERMISSIONS_UPDATED', data: { allowMultipleScreenShares: false } },
+    }));
+    const beforeErrs = parseEvents(s3Ws).length;
+    await doRoom.webSocketMessage(s3Ws, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'SCREEN_SHARE_CHANGED', data: { isScreenSharing: true, streamId: 'st3', trackId: 'tr3' } },
+    }));
+    const errFrames = parseEvents(s3Ws).slice(beforeErrs).filter((f) => f.type === 'PROTOCOL_ERROR');
+    assert.strictEqual(errFrames[0]?.payload?.code, 'SCREEN_SHARE_CONFLICT');
+
+    // Teacher stops student 1 directly
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'TEACHER_STOP_SCREEN_SHARE', data: { targetStudentId: 's_scr_1' } },
+    }));
+    assert.strictEqual(doRoom.getActiveParticipants().find((p) => p.id === 's_scr_1')?.isScreenSharing, false);
+
+    // Revoking student screen share forces remaining active student share off
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'PERMISSIONS_UPDATED', data: { allowStudentScreenShare: false } },
+    }));
+    sharingPeers = doRoom.getActiveParticipants().filter((p) => p.role === 'student' && p.isScreenSharing);
+    assert.strictEqual(sharingPeers.length, 0, 'Disabling allowStudentScreenShare clears active student shares');
+    console.log('  [PASS] 28. DO single-presenter conflict defense, TEACHER_STOP_SCREEN_SHARE & share revocation verified');
+  }
+
+  // 29. ClassroomRoomDO Collaborative Whiteboard Permissions, Versioning & Stale DB Guard
+  {
+    const mockStorage = new MockStorage();
+    const doRoom = new ClassroomRoomDO({ storage: mockStorage } as any, {});
+    const roomId = 'CLS_WB_SYNC';
+    const tWs = createMockWs({ userId: 't_wb', displayName: 'Prof', role: 'teacher', classroomId: roomId });
+    const sWs = createMockWs({ userId: 's_wb', displayName: 'Stu', role: 'student', classroomId: roomId });
+    doRoom.sessions.set(tWs, tWs.deserializeAttachment());
+    doRoom.sessions.set(sWs, sWs.deserializeAttachment());
+    (doRoom as any).initialized = true;
+
+    const initialSnap = doRoom.buildHydrationSnapshot(roomId);
+    assert.strictEqual(initialSnap.whiteboard.version, 0, 'Fresh DO whiteboard starts at version 0');
+    assert.strictEqual(initialSnap.permissions.allowMultipleScreenShares, true);
+    assert.strictEqual(initialSnap.permissions.allowStudentWhiteboard, false);
+
+    // Student stroke rejected while whiteboard is teacher-only
+    await doRoom.webSocketMessage(sWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'WHITEBOARD_STROKE_END', data: { pageIndex: 0, element: { id: 'el_bad', type: 'pen' } } },
+    }));
+    const stuErr = parseEvents(sWs).find((e) => e.type === 'PROTOCOL_ERROR');
+    assert.strictEqual(stuErr?.payload?.code, 'FORBIDDEN_EVENT', 'Unauthorized student whiteboard stroke must fail');
+
+    // Teacher draws on Page 2, sends page change, dedups stroke, then runs hydrateIfEmpty
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'WHITEBOARD_STROKE_END', data: { pageIndex: 1, element: { id: 'el_p2_1', type: 'rect', x: 10, y: 20 } } },
+    }));
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'WHITEBOARD_STROKE_END', data: { pageIndex: 1, element: { id: 'el_p2_1', type: 'rect', x: 10, y: 20 } } },
+    }));
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'WHITEBOARD_PAGE_CHANGED', data: { pageIndex: 1 } },
+    }));
+    let snapAfterTeacher = doRoom.buildHydrationSnapshot(roomId);
+    assert.strictEqual(snapAfterTeacher.whiteboard.pages.length, 2, 'Stroke on pageIndex 1 auto-creates Page 2');
+    assert.strictEqual(snapAfterTeacher.whiteboard.pages[1].elements.length, 1, 'Duplicate stroke ID is deduplicated');
+    assert.strictEqual(snapAfterTeacher.whiteboard.activePageIndex, 1);
+    assert.ok(snapAfterTeacher.whiteboard.version >= 3);
+
+    // Stale DB hydration must NOT clobber non-zero live DO whiteboard
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'WHITEBOARD_PAGE_SYNC', data: { hydrateIfEmpty: true, pages: [{ id: 'stale', elements: [] }] } },
+    }));
+    snapAfterTeacher = doRoom.buildHydrationSnapshot(roomId);
+    assert.strictEqual(snapAfterTeacher.whiteboard.pages.length, 2, 'hydrateIfEmpty must not overwrite live whiteboard');
+
+    // Unlocking allowStudentWhiteboard allows collaborative student strokes
+    await doRoom.webSocketMessage(tWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'PERMISSIONS_UPDATED', data: { allowStudentWhiteboard: true } },
+    }));
+    await doRoom.webSocketMessage(sWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: { eventName: 'WHITEBOARD_STROKE_END', data: { pageIndex: 1, element: { id: 'el_stu_ok', type: 'pen' } } },
+    }));
+    await doRoom.webSocketMessage(sWs, JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: roomId,
+      payload: {
+        eventName: 'WHITEBOARD_ELEMENT_DELTA',
+        data: {
+          pageIndex: 1,
+          action: 'BATCH_UPDATE',
+          updates: [{ elementId: 'el_stu_ok', patch: { color: '#FF9100' } }],
+        },
+      },
+    }));
+    snapAfterTeacher = doRoom.buildHydrationSnapshot(roomId);
+    assert.strictEqual(snapAfterTeacher.whiteboard.pages[1].elements.length, 2, 'Collaborative student stroke persisted once enabled');
+    assert.strictEqual(snapAfterTeacher.whiteboard.pages[1].elements[1].color, '#FF9100', 'BATCH_UPDATE patch applied in DO');
+    console.log('  [PASS] 29. DO collaborative whiteboard permission gate, versioning, dedup & stale-DB guard verified');
+  }
+
+  console.log('\nAll Classroom Performance, Sync, Broadcast & Feature tests PASSED (29/29).');
 }
 
 runTests().catch((err) => {

@@ -195,10 +195,13 @@ export const MeetingBottomBar: React.FC = () => {
           }
         } catch {}
         try {
-          const rawWb = window.localStorage.getItem(`cortex_whiteboard_export_${roomCode}`);
+          const rawWb =
+            window.localStorage.getItem(`cortex_whiteboard_export_${roomCode}`) ||
+            window.localStorage.getItem(`cortex_whiteboard_${roomCode}`);
           if (rawWb) {
             const parsedWb = JSON.parse(rawWb);
             if (Array.isArray(parsedWb)) whiteboardPages = parsedWb;
+            else if (Array.isArray(parsedWb?.pages)) whiteboardPages = parsedWb.pages;
           }
         } catch {}
       }
@@ -609,7 +612,7 @@ export const MeetingBottomBar: React.FC = () => {
                   className="w-full flex items-center space-x-2 px-3 py-2 rounded-xl hover:bg-white/[0.06] text-zinc-200 transition cursor-pointer"
                 >
                   <Settings className="w-4 h-4 text-zinc-400" />
-                  <span>Audio & Video Settings</span>
+                  <span>Classroom Settings</span>
                 </button>
               </div>
             )}

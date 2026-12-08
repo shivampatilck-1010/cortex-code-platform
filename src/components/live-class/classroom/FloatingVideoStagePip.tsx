@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
 import { ParticipantVideoTile } from '../modules/meeting/ParticipantVideoTile';
+import { resolveStageFocus } from '../modules/meeting/stage-utils';
 import { Participant } from '@/types/classroom';
-import { Maximize2, Minimize2, Video } from 'lucide-react';
+import { Maximize2, Minimize2, MonitorUp, PinOff, Video } from 'lucide-react';
 
 /**
  * Floating Picture-in-Picture video pod shown when working inside
@@ -27,6 +28,9 @@ export const FloatingVideoStagePip: React.FC = () => {
     remoteScreenStreams,
     remoteAudioLevels,
     activeSpeakerId,
+    pinnedParticipantId,
+    pinnedTarget,
+    setPinnedTarget,
     isChatOpen,
     isParticipantsOpen,
   } = useClassroom();
@@ -51,67 +55,59 @@ export const FloatingVideoStagePip: React.FC = () => {
     [currentUserId, currentUserName, currentUserEmail, userRole, deviceState, activeModule]
   );
 
-  const focusEntry = useMemo(() => {
-    for (const [peerId, sStream] of remoteScreenStreams.entries()) {
-      if (sStream.getVideoTracks().some((t) => t.readyState === 'live')) {
-        const peer = safeParticipants.find((p) => p.id === peerId);
-        if (peer) {
-          return { participant: peer, stream: sStream, isLocal: false, isScreenShare: true };
-        }
-      }
-    }
+  const stageFocus = useMemo(
+    () =>
+      resolveStageFocus({
+        selfParticipant,
+        remoteParticipants: safeParticipants.filter((p) => p.id !== selfParticipant.id),
+        allParticipants: safeParticipants,
+        deviceState,
+        localCameraStream: localVideoStream,
+        localScreenStream: screenShareStream,
+        remoteCameraStreams: remoteStreams,
+        remoteScreenStreams,
+        pinnedTarget,
+        pinnedParticipantId,
+        activeSpeakerId,
+        viewMode: 'auto',
+        preferRemoteScreenOverLocal: true,
+      }),
+    [
+      selfParticipant,
+      safeParticipants,
+      deviceState,
+      localVideoStream,
+      screenShareStream,
+      remoteStreams,
+      remoteScreenStreams,
+      pinnedTarget,
+      pinnedParticipantId,
+      activeSpeakerId,
+    ]
+  );
 
-    if (deviceState.isScreenSharing && screenShareStream) {
-      return {
-        participant: selfParticipant,
-        stream: screenShareStream,
-        isLocal: true,
-        isScreenShare: true,
-      };
+  useEffect(() => {
+    if (stageFocus.pinnedIsStale && (pinnedTarget || pinnedParticipantId)) {
+      setPinnedTarget(null);
     }
+  }, [stageFocus.pinnedIsStale, pinnedTarget, pinnedParticipantId, setPinnedTarget]);
 
-    if (activeSpeakerId && activeSpeakerId !== currentUserId) {
-      const speaker = safeParticipants.find((p) => p.id === activeSpeakerId);
-      if (speaker) {
-        return {
-          participant: speaker,
-          stream: remoteStreams.get(speaker.id) || null,
-          isLocal: false,
-          isScreenShare: false,
-        };
-      }
-    }
+  const focusEntry = stageFocus.primary;
 
-    const remoteInstructor = safeParticipants.find(
-      (p) => p.id !== currentUserId && p.role === 'teacher'
-    );
-    const firstRemote = remoteInstructor || safeParticipants.find((p) => p.id !== currentUserId);
-    if (firstRemote) {
-      return {
-        participant: firstRemote,
-        stream: remoteStreams.get(firstRemote.id) || null,
-        isLocal: false,
-        isScreenShare: false,
-      };
-    }
+  const activePresenterIndex = useMemo(() => {
+    if (stageFocus.presentations.length === 0) return -1;
+    return stageFocus.presentations.findIndex((p) => p.key === focusEntry.key);
+  }, [stageFocus.presentations, focusEntry.key]);
 
-    return {
-      participant: selfParticipant,
-      stream: localVideoStream,
-      isLocal: true,
-      isScreenShare: false,
-    };
-  }, [
-    remoteScreenStreams,
-    safeParticipants,
-    deviceState.isScreenSharing,
-    screenShareStream,
-    selfParticipant,
-    activeSpeakerId,
-    currentUserId,
-    remoteStreams,
-    localVideoStream,
-  ]);
+  const cyclePresenter = () => {
+    if (stageFocus.presentations.length <= 1) return;
+    const nextIdx =
+      activePresenterIndex >= 0
+        ? (activePresenterIndex + 1) % stageFocus.presentations.length
+        : 0;
+    const next = stageFocus.presentations[nextIdx];
+    setPinnedTarget({ participantId: next.participant.id, media: 'screen' });
+  };
 
   if (!hasJoinedCall || activeModule === 'meeting') return null;
 
@@ -149,9 +145,40 @@ export const FloatingVideoStagePip: React.FC = () => {
         isScreenShare={focusEntry.isScreenShare}
         audioLevel={audioLevel}
         isSpeaking={!focusEntry.participant.isMuted && audioLevel > 15}
+        isPinned={focusEntry.reason === 'pinned-screen' || focusEntry.reason === 'pinned-camera'}
+        mirrorLocalVideo={deviceState.mirrorSelfView ?? true}
         compact={true}
         className="w-full h-full border-none rounded-none"
       />
+
+      {(stageFocus.presentations.length > 1 || focusEntry.reason === 'pinned-screen' || focusEntry.reason === 'pinned-camera') && (
+        <div className="absolute top-2 left-2 z-20 flex items-center gap-1">
+          {stageFocus.presentations.length > 1 && (
+            <button
+              type="button"
+              onClick={cyclePresenter}
+              className="flex items-center gap-1 px-2 py-1 rounded-full bg-indigo-600/85 hover:bg-indigo-500 text-[10px] font-semibold text-white border border-white/15 transition cursor-pointer"
+              title="Switch active screen share"
+            >
+              <MonitorUp className="w-3 h-3" />
+              <span>
+                {activePresenterIndex >= 0 ? activePresenterIndex + 1 : 1}/{stageFocus.presentations.length}
+              </span>
+            </button>
+          )}
+          {(focusEntry.reason === 'pinned-screen' || focusEntry.reason === 'pinned-camera') && (
+            <button
+              type="button"
+              onClick={() => setPinnedTarget(null)}
+              className="p-1 rounded-full bg-amber-500/85 hover:bg-amber-400 text-black border border-white/10 transition cursor-pointer"
+              title="Unpin feed"
+              aria-label="Unpin feed"
+            >
+              <PinOff className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="absolute top-2 right-2 z-20 flex items-center space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
         <button

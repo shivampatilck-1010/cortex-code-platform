@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useClassroom } from '@/context/ClassroomContext';
 import { ParticipantVideoTile } from './ParticipantVideoTile';
+import { resolveStageFocus, StagePresentationEntry } from './stage-utils';
 import { Participant } from '@/types/classroom';
 import { copyTextSafely } from '@/lib/classroom/clipboard';
 import {
@@ -14,6 +15,7 @@ import {
   Copy,
   Check,
   MonitorUp,
+  MonitorOff,
   Hand,
   Wifi,
 } from 'lucide-react';
@@ -33,6 +35,7 @@ export const MeetingStageModule: React.FC = () => {
     muteStudent,
     turnOffStudentCamera,
     requestStudentUnmute,
+    stopStudentScreenShare,
     blockStudentMic,
     blockStudentCamera,
     removeAndBlockStudent,
@@ -44,6 +47,8 @@ export const MeetingStageModule: React.FC = () => {
     activeSpeakerId: contextActiveSpeakerId,
     pinnedParticipantId,
     setPinnedParticipantId,
+    pinnedTarget,
+    setPinnedTarget,
     activeReactionByPeer,
     isDataSaverMode,
     toggleDataSaverMode,
@@ -103,70 +108,94 @@ export const MeetingStageModule: React.FC = () => {
     [selfParticipant, remoteParticipants]
   );
 
-  const totalGridPages = Math.max(1, Math.ceil(allMeetingParticipants.length / GRID_PAGE_SIZE));
-  const safeGridPage = Math.min(gridPage, totalGridPages - 1);
-  const visibleGridParticipants = useMemo(() => {
-    if (allMeetingParticipants.length <= GRID_PAGE_SIZE) return allMeetingParticipants;
-    const start = safeGridPage * GRID_PAGE_SIZE;
-    return allMeetingParticipants.slice(start, start + GRID_PAGE_SIZE);
-  }, [allMeetingParticipants, safeGridPage]);
-
-  // Identify active screen presentation (local or remote peer)
-  const activeRemotePresenter = useMemo(() => {
-    for (const [peerId, sStream] of remoteScreenStreams.entries()) {
-      const hasLiveTrack = sStream.getVideoTracks().some((t) => t.readyState === 'live');
-      if (hasLiveTrack) {
-        const peer = remoteParticipants.find((p) => p.id === peerId);
-        if (peer) return { participant: peer, stream: sStream };
-      }
-    }
-    return null;
-  }, [remoteScreenStreams, remoteParticipants]);
-
-  const isPresenting = Boolean(
-    (deviceState.isScreenSharing && screenShareStream) || activeRemotePresenter
+  const stageResolution = useMemo(
+    () =>
+      resolveStageFocus({
+        selfParticipant,
+        remoteParticipants,
+        allParticipants: allMeetingParticipants,
+        deviceState,
+        localCameraStream: localVideoStream,
+        localScreenStream: screenShareStream,
+        remoteCameraStreams: remoteStreams,
+        remoteScreenStreams,
+        pinnedTarget,
+        pinnedParticipantId,
+        activeSpeakerId: contextActiveSpeakerId,
+        viewMode,
+      }),
+    [
+      selfParticipant,
+      remoteParticipants,
+      allMeetingParticipants,
+      deviceState,
+      localVideoStream,
+      screenShareStream,
+      remoteStreams,
+      remoteScreenStreams,
+      pinnedTarget,
+      pinnedParticipantId,
+      contextActiveSpeakerId,
+      viewMode,
+    ]
   );
 
-  const useStageLayout =
-    isPresenting ||
-    Boolean(pinnedParticipantId) ||
-    viewMode === 'spotlight';
+  const prevPresentationCountRef = useRef(0);
+  useEffect(() => {
+    const count = stageResolution.presentations.length;
+    if (prevPresentationCountRef.current === 0 && count > 0 && viewMode === 'grid') {
+      setViewMode('auto');
+    }
+    prevPresentationCountRef.current = count;
+  }, [stageResolution.presentations.length, viewMode]);
 
-  const spotlightParticipant = useMemo(() => {
-    if (pinnedParticipantId) {
-      return (
-        allMeetingParticipants.find((p) => p.id === pinnedParticipantId) ||
-        selfParticipant
-      );
+  useEffect(() => {
+    if (stageResolution.pinnedIsStale && (pinnedTarget || pinnedParticipantId)) {
+      setPinnedTarget(null);
     }
-    if (contextActiveSpeakerId) {
-      const speaker = allMeetingParticipants.find((p) => p.id === contextActiveSpeakerId);
-      if (speaker) return speaker;
-    }
-    return remoteParticipants.find((p) => p.role === 'teacher') || remoteParticipants[0] || selfParticipant;
-  }, [
-    pinnedParticipantId,
-    allMeetingParticipants,
-    contextActiveSpeakerId,
-    remoteParticipants,
-    selfParticipant,
-  ]);
+  }, [stageResolution.pinnedIsStale, pinnedTarget, pinnedParticipantId, setPinnedTarget]);
+
+  const presentations = stageResolution.presentations;
+  const primaryFocus = stageResolution.primary;
+  const isPresenting = presentations.length > 0;
+  const useStageLayout = stageResolution.useStageLayout;
+
+  type GridTileItem =
+    | { kind: 'screen'; entry: StagePresentationEntry }
+    | { kind: 'camera'; participant: Participant };
+
+  const allGridItems: GridTileItem[] = useMemo(() => {
+    const screenTiles: GridTileItem[] = presentations.map((entry) => ({ kind: 'screen', entry }));
+    const cameraTiles: GridTileItem[] = allMeetingParticipants.map((participant) => ({
+      kind: 'camera',
+      participant,
+    }));
+    return [...screenTiles, ...cameraTiles];
+  }, [presentations, allMeetingParticipants]);
+
+  const totalGridPages = Math.max(1, Math.ceil(allGridItems.length / GRID_PAGE_SIZE));
+  const safeGridPage = Math.min(gridPage, totalGridPages - 1);
+  const visibleGridItems = useMemo(() => {
+    if (allGridItems.length <= GRID_PAGE_SIZE) return allGridItems;
+    const start = safeGridPage * GRID_PAGE_SIZE;
+    return allGridItems.slice(start, start + GRID_PAGE_SIZE);
+  }, [allGridItems, safeGridPage]);
 
   const activeError =
     deviceState.cameraError || deviceState.microphoneError || deviceState.screenShareError;
   const showErrorBanner = Boolean(activeError && activeError !== dismissedError);
 
-  const totalTileCount = allMeetingParticipants.length + (isPresenting ? 1 : 0);
+  const totalTileCount = allMeetingParticipants.length + presentations.length;
 
   const gridLayoutClass = useMemo(() => {
-    const count = visibleGridParticipants.length;
+    const count = visibleGridItems.length;
     if (count <= 1) return 'grid-cols-1 max-w-4xl';
     if (count === 2) return 'grid-cols-1 md:grid-cols-2 max-w-6xl';
     if (count <= 4) return 'grid-cols-1 sm:grid-cols-2 max-w-5xl';
     if (count <= 6) return 'grid-cols-2 lg:grid-cols-3 max-w-6xl';
     if (count <= 9) return 'grid-cols-2 md:grid-cols-3 max-w-6xl';
     return 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4 max-w-7xl';
-  }, [visibleGridParticipants.length]);
+  }, [visibleGridItems.length]);
 
   const raisedHandCount = allMeetingParticipants.filter((p) => p.isHandRaised).length;
 
@@ -219,10 +248,10 @@ export const MeetingStageModule: React.FC = () => {
           </div>
         )}
 
-        {pinnedParticipantId && (
+        {(pinnedTarget || pinnedParticipantId) && (
           <button
             type="button"
-            onClick={() => setPinnedParticipantId(null)}
+            onClick={() => setPinnedTarget(null)}
             className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/10 text-amber-300 text-xs font-medium backdrop-blur-md transition cursor-pointer"
           >
             <PinOff className="w-3.5 h-3.5" />
@@ -233,7 +262,10 @@ export const MeetingStageModule: React.FC = () => {
         <div className="inline-flex items-center p-0.5 rounded-full bg-black/65 backdrop-blur-md border border-white/10">
           <button
             type="button"
-            onClick={() => setViewMode('grid')}
+            onClick={() => {
+              setPinnedTarget(null);
+              setViewMode('grid');
+            }}
             className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
               !useStageLayout
                 ? 'bg-white/[0.14] text-white'
@@ -242,7 +274,7 @@ export const MeetingStageModule: React.FC = () => {
             title="Gallery Grid"
           >
             <Grid className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Grid ({allMeetingParticipants.length})</span>
+            <span className="hidden sm:inline">Grid ({allGridItems.length})</span>
           </button>
           <button
             type="button"
@@ -290,99 +322,193 @@ export const MeetingStageModule: React.FC = () => {
         </div>
       )}
 
+      {/* Multi-Presenter Switcher Strip (lets anyone switch/pin among concurrent screen shares without stopping theirs) */}
+      {presentations.length > 0 && (
+        <div className="mb-2.5 flex items-center gap-2 overflow-x-auto pb-0.5 pr-44 sm:pr-56 shrink-0 z-10">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/10 border border-sky-400/25 text-[11px] font-semibold text-sky-300 shrink-0">
+            <MonitorUp className="w-3.5 h-3.5" />
+            <span>
+              {presentations.length} {presentations.length === 1 ? 'Screen' : 'Screens'} Active
+            </span>
+          </span>
+          {presentations.map((entry) => {
+            const isActivePrimary = primaryFocus.key === entry.key && useStageLayout;
+            return (
+              <div
+                key={entry.key}
+                className={`inline-flex items-center rounded-full border text-xs transition shrink-0 ${
+                  isActivePrimary
+                    ? 'bg-sky-500/20 border-sky-400/60 text-white font-semibold'
+                    : 'bg-black/65 border-white/10 text-zinc-300 hover:text-white hover:border-white/25'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinnedTarget({ participantId: entry.participant.id, media: 'screen' });
+                    if (viewMode === 'grid') setViewMode('auto');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 cursor-pointer"
+                  title={`Focus and pin ${entry.participant.name}'s screen`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isActivePrimary ? 'bg-sky-400' : 'bg-zinc-500'
+                    }`}
+                  />
+                  <span className="max-w-[160px] truncate">
+                    {entry.isLocal ? 'Your Screen' : `${entry.participant.name}'s Screen`}
+                  </span>
+                </button>
+                {userRole === 'teacher' && !entry.isLocal && entry.participant.role === 'student' && (
+                  <button
+                    type="button"
+                    onClick={() => stopStudentScreenShare(entry.participant.id)}
+                    className="pr-2.5 pl-1 py-1 text-red-400 hover:text-red-300 cursor-pointer"
+                    title={`Stop ${entry.participant.name}'s screen share`}
+                    aria-label={`Stop ${entry.participant.name}'s screen share`}
+                  >
+                    <MonitorOff className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Main Google Meet Canvas */}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {useStageLayout ? (
           <div className="flex-1 flex flex-col lg:flex-row gap-3.5 h-full overflow-hidden">
             {/* Primary Focus / Screen Share Stage */}
             <div className="flex-1 flex flex-col h-full rounded-2xl overflow-hidden bg-[#111216] border border-white/[0.08] relative">
-              {deviceState.isScreenSharing && screenShareStream ? (
+              {primaryFocus.isScreenShare ? (
                 <>
                   <ParticipantVideoTile
-                    participant={selfParticipant}
-                    stream={screenShareStream}
-                    isLocal={true}
+                    participant={primaryFocus.participant}
+                    stream={primaryFocus.stream}
+                    isLocal={primaryFocus.isLocal}
                     isScreenShare={true}
+                    isPinned={primaryFocus.reason === 'pinned-screen'}
+                    pinLabel="screen"
+                    onTogglePin={() =>
+                      setPinnedTarget(
+                        primaryFocus.reason === 'pinned-screen'
+                          ? null
+                          : { participantId: primaryFocus.participant.id, media: 'screen' }
+                      )
+                    }
+                    isTeacherModerator={userRole === 'teacher'}
+                    onStopStudentScreenShare={
+                      !primaryFocus.isLocal && primaryFocus.participant.role === 'student'
+                        ? () => stopStudentScreenShare(primaryFocus.participant.id)
+                        : undefined
+                    }
                     className="w-full h-full border-none rounded-none"
                   />
                   <div className="absolute top-4 left-4 z-20 inline-flex items-center space-x-2.5 bg-black/75 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 text-xs text-white">
                     <MonitorUp className="w-3.5 h-3.5 text-sky-400" />
-                    <span>You are presenting your screen</span>
-                    <button
-                      type="button"
-                      onClick={stopScreenShare}
-                      className="px-2.5 py-0.5 rounded-full bg-red-500 hover:bg-red-400 text-white text-[11px] font-semibold transition cursor-pointer"
-                    >
-                      Stop
-                    </button>
-                  </div>
-                </>
-              ) : activeRemotePresenter ? (
-                <>
-                  <ParticipantVideoTile
-                    participant={activeRemotePresenter.participant}
-                    stream={activeRemotePresenter.stream}
-                    isLocal={false}
-                    isScreenShare={true}
-                    className="w-full h-full border-none rounded-none"
-                  />
-                  <div className="absolute top-4 left-4 z-20 inline-flex items-center space-x-2 bg-black/75 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 text-xs text-white">
-                    <MonitorUp className="w-3.5 h-3.5 text-sky-400" />
-                    <span>{activeRemotePresenter.participant.name} is presenting</span>
+                    <span>
+                      {primaryFocus.isLocal
+                        ? 'You are presenting your screen'
+                        : `${primaryFocus.participant.name} is presenting`}
+                    </span>
+                    {primaryFocus.isLocal && (
+                      <button
+                        type="button"
+                        onClick={stopScreenShare}
+                        className="px-2.5 py-0.5 rounded-full bg-red-500 hover:bg-red-400 text-white text-[11px] font-semibold transition cursor-pointer"
+                      >
+                        Stop
+                      </button>
+                    )}
                   </div>
                 </>
               ) : (
                 <ParticipantVideoTile
-                  participant={spotlightParticipant}
-                  stream={
-                    spotlightParticipant.id === selfParticipant.id
-                      ? localVideoStream
-                      : remoteStreams.get(spotlightParticipant.id) || null
-                  }
-                  isLocal={spotlightParticipant.id === selfParticipant.id}
+                  participant={primaryFocus.participant}
+                  stream={primaryFocus.stream}
+                  isLocal={primaryFocus.isLocal}
+                  mirrorLocalVideo={deviceState.mirrorSelfView ?? true}
                   audioLevel={
-                    spotlightParticipant.id === selfParticipant.id
+                    primaryFocus.isLocal
                       ? deviceState.audioLevel
-                      : remoteAudioLevels.get(spotlightParticipant.id) || 0
+                      : remoteAudioLevels.get(primaryFocus.participant.id) || 0
                   }
                   isSpeaking={
-                    spotlightParticipant.id === selfParticipant.id
+                    primaryFocus.isLocal
                       ? !deviceState.isMuted && deviceState.audioLevel > 15
-                      : (remoteAudioLevels.get(spotlightParticipant.id) || 0) > 15
+                      : (remoteAudioLevels.get(primaryFocus.participant.id) || 0) > 15
                   }
-                  isPinned={pinnedParticipantId === spotlightParticipant.id}
-                  reaction={activeReactionByPeer.get(spotlightParticipant.id) || null}
+                  isPinned={primaryFocus.reason === 'pinned-camera'}
+                  pinLabel="camera"
+                  reaction={activeReactionByPeer.get(primaryFocus.participant.id) || null}
                   onTogglePin={() =>
-                    setPinnedParticipantId(
-                      pinnedParticipantId === spotlightParticipant.id ? null : spotlightParticipant.id
+                    setPinnedTarget(
+                      primaryFocus.reason === 'pinned-camera'
+                        ? null
+                        : { participantId: primaryFocus.participant.id, media: 'camera' }
                     )
                   }
                   isTeacherModerator={userRole === 'teacher'}
-                  onMuteStudent={() => muteStudent(spotlightParticipant.id)}
-                  onRequestUnmute={() => requestStudentUnmute(spotlightParticipant.id)}
-                  onStopStudentCamera={() => turnOffStudentCamera(spotlightParticipant.id)}
+                  onMuteStudent={() => muteStudent(primaryFocus.participant.id)}
+                  onRequestUnmute={() => requestStudentUnmute(primaryFocus.participant.id)}
+                  onStopStudentCamera={() => turnOffStudentCamera(primaryFocus.participant.id)}
+                  onStopStudentScreenShare={() => stopStudentScreenShare(primaryFocus.participant.id)}
                   onBlockStudentMic={() =>
-                    blockStudentMic(spotlightParticipant.id, !spotlightParticipant.micBlockedByHost)
+                    blockStudentMic(primaryFocus.participant.id, !primaryFocus.participant.micBlockedByHost)
                   }
                   onBlockStudentCamera={() =>
-                    blockStudentCamera(spotlightParticipant.id, !spotlightParticipant.cameraBlockedByHost)
+                    blockStudentCamera(primaryFocus.participant.id, !primaryFocus.participant.cameraBlockedByHost)
                   }
-                  onRemoveStudent={() => removeAndBlockStudent(spotlightParticipant.id)}
+                  onRemoveStudent={() => removeAndBlockStudent(primaryFocus.participant.id)}
                   className="w-full h-full border-none rounded-none"
                 />
               )}
             </div>
 
-            {/* Right Filmstrip Rail (Desktop vertical, Mobile horizontal) */}
+            {/* Right Filmstrip Rail (Other Screen Shares + Participant Cameras) */}
             {(isPresenting || allMeetingParticipants.length > 1) && (
               <div className="lg:w-72 flex lg:flex-col gap-2.5 overflow-x-auto lg:overflow-y-auto shrink-0 pb-1 lg:pb-0">
+                {presentations
+                  .filter((entry) => entry.key !== primaryFocus.key)
+                  .map((entry) => (
+                    <ParticipantVideoTile
+                      key={entry.key}
+                      participant={entry.participant}
+                      stream={entry.stream}
+                      isLocal={entry.isLocal}
+                      isScreenShare={true}
+                      isPinned={
+                        pinnedTarget?.participantId === entry.participant.id &&
+                        pinnedTarget?.media === 'screen'
+                      }
+                      pinLabel="screen"
+                      onTogglePin={() => {
+                        setPinnedTarget({ participantId: entry.participant.id, media: 'screen' });
+                        if (viewMode === 'grid') setViewMode('auto');
+                      }}
+                      isTeacherModerator={userRole === 'teacher'}
+                      onStopStudentScreenShare={
+                        !entry.isLocal && entry.participant.role === 'student'
+                          ? () => stopStudentScreenShare(entry.participant.id)
+                          : undefined
+                      }
+                      compact={true}
+                      className="h-32 w-56 lg:w-full lg:h-40 shrink-0"
+                    />
+                  ))}
+
                 {allMeetingParticipants.map((p) => {
                   const isSelf = p.id === selfParticipant.id;
-                  if (!isPresenting && p.id === spotlightParticipant.id) return null;
+                  if (primaryFocus.key === `${p.id}:camera`) return null;
 
                   const stream = isSelf ? localVideoStream : remoteStreams.get(p.id) || null;
                   const level = isSelf ? deviceState.audioLevel : remoteAudioLevels.get(p.id) || 0;
                   const speaking = isSelf ? !deviceState.isMuted && level > 15 : level > 15;
+                  const isCamPinned =
+                    pinnedTarget?.participantId === p.id && pinnedTarget?.media === 'camera';
 
                   return (
                     <ParticipantVideoTile
@@ -390,17 +516,21 @@ export const MeetingStageModule: React.FC = () => {
                       participant={p}
                       stream={stream}
                       isLocal={isSelf}
+                      mirrorLocalVideo={deviceState.mirrorSelfView ?? true}
                       audioLevel={level}
                       isSpeaking={speaking}
-                      isPinned={pinnedParticipantId === p.id}
+                      isPinned={isCamPinned}
+                      pinLabel="camera"
                       reaction={activeReactionByPeer.get(p.id) || null}
-                      onTogglePin={() =>
-                        setPinnedParticipantId(pinnedParticipantId === p.id ? null : p.id)
-                      }
+                      onTogglePin={() => {
+                        setPinnedTarget(isCamPinned ? null : { participantId: p.id, media: 'camera' });
+                        if (!isCamPinned && viewMode === 'grid') setViewMode('auto');
+                      }}
                       isTeacherModerator={userRole === 'teacher'}
                       onMuteStudent={() => muteStudent(p.id)}
                       onRequestUnmute={() => requestStudentUnmute(p.id)}
                       onStopStudentCamera={() => turnOffStudentCamera(p.id)}
+                      onStopStudentScreenShare={() => stopStudentScreenShare(p.id)}
                       onBlockStudentMic={() => blockStudentMic(p.id, !p.micBlockedByHost)}
                       onBlockStudentCamera={() => blockStudentCamera(p.id, !p.cameraBlockedByHost)}
                       onRemoveStudent={() => removeAndBlockStudent(p.id)}
@@ -413,14 +543,47 @@ export const MeetingStageModule: React.FC = () => {
             )}
           </div>
         ) : (
-          /* Adaptive Google Meet Grid (paginated for >12 participants) */
+          /* Adaptive Google Meet Grid (all active screen shares + participant cameras, paginated) */
           <div className="flex-1 w-full h-full overflow-y-auto flex flex-col items-center justify-center p-1 sm:p-3 gap-3">
             <div className={`w-full grid gap-3.5 auto-rows-fr ${gridLayoutClass}`}>
-              {visibleGridParticipants.map((p) => {
+              {visibleGridItems.map((item) => {
+                if (item.kind === 'screen') {
+                  const entry = item.entry;
+                  return (
+                    <div key={entry.key} className="aspect-video w-full">
+                      <ParticipantVideoTile
+                        participant={entry.participant}
+                        stream={entry.stream}
+                        isLocal={entry.isLocal}
+                        isScreenShare={true}
+                        isPinned={
+                          pinnedTarget?.participantId === entry.participant.id &&
+                          pinnedTarget?.media === 'screen'
+                        }
+                        pinLabel="screen"
+                        onTogglePin={() => {
+                          setPinnedTarget({ participantId: entry.participant.id, media: 'screen' });
+                          setViewMode('auto');
+                        }}
+                        isTeacherModerator={userRole === 'teacher'}
+                        onStopStudentScreenShare={
+                          !entry.isLocal && entry.participant.role === 'student'
+                            ? () => stopStudentScreenShare(entry.participant.id)
+                            : undefined
+                        }
+                        className="w-full h-full"
+                      />
+                    </div>
+                  );
+                }
+
+                const p = item.participant;
                 const isSelf = p.id === selfParticipant.id;
                 const stream = isSelf ? localVideoStream : remoteStreams.get(p.id) || null;
                 const level = isSelf ? deviceState.audioLevel : remoteAudioLevels.get(p.id) || 0;
                 const speaking = isSelf ? !deviceState.isMuted && level > 15 : level > 15;
+                const isCamPinned =
+                  pinnedTarget?.participantId === p.id && pinnedTarget?.media === 'camera';
 
                 return (
                   <div key={p.id} className="aspect-video w-full">
@@ -428,17 +591,21 @@ export const MeetingStageModule: React.FC = () => {
                       participant={p}
                       stream={stream}
                       isLocal={isSelf}
+                      mirrorLocalVideo={deviceState.mirrorSelfView ?? true}
                       audioLevel={level}
                       isSpeaking={speaking}
-                      isPinned={pinnedParticipantId === p.id}
+                      isPinned={isCamPinned}
+                      pinLabel="camera"
                       reaction={activeReactionByPeer.get(p.id) || null}
-                      onTogglePin={() =>
-                        setPinnedParticipantId(pinnedParticipantId === p.id ? null : p.id)
-                      }
+                      onTogglePin={() => {
+                        setPinnedTarget(isCamPinned ? null : { participantId: p.id, media: 'camera' });
+                        setViewMode('auto');
+                      }}
                       isTeacherModerator={userRole === 'teacher'}
                       onMuteStudent={() => muteStudent(p.id)}
                       onRequestUnmute={() => requestStudentUnmute(p.id)}
                       onStopStudentCamera={() => turnOffStudentCamera(p.id)}
+                      onStopStudentScreenShare={() => stopStudentScreenShare(p.id)}
                       onBlockStudentMic={() => blockStudentMic(p.id, !p.micBlockedByHost)}
                       onBlockStudentCamera={() => blockStudentCamera(p.id, !p.cameraBlockedByHost)}
                       onRemoveStudent={() => removeAndBlockStudent(p.id)}

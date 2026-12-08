@@ -11,6 +11,7 @@ import {
   VideoOff,
   Hand,
   MonitorUp,
+  MonitorOff,
   VolumeX,
   Pin,
   PinOff,
@@ -40,6 +41,8 @@ export const ParticipantsSidebar: React.FC = () => {
     session,
     pinnedParticipantId,
     setPinnedParticipantId,
+    pinnedTarget,
+    setPinnedTarget,
     muteAllStudents,
     turnOffAllStudentCameras,
     lowerAllHands,
@@ -48,8 +51,10 @@ export const ParticipantsSidebar: React.FC = () => {
     toggleStudentCameraLock,
     toggleStudentChatLock,
     toggleStudentScreenShareLock,
+    toggleMultipleScreenSharesLock,
     muteStudent,
     turnOffStudentCamera,
+    stopStudentScreenShare,
     requestStudentUnmute,
     requestStudentCamera,
     blockStudentMic,
@@ -322,6 +327,23 @@ export const ParticipantsSidebar: React.FC = () => {
               <span>Chat</span>
             </button>
           </div>
+          {session.permissions.allowStudentScreenShare && (
+            <button
+              type="button"
+              onClick={toggleMultipleScreenSharesLock}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+                (session.permissions.allowMultipleScreenShares ?? true)
+                  ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+              }`}
+              title="Control whether multiple participants can screencast at the same time"
+            >
+              <span>Multi-Screen Mode</span>
+              <span className="font-semibold">
+                {(session.permissions.allowMultipleScreenShares ?? true) ? 'Allowed' : 'Single Presenter'}
+              </span>
+            </button>
+          )}
         </div>
       )}
 
@@ -432,10 +454,45 @@ export const ParticipantsSidebar: React.FC = () => {
 
               <div className="flex items-center space-x-0.5 shrink-0">
                 {p.isHandRaised && <Hand className="w-3.5 h-3.5 text-amber-400 mr-0.5" />}
-                {p.isScreenSharing && <MonitorUp className="w-3.5 h-3.5 text-sky-400 mr-0.5" />}
+                {p.isScreenSharing && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPinnedTarget(
+                        pinnedTarget?.participantId === p.id && pinnedTarget?.media === 'screen'
+                          ? null
+                          : { participantId: p.id, media: 'screen' }
+                      )
+                    }
+                    className={`p-1 rounded-full transition cursor-pointer ${
+                      pinnedTarget?.participantId === p.id && pinnedTarget?.media === 'screen'
+                        ? 'bg-sky-500/25 text-sky-300'
+                        : 'text-sky-400 hover:bg-sky-500/15'
+                    }`}
+                    title={
+                      pinnedTarget?.participantId === p.id && pinnedTarget?.media === 'screen'
+                        ? `Unpin ${p.name}'s screen`
+                        : `Pin ${p.name}'s screen share`
+                    }
+                    aria-label={`Pin ${p.name}'s screen share`}
+                  >
+                    <MonitorUp className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 {userRole === 'teacher' && !isSelf && p.role === 'student' ? (
                   <>
+                    {p.isScreenSharing && (
+                      <button
+                        type="button"
+                        onClick={() => stopStudentScreenShare(p.id)}
+                        className="p-1.5 rounded-full text-red-400 hover:bg-red-500/15 transition cursor-pointer"
+                        title={`Stop ${p.name}'s screen share`}
+                        aria-label={`Stop ${p.name}'s screen share`}
+                      >
+                        <MonitorOff className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => (p.isMuted ? requestStudentUnmute(p.id) : muteStudent(p.id))}

@@ -41,6 +41,9 @@ export interface DeviceState {
   echoCancellation?: boolean;
   noiseSuppression?: boolean;
   autoGainControl?: boolean;
+  pushToTalkEnabled?: boolean;
+  mirrorSelfView?: boolean;
+  videoQuality?: CameraQualityPreset;
   permissionStatus?: PermissionStatusMap;
 }
 
@@ -78,13 +81,25 @@ export interface Participant {
   cameraBlockedByHost?: boolean;
   connectionStatus?: ConnectionStatus;
   screenStreamId?: string;
+  screenTrackId?: string;
   lastReaction?: ParticipantReaction | null;
 }
+
+export type PinnedMediaKind = 'auto' | 'screen' | 'camera';
+
+export interface PinnedTarget {
+  participantId: string;
+  media: PinnedMediaKind;
+}
+
+export type CameraQualityPreset = 'hd' | 'sd' | 'low';
 
 export interface ClassroomPermissions {
   allowStudentMicrophone: boolean;
   allowStudentCamera: boolean;
   allowStudentScreenShare: boolean;
+  allowMultipleScreenShares?: boolean;
+  allowStudentWhiteboard?: boolean;
   allowStudentChat: boolean;
   allowIndependentMode: boolean;
 }

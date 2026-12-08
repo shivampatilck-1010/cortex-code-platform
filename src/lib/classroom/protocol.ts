@@ -295,6 +295,8 @@ export interface SessionHydrationSnapshotPayload {
     allowStudentMicrophone: boolean;
     allowStudentCamera: boolean;
     allowStudentScreenShare: boolean;
+    allowMultipleScreenShares?: boolean;
+    allowStudentWhiteboard?: boolean;
     allowStudentChat: boolean;
     allowIndependentMode: boolean;
   };

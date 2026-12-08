@@ -15,6 +15,7 @@ import {
   PenTool,
   Presentation,
   Radio,
+  Settings,
   Video,
 } from 'lucide-react';
 
@@ -54,6 +55,7 @@ export const ClassroomHeader: React.FC = () => {
     connectionStatus,
     participants,
     callJoinedAt,
+    setIsSettingsOpen,
     exitFullscreen,
     showToast,
     mediaStats,
@@ -247,7 +249,7 @@ export const ClassroomHeader: React.FC = () => {
         </div>
       )}
 
-      {/* Right: Teacher Lecture Bundle Export (Instructor Only) */}
+      {/* Right: Quick Settings & Teacher Lecture Bundle Export */}
       <div className="flex items-center space-x-2 shrink-0">
         {userRole === 'teacher' && (
           <button
@@ -262,6 +264,15 @@ export const ClassroomHeader: React.FC = () => {
             <span className="hidden lg:inline">{isExporting ? 'Exporting...' : 'Export Notes'}</span>
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setIsSettingsOpen(true)}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 hover:text-white transition cursor-pointer"
+          title="Classroom Settings (Audio, Video, Governance & Network)"
+          aria-label="Open classroom settings"
+        >
+          <Settings className="w-3.5 h-3.5" />
+        </button>
       </div>
     </header>
   );

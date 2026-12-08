@@ -131,7 +131,9 @@ export const PreJoinLobby: React.FC<PreJoinLobbyProps> = ({ roomId }) => {
                   autoPlay
                   playsInline
                   muted
-                  className="w-full h-full object-cover -scale-x-100"
+                  className={`w-full h-full object-cover ${
+                    (deviceState.mirrorSelfView ?? true) ? '-scale-x-100' : ''
+                  }`}
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center text-center px-6 space-y-3">

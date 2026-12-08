@@ -41,6 +41,7 @@ import {
 interface WhiteboardToolbarProps {
   document: WhiteboardDocument;
   readOnly?: boolean;
+  syncStatus?: 'idle' | 'saving' | 'saved' | 'error';
   selectedTool: WhiteboardTool;
   background: BackgroundType;
   zoom: number;
@@ -74,6 +75,7 @@ interface WhiteboardToolbarProps {
 export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
   document: doc,
   readOnly = false,
+  syncStatus = 'idle',
   selectedTool,
   background,
   zoom,
@@ -160,6 +162,11 @@ export const WhiteboardToolbar: React.FC<WhiteboardToolbarProps> = ({
           <span className="text-zinc-400">
             Page {currentPageNum}/{doc.pages?.length || 1} (Following Instructor)
           </span>
+          {syncStatus === 'error' && (
+            <span className="ml-1 px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px] font-medium">
+              Offline
+            </span>
+          )}
         </div>
 
         <div className="flex items-center space-x-1 p-1 rounded-xl border border-white/[0.08] bg-[#111216]/95 backdrop-blur-md shadow-2xl pointer-events-auto shrink-0">

@@ -17,6 +17,9 @@ import {
   Participant,
   ParticipantReaction,
   ClassroomSession,
+  ClassroomPermissions,
+  CameraQualityPreset,
+  PinnedTarget,
   MediaDeviceOption,
   StudentMediaRequest,
 } from '@/types/classroom';
@@ -75,6 +78,9 @@ interface ClassroomContextValue {
   setVideoDevice: (deviceId: string) => void;
   setAudioOutputDevice: (deviceId: string) => void;
   updateAudioProcessing: (patch: { echoCancellation?: boolean; noiseSuppression?: boolean; autoGainControl?: boolean }) => void;
+  setVideoQuality: (quality: CameraQualityPreset) => void;
+  setMirrorSelfView: (mirror: boolean) => void;
+  setPushToTalkEnabled: (enabled: boolean) => void;
   participants: Participant[];
   muteAllStudents: () => void;
   lowerAllHands: () => void;
@@ -111,6 +117,8 @@ interface ClassroomContextValue {
   callJoinedAt: number | null;
   pinnedParticipantId: string | null;
   setPinnedParticipantId: (id: string | null) => void;
+  pinnedTarget: PinnedTarget | null;
+  setPinnedTarget: (target: PinnedTarget | null) => void;
 
   // Live Chat, Q&A Upvotes, Live Polls & Reactions
   chatMessages: ChatMessage[];
@@ -172,6 +180,7 @@ interface ClassroomContextValue {
   requestStudentUnmute: (studentId: string) => void;
   turnOffStudentCamera: (studentId: string) => void;
   requestStudentCamera: (studentId: string) => void;
+  stopStudentScreenShare: (studentId: string) => void;
   blockStudentMic: (studentId: string, blocked: boolean) => void;
   blockStudentCamera: (studentId: string, blocked: boolean) => void;
   removeAndBlockStudent: (studentId: string) => void;
@@ -180,6 +189,9 @@ interface ClassroomContextValue {
   toggleStudentCameraLock: () => void;
   toggleStudentChatLock: () => void;
   toggleStudentScreenShareLock: () => void;
+  toggleMultipleScreenSharesLock: () => void;
+  toggleStudentWhiteboardLock: () => void;
+  updateClassroomPermissions: (patch: Partial<ClassroomPermissions>) => void;
   pendingMediaRequest: StudentMediaRequest | null;
   respondToMediaRequest: (type: 'unmute' | 'camera', accept: boolean) => Promise<void>;
 
@@ -210,6 +222,50 @@ const VALID_MODULES: ReadonlySet<ClassroomModule> = new Set([
   'resources',
 ]);
 
+const CLASSROOM_MEDIA_PREFS_KEY = 'cortex_live_classroom_prefs_v1';
+
+interface PersistedMediaPrefs {
+  audioDeviceId?: string;
+  videoDeviceId?: string;
+  audioOutputDeviceId?: string;
+  echoCancellation?: boolean;
+  noiseSuppression?: boolean;
+  autoGainControl?: boolean;
+  pushToTalkEnabled?: boolean;
+  mirrorSelfView?: boolean;
+  videoQuality?: CameraQualityPreset;
+}
+
+function loadPersistedMediaPrefs(): PersistedMediaPrefs {
+  if (typeof window === 'undefined' || !window.localStorage) return {};
+  try {
+    const raw = window.localStorage.getItem(CLASSROOM_MEDIA_PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedMediaPrefs(state: DeviceState): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const prefs: PersistedMediaPrefs = {
+      audioDeviceId: state.audioDeviceId,
+      videoDeviceId: state.videoDeviceId,
+      audioOutputDeviceId: state.audioOutputDeviceId,
+      echoCancellation: state.echoCancellation,
+      noiseSuppression: state.noiseSuppression,
+      autoGainControl: state.autoGainControl,
+      pushToTalkEnabled: state.pushToTalkEnabled,
+      mirrorSelfView: state.mirrorSelfView,
+      videoQuality: state.videoQuality,
+    };
+    window.localStorage.setItem(CLASSROOM_MEDIA_PREFS_KEY, JSON.stringify(prefs));
+  } catch {}
+}
+
 const defaultSession: ClassroomSession = {
   id: 'CLS_LIVE',
   title: 'Classroom Live Session',
@@ -224,6 +280,8 @@ const defaultSession: ClassroomSession = {
     allowStudentMicrophone: true,
     allowStudentCamera: true,
     allowStudentScreenShare: false,
+    allowMultipleScreenShares: true,
+    allowStudentWhiteboard: false,
     allowStudentChat: true,
     allowIndependentMode: false,
   },
@@ -288,7 +346,15 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       ? Date.now()
       : null
   );
-  const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
+  const [pinnedTarget, setPinnedTargetState] = useState<PinnedTarget | null>(null);
+  const pinnedParticipantId = pinnedTarget?.participantId ?? null;
+  const setPinnedTarget = useCallback((target: PinnedTarget | null) => {
+    setPinnedTargetState(target);
+  }, []);
+  const setPinnedParticipantId = useCallback((id: string | null) => {
+    setPinnedTargetState(id ? { participantId: id, media: 'auto' } : null);
+  }, []);
+  const stopScreenShareRef = useRef<() => void>(() => {});
 
   const {
     isImmersive,
@@ -316,6 +382,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     echoCancellation: true,
     noiseSuppression: true,
     autoGainControl: true,
+    pushToTalkEnabled: true,
+    mirrorSelfView: true,
+    videoQuality: 'hd',
     permissionStatus: {
       microphone: 'prompt',
       camera: 'prompt',
@@ -632,12 +701,24 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       knownScreenStreamIdsRef.current.set(peerId, knownStreamIds);
     }
 
-    const { regularTracks, screenTracks } = classifyPeerTracks(
+    let { regularTracks, screenTracks } = classifyPeerTracks(
       trackMap.values(),
       screenMeta,
       knownTrackIds,
       knownStreamIds
     );
+
+    // Recovery when a late joiner received a null-replaced transceiver before re-sharing with camera off
+    if (screenMeta?.isScreenSharing && screenTracks.length === 0) {
+      const peer = participantsRef.current.find((p) => p.id === peerId);
+      const regVideoTracks = regularTracks.filter((t) => t.kind === 'video' && t.readyState === 'live');
+      if (peer?.isVideoOff && regVideoTracks.length > 0) {
+        const recoveredScreen = regVideoTracks[regVideoTracks.length - 1];
+        knownTrackIds.add(recoveredScreen.id);
+        screenTracks = [...screenTracks, recoveredScreen];
+        regularTracks = regularTracks.filter((t) => t.id !== recoveredScreen.id);
+      }
+    }
 
     const nextRegularSig = buildTrackSignature(regularTracks);
     const prevRegularSig = regularStreamSigRef.current.get(peerId) || '';
@@ -1516,20 +1597,22 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       }
 
       const devId = deviceStateRef.current.videoDeviceId;
+      const quality = deviceStateRef.current.videoQuality ?? 'hd';
+      const qualityProfile =
+        quality === 'low'
+          ? { width: { ideal: 640, max: 854 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 15, max: 24 } }
+          : quality === 'sd'
+          ? { width: { ideal: 1280, max: 1920 }, height: { ideal: 720, max: 1080 }, frameRate: { ideal: 24, max: 30 } }
+          : { width: { ideal: 1920, min: 640 }, height: { ideal: 1080, min: 360 }, frameRate: { ideal: 30, max: 60 } };
+
       const constraints: MediaStreamConstraints = {
         video:
           devId && devId !== 'default'
             ? {
                 deviceId: { exact: devId },
-                width: { ideal: 1920, min: 640 },
-                height: { ideal: 1080, min: 360 },
-                frameRate: { ideal: 30, max: 60 },
+                ...qualityProfile,
               }
-            : {
-                width: { ideal: 1920, min: 640 },
-                height: { ideal: 1080, min: 360 },
-                frameRate: { ideal: 30, max: 60 },
-              },
+            : qualityProfile,
       };
 
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -1866,10 +1949,19 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     } catch {}
     showToast('Screen sharing stopped');
   }, [showToast]);
+  stopScreenShareRef.current = stopScreenShare;
 
   const startScreenShare = useCallback(async (): Promise<boolean> => {
     if (userRoleRef.current === 'student' && !sessionPermissionsRef.current.allowStudentScreenShare) {
       showToast('Screen sharing is currently restricted by the instructor');
+      return false;
+    }
+    if (
+      userRoleRef.current === 'student' &&
+      sessionPermissionsRef.current.allowMultipleScreenShares === false &&
+      participantsRef.current.some((p) => p.id !== currentUserIdRef.current && p.isScreenSharing)
+    ) {
+      showToast('Another participant is currently presenting (single-presenter mode)');
       return false;
     }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getDisplayMedia) {
@@ -2407,6 +2499,36 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     [session.permissions.allowStudentCamera, showToast]
   );
 
+  const stopStudentScreenShare = useCallback(
+    (studentId: string) => {
+      const target = participantsRef.current.find((p) => p.id === studentId);
+      setParticipants((prev) =>
+        prev.map((p) => (p.id === studentId ? { ...p, isScreenSharing: false } : p))
+      );
+      const existingMeta = peerScreenMetaRef.current.get(studentId);
+      peerScreenMetaRef.current.set(studentId, {
+        isScreenSharing: false,
+        streamId: existingMeta?.streamId,
+        trackId: existingMeta?.trackId,
+      });
+      rebuildPeerMediaMaps(studentId);
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'TEACHER_STOP_SCREEN_SHARE', payload: { targetStudentId: studentId } });
+        ch.close();
+      } catch {}
+      try {
+        signalingClientRef.current?.emitClassroomEvent(
+          'TEACHER_STOP_SCREEN_SHARE',
+          { targetStudentId: studentId },
+          true
+        );
+      } catch {}
+      showToast(`Stopped ${target?.name || 'participant'}'s screen share`);
+    },
+    [rebuildPeerMediaMaps, showToast]
+  );
+
   const blockStudentMic = useCallback(
     (studentId: string, blocked: boolean) => {
       const target = participantsRef.current.find((p) => p.id === studentId);
@@ -2521,30 +2643,51 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     [showToast]
   );
 
+  const updateClassroomPermissions = useCallback(
+    (patch: Partial<ClassroomPermissions>, toastMessage?: string) => {
+      const prevPerms = sessionPermissionsRef.current;
+      const nextPerms: ClassroomPermissions = { ...prevPerms, ...patch };
+      sessionPermissionsRef.current = nextPerms;
+      setSession((prev) => ({ ...prev, permissions: nextPerms }));
+
+      if (patch.allowStudentMicrophone === false && prevPerms.allowStudentMicrophone !== false) {
+        muteAllStudents();
+      }
+      if (patch.allowStudentCamera === false && prevPerms.allowStudentCamera !== false) {
+        turnOffAllStudentCameras();
+      }
+      if (patch.allowStudentScreenShare === false && prevPerms.allowStudentScreenShare !== false) {
+        const sharingStudents = participantsRef.current.filter(
+          (p) => p.id !== currentUserIdRef.current && p.role === 'student' && p.isScreenSharing
+        );
+        sharingStudents.forEach((student) => {
+          stopStudentScreenShare(student.id);
+        });
+      }
+      if (toastMessage) {
+        showToast(toastMessage);
+      }
+
+      try {
+        const ch = new BroadcastChannel('cortex_classroom_control');
+        ch.postMessage({ type: 'PERMISSIONS_UPDATED', payload: patch });
+        ch.close();
+      } catch {}
+
+      try {
+        signalingClientRef.current?.emitClassroomEvent('PERMISSIONS_UPDATED', patch, true);
+      } catch {}
+    },
+    [muteAllStudents, showToast, stopStudentScreenShare, turnOffAllStudentCameras]
+  );
+
   const updatePermissionFlag = useCallback(
     (patch: Partial<ClassroomSession['permissions']>, labelOn: string, labelOff: string, key: keyof ClassroomSession['permissions']) => {
-      setSession((prev) => {
-        const nextVal = patch[key] !== undefined ? Boolean(patch[key]) : !prev.permissions[key];
-        const nextPerms = { ...prev.permissions, [key]: nextVal };
-
-        if (key === 'allowStudentMicrophone' && !nextVal) muteAllStudents();
-        if (key === 'allowStudentCamera' && !nextVal) turnOffAllStudentCameras();
-        showToast(nextVal ? labelOn : labelOff);
-
-        try {
-          const ch = new BroadcastChannel('cortex_classroom_control');
-          ch.postMessage({ type: 'PERMISSIONS_UPDATED', payload: { [key]: nextVal } });
-          ch.close();
-        } catch {}
-
-        try {
-          signalingClientRef.current?.emitClassroomEvent('PERMISSIONS_UPDATED', { [key]: nextVal }, true);
-        } catch {}
-
-        return { ...prev, permissions: nextPerms };
-      });
+      const currentVal = Boolean(sessionPermissionsRef.current[key]);
+      const nextVal = patch[key] !== undefined ? Boolean(patch[key]) : !currentVal;
+      updateClassroomPermissions({ [key]: nextVal }, nextVal ? labelOn : labelOff);
     },
-    [muteAllStudents, turnOffAllStudentCameras, showToast]
+    [updateClassroomPermissions]
   );
 
   const toggleStudentMicrophoneLock = useCallback(() => {
@@ -2563,9 +2706,27 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     updatePermissionFlag({}, 'Student screen sharing enabled', 'Student screen sharing disabled', 'allowStudentScreenShare');
   }, [updatePermissionFlag]);
 
+  const toggleMultipleScreenSharesLock = useCallback(() => {
+    const nextVal = !(sessionPermissionsRef.current.allowMultipleScreenShares ?? true);
+    updateClassroomPermissions(
+      { allowMultipleScreenShares: nextVal },
+      nextVal ? 'Multiple simultaneous screen shares enabled' : 'Single-presenter screen mode enabled'
+    );
+  }, [updateClassroomPermissions]);
+
+  const toggleStudentWhiteboardLock = useCallback(() => {
+    const nextVal = !(sessionPermissionsRef.current.allowStudentWhiteboard ?? false);
+    updateClassroomPermissions(
+      { allowStudentWhiteboard: nextVal },
+      nextVal ? 'Collaborative student whiteboard enabled' : 'Student whiteboard editing disabled'
+    );
+  }, [updateClassroomPermissions]);
+
   const setAudioDevice = useCallback(
     (audioDeviceId: string) => {
-      deviceStateRef.current = { ...deviceStateRef.current, audioDeviceId };
+      const next = { ...deviceStateRef.current, audioDeviceId };
+      deviceStateRef.current = next;
+      savePersistedMediaPrefs(next);
       setDeviceState((prev) => ({ ...prev, audioDeviceId }));
       showToast('Microphone device updated');
       if (localAudioStreamRef.current) {
@@ -2577,7 +2738,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   const setVideoDevice = useCallback(
     (videoDeviceId: string) => {
-      deviceStateRef.current = { ...deviceStateRef.current, videoDeviceId };
+      const next = { ...deviceStateRef.current, videoDeviceId };
+      deviceStateRef.current = next;
+      savePersistedMediaPrefs(next);
       setDeviceState((prev) => ({ ...prev, videoDeviceId }));
       showToast('Camera device updated');
       if (localVideoStreamRef.current) {
@@ -2589,7 +2752,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
 
   const setAudioOutputDevice = useCallback(
     (audioOutputDeviceId: string) => {
-      deviceStateRef.current = { ...deviceStateRef.current, audioOutputDeviceId };
+      const next = { ...deviceStateRef.current, audioOutputDeviceId };
+      deviceStateRef.current = next;
+      savePersistedMediaPrefs(next);
       setDeviceState((prev) => ({ ...prev, audioOutputDeviceId }));
       showToast('Speaker output device updated');
     },
@@ -2605,6 +2770,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         autoGainControl: patch.autoGainControl ?? deviceStateRef.current.autoGainControl ?? true,
       };
       deviceStateRef.current = nextState;
+      savePersistedMediaPrefs(nextState);
       setDeviceState((prev) => ({
         ...prev,
         echoCancellation: nextState.echoCancellation,
@@ -2628,6 +2794,43 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
       }
     },
     [startMicrophone]
+  );
+
+  const setVideoQuality = useCallback(
+    (videoQuality: CameraQualityPreset) => {
+      const next = { ...deviceStateRef.current, videoQuality };
+      deviceStateRef.current = next;
+      savePersistedMediaPrefs(next);
+      setDeviceState((prev) => ({ ...prev, videoQuality }));
+      const label = videoQuality === 'hd' ? '1080p HD' : videoQuality === 'sd' ? '720p Standard' : '360p Saver';
+      showToast(`Camera quality set to ${label}`);
+      if (localVideoStreamRef.current) {
+        startCamera();
+      }
+    },
+    [showToast, startCamera]
+  );
+
+  const setMirrorSelfView = useCallback(
+    (mirrorSelfView: boolean) => {
+      const next = { ...deviceStateRef.current, mirrorSelfView };
+      deviceStateRef.current = next;
+      savePersistedMediaPrefs(next);
+      setDeviceState((prev) => ({ ...prev, mirrorSelfView }));
+      showToast(mirrorSelfView ? 'Self-view mirroring enabled' : 'Self-view mirroring disabled');
+    },
+    [showToast]
+  );
+
+  const setPushToTalkEnabled = useCallback(
+    (pushToTalkEnabled: boolean) => {
+      const next = { ...deviceStateRef.current, pushToTalkEnabled };
+      deviceStateRef.current = next;
+      savePersistedMediaPrefs(next);
+      setDeviceState((prev) => ({ ...prev, pushToTalkEnabled }));
+      showToast(pushToTalkEnabled ? 'Spacebar Push-to-Talk enabled' : 'Spacebar Push-to-Talk disabled');
+    },
+    [showToast]
   );
 
   const respondToMediaRequest = useCallback(
@@ -2970,17 +3173,60 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         stopCamera();
         setParticipants((prev) => prev.map((p) => (p.role === 'student' ? { ...p, isVideoOff: true } : p)));
         showToast('All student cameras were turned off by the instructor');
+      } else if (eventName === 'TEACHER_STOP_SCREEN_SHARE' && data?.targetStudentId) {
+        const targetId = data.targetStudentId;
+        if (targetId === myId) {
+          stopScreenShareRef.current();
+          showToast(
+            data.reason === 'single_presenter_override'
+              ? 'Your screen share stopped because the host started presenting in single-presenter mode'
+              : 'Your screen share was stopped by the instructor'
+          );
+        } else {
+          const existingMeta = peerScreenMetaRef.current.get(targetId);
+          peerScreenMetaRef.current.set(targetId, {
+            isScreenSharing: false,
+            streamId: existingMeta?.streamId,
+            trackId: existingMeta?.trackId,
+          });
+          setParticipants((prev) =>
+            prev.map((p) => (p.id === targetId ? { ...p, isScreenSharing: false } : p))
+          );
+          rebuildPeerMediaMaps(targetId);
+        }
       } else if (eventName === 'PERMISSIONS_UPDATED' && data) {
-        setSession((prev) => ({
-          ...prev,
-          permissions: {
-            ...prev.permissions,
-            ...(data.allowStudentMicrophone !== undefined ? { allowStudentMicrophone: data.allowStudentMicrophone } : {}),
-            ...(data.allowStudentCamera !== undefined ? { allowStudentCamera: data.allowStudentCamera } : {}),
-            ...(data.allowStudentChat !== undefined ? { allowStudentChat: data.allowStudentChat } : {}),
-            ...(data.allowStudentScreenShare !== undefined ? { allowStudentScreenShare: data.allowStudentScreenShare } : {}),
-          },
-        }));
+        const nextPerms = {
+          ...sessionPermissionsRef.current,
+          ...(data.allowStudentMicrophone !== undefined ? { allowStudentMicrophone: data.allowStudentMicrophone } : {}),
+          ...(data.allowStudentCamera !== undefined ? { allowStudentCamera: data.allowStudentCamera } : {}),
+          ...(data.allowStudentChat !== undefined ? { allowStudentChat: data.allowStudentChat } : {}),
+          ...(data.allowStudentScreenShare !== undefined ? { allowStudentScreenShare: data.allowStudentScreenShare } : {}),
+          ...(data.allowMultipleScreenShares !== undefined ? { allowMultipleScreenShares: data.allowMultipleScreenShares } : {}),
+          ...(data.allowStudentWhiteboard !== undefined ? { allowStudentWhiteboard: data.allowStudentWhiteboard } : {}),
+        };
+        sessionPermissionsRef.current = nextPerms;
+        setSession((prev) => ({ ...prev, permissions: nextPerms }));
+        if (data.allowStudentScreenShare === false) {
+          if (userRoleRef.current === 'student' && deviceStateRef.current.isScreenSharing) {
+            stopScreenShareRef.current();
+            showToast('Screen sharing was disabled by the instructor');
+          }
+          setParticipants((prev) =>
+            prev.map((p) => {
+              if (p.role === 'student' && p.isScreenSharing) {
+                const existingMeta = peerScreenMetaRef.current.get(p.id);
+                peerScreenMetaRef.current.set(p.id, {
+                  isScreenSharing: false,
+                  streamId: existingMeta?.streamId,
+                  trackId: existingMeta?.trackId,
+                });
+                rebuildPeerMediaMaps(p.id);
+                return { ...p, isScreenSharing: false };
+              }
+              return p;
+            })
+          );
+        }
       } else if (eventName === 'MEDIA_REQUEST_RESPONSE' && data?.targetStudentId) {
         setParticipants((prev) =>
           prev.map((p) => {
@@ -3276,6 +3522,14 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
           }
           rebuildPeerMediaMapsRef.current(leftId);
         }
+      } else if (envelope.type === 'PROTOCOL_ERROR') {
+        const errPayload = envelope.payload as any;
+        if (errPayload?.code === 'SCREEN_SHARE_CONFLICT' && deviceStateRef.current.isScreenSharing) {
+          stopScreenShareRef.current();
+        }
+        if (errPayload?.message) {
+          showToastRef.current(errPayload.message);
+        }
       } else if (envelope.type === 'CLASSROOM_EVENT') {
         const eventPayload = envelope.payload as ClassroomEventPayload | undefined;
         const eventName = eventPayload?.eventName || '';
@@ -3453,6 +3707,30 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     }
   }, [refreshDevices, startMicrophone, startCamera, showToast]);
 
+  // Hydrate persisted audio/video preferences safely on client mount
+  useEffect(() => {
+    const saved = loadPersistedMediaPrefs();
+    if (!saved || Object.keys(saved).length === 0) return;
+    const validQuality: CameraQualityPreset =
+      saved.videoQuality === 'hd' || saved.videoQuality === 'sd' || saved.videoQuality === 'low'
+        ? saved.videoQuality
+        : deviceStateRef.current.videoQuality ?? 'hd';
+    const nextState: DeviceState = {
+      ...deviceStateRef.current,
+      ...(typeof saved.audioDeviceId === 'string' ? { audioDeviceId: saved.audioDeviceId } : {}),
+      ...(typeof saved.videoDeviceId === 'string' ? { videoDeviceId: saved.videoDeviceId } : {}),
+      ...(typeof saved.audioOutputDeviceId === 'string' ? { audioOutputDeviceId: saved.audioOutputDeviceId } : {}),
+      ...(typeof saved.echoCancellation === 'boolean' ? { echoCancellation: saved.echoCancellation } : {}),
+      ...(typeof saved.noiseSuppression === 'boolean' ? { noiseSuppression: saved.noiseSuppression } : {}),
+      ...(typeof saved.autoGainControl === 'boolean' ? { autoGainControl: saved.autoGainControl } : {}),
+      ...(typeof saved.pushToTalkEnabled === 'boolean' ? { pushToTalkEnabled: saved.pushToTalkEnabled } : {}),
+      ...(typeof saved.mirrorSelfView === 'boolean' ? { mirrorSelfView: saved.mirrorSelfView } : {}),
+      videoQuality: validQuality,
+    };
+    deviceStateRef.current = nextState;
+    setDeviceState(nextState);
+  }, []);
+
   // Push-to-Talk: Hold Space while muted (outside text inputs/code editors) to temporarily speak
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -3466,6 +3744,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (deviceStateRef.current.pushToTalkEnabled === false) return;
       if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!hasJoinedCallRef.current || isPushToTalkActiveRef.current) return;
       if (!deviceStateRef.current.isMuted || deviceStateRef.current.isMicrophoneLoading) return;
@@ -3551,6 +3830,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         setVideoDevice,
         setAudioOutputDevice,
         updateAudioProcessing,
+        setVideoQuality,
+        setMirrorSelfView,
+        setPushToTalkEnabled,
         participants,
         muteAllStudents,
         lowerAllHands,
@@ -3580,6 +3862,7 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         requestStudentUnmute,
         turnOffStudentCamera,
         requestStudentCamera,
+        stopStudentScreenShare,
         blockStudentMic,
         blockStudentCamera,
         removeAndBlockStudent,
@@ -3588,6 +3871,9 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         toggleStudentCameraLock,
         toggleStudentChatLock,
         toggleStudentScreenShareLock,
+        toggleMultipleScreenSharesLock,
+        toggleStudentWhiteboardLock,
+        updateClassroomPermissions,
         pendingMediaRequest,
         respondToMediaRequest,
         signalingClient,
@@ -3614,6 +3900,8 @@ export const ClassroomProvider: React.FC<ClassroomProviderProps> = ({
         callJoinedAt,
         pinnedParticipantId,
         setPinnedParticipantId,
+        pinnedTarget,
+        setPinnedTarget,
         chatMessages,
         unreadChatCount,
         sendChatMessage,

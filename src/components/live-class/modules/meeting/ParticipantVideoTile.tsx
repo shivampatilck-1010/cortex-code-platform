@@ -9,6 +9,7 @@ import {
   Pin,
   PinOff,
   Monitor,
+  MonitorOff,
   Hand,
   Shield,
   ThumbsUp,
@@ -27,14 +28,17 @@ interface ParticipantVideoTileProps {
   stream: MediaStream | null;
   isLocal: boolean;
   isScreenShare?: boolean;
+  mirrorLocalVideo?: boolean;
   audioLevel?: number;
   isSpeaking?: boolean;
   isPinned?: boolean;
+  pinLabel?: string;
   reaction?: ParticipantReaction | null;
   onTogglePin?: () => void;
   onMuteStudent?: () => void;
   onRequestUnmute?: () => void;
   onStopStudentCamera?: () => void;
+  onStopStudentScreenShare?: () => void;
   onBlockStudentMic?: () => void;
   onBlockStudentCamera?: () => void;
   onRemoveStudent?: () => void;
@@ -55,14 +59,17 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
   stream,
   isLocal,
   isScreenShare = false,
+  mirrorLocalVideo = true,
   audioLevel = 0,
   isSpeaking = false,
   isPinned = false,
+  pinLabel,
   reaction = null,
   onTogglePin,
   onMuteStudent,
   onRequestUnmute,
   onStopStudentCamera,
+  onStopStudentScreenShare,
   onBlockStudentMic,
   onBlockStudentCamera,
   onRemoveStudent,
@@ -151,7 +158,7 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
           className={`w-full h-full transition-opacity duration-200 ${
             isScreenShare
               ? 'object-contain bg-[#090A0D]'
-              : `object-cover ${isLocal ? '-scale-x-100' : ''}`
+              : `object-cover ${isLocal && mirrorLocalVideo ? '-scale-x-100' : ''}`
           }`}
         />
       ) : (
@@ -201,7 +208,27 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
       )}
 
       {/* Top-Right Hover Toolbar (Pin & Host Quick Controls) */}
-      <div className="absolute top-3 right-3 flex items-center space-x-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity z-10">
+      <div
+        className={`absolute top-3 right-3 flex items-center space-x-1.5 transition-opacity z-10 ${
+          isPinned
+            ? 'opacity-100'
+            : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'
+        }`}
+      >
+        {isTeacherModerator && !isLocal && participant.role === 'student' && (isScreenShare || participant.isScreenSharing) && onStopStudentScreenShare && (
+          <button
+            type="button"
+            onClick={onStopStudentScreenShare}
+            className={`inline-flex items-center gap-1 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-400/50 text-white transition cursor-pointer ${
+              isScreenShare ? 'px-2.5 py-1 text-[11px] font-medium' : 'p-1.5'
+            }`}
+            title={`Stop ${participant.name}'s screen share`}
+            aria-label={`Stop ${participant.name}'s screen share`}
+          >
+            <MonitorOff className="w-3.5 h-3.5" />
+            {isScreenShare && <span>Stop Share</span>}
+          </button>
+        )}
         {isTeacherModerator && !isLocal && !isScreenShare && participant.role === 'student' && (
           <>
             {!participant.isMuted && onMuteStudent ? (
@@ -303,7 +330,7 @@ const ParticipantVideoTileComponent: React.FC<ParticipantVideoTileProps> = ({
                 ? 'bg-amber-400 border-amber-300 text-black'
                 : 'bg-black/70 hover:bg-black/90 border-white/10 text-white'
             }`}
-            title={isPinned ? 'Unpin' : 'Pin to stage'}
+            title={isPinned ? `Unpin${pinLabel ? ` ${pinLabel}` : ''}` : `Pin ${pinLabel || 'to stage'}`}
           >
             {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
           </button>

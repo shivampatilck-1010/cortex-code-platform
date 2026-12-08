@@ -667,7 +667,21 @@ async function runAdversarialSignalingSuite() {
     })
   );
 
-  // 6. AV Media & Presence updates
+  // 6. Permissions update (enable student screen share before student starts presenting)
+  await do1.webSocketMessage(
+    sockets['usr_teacher'],
+    JSON.stringify({
+      version: '1.0',
+      type: 'CLASSROOM_EVENT',
+      sessionId: classroomId,
+      payload: {
+        eventName: 'PERMISSIONS_UPDATED',
+        data: { allowStudentScreenShare: true, allowStudentChat: false },
+      },
+    })
+  );
+
+  // 7. AV Media & Presence updates
   await do1.webSocketMessage(
     sockets['usr_teacher'],
     JSON.stringify({
@@ -701,20 +715,6 @@ async function runAdversarialSignalingSuite() {
       payload: {
         eventName: 'HAND_RAISED',
         data: { isRaised: true },
-      },
-    })
-  );
-
-  // 7. Permissions update
-  await do1.webSocketMessage(
-    sockets['usr_teacher'],
-    JSON.stringify({
-      version: '1.0',
-      type: 'CLASSROOM_EVENT',
-      sessionId: classroomId,
-      payload: {
-        eventName: 'PERMISSIONS_UPDATED',
-        data: { allowStudentScreenShare: true, allowStudentChat: false },
       },
     })
   );

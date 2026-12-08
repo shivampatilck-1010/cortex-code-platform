@@ -40,7 +40,7 @@ declare global {
     roomBlockedUserIds: Map<string, Set<string>>;
     roomBlockedMicUserIds: Map<string, Set<string>>;
     roomBlockedCameraUserIds: Map<string, Set<string>>;
-    roomWhiteboardState: Map<string, { activePageIndex: number; pages: any[] }>;
+    roomWhiteboardState: Map<string, { version?: number; activePageIndex: number; pages: any[] }>;
     roomPresentationState: Map<string, { isPresenting: boolean; activeSlideIndex: number; laserActive: boolean; laserPos?: { x: number; y: number }; deck?: any }>;
   } | undefined;
 }
@@ -132,6 +132,7 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_STOP_ALL_CAMERAS',
   'TEACHER_MUTE_STUDENT',
   'TEACHER_STOP_CAMERA',
+  'TEACHER_STOP_SCREEN_SHARE',
   'TEACHER_BLOCK_STUDENT_MIC',
   'TEACHER_UNBLOCK_STUDENT_MIC',
   'TEACHER_BLOCK_STUDENT_CAMERA',
@@ -757,6 +758,8 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           allowStudentMicrophone: true,
           allowStudentCamera: true,
           allowStudentScreenShare: false,
+          allowMultipleScreenShares: true,
+          allowStudentWhiteboard: false,
           allowStudentChat: true,
           allowIndependentMode: false,
           ...(roomPermissions.get(targetSessionId) || {}),
@@ -781,7 +784,7 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               output: null,
             },
             whiteboard: {
-              version: 1,
+              version: roomWhiteboardState.get(targetSessionId)?.version ?? 0,
               activePageIndex: roomWhiteboardState.get(targetSessionId)?.activePageIndex ?? 0,
               pages: roomWhiteboardState.get(targetSessionId)?.pages ?? [],
             },
@@ -1335,6 +1338,14 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               other.isVideoOff = true;
             }
           });
+        } else if (eventName === 'TEACHER_STOP_SCREEN_SHARE' && payload?.data?.targetStudentId) {
+          connectedClients.forEach((other) => {
+            if ((other.classroomId === client.classroomId || other.roomId === client.classroomId) && other.participantId === payload.data.targetStudentId) {
+              other.isScreenSharing = false;
+              delete other.screenStreamId;
+              delete other.screenTrackId;
+            }
+          });
         } else if (eventName === 'TEACHER_BLOCK_STUDENT_MIC' && payload?.data?.targetStudentId) {
           const set = roomBlockedMicUserIds.get(client.classroomId) || new Set<string>();
           set.add(payload.data.targetStudentId);
@@ -1408,9 +1419,63 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
         } else if (eventName === 'HAND_RAISED' && payload?.data) {
           if (typeof payload.data.isRaised === 'boolean') client.isHandRaised = payload.data.isRaised;
         } else if (eventName === 'SCREEN_SHARE_CHANGED' && payload?.data) {
+          const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+          const curPerms = roomPermissions.get(client.classroomId) || {};
           if (typeof payload.data.isScreenSharing === 'boolean') {
-            client.isScreenSharing = payload.data.isScreenSharing;
-            if (payload.data.isScreenSharing) {
+            let nextSharing = payload.data.isScreenSharing;
+            if (nextSharing && !isInstructor && curPerms.allowStudentScreenShare === false) {
+              sendProtocolError(client.ws, 'FORBIDDEN_EVENT', 'Screen sharing is currently disabled for students.', client.classroomId);
+              return;
+            }
+            if (nextSharing && curPerms.allowMultipleScreenShares === false) {
+              const otherSharers: any[] = [];
+              connectedClients.forEach((other) => {
+                if (
+                  other !== client &&
+                  (other.classroomId === client.classroomId || other.roomId === client.classroomId) &&
+                  other.ws.readyState === 1 &&
+                  other.isScreenSharing
+                ) {
+                  otherSharers.push(other);
+                }
+              });
+              if (!isInstructor && otherSharers.length > 0) {
+                sendProtocolError(
+                  client.ws,
+                  'SCREEN_SHARE_CONFLICT',
+                  `${otherSharers[0].participantName || 'Another participant'} is already presenting in single-presenter mode.`,
+                  client.classroomId
+                );
+                return;
+              }
+              if (isInstructor && otherSharers.length > 0) {
+                for (const other of otherSharers) {
+                  other.isScreenSharing = false;
+                  delete other.screenStreamId;
+                  delete other.screenTrackId;
+                  const stopMsg = {
+                    version: '1.0',
+                    messageId: 'stop-scr-' + crypto.randomUUID(),
+                    type: 'CLASSROOM_EVENT',
+                    sessionId: client.classroomId,
+                    senderId: client.participantId,
+                    timestamp: Date.now(),
+                    payload: {
+                      eventName: 'TEACHER_STOP_SCREEN_SHARE',
+                      data: { targetStudentId: other.participantId, reason: 'single_presenter_override' },
+                    },
+                  };
+                  connectedClients.forEach((peer) => {
+                    if ((peer.classroomId === client.classroomId || peer.roomId === client.classroomId) && peer.ws.readyState === 1) {
+                      sendJson(peer.ws, stopMsg);
+                    }
+                  });
+                }
+              }
+            }
+            client.isScreenSharing = nextSharing;
+            payload.data.isScreenSharing = nextSharing;
+            if (nextSharing) {
               if (typeof payload.data.streamId === 'string') client.screenStreamId = payload.data.streamId;
               if (typeof payload.data.trackId === 'string') client.screenTrackId = payload.data.trackId;
             } else {
@@ -1418,41 +1483,119 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
               delete client.screenTrackId;
             }
           }
-        } else if (eventName === 'WHITEBOARD_PAGE_SYNC' && Array.isArray(payload?.data?.pages)) {
-          const sanitizedPages = payload.data.pages.map((p: any, idx: number) => ({
-            id: p?.id || `page_${idx + 1}`,
-            title: p?.title || `Page ${idx + 1}`,
-            background: p?.background || 'plain-white',
-            elements: Array.isArray(p?.elements) ? p.elements : [],
-            viewport: p?.viewport || { zoom: 1, pan: { x: 0, y: 0 } },
-          }));
-          payload.data.pages = sanitizedPages;
-          roomWhiteboardState.set(client.classroomId, {
-            activePageIndex: typeof payload.data.activePageIndex === 'number' ? payload.data.activePageIndex : 0,
-            pages: sanitizedPages,
-          });
-        } else if (eventName === 'WHITEBOARD_STROKE_END' && payload?.data?.element) {
-          const wb = roomWhiteboardState.get(client.classroomId) || {
-            activePageIndex: 0,
-            pages: [{ id: 'page_1', title: 'Page 1', background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } }],
-          };
-          const pageIndex = typeof payload.data.pageIndex === 'number' ? payload.data.pageIndex : wb.activePageIndex;
-          while (wb.pages.length <= pageIndex) {
-            wb.pages.push({ id: `page_${wb.pages.length + 1}`, title: `Page ${wb.pages.length + 1}`, background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } });
+        } else if (
+          eventName === 'WHITEBOARD_STROKE_START' ||
+          eventName === 'WHITEBOARD_STROKE_POINT' ||
+          eventName === 'WHITEBOARD_STROKE_END' ||
+          eventName === 'WHITEBOARD_ELEMENT_DELTA' ||
+          eventName === 'WHITEBOARD_PAGE_CHANGED' ||
+          eventName === 'WHITEBOARD_PAGE_SYNC' ||
+          eventName === 'WHITEBOARD_LASER_MOVED'
+        ) {
+          const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+          const curPerms = roomPermissions.get(client.classroomId) || {};
+          if (!isInstructor && curPerms.allowStudentWhiteboard !== true) {
+            if (
+              eventName === 'WHITEBOARD_STROKE_START' ||
+              eventName === 'WHITEBOARD_STROKE_POINT' ||
+              eventName === 'WHITEBOARD_LASER_MOVED'
+            ) {
+              return;
+            }
+            sendProtocolError(client.ws, 'FORBIDDEN_EVENT', 'Whiteboard editing is currently disabled for students.', client.classroomId);
+            return;
           }
-          wb.pages[pageIndex].elements.push(payload.data.element);
-          roomWhiteboardState.set(client.classroomId, wb);
-        } else if (eventName === 'WHITEBOARD_ELEMENT_DELTA' && payload?.data) {
-          const wb = roomWhiteboardState.get(client.classroomId);
-          const pageIndex = typeof payload.data.pageIndex === 'number' ? payload.data.pageIndex : (wb?.activePageIndex ?? 0);
-          if (wb && wb.pages[pageIndex]) {
-            if (payload.data.action === 'DELETE') {
-              const removeIds = new Set(payload.data.elementIds || (payload.data.elementId ? [payload.data.elementId] : []));
-              wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.filter((el: any) => !removeIds.has(el.id));
-            } else if (payload.data.action === 'UPDATE' && payload.data.elementId && payload.data.patch) {
-              wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.map((el: any) =>
-                el.id === payload.data.elementId ? { ...el, ...payload.data.patch } : el
-              );
+          if (eventName === 'WHITEBOARD_PAGE_SYNC' && Array.isArray(payload?.data?.pages)) {
+            const existingWb = roomWhiteboardState.get(client.classroomId);
+            if (payload.data.hydrateIfEmpty === true && existingWb && (existingWb.version ?? 0) > 0) {
+              sendJson(client.ws, {
+                version: '1.0',
+                messageId: 'wb-snap-' + Date.now(),
+                type: 'CLASSROOM_EVENT',
+                sessionId: client.classroomId,
+                timestamp: Date.now(),
+                payload: {
+                  eventName: 'WHITEBOARD_SNAPSHOT',
+                  data: {
+                    version: existingWb.version ?? 1,
+                    activePageIndex: existingWb.activePageIndex ?? 0,
+                    pages: existingWb.pages || [],
+                  },
+                },
+              });
+              return;
+            }
+            const sanitizedPages = payload.data.pages.map((p: any, idx: number) => ({
+              id: p?.id || `page_${idx + 1}`,
+              title: p?.title || `Page ${idx + 1}`,
+              background: p?.background || 'plain-white',
+              elements: Array.isArray(p?.elements) ? p.elements : [],
+              viewport: p?.viewport || { zoom: 1, pan: { x: 0, y: 0 } },
+            }));
+            const nextVersion = (existingWb?.version ?? 0) + 1;
+            const rawIdx = typeof payload.data.activePageIndex === 'number' ? payload.data.activePageIndex : 0;
+            payload.data.pages = sanitizedPages;
+            payload.data.version = nextVersion;
+            roomWhiteboardState.set(client.classroomId, {
+              version: nextVersion,
+              activePageIndex: Math.max(0, Math.min(rawIdx, sanitizedPages.length - 1)),
+              pages: sanitizedPages,
+            });
+          } else if (eventName === 'WHITEBOARD_PAGE_CHANGED' && typeof payload?.data?.pageIndex === 'number') {
+            const wb = roomWhiteboardState.get(client.classroomId) || {
+              version: 0,
+              activePageIndex: 0,
+              pages: [{ id: 'page_1', title: 'Page 1', background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } }],
+            };
+            wb.activePageIndex = Math.max(0, payload.data.pageIndex);
+            wb.version = (wb.version ?? 0) + 1;
+            payload.data.version = wb.version;
+            roomWhiteboardState.set(client.classroomId, wb);
+          } else if (eventName === 'WHITEBOARD_STROKE_END' && payload?.data?.element) {
+            const wb = roomWhiteboardState.get(client.classroomId) || {
+              version: 0,
+              activePageIndex: 0,
+              pages: [{ id: 'page_1', title: 'Page 1', background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } }],
+            };
+            const pageIndex = typeof payload.data.pageIndex === 'number' && payload.data.pageIndex >= 0 ? payload.data.pageIndex : wb.activePageIndex;
+            while (wb.pages.length <= pageIndex) {
+              wb.pages.push({ id: `page_${wb.pages.length + 1}`, title: `Page ${wb.pages.length + 1}`, background: 'plain-white', elements: [], viewport: { zoom: 1, pan: { x: 0, y: 0 } } });
+            }
+            if (!wb.pages[pageIndex].elements.some((el: any) => el?.id && el.id === payload.data.element.id)) {
+              wb.pages[pageIndex].elements.push(payload.data.element);
+            }
+            wb.version = (wb.version ?? 0) + 1;
+            payload.data.version = wb.version;
+            roomWhiteboardState.set(client.classroomId, wb);
+          } else if (eventName === 'WHITEBOARD_ELEMENT_DELTA' && payload?.data) {
+            const wb = roomWhiteboardState.get(client.classroomId);
+            const pageIndex = typeof payload.data.pageIndex === 'number' && payload.data.pageIndex >= 0 ? payload.data.pageIndex : (wb?.activePageIndex ?? 0);
+            if (wb && wb.pages[pageIndex]) {
+              if (payload.data.action === 'DELETE') {
+                const removeIds = new Set(payload.data.elementIds || (payload.data.elementId ? [payload.data.elementId] : []));
+                wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.filter((el: any) => !removeIds.has(el.id));
+              } else if (payload.data.action === 'UPDATE' && payload.data.elementId && payload.data.patch) {
+                wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.map((el: any) =>
+                  el.id === payload.data.elementId ? { ...el, ...payload.data.patch } : el
+                );
+              } else if (payload.data.action === 'BATCH_UPDATE' && Array.isArray(payload.data.updates)) {
+                const patchById = new Map<string, any>();
+                for (const upd of payload.data.updates) {
+                  if (upd?.elementId && upd?.patch) patchById.set(upd.elementId, upd.patch);
+                }
+                if (patchById.size > 0) {
+                  wb.pages[pageIndex].elements = wb.pages[pageIndex].elements.map((el: any) =>
+                    patchById.has(el.id) ? { ...el, ...patchById.get(el.id) } : el
+                  );
+                }
+              } else if (payload.data.action === 'UPSERT' && payload.data.element?.id) {
+                const idx = wb.pages[pageIndex].elements.findIndex((el: any) => el.id === payload.data.element.id);
+                if (idx >= 0) wb.pages[pageIndex].elements[idx] = payload.data.element;
+                else wb.pages[pageIndex].elements.push(payload.data.element);
+              }
+              wb.version = (wb.version ?? 0) + 1;
+              payload.data.version = wb.version;
+              roomWhiteboardState.set(client.classroomId, wb);
             }
           }
         } else if (eventName === 'SLIDE_CHANGED' && payload?.data) {
@@ -1496,7 +1639,21 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           });
         } else if (eventName === 'PERMISSIONS_UPDATED' && payload?.data) {
           const prevPerms = roomPermissions.get(client.classroomId) || {};
-          roomPermissions.set(client.classroomId, { ...prevPerms, ...payload.data });
+          const mergedPerms = { ...prevPerms, ...payload.data };
+          roomPermissions.set(client.classroomId, mergedPerms);
+          if (payload.data.allowStudentScreenShare === false) {
+            connectedClients.forEach((other) => {
+              if (
+                (other.classroomId === client.classroomId || other.roomId === client.classroomId) &&
+                other.participantRole === 'student' &&
+                other.isScreenSharing
+              ) {
+                other.isScreenSharing = false;
+                delete other.screenStreamId;
+                delete other.screenTrackId;
+              }
+            });
+          }
         } else if (eventName === 'CHAT_MESSAGE' && payload?.data) {
           const currentPerms = roomPermissions.get(client.classroomId) || {};
           const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';

@@ -42,6 +42,7 @@ const TEACHER_MODERATION_EVENTS = new Set([
   'TEACHER_STOP_ALL_CAMERAS',
   'TEACHER_MUTE_STUDENT',
   'TEACHER_STOP_CAMERA',
+  'TEACHER_STOP_SCREEN_SHARE',
   'TEACHER_BLOCK_STUDENT_MIC',
   'TEACHER_UNBLOCK_STUDENT_MIC',
   'TEACHER_BLOCK_STUDENT_CAMERA',
@@ -207,6 +208,7 @@ export class ClassroomRoomDO {
     },
   ];
   private activeWhiteboardPageIndex: number = 0;
+  private whiteboardVersion: number = 0;
   private activeSlideIndex: number = 0;
   private isPresenting: boolean = false;
   private laserPos: { x: number; y: number } = { x: 50, y: 50 };
@@ -216,12 +218,16 @@ export class ClassroomRoomDO {
     allowStudentMicrophone: boolean;
     allowStudentCamera: boolean;
     allowStudentScreenShare: boolean;
+    allowMultipleScreenShares: boolean;
+    allowStudentWhiteboard: boolean;
     allowStudentChat: boolean;
     allowIndependentMode: boolean;
   } = {
     allowStudentMicrophone: true,
     allowStudentCamera: true,
     allowStudentScreenShare: false,
+    allowMultipleScreenShares: true,
+    allowStudentWhiteboard: false,
     allowStudentChat: true,
     allowIndependentMode: false,
   };
@@ -281,6 +287,15 @@ export class ClassroomRoomDO {
         const storedWb = await this.state.storage.get('whiteboardPages');
         if (Array.isArray(storedWb) && storedWb.length > 0) {
           this.whiteboardPages = storedWb;
+        }
+        const storedWbVersion = await this.state.storage.get('whiteboardVersion');
+        if (typeof storedWbVersion === 'number' && storedWbVersion >= 0) {
+          this.whiteboardVersion = storedWbVersion;
+        } else if (
+          Array.isArray(this.whiteboardPages) &&
+          (this.whiteboardPages.length > 1 || (this.whiteboardPages[0]?.elements?.length ?? 0) > 0)
+        ) {
+          this.whiteboardVersion = 1;
         }
         const storedWbIdx = await this.state.storage.get('activeWhiteboardPageIndex');
         if (typeof storedWbIdx === 'number') {
@@ -576,7 +591,7 @@ export class ClassroomRoomDO {
         yjsDocs,
       },
       whiteboard: {
-        version: 1,
+        version: this.whiteboardVersion,
         activePageIndex: this.activeWhiteboardPageIndex,
         activePageId: this.whiteboardPages[this.activeWhiteboardPageIndex]?.id || 'page_1',
         pages: this.whiteboardPages,
@@ -595,6 +610,8 @@ export class ClassroomRoomDO {
         allowStudentMicrophone: this.permissions.allowStudentMicrophone,
         allowStudentCamera: this.permissions.allowStudentCamera,
         allowStudentScreenShare: this.permissions.allowStudentScreenShare,
+        allowMultipleScreenShares: this.permissions.allowMultipleScreenShares,
+        allowStudentWhiteboard: this.permissions.allowStudentWhiteboard,
         allowStudentChat: this.permissions.allowStudentChat,
         allowIndependentMode: this.permissions.allowIndependentMode,
       },
@@ -1178,7 +1195,7 @@ export class ClassroomRoomDO {
             payload: {
               eventName: 'WHITEBOARD_SNAPSHOT',
               data: {
-                version: 1,
+                version: this.whiteboardVersion,
                 activePageIndex: this.activeWhiteboardPageIndex,
                 pages: this.whiteboardPages,
               },
@@ -1329,8 +1346,46 @@ export class ClassroomRoomDO {
         }
 
         // Vector Whiteboard Delta Streaming & Snapshotting
+        if (
+          eventName === 'WHITEBOARD_STROKE_START' ||
+          eventName === 'WHITEBOARD_STROKE_POINT' ||
+          eventName === 'WHITEBOARD_STROKE_END' ||
+          eventName === 'WHITEBOARD_ELEMENT_DELTA' ||
+          eventName === 'WHITEBOARD_PAGE_CHANGED' ||
+          eventName === 'WHITEBOARD_PAGE_SYNC' ||
+          eventName === 'WHITEBOARD_LASER_MOVED'
+        ) {
+          const canEditWhiteboard =
+            meta.role === 'teacher' ||
+            meta.role === 'admin' ||
+            this.permissions.allowStudentWhiteboard === true;
+          if (!canEditWhiteboard) {
+            if (
+              eventName === 'WHITEBOARD_STROKE_START' ||
+              eventName === 'WHITEBOARD_STROKE_POINT' ||
+              eventName === 'WHITEBOARD_LASER_MOVED'
+            ) {
+              return;
+            }
+            senderWs.send(
+              JSON.stringify({
+                version: '1.0',
+                messageId: 'err-' + Date.now(),
+                type: 'PROTOCOL_ERROR',
+                sessionId: targetSessionId,
+                timestamp: Date.now(),
+                payload: {
+                  code: 'FORBIDDEN_EVENT',
+                  message: 'Whiteboard editing is currently disabled for students.',
+                },
+              })
+            );
+            return;
+          }
+        }
+
         if (eventName === 'WHITEBOARD_STROKE_END' && data?.element) {
-          const pageIndex = typeof data.pageIndex === 'number' ? data.pageIndex : this.activeWhiteboardPageIndex;
+          const pageIndex = typeof data.pageIndex === 'number' && data.pageIndex >= 0 ? data.pageIndex : this.activeWhiteboardPageIndex;
           while (this.whiteboardPages.length <= pageIndex) {
             this.whiteboardPages.push({
               id: `page_${this.whiteboardPages.length + 1}`,
@@ -1340,10 +1395,16 @@ export class ClassroomRoomDO {
               viewport: { zoom: 1, pan: { x: 0, y: 0 } },
             });
           }
-          this.whiteboardPages[pageIndex].elements.push(data.element);
+          const curEls = this.whiteboardPages[pageIndex].elements;
+          if (!curEls.some((el: any) => el?.id && el.id === data.element.id)) {
+            curEls.push(data.element);
+          }
+          this.whiteboardVersion += 1;
+          data.version = this.whiteboardVersion;
           this.queueStorageWrite('whiteboardPages');
+          this.queueStorageWrite('whiteboardVersion');
         } else if (eventName === 'WHITEBOARD_ELEMENT_DELTA') {
-          const pageIndex = typeof data?.pageIndex === 'number' ? data.pageIndex : this.activeWhiteboardPageIndex;
+          const pageIndex = typeof data?.pageIndex === 'number' && data.pageIndex >= 0 ? data.pageIndex : this.activeWhiteboardPageIndex;
           if (this.whiteboardPages[pageIndex]) {
             if (data.action === 'DELETE') {
               const removeIds = new Set(data.elementIds || (data.elementId ? [data.elementId] : []));
@@ -1354,15 +1415,58 @@ export class ClassroomRoomDO {
               this.whiteboardPages[pageIndex].elements = this.whiteboardPages[pageIndex].elements.map((el: any) =>
                 el.id === data.elementId ? { ...el, ...data.patch } : el
               );
+            } else if (data.action === 'BATCH_UPDATE' && Array.isArray(data.updates)) {
+              const patchById = new Map<string, any>();
+              for (const upd of data.updates) {
+                if (upd?.elementId && upd?.patch) patchById.set(upd.elementId, upd.patch);
+              }
+              if (patchById.size > 0) {
+                this.whiteboardPages[pageIndex].elements = this.whiteboardPages[pageIndex].elements.map((el: any) =>
+                  patchById.has(el.id) ? { ...el, ...patchById.get(el.id) } : el
+                );
+              }
+            } else if (data.action === 'UPSERT' && data.element?.id) {
+              const idx = this.whiteboardPages[pageIndex].elements.findIndex((el: any) => el.id === data.element.id);
+              if (idx >= 0) {
+                this.whiteboardPages[pageIndex].elements[idx] = data.element;
+              } else {
+                this.whiteboardPages[pageIndex].elements.push(data.element);
+              }
             }
+            this.whiteboardVersion += 1;
+            if (data && typeof data === 'object') data.version = this.whiteboardVersion;
             this.queueStorageWrite('whiteboardPages');
+            this.queueStorageWrite('whiteboardVersion');
           }
         } else if (eventName === 'WHITEBOARD_PAGE_CHANGED') {
-          if (typeof data?.pageIndex === 'number') {
+          if (typeof data?.pageIndex === 'number' && data.pageIndex >= 0) {
             this.activeWhiteboardPageIndex = data.pageIndex;
+            this.whiteboardVersion += 1;
+            if (data && typeof data === 'object') data.version = this.whiteboardVersion;
             this.queueStorageWrite('activeWhiteboardPageIndex');
+            this.queueStorageWrite('whiteboardVersion');
           }
         } else if (eventName === 'WHITEBOARD_PAGE_SYNC' && Array.isArray(data?.pages)) {
+          if (data.hydrateIfEmpty === true && this.whiteboardVersion > 0) {
+            senderWs.send(
+              JSON.stringify({
+                version: '1.0',
+                messageId: 'wb-snap-' + Date.now(),
+                type: 'CLASSROOM_EVENT',
+                sessionId: targetSessionId,
+                timestamp: Date.now(),
+                payload: {
+                  eventName: 'WHITEBOARD_SNAPSHOT',
+                  data: {
+                    version: this.whiteboardVersion,
+                    activePageIndex: this.activeWhiteboardPageIndex,
+                    pages: this.whiteboardPages,
+                  },
+                },
+              })
+            );
+            return;
+          }
           const sanitizedPages = data.pages.map((p: any, idx: number) => ({
             id: p?.id || `page_${idx + 1}`,
             title: p?.title || `Page ${idx + 1}`,
@@ -1372,11 +1476,16 @@ export class ClassroomRoomDO {
           }));
           this.whiteboardPages = sanitizedPages;
           if (typeof data.activePageIndex === 'number') {
-            this.activeWhiteboardPageIndex = data.activePageIndex;
+            this.activeWhiteboardPageIndex = Math.max(0, Math.min(data.activePageIndex, sanitizedPages.length - 1));
+          } else {
+            this.activeWhiteboardPageIndex = Math.max(0, Math.min(this.activeWhiteboardPageIndex, sanitizedPages.length - 1));
           }
+          this.whiteboardVersion += 1;
           data.pages = sanitizedPages;
+          data.version = this.whiteboardVersion;
           this.queueStorageWrite('whiteboardPages');
           this.queueStorageWrite('activeWhiteboardPageIndex');
+          this.queueStorageWrite('whiteboardVersion');
         }
 
         // Presentation & Laser updates
@@ -1439,6 +1548,16 @@ export class ClassroomRoomDO {
             const m = this.getSessionMeta(ws);
             if (m && m.participantId === data.targetStudentId) {
               m.isVideoOff = true;
+              this.updateSessionMeta(ws, m);
+            }
+          }
+        } else if (eventName === 'TEACHER_STOP_SCREEN_SHARE' && data?.targetStudentId) {
+          for (const ws of this.getActiveSockets()) {
+            const m = this.getSessionMeta(ws);
+            if (m && m.participantId === data.targetStudentId) {
+              m.isScreenSharing = false;
+              delete m.screenStreamId;
+              delete m.screenTrackId;
               this.updateSessionMeta(ws, m);
             }
           }
@@ -1522,7 +1641,72 @@ export class ClassroomRoomDO {
           if (typeof data.isRaised === 'boolean') meta.isHandRaised = data.isRaised;
           this.updateSessionMeta(senderWs, meta);
         } else if (eventName === 'SCREEN_SHARE_CHANGED' && data) {
+          const isInstructor = meta.role === 'teacher' || meta.role === 'admin';
           if (typeof data.isScreenSharing === 'boolean') {
+            if (data.isScreenSharing && !isInstructor && this.permissions.allowStudentScreenShare === false) {
+              senderWs.send(
+                JSON.stringify({
+                  version: '1.0',
+                  messageId: 'err-' + Date.now(),
+                  type: 'PROTOCOL_ERROR',
+                  sessionId: targetSessionId,
+                  timestamp: Date.now(),
+                  payload: {
+                    code: 'FORBIDDEN_EVENT',
+                    message: 'Screen sharing is currently disabled for students.',
+                  },
+                })
+              );
+              return;
+            }
+            if (data.isScreenSharing && this.permissions.allowMultipleScreenShares === false) {
+              const otherSharers: Array<{ ws: WebSocket; meta: SessionAttachment }> = [];
+              for (const ws of this.getActiveSockets()) {
+                if (ws === senderWs) continue;
+                const m = this.getSessionMeta(ws);
+                if (m && m.isScreenSharing) {
+                  otherSharers.push({ ws, meta: m });
+                }
+              }
+              if (!isInstructor && otherSharers.length > 0) {
+                senderWs.send(
+                  JSON.stringify({
+                    version: '1.0',
+                    messageId: 'err-' + Date.now(),
+                    type: 'PROTOCOL_ERROR',
+                    sessionId: targetSessionId,
+                    timestamp: Date.now(),
+                    payload: {
+                      code: 'SCREEN_SHARE_CONFLICT',
+                      message: `${otherSharers[0].meta.name || 'Another participant'} is already presenting in single-presenter mode.`,
+                    },
+                  })
+                );
+                return;
+              }
+              if (isInstructor && otherSharers.length > 0) {
+                for (const other of otherSharers) {
+                  other.meta.isScreenSharing = false;
+                  delete other.meta.screenStreamId;
+                  delete other.meta.screenTrackId;
+                  this.updateSessionMeta(other.ws, other.meta);
+                  this.broadcastRaw(
+                    JSON.stringify({
+                      version: '1.0',
+                      messageId: 'stop-scr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                      type: 'CLASSROOM_EVENT',
+                      sessionId: targetSessionId,
+                      senderId: meta.participantId,
+                      timestamp: Date.now(),
+                      payload: {
+                        eventName: 'TEACHER_STOP_SCREEN_SHARE',
+                        data: { targetStudentId: other.meta.participantId, reason: 'single_presenter_override' },
+                      },
+                    })
+                  );
+                }
+              }
+            }
             meta.isScreenSharing = data.isScreenSharing;
             if (data.isScreenSharing) {
               if (typeof data.streamId === 'string') meta.screenStreamId = data.streamId;
@@ -1612,6 +1796,17 @@ export class ClassroomRoomDO {
           }
         } else if (eventName === 'PERMISSIONS_UPDATED' && data) {
           this.permissions = { ...this.permissions, ...data };
+          if (data.allowStudentScreenShare === false) {
+            for (const ws of this.getActiveSockets()) {
+              const m = this.getSessionMeta(ws);
+              if (m && m.role === 'student' && m.isScreenSharing) {
+                m.isScreenSharing = false;
+                delete m.screenStreamId;
+                delete m.screenTrackId;
+                this.updateSessionMeta(ws, m);
+              }
+            }
+          }
           if (this.state?.storage) {
             this.state.storage.put('permissions', this.permissions).catch(() => { /* non-critical storage write; session state recovers on reconnect */ });
           }
