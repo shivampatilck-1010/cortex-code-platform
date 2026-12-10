@@ -17,6 +17,8 @@ import {
   LogOut,
   Loader2,
   Link2,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import {
   MAX_BENCHMARK_PARTICIPANTS,
@@ -32,13 +34,13 @@ import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { CHAT_DEFAULT_MODEL_ID } from '@/lib/ai/model-registry';
 import { getLanguageConfig } from '@/config/languages';
 import { executeInCloudSandbox } from '@/lib/execution/engine';
-import { BENCHMARK_PRESETS } from '@/components/sidebar/BenchmarkSidebar';
 
 export interface BenchmarkWorkspaceProps {
   initialCode: string;
   initialLanguage: string;
   initialFileName: string;
   isDarkMode?: boolean;
+  onToggleDarkMode?: (e?: React.MouseEvent<HTMLElement>) => void;
   roomId?: string | null;
   onCodeChange?: (code: string) => void;
   onRoomChange?: (roomId: string | null) => void;
@@ -72,6 +74,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   initialLanguage,
   initialFileName,
   isDarkMode = true,
+  onToggleDarkMode,
   roomId: propRoomId = null,
   onCodeChange,
   onRoomChange,
@@ -96,7 +99,6 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     language: initialLanguage,
     fileName: initialFileName,
   });
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
 
   useEffect(() => {
     const prev = prevInitialPropsRef.current;
@@ -178,7 +180,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     }
 
     let cancelled = false;
-    const client = new BenchmarkCollabClient(2000);
+    const client = new BenchmarkCollabClient(450);
     collabClientRef.current = client;
     setIsJoiningRoom(true);
     setCollabError(null);
@@ -241,32 +243,6 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     },
     [onCodeChange, activeRoomId, leftPane.language, leftPane.fileName]
   );
-
-  const handleSelectPreset = useCallback((presetId: string) => {
-    setSelectedPresetId(presetId);
-    const preset = BENCHMARK_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    const langACfg = getLanguageConfig(preset.langA);
-    const langBCfg = getLanguageConfig(preset.langB);
-    const fileA = langACfg?.defaultFileName || `main.${preset.langA}`;
-    const fileB = langBCfg?.defaultFileName
-      ? `optimized_${langBCfg.defaultFileName}`
-      : `optimized.${preset.langB}`;
-
-    setLeftPane({
-      code: preset.codeA,
-      language: preset.langA,
-      fileName: fileA,
-      metrics: undefined,
-    });
-    setRightPane({
-      code: preset.codeB,
-      language: preset.langB,
-      fileName: fileB,
-      metrics: undefined,
-    });
-    setAiError(null);
-  }, []);
 
   const handleOptimizeWithAi = async () => {
     if (isOptimizing || !leftPane.code.trim()) return;
@@ -614,40 +590,6 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         </div>
 
         <div className="flex items-center flex-wrap gap-2">
-          {!isCollabActive && (
-            <div className="flex items-center space-x-1.5">
-              <label
-                htmlFor="benchmark-preset-select"
-                className={`text-[11px] font-mono font-semibold ${
-                  isDarkMode ? 'text-zinc-400' : 'text-zinc-600'
-                }`}
-              >
-                Presets
-              </label>
-              <select
-                id="benchmark-preset-select"
-                data-testid="benchmark-preset-select"
-                aria-label="Presets"
-                value={selectedPresetId}
-                onChange={(e) => handleSelectPreset(e.target.value)}
-                className={`px-2 py-1 rounded border text-xs font-mono focus:outline-none transition ${
-                  isDarkMode
-                    ? 'bg-[#181920] hover:bg-[#22242D] text-zinc-200 border-[#2B2D38] focus:border-[#06B6D4]'
-                    : 'bg-white hover:bg-zinc-50 text-zinc-800 border-zinc-300 focus:border-cyan-600'
-                }`}
-              >
-                <option value="" disabled>
-                  Load preset...
-                </option>
-                {BENCHMARK_PRESETS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.name} ({preset.langA})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           <button
             data-testid="benchmark-collab-open-btn"
             onClick={() => setIsCollabModalOpen(true)}
@@ -674,6 +616,23 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
             )}
             <span>Run &amp; Compare All</span>
           </button>
+
+          {onToggleDarkMode && (
+            <button
+              type="button"
+              data-testid="benchmark-theme-toggle"
+              onClick={(e) => onToggleDarkMode(e)}
+              title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className={`h-7 w-7 inline-flex items-center justify-center rounded border transition ${
+                isDarkMode
+                  ? 'bg-[#181920] hover:bg-[#22242D] text-amber-400 border-[#2B2D38]'
+                  : 'bg-zinc-100 hover:bg-zinc-200 text-amber-600 border-zinc-300'
+              }`}
+            >
+              {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
+          )}
 
           {onExitBenchmark && (
             <button

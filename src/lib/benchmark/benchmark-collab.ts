@@ -81,9 +81,10 @@ export class BenchmarkCollabClient {
   private listeners: Set<(snapshot: BenchmarkRoomSnapshot) => void> = new Set();
   private channel: BroadcastChannel | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private isPolling = false;
   private pollIntervalMs: number;
 
-  constructor(pollIntervalMs = 2000) {
+  constructor(pollIntervalMs = 450) {
     this.pollIntervalMs = pollIntervalMs;
   }
 
@@ -189,7 +190,9 @@ export class BenchmarkCollabClient {
   }
 
   private async pollOnce(): Promise<void> {
-    if (!this.roomId || typeof fetch === 'undefined') return;
+    if (!this.roomId || typeof fetch === 'undefined' || this.isPolling) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    this.isPolling = true;
     try {
       const res = await fetch(
         `/api/v1/benchmark/collab/${encodeURIComponent(this.roomId)}`,
@@ -205,6 +208,8 @@ export class BenchmarkCollabClient {
       }
     } catch {
       // Ignore transient polling failures
+    } finally {
+      this.isPolling = false;
     }
   }
 

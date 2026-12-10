@@ -2651,7 +2651,7 @@ function CloudIDEPageInner() {
     ? CHALLENGES.findIndex((c) => c.id === activePracticeChallenge.id) + 1
     : 0;
 
-  const isFlagshipIdeMode = !isPracticeHubOpen && !isPracticeProblemMode;
+  const isFlagshipIdeMode = !isPracticeHubOpen && !isPracticeProblemMode && !isBenchmarkModeOpen;
   const openIdeTabs = useMemo(
     () => files.filter((f) => !f.isFolder && openFileIds.includes(f.id)),
     [files, openFileIds]
@@ -3144,6 +3144,18 @@ function CloudIDEPageInner() {
             }}
             bottomTab={practiceBottomTab}
             onBottomTabChange={setPracticeBottomTab}
+          />
+        ) : isBenchmarkModeOpen ? (
+          <BenchmarkWorkspace
+            initialCode={activeFile?.content || ''}
+            initialLanguage={currentLang.id}
+            initialFileName={activeFile?.name || 'main'}
+            isDarkMode={isDarkMode}
+            onToggleDarkMode={handleToggleDarkMode}
+            roomId={activeBenchRoomId}
+            onCodeChange={handleContentChange}
+            onRoomChange={setActiveBenchRoomId}
+            onExitBenchmark={() => setActiveSidebarTab('files')}
           />
         ) : (
           <>
@@ -3638,19 +3650,7 @@ function CloudIDEPageInner() {
                   )}
                 </>
               )}
-              renderEditor={() =>
-                isBenchmarkModeOpen ? (
-                  <BenchmarkWorkspace
-                    initialCode={activeFile?.content || ''}
-                    initialLanguage={currentLang.id}
-                    initialFileName={activeFile?.name || 'main'}
-                    isDarkMode={isDarkMode}
-                    roomId={activeBenchRoomId}
-                    onCodeChange={handleContentChange}
-                    onRoomChange={setActiveBenchRoomId}
-                    onExitBenchmark={() => setActiveSidebarTab('files')}
-                  />
-                ) : (
+              renderEditor={() => (
                 <div ref={splitContainerRef} className="flex h-full w-full overflow-hidden relative">
                   <div
                     className={`${editorLayoutMode === 'visualize' ? 'hidden ' : ''}${
@@ -3788,8 +3788,7 @@ function CloudIDEPageInner() {
                     </div>
                   )}
                 </div>
-                )
-              }
+              )}
               renderOutput={() => (
                 <OutputPanel
                   result={executionResult}

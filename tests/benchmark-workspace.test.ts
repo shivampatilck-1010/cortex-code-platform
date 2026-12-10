@@ -186,9 +186,9 @@ export async function runBenchmarkWorkspaceSuite(
     harness.assert(ideSrc.includes('benchRoom'), 'ide/page.tsx parses benchRoom query param');
     harness.assert(ideSrc.includes('<BenchmarkWorkspace'), 'ide/page.tsx renders BenchmarkWorkspace');
     harness.assert(
-      ideSrc.includes('hideSidebarDrawer={isBenchmarkModeOpen}') &&
-        ideSrc.includes('hideBottomWorkbench={isBenchmarkModeOpen}'),
-      'ide/page.tsx hides sidebar drawer and bottom workbench when Benchmark mode is active'
+      ideSrc.includes('isBenchmarkModeOpen ? (') &&
+        ideSrc.includes('!isBenchmarkModeOpen'),
+      'ide/page.tsx renders BenchmarkWorkspace standalone without CortexIdeShell top bars when Benchmark mode is active'
     );
 
     const shellSrc = fs.readFileSync(path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');
