@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
@@ -11,8 +11,10 @@ interface EcosystemRow {
   category: string;
   href: string;
   prefetch?: boolean;
-  previewSummary: string;
+  screenshot: string;
+  screenshotAlt: string;
   metric: string;
+  freq: number;
 }
 
 const ECOSYSTEM_ROWS: EcosystemRow[] = [
@@ -21,60 +23,108 @@ const ECOSYSTEM_ROWS: EcosystemRow[] = [
     name: 'Practice & DSA Arena',
     category: 'Algorithm Drills · Automated Judge',
     href: '/challenges',
-    previewSummary: 'Timed problem sets with test-case verification, complexity checks, and streaks.',
+    screenshot: '/screenshots/challenges-arena.png',
+    screenshotAlt: 'Cortex coding challenges list with Two Sum and difficulty filters',
     metric: '16 Languages · Instant Verdict',
+    freq: 329.63,
   },
   {
     id: 'learn',
     name: 'Structured CS Courses',
     category: 'Video Curriculum · Inline Compilers',
     href: '/learn',
-    previewSummary: 'Modular computer science lessons paired with live editable code sandboxes.',
-    metric: 'Interactive Lessons & Quizzes',
+    screenshot: '/screenshots/learn-courses.png',
+    screenshotAlt: 'CortexLearn structured Python DSA, ML, and systems course tracks',
+    metric: 'Interactive Tracks',
+    freq: 261.63,
   },
   {
     id: 'classroom-rooms',
-    name: 'Live Coursework & Teams',
-    category: 'Shared Repos · Submission Queues',
+    name: 'Live Coursework & Labs',
+    category: 'Shared Repos · Rubric Queues',
     href: '/classroom',
     prefetch: false,
-    previewSummary: 'Turn assignments, group coding rooms, and rubric grades into one streamlined workflow.',
+    screenshot: '/screenshots/classroom-labs.jpg',
+    screenshotAlt: 'Cortex CS-322 live lab assignment specification and C++17 editor',
     metric: 'Teacher & Student Views',
+    freq: 220.0,
   },
   {
     id: 'walkthrough',
-    name: 'Platform Video Walkthrough',
-    category: 'End-to-End Recording',
-    href: '#demo-video',
-    previewSummary: 'Watch Cloud IDE compilation, live CRDT classroom broadcast, and lockdown proctoring.',
-    metric: 'Full Demo Below',
+    name: 'Full IDE Sandbox',
+    category: 'Monaco Editor · Debugger · Shell',
+    href: '/ide',
+    screenshot: '/screenshots/ide-workspace.png',
+    screenshotAlt: 'Cortex Cloud IDE with explorer, Python code editor, and stdout console',
+    metric: 'Zero Setup Required',
+    freq: 164.81,
   },
 ];
 
 export const PlatformEcosystemSection: React.FC = () => {
   const [hoveredRow, setHoveredRow] = useState<EcosystemRow | null>(null);
-  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0 });
+  const targetPosRef = useRef({ x: -500, y: -500 });
+  const smoothPosRef = useRef({ x: -500, y: -500 });
+  const previewCardRef = useRef<HTMLDivElement>(null);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    setCursorPos({ x: e.clientX, y: e.clientY });
-  };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
+
+    const tick = () => {
+      smoothPosRef.current.x += (targetPosRef.current.x - smoothPosRef.current.x) * 0.22;
+      smoothPosRef.current.y += (targetPosRef.current.y - smoothPosRef.current.y) * 0.22;
+
+      if (previewCardRef.current) {
+        const clampedX = Math.max(
+          16,
+          Math.min(smoothPosRef.current.x + 26, window.innerWidth - 360)
+        );
+        const clampedY = Math.max(96, smoothPosRef.current.y - 105);
+        previewCardRef.current.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${clampedY.toFixed(1)}px, 0)`;
+      }
+
+      if (
+        Math.abs(targetPosRef.current.x - smoothPosRef.current.x) > 0.3 ||
+        Math.abs(targetPosRef.current.y - smoothPosRef.current.y) > 0.3
+      ) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      targetPosRef.current.x = e.clientX;
+      targetPosRef.current.y = e.clientY;
+      if (smoothPosRef.current.x < -100) {
+        smoothPosRef.current = { x: e.clientX, y: e.clientY };
+      }
+      if (rafId === null) rafId = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
     <section
       id="altri"
-      className="relative bg-white text-[#0B0B0B] pt-20 sm:pt-28 pb-12"
-      onPointerMove={handlePointerMove}
+      className="relative pt-20 sm:pt-28 pb-12 text-[#0B0B0B]"
       onPointerLeave={() => setHoveredRow(null)}
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
         <div className="mb-8 flex items-center justify-between gap-4">
-          <span className="arcord-label text-[#6F6A64]">Platform surfaces &amp; hubs</span>
+          <span className="arcord-label text-[#6F6A64]">Platform surfaces &amp; banners</span>
           <SoundTogglePill tone="light" />
         </div>
 
         <div>
-          <ArcordStringRule noteIndex={0} tone="light" />
-          {ECOSYSTEM_ROWS.map((row, idx) => (
+          <ArcordStringRule baseFreq={392.0} tone="light" />
+          {ECOSYSTEM_ROWS.map((row) => (
             <React.Fragment key={row.id}>
               <Link
                 href={row.href}
@@ -82,7 +132,7 @@ export const PlatformEcosystemSection: React.FC = () => {
                 onMouseEnter={() => setHoveredRow(row)}
                 onFocus={() => setHoveredRow(row)}
                 onBlur={() => setHoveredRow(null)}
-                className="group grid grid-cols-1 md:grid-cols-12 items-baseline gap-2 md:gap-6 py-5 sm:py-6 transition-opacity hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B0B0B]"
+                className="group grid grid-cols-1 md:grid-cols-12 items-baseline gap-2 md:gap-6 py-5 sm:py-6 transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B0B0B]"
               >
                 <div className="md:col-span-5 flex items-baseline justify-between gap-4">
                   <span className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
@@ -98,35 +148,45 @@ export const PlatformEcosystemSection: React.FC = () => {
                   />
                 </div>
               </Link>
-              <ArcordStringRule noteIndex={idx + 1} tone="light" />
+              <ArcordStringRule baseFreq={row.freq} tone="light" />
             </React.Fragment>
           ))}
         </div>
       </div>
 
-      {/* Desktop Pointer-Following Editorial Preview Card (just like Arcord's .ot-pv) */}
-      {hoveredRow && cursorPos.x > 0 && (
+      {/* Desktop Pointer-Following Floating Real Screenshot Banner (Arcord .ot-pv) */}
+      <div
+        ref={previewCardRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-0 z-50 hidden lg:block w-[336px] will-change-transform"
+        style={{
+          opacity: hoveredRow ? 1 : 0,
+          transition: 'opacity 0.22s ease',
+        }}
+      >
         <div
-          aria-hidden="true"
-          className="pointer-events-none fixed z-40 hidden lg:flex w-[310px] flex-col justify-between rounded-2xl border border-[#0B0B0B]/10 bg-[#121010] p-5 text-[#F4F2EE] shadow-2xl"
-          style={{
-            left: Math.min(cursorPos.x + 22, typeof window !== 'undefined' ? window.innerWidth - 340 : 900),
-            top: Math.max(96, cursorPos.y - 84),
-            transition: 'left 0.14s ease-out, top 0.14s ease-out',
-          }}
+          className="overflow-hidden rounded-[12px] border border-[#0B0B0B]/15 bg-[#121010] shadow-[0_18px_44px_-12px_rgba(11,11,11,0.38)] transition-transform duration-300"
+          style={{ transform: hoveredRow ? 'scale(1)' : 'scale(0.92)' }}
         >
-          <div className="flex items-center justify-between text-[11px] font-mono text-[#FFC58C]">
-            <span>{hoveredRow.metric}</span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </div>
-          <div className="mt-4">
-            <div className="text-lg font-medium tracking-tight text-white">{hoveredRow.name}</div>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#A49F98]">
-              {hoveredRow.previewSummary}
-            </p>
-          </div>
+          {hoveredRow && (
+            <>
+              <div className="relative aspect-[16/10] w-full bg-[#121010]">
+                <img
+                  src={hoveredRow.screenshot}
+                  alt={hoveredRow.screenshotAlt}
+                  className="h-full w-full object-cover object-top"
+                />
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-2.5 text-[12px] text-[#F4F2EE]">
+                <span className="font-medium truncate">{hoveredRow.name}</span>
+                <span className="font-mono text-[11px] text-[#FFC58C] shrink-0">
+                  {hoveredRow.metric}
+                </span>
+              </div>
+            </>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 };

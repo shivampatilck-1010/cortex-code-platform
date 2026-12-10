@@ -3,9 +3,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
+import { arcordAudio } from './ArcordAudioEngine';
 import { useTheme } from './ThemeContext';
 
-/* Original Cortex architectural arc-and-bracket monogram */
+/* Original Cortex geometric arc monogram */
 export const CortexArcMark: React.FC<{ className?: string }> = ({ className = 'h-7 w-7' }) => (
   <svg
     viewBox="0 0 36 28"
@@ -19,6 +20,7 @@ export const CortexArcMark: React.FC<{ className?: string }> = ({ className = 'h
       stroke="currentColor"
       strokeWidth="3.6"
       strokeLinecap="round"
+      pathLength={1}
     />
     <circle cx="19" cy="18" r="2.8" fill="currentColor" />
   </svg>
@@ -32,10 +34,10 @@ export const SoundTogglePill: React.FC<{
 
   const toneStyle =
     tone === 'dark'
-      ? 'border-[rgba(244,242,238,0.22)] bg-[#1C1916]/80 text-[#F4F2EE] hover:bg-[#1C1916]'
+      ? 'border-[rgba(244,242,238,0.22)] bg-[#1C1916]/85 text-[#F4F2EE] hover:bg-[#1C1916]'
       : tone === 'stone'
-        ? 'border-[#D9D6D0] bg-white/75 text-[#0B0B0B] hover:bg-white'
-        : 'border-[#0B0B0B]/15 bg-white/60 text-[#0B0B0B] hover:bg-white';
+        ? 'border-[#D9D6D0] bg-white/80 text-[#0B0B0B] hover:bg-white'
+        : 'border-[#0B0B0B]/15 bg-white/75 text-[#0B0B0B] hover:bg-white';
 
   return (
     <button
@@ -51,6 +53,13 @@ export const SoundTogglePill: React.FC<{
         <VolumeX className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
       )}
       <span>{soundEnabled ? 'Sound on' : 'Sound'}</span>
+      {soundEnabled && (
+        <span className="inline-flex items-end gap-0.5 h-2.5" aria-hidden="true">
+          <span className="w-0.5 h-2.5 bg-current rounded-full animate-pulse" />
+          <span className="w-0.5 h-1.5 bg-current rounded-full" />
+          <span className="w-0.5 h-2 bg-current rounded-full animate-pulse" />
+        </span>
+      )}
     </button>
   );
 };
@@ -116,126 +125,202 @@ export const ArcordPillButton: React.FC<ArcordPillButtonProps> = ({
           : '';
 
   return (
-    <button
-      {...props}
-      className={`arcord-pill ${variantClass} ${className}`}
-    >
+    <button {...props} className={`arcord-pill ${variantClass} ${className}`}>
       <span>{children}</span>
       {showArrow && <ArrowRight className="arcord-arrow h-4 w-4 shrink-0" aria-hidden="true" />}
     </button>
   );
 };
 
-/* Interactive elastic SVG guitar/chord string divider (plucks when crossed by cursor) */
+/* Interactive 33-point SVG Standing-Wave Guitar String (exact Arcord SBEND=14px / SH=3 harmonics / speed-based pluck) */
+const STRING_POINTS = 33;
+const SBEND = 14;
+const MID_Y = 20;
+
 export const ArcordStringRule: React.FC<{
+  baseFreq?: number;
   noteIndex?: number;
+  isChordStrum?: boolean;
   tone?: 'light' | 'stone' | 'dark';
   className?: string;
-}> = ({ noteIndex = 0, tone = 'light', className = '' }) => {
-  const { playChordNote } = useTheme();
+}> = ({ baseFreq, noteIndex = 0, isChordStrum = false, tone = 'light', className = '' }) => {
+  const { soundEnabled, playChordNote, playChordStrum } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
-  const pathRef = useRef<SVGPathElement>(null);
+  const polylineRef = useRef<SVGPolylineElement>(null);
   const rafRef = useRef<number | null>(null);
   const stateRef = useRef({
-    deflectX: 500,
+    pluckX: 0.5,
+    bend: 0,
     amp: 0,
     vel: 0,
+    lastY: null as number | null,
+    lastTime: 0,
+    lastAudioMs: 0,
     active: false,
-    lastPlayMs: 0,
   });
+
+  const restPoints = Array.from({ length: STRING_POINTS }, (_, i) => {
+    const x = ((i / (STRING_POINTS - 1)) * 1000).toFixed(1);
+    return `${x} ${MID_Y}`;
+  }).join(' ');
 
   useEffect(() => {
     return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-      }
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
   }, []);
 
-  const strokeColor =
-    tone === 'dark'
-      ? 'rgba(244, 242, 238, 0.22)'
-      : tone === 'stone'
-        ? '#D9D6D0'
-        : '#D9D5CF';
+  const strokeRest =
+    tone === 'dark' ? 'rgba(244, 242, 238, 0.22)' : tone === 'stone' ? '#D9D6D0' : '#E3E1DD';
+  const strokeActive = tone === 'dark' ? '#F4F2EE' : '#8E8983';
 
-  const tick = () => {
+  const renderPolyline = () => {
+    const poly = polylineRef.current;
+    if (!poly) return;
     const s = stateRef.current;
-    // Damped spring oscillator
-    const force = -0.22 * s.amp;
-    s.vel = (s.vel + force) * 0.86;
-    s.amp += s.vel;
+    const pts: string[] = [];
 
-    if (pathRef.current) {
-      const clampedX = Math.max(80, Math.min(920, s.deflectX));
-      const cy = 12 + s.amp;
-      pathRef.current.setAttribute('d', `M 0 12 Q ${clampedX.toFixed(1)} ${cy.toFixed(2)} 1000 12`);
+    for (let i = 0; i < STRING_POINTS; i++) {
+      const t = i / (STRING_POINTS - 1);
+      const x = t * 1000;
+      let dy = 0;
+      if (s.bend !== 0) {
+        // Triangular bend envelope peaked at cursor x0
+        const env =
+          t <= s.pluckX
+            ? t / Math.max(0.05, s.pluckX)
+            : (1 - t) / Math.max(0.05, 1 - s.pluckX);
+        dy += s.bend * env;
+      }
+      if (Math.abs(s.amp) > 0.01) {
+        // 3 standing harmonics (h1 + 0.35 h2 + 0.15 h3)
+        const wave =
+          Math.sin(Math.PI * t) +
+          0.35 * Math.sin(2 * Math.PI * t) * (s.pluckX - 0.5) * 2 +
+          0.15 * Math.sin(3 * Math.PI * t);
+        dy += s.amp * wave;
+      }
+      pts.push(`${x.toFixed(1)} ${(MID_Y + dy).toFixed(2)}`);
     }
+    poly.setAttribute('points', pts.join(' '));
+  };
 
-    if (Math.abs(s.amp) > 0.08 || Math.abs(s.vel) > 0.08) {
-      rafRef.current = requestAnimationFrame(tick);
+  const stepPhysics = () => {
+    const s = stateRef.current;
+    const k = -0.28 * s.amp;
+    s.vel = (s.vel + k) * 0.88;
+    s.amp += s.vel;
+    renderPolyline();
+
+    if (Math.abs(s.amp) > 0.08 || Math.abs(s.vel) > 0.08 || Math.abs(s.bend) > 0.05) {
+      rafRef.current = requestAnimationFrame(stepPhysics);
     } else {
       s.amp = 0;
       s.vel = 0;
-      if (pathRef.current) {
-        pathRef.current.setAttribute('d', 'M 0 12 Q 500 12 1000 12');
+      s.bend = 0;
+      if (polylineRef.current) {
+        polylineRef.current.setAttribute('points', restPoints);
+        polylineRef.current.setAttribute('stroke', strokeRest);
       }
       rafRef.current = null;
     }
   };
 
-  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+  const triggerSound = (relX: number, speedNorm: number) => {
+    if (!soundEnabled) return;
+    const now = performance.now();
+    if (now - stateRef.current.lastAudioMs < 130) return;
+    stateRef.current.lastAudioMs = now;
+
+    const rect = containerRef.current?.getBoundingClientRect();
+    const pan = rect
+      ? Math.max(-0.75, Math.min(0.75, (((rect.left + relX * rect.width) / (window.innerWidth || 1440)) * 2 - 1) * 0.75))
+      : 0;
+
+    if (isChordStrum) {
+      playChordStrum(1, Math.max(0.35, speedNorm), 1);
+    } else if (baseFreq) {
+      const snapped = arcordAudio.snapToScale(baseFreq, relX);
+      arcordAudio.playPluck(snapped, Math.max(0.25, speedNorm), 0, pan, relX);
+    } else {
+      playChordNote(noteIndex, Math.max(0.25, speedNorm), relX, pan);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
 
-    const relX = ((e.clientX - rect.left) / rect.width) * 1000;
-    const fromTop = e.clientY - rect.top < rect.height / 2;
-    const s = stateRef.current;
-    s.deflectX = relX;
-    s.vel = fromTop ? 5.5 : -5.5;
-    s.active = true;
-
     const now = performance.now();
-    if (now - s.lastPlayMs > 160) {
-      s.lastPlayMs = now;
-      playChordNote(noteIndex);
+    const relX = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
+    const midY = rect.top + rect.height / 2;
+    const relY = e.clientY - midY;
+    const s = stateRef.current;
+
+    const dt = Math.max(1, now - s.lastTime);
+    const dy = s.lastY === null ? 0 : relY - s.lastY;
+    const speedPxPerMs = Math.abs(dy) / dt;
+    const crossedCenter = s.lastY !== null && ((s.lastY < 0 && relY >= 0) || (s.lastY > 0 && relY <= 0));
+
+    s.pluckX = relX;
+    s.lastY = relY;
+    s.lastTime = now;
+
+    if (polylineRef.current) {
+      polylineRef.current.setAttribute('stroke', strokeActive);
+    }
+
+    // Fast snap OR center crossing plucks immediately
+    if (speedPxPerMs > 0.45 || crossedCenter) {
+      const vNorm = Math.max(0.2, Math.min(1, speedPxPerMs / 1.8));
+      s.vel = (dy >= 0 ? 1 : -1) * Math.max(4.5, vNorm * 11.5);
+      s.bend = 0;
+      triggerSound(relX, vNorm);
+    } else {
+      // Slow push bends the string before release
+      s.bend = Math.max(-SBEND, Math.min(SBEND, relY * 0.65));
     }
 
     if (rafRef.current === null) {
-      rafRef.current = requestAnimationFrame(tick);
+      rafRef.current = requestAnimationFrame(stepPhysics);
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
-    stateRef.current.deflectX = ((e.clientX - rect.left) / rect.width) * 1000;
+  const handlePointerLeave = () => {
+    const s = stateRef.current;
+    if (Math.abs(s.bend) > 1.5) {
+      const vNorm = Math.max(0.25, Math.min(1, Math.abs(s.bend) / SBEND));
+      s.vel = -s.bend * 0.48;
+      triggerSound(s.pluckX, vNorm);
+    }
+    s.bend = 0;
+    s.lastY = null;
+    if (rafRef.current === null && Math.abs(s.vel) > 0.08) {
+      rafRef.current = requestAnimationFrame(stepPhysics);
+    }
   };
 
   return (
     <div
       ref={containerRef}
-      onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
-      className={`relative h-6 w-full select-none overflow-hidden ${className}`}
+      onPointerLeave={handlePointerLeave}
+      className={`relative h-10 w-full select-none overflow-visible cursor-crosshair ${className}`}
       aria-hidden="true"
     >
       <svg
-        viewBox="0 0 1000 24"
+        viewBox="0 0 1000 40"
         preserveAspectRatio="none"
         className="h-full w-full block overflow-visible"
       >
-        <path
-          ref={pathRef}
-          d="M 0 12 Q 500 12 1000 12"
+        <polyline
+          ref={polylineRef}
+          points={restPoints}
           fill="none"
-          stroke={strokeColor}
+          stroke={strokeRest}
           strokeWidth="1.25"
           vectorEffect="non-scaling-stroke"
         />
@@ -244,13 +329,89 @@ export const ArcordStringRule: React.FC<{
   );
 };
 
-/* Editorial Scroll-Fill Manifesto Statement (words illuminate from #8A857F -> #0B0B0B on scroll) */
+/* 12-plate 3D Extruded Hardware Mockup Container with Directional Bronze Rim Lights */
+export const ArcordBevelFrame: React.FC<{
+  rotX: number;
+  rotY: number;
+  rotZ: number;
+  rimScale?: number;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ rotX, rotY, rotZ, rimScale = 1, className = '', children }) => {
+  // Compute directional light intensity across the 4 bezel sides from current 3D angle
+  const topRim = Math.min(0.65, Math.max(0.08, (rotX > 0 ? rotX * 0.025 : 0.08) * rimScale));
+  const rightRim = Math.min(0.65, Math.max(0.08, (rotY < 0 ? -rotY * 0.025 : rotZ < 0 ? -rotZ * 0.015 : 0.08) * rimScale));
+  const leftRim = Math.min(0.65, Math.max(0.08, (rotY > 0 ? rotY * 0.025 : 0.08) * rimScale));
+  const bottomRim = Math.min(0.55, Math.max(0.08, (rotX < 0 ? -rotX * 0.025 : 0.08) * rimScale));
+
+  return (
+    <div className={`arcord-stage-perspective ${className}`}>
+      <div
+        className="arcord-rot-frame"
+        style={{
+          transform: `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg)`,
+        }}
+      >
+        {/* 12 Extruded Metallic Thickness Plates */}
+        <div className="arcord-ph-plates" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, idx) => (
+            <i key={idx} style={{ '--k': idx + 1 } as React.CSSProperties} />
+          ))}
+        </div>
+
+        {/* 4 Directional Bronze Rim Glows */}
+        <div className="arcord-ph-rim" aria-hidden="true">
+          <i className="base" />
+          <i
+            className="dir"
+            style={{
+              opacity: topRim,
+              maskImage: 'linear-gradient(180deg, #000, transparent 42%)',
+              WebkitMaskImage: 'linear-gradient(180deg, #000, transparent 42%)',
+            }}
+          />
+          <i
+            className="dir"
+            style={{
+              opacity: rightRim,
+              maskImage: 'linear-gradient(270deg, #000, transparent 42%)',
+              WebkitMaskImage: 'linear-gradient(270deg, #000, transparent 42%)',
+            }}
+          />
+          <i
+            className="dir"
+            style={{
+              opacity: bottomRim,
+              maskImage: 'linear-gradient(0deg, #000, transparent 42%)',
+              WebkitMaskImage: 'linear-gradient(0deg, #000, transparent 42%)',
+            }}
+          />
+          <i
+            className="dir"
+            style={{
+              opacity: leftRim,
+              maskImage: 'linear-gradient(90deg, #000, transparent 42%)',
+              WebkitMaskImage: 'linear-gradient(90deg, #000, transparent 42%)',
+            }}
+          />
+        </div>
+
+        {/* Main Screen Container + Glare */}
+        <div className="arcord-screen-glare relative overflow-hidden rounded-[22px] border border-[rgba(255,197,140,0.22)] bg-[#101010] text-[#F4F2EE] shadow-[0_38px_90px_-20px_rgba(11,11,11,0.58)]">
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* Editorial Scroll-Fill Manifesto Statement + Strummable Underline Chord */
 export const ScrollFillStatement: React.FC<{
   words: string[];
   accentPhrase: string;
 }> = ({ words, accentPhrase }) => {
   const sectionRef = useRef<HTMLDivElement>(null);
-  const [fillProgress, setFillProgress] = useState(0.35);
+  const [fillProgress, setFillProgress] = useState(0.25);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -267,17 +428,14 @@ export const ScrollFillStatement: React.FC<{
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 900;
-      // Reveal from top=85% down to top=28% of viewport
-      const start = vh * 0.86;
+      const start = vh * 0.88;
       const end = vh * 0.24;
       const raw = (start - rect.top) / Math.max(1, start - end);
-      setFillProgress(Math.max(0.08, Math.min(1, raw)));
+      setFillProgress(Math.max(0.06, Math.min(1, raw)));
     };
 
     const onScroll = () => {
-      if (rafId === null) {
-        rafId = requestAnimationFrame(update);
-      }
+      if (rafId === null) rafId = requestAnimationFrame(update);
     };
 
     update();
@@ -296,7 +454,7 @@ export const ScrollFillStatement: React.FC<{
   return (
     <section
       ref={sectionRef}
-      className="bg-white text-[#0B0B0B] py-20 sm:py-28 lg:py-36"
+      className="py-20 sm:py-28 lg:py-36 text-[#0B0B0B]"
       aria-label="Platform statement"
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
@@ -311,39 +469,30 @@ export const ScrollFillStatement: React.FC<{
                 return (
                   <span
                     key={`${word}-${idx}`}
-                    className="transition-colors duration-300"
+                    className="transition-colors duration-200"
                     style={{ color: isLit ? '#0B0B0B' : '#8A857F' }}
                   >
                     {word}{' '}
                   </span>
                 );
               })}
-              <span className="relative inline-block whitespace-nowrap">
+              <span className="relative inline-block whitespace-nowrap align-baseline">
                 <span
-                  className="transition-colors duration-300"
-                  style={{ color: fillProgress > 0.86 ? '#0B0B0B' : '#8A857F' }}
+                  className="transition-colors duration-200"
+                  style={{ color: fillProgress > 0.85 ? '#0B0B0B' : '#8A857F' }}
                 >
                   {accentPhrase}
                 </span>
-                <svg
-                  viewBox="0 0 260 18"
-                  preserveAspectRatio="none"
-                  className="absolute -bottom-2 left-0 w-full h-3.5 pointer-events-none"
-                  aria-hidden="true"
+                {/* Interactive Strummable Chord Underline */}
+                <span
+                  className="block w-full -mt-1 origin-left transition-transform duration-700"
+                  style={{
+                    transform: `scaleX(${fillProgress > 0.8 ? 1 : 0})`,
+                    transitionTimingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+                  }}
                 >
-                  <path
-                    d="M 2 10 Q 130 2 258 10"
-                    fill="none"
-                    stroke="#0B0B0B"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    style={{
-                      strokeDasharray: 270,
-                      strokeDashoffset: fillProgress > 0.82 ? 0 : 270,
-                      transition: 'stroke-dashoffset 0.75s cubic-bezier(0.2, 0.7, 0.2, 1)',
-                    }}
-                  />
-                </svg>
+                  <ArcordStringRule isChordStrum tone="light" className="!h-5" />
+                </span>
               </span>
             </h2>
           </div>

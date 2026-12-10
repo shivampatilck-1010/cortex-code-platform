@@ -1,11 +1,62 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUp } from 'lucide-react';
 import { CortexArcMark } from './ArcordPrimitives';
 
 export const LandingFooter: React.FC = () => {
+  const footerRef = useRef<HTMLElement>(null);
+  const curtainRef = useRef<HTMLDivElement>(null);
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const nativeTimeline =
+      typeof CSS !== 'undefined' &&
+      CSS.supports('animation-timeline', 'scroll()') &&
+      CSS.supports('height', '100lvh');
+
+    const update = () => {
+      rafId = null;
+      const ftr = footerRef.current;
+      const wrap = curtainRef.current;
+      if (!ftr || !wrap) return;
+
+      const fh = ftr.offsetHeight || 580;
+      const rect = ftr.getBoundingClientRect();
+      const vh = window.innerHeight || 900;
+      const fa = Math.max(0, ftr.offsetTop - vh);
+      ftr.style.setProperty('--fh', `${fh}px`);
+      ftr.style.setProperty('--fa', `${fa}px`);
+
+      const visiblePx = Math.max(0, Math.min(fh, vh - rect.top));
+      if (visiblePx >= fh * 0.65 || reduced) {
+        setRevealed(true);
+      }
+
+      if (!nativeTimeline && !reduced) {
+        const shift = -Math.max(0, (fh - visiblePx) * 0.45);
+        wrap.style.transform = `translate3d(0, ${shift.toFixed(1)}px, 0)`;
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId === null) rafId = requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   const scrollToTop = () => {
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -15,10 +66,13 @@ export const LandingFooter: React.FC = () => {
   return (
     <footer
       id="landing-footer"
-      className="bg-[#F2F1EE] text-[#0B0B0B] pt-16 sm:pt-24 pb-8 border-t border-[#D9D6D0] overflow-hidden"
+      ref={footerRef}
+      className="relative z-[1] bg-[#F2F1EE] text-[#0B0B0B] pt-16 sm:pt-24 pb-8 border-t border-[#D9D6D0] overflow-hidden"
     >
-      <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
-        {/* Top Footer Slogan & Directory */}
+      <div
+        ref={curtainRef}
+        className="arcord-footer-curtain mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12 will-change-transform"
+      >
         <div className="grid grid-cols-1 gap-10 pb-14 lg:grid-cols-12">
           <div className="lg:col-span-6 space-y-4">
             <h2 className="arcord-display-m text-[#0B0B0B] max-w-md">
@@ -116,23 +170,36 @@ export const LandingFooter: React.FC = () => {
           </div>
         </div>
 
-        {/* Full-Width Edge-to-Edge Cortex Wordmark Lockup (Arcord .fbig motif) */}
+        {/* Edge-to-Edge Signature Stroke-Draw + Upward-Mask Lockup (.fbig) */}
         <div
           className="border-y border-[#D9D6D0] py-6 sm:py-10 overflow-hidden select-none"
           aria-hidden="true"
         >
           <div className="flex items-center justify-center gap-3 sm:gap-6 text-[#0B0B0B]">
-            <CortexArcMark className="h-12 w-14 sm:h-24 sm:w-28 lg:h-32 lg:w-36 shrink-0" />
             <span
-              className="arcord-display font-medium tracking-[-0.055em] leading-[0.86]"
-              style={{ fontSize: 'clamp(56px, 16vw, 232px)' }}
+              className="inline-block transition-all duration-700"
+              style={{
+                opacity: revealed ? 1 : 0.25,
+                transform: revealed ? 'scale(1)' : 'scale(0.92)',
+              }}
             >
-              cortex
+              <CortexArcMark className="h-12 w-14 sm:h-24 sm:w-28 lg:h-32 lg:w-36 shrink-0" />
+            </span>
+            <span className="overflow-hidden inline-block">
+              <span
+                className="inline-block arcord-display font-medium tracking-[-0.055em] leading-[0.86] transition-transform duration-700"
+                style={{
+                  fontSize: 'clamp(56px, 16vw, 232px)',
+                  transform: revealed ? 'translateY(0%)' : 'translateY(32%)',
+                  transitionTimingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+                }}
+              >
+                cortex
+              </span>
             </span>
           </div>
         </div>
 
-        {/* Bottom Legal & Edge Telemetry Strip */}
         <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-[#6F6A64]">
           <div>&copy; {new Date().getFullYear()} Cortex Platform · Universal Code Workspace</div>
           <div className="flex flex-wrap items-center gap-4">

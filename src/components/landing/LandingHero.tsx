@@ -1,20 +1,18 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Code2, Lock, Play, Terminal } from 'lucide-react';
-import { ArcordPillLink, SoundTogglePill } from './ArcordPrimitives';
+import { ArcordBevelFrame, ArcordPillLink, SoundTogglePill } from './ArcordPrimitives';
 
 type HeroBeat = 0 | 1 | 2 | 3;
 
-const BEAT_META: Record<
+const clamp = (v: number, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+const rise = (v: number, a: number, b: number) => clamp((v - a) / Math.max(0.0001, b - a));
+const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+const SUITE_BEAT_COPY: Record<
   HeroBeat,
   {
-    bg: string;
-    ink: string;
-    muted: string;
-    glow?: string;
-    giantWord: string;
-    giantClass: string;
     kicker: string;
     title: string;
     subtitle: string;
@@ -26,216 +24,241 @@ const BEAT_META: Record<
   }
 > = {
   0: {
-    bg: '#E2D4BE',
-    ink: '#0B0B0B',
-    muted: '#45413C',
-    giantWord: '',
-    giantClass: 'opacity-0',
-    kicker: 'Cortex Platform · Unified Coding System',
+    kicker: 'Cortex Platform · Unified Code Infrastructure',
     title: 'Write, teach, and assess code.',
     subtitle:
-      'Zero setup from lecture hall to examination room: cloud IDE, real-time virtual labs, and native lockdown software.',
+      'From individual compilers to full department labs: real-time cloud IDE, synchronous classrooms, and native lockdown software.',
     ctaLabel: 'Open Cloud IDE',
     ctaHref: '/ide',
     pillVariant: 'ink',
     tabLabel: '00 · Overview',
   },
   1: {
-    bg: '#161311',
-    ink: '#F4F2EE',
-    muted: '#A49F98',
-    glow: 'radial-gradient(60% 55% at 50% 42%, rgba(58, 51, 45, 0.85) 0%, rgba(22, 19, 17, 0) 100%)',
-    giantWord: 'CLOUD IDE',
-    giantClass: 'text-[#E2D4BE]/[0.13]',
     kicker: '01 · Developer Workspace',
     title: 'Cortex Cloud IDE',
     subtitle:
-      '16 sandboxed runtimes, Monaco IntelliSense, step debugger, SQL visualizer, and interactive shell with sub-50ms cold start.',
+      '16 sandboxed runtimes, Monaco IntelliSense, step debugger, SQL visualizer, and interactive shell with sub-50ms startup.',
     ctaLabel: 'Launch Cloud IDE',
     ctaHref: '/ide',
     pillVariant: 'light-outline',
     tabLabel: '01 · Cloud IDE',
   },
   2: {
-    bg: '#CBC5BB',
-    ink: '#0B0B0B',
-    muted: '#45413C',
-    giantWord: 'CLASSROOM',
-    giantClass: 'text-[#0B0B0B]/[0.09]',
     kicker: '02 · Synchronous Virtual Labs',
     title: 'Cortex Classroom',
     subtitle:
-      'Synchronized instructor buffers, WebRTC AV stage, collaborative vector whiteboard, and automated test-case rubric grading.',
-    ctaLabel: 'Enter Classroom Portal',
+      'Live instructor code buffers, WebRTC video stage, shared vector whiteboard, and automated rubric test grading.',
+    ctaLabel: 'Enter Classroom',
     ctaHref: '/classroom',
     ctaPrefetch: false,
     pillVariant: 'dark-outline',
     tabLabel: '02 · Classroom',
   },
   3: {
-    bg: '#173C46',
-    ink: '#F4F2EE',
-    muted: '#C8D3D6',
-    glow: 'radial-gradient(60% 55% at 50% 42%, rgba(44, 102, 118, 0.45) 0%, rgba(23, 60, 70, 0) 100%)',
-    giantWord: 'LOCKDOWN',
-    giantClass: 'text-[#FFC58C]/[0.14]',
-    kicker: '03 · Proctored Exam Kiosk',
+    kicker: '03 · Proctored Exam Engine',
     title: 'Cortex Lockdown',
     subtitle:
-      'Hardware display affinity capture defense, low-level key interception, 10-second offline buffer recovery, and signed audit logs.',
-    ctaLabel: 'Explore Lockdown Suite',
+      'Display-capture hardware blocking, low-level keystroke interception, 10s offline recovery buffers, and signed audit logs.',
+    ctaLabel: 'Explore Lockdown',
     ctaHref: '/lockdown',
     pillVariant: 'light-outline',
     tabLabel: '03 · Lockdown',
   },
 };
 
-const MINI_IDE_FILES = {
-  python: {
-    tab: 'quicksort.py',
-    badge: 'Python 3.12 · 24ms',
-    code: [
-      'def quicksort(arr: list[int]) -> list[int]:',
-      '    if len(arr) <= 1:',
-      '        return arr',
-      '    pivot = arr[len(arr) // 2]',
-      '    left = [x for x in arr if x < pivot]',
-      '    mid = [x for x in arr if x == pivot]',
-      '    right = [x for x in arr if x > pivot]',
-      '    return quicksort(left) + mid + quicksort(right)',
-      '',
-      'print("Sorted:", quicksort([34, 7, 23, 32, 5, 62]))',
-    ],
-    stdout: 'Sorted: [5, 7, 23, 32, 34, 62]   ·   Exit Code 0',
-  },
-  cpp: {
-    tab: 'avltree.cpp',
-    badge: 'LLVM Clang 18 -O3 · 9ms',
-    code: [
-      '#include <iostream>',
-      '#include <algorithm>',
-      '',
-      'int balanceFactor(int lh, int rh) {',
-      '    return lh - rh;',
-      '}',
-      '',
-      'int main() {',
-      '    std::cout << "AVL LR Invariant: bf = " << balanceFactor(3, 2) << "\\n";',
-      '}',
-    ],
-    stdout: 'AVL LR Invariant: bf = 1   ·   Exit Code 0',
-  },
-} as const;
-
 export const LandingHero: React.FC = () => {
   const sectionRef = useRef<HTMLElement>(null);
-  const manualOverrideUntilRef = useRef<number>(0);
-  const [activeBeat, setActiveBeat] = useState<HeroBeat>(0);
-  const [miniLang, setMiniLang] = useState<'python' | 'cpp'>('python');
-  const [miniRunStatus, setMiniRunStatus] = useState<'idle' | 'running' | 'done'>('done');
+  const manualPinUntilRef = useRef(0);
+  const targetURef = useRef(0);
+  const smoothURef = useRef(0);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(new CustomEvent('cortex-hero-beat-change', { detail: activeBeat }));
-  }, [activeBeat]);
+  // Continuous scroll progress [0..1] on desktop, or stepped when clicking beat buttons / mobile
+  const [u, setU] = useState(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let rafId: number | null = null;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const updateFromScroll = () => {
-      rafId = null;
-      // Skip automatic scroll override right after manual beat click
-      if (performance.now() < manualOverrideUntilRef.current) return;
-      if (window.innerWidth < 1024) return;
-
+    const tick = () => {
       const el = sectionRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const totalScrollable = Math.max(1, el.offsetHeight - window.innerHeight);
-      const progress = Math.max(0, Math.min(1, -rect.top / totalScrollable));
+      if (el && window.innerWidth >= 1024 && performance.now() >= manualPinUntilRef.current) {
+        const rect = el.getBoundingClientRect();
+        const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
+        targetURef.current = clamp(-rect.top / scrollable, 0, 1);
+      }
 
-      let next: HeroBeat = 0;
-      if (progress < 0.19) next = 0;
-      else if (progress < 0.46) next = 1;
-      else if (progress < 0.74) next = 2;
-      else next = 3;
+      if (reduced) {
+        smoothURef.current = targetURef.current;
+      } else {
+        smoothURef.current += (targetURef.current - smoothURef.current) * 0.16;
+      }
 
-      setActiveBeat((prev) => (prev === next ? prev : next));
-    };
+      const diff = Math.abs(targetURef.current - smoothURef.current);
+      setU(smoothURef.current);
 
-    const onScroll = () => {
-      if (rafId === null) {
-        rafId = requestAnimationFrame(updateFromScroll);
+      if (diff > 0.0005) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        smoothURef.current = targetURef.current;
+        setU(smoothURef.current);
+        rafId = null;
       }
     };
 
-    updateFromScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
+    const kick = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    kick();
+    window.addEventListener('scroll', kick, { passive: true });
+    window.addEventListener('resize', kick, { passive: true });
     return () => {
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('scroll', kick);
+      window.removeEventListener('resize', kick);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, []);
 
+  // Derive discrete active Beat for copy & header contract while keeping continuous visual transforms on `u`
+  const activeBeat: HeroBeat = u < 0.15 ? 0 : u < 0.45 ? 1 : u < 0.74 ? 2 : 3;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tone =
+      activeBeat === 0
+        ? 'sand'
+        : activeBeat === 1 || activeBeat === 3
+          ? 'dark'
+          : u > 0.94
+            ? 'light'
+            : 'stone';
+    window.dispatchEvent(new CustomEvent('cortex-hero-beat-change', { detail: { beat: activeBeat, tone } }));
+  }, [activeBeat, u]);
+
   const handleSelectBeat = (beat: HeroBeat) => {
-    manualOverrideUntilRef.current = performance.now() + 900;
-    setActiveBeat(beat);
+    const targets: Record<HeroBeat, number> = { 0: 0, 1: 0.28, 2: 0.58, 3: 0.86 };
+    const nextU = targets[beat];
+
     if (typeof window !== 'undefined' && window.innerWidth >= 1024 && sectionRef.current) {
+      manualPinUntilRef.current = performance.now() + 750;
+      targetURef.current = nextU;
+      setU(nextU);
       const topOffset = sectionRef.current.offsetTop;
       const scrollable = Math.max(0, sectionRef.current.offsetHeight - window.innerHeight);
-      const targets: Record<HeroBeat, number> = { 0: 0, 1: 0.32, 2: 0.60, 3: 0.90 };
-      const targetY = topOffset + scrollable * targets[beat];
-      window.scrollTo({ top: targetY, behavior: 'smooth' });
+      window.scrollTo({ top: topOffset + scrollable * nextU, behavior: 'smooth' });
+    } else {
+      targetURef.current = nextU;
+      smoothURef.current = nextU;
+      setU(nextU);
     }
   };
 
-  const handleRunMini = () => {
-    setMiniRunStatus('running');
-    setTimeout(() => setMiniRunStatus('done'), 260);
-  };
+  // Continuous Layered Background Crossfades (exact Arcord .vt-bgs i stack)
+  const bgEspressoOp = rise(u, 0.08, 0.18);
+  const bgGreigeOp = rise(u, 0.39, 0.49);
+  const bgTealOp = rise(u, 0.69, 0.79);
+  const bgPaperOp = rise(u, 0.96, 1.0);
 
-  const meta = BEAT_META[activeBeat];
-  const isTilted = activeBeat === 0;
-  const activeMini = MINI_IDE_FILES[miniLang];
-  const screenMode: 'ide' | 'classroom' | 'lockdown' =
-    activeBeat === 2 ? 'classroom' : activeBeat === 3 ? 'lockdown' : 'ide';
+  // Continuous Text Contrast Transition
+  const isLightInkSurface = bgPaperOp > 0.45 || (bgGreigeOp > 0.45 && bgTealOp < 0.45) || bgEspressoOp < 0.45;
+  const fgColor = isLightInkSurface ? '#0B0B0B' : '#F4F2EE';
+  const mutedColor = isLightInkSurface ? '#45413C' : '#C8C3BC';
+  const effectivePillVariant: 'ink' | 'light-outline' | 'dark-outline' = isLightInkSurface
+    ? activeBeat === 0
+      ? 'ink'
+      : 'dark-outline'
+    : 'light-outline';
+
+  // Continuous 3D Hardware Rotation & Translation Tracks
+  const openUnTilt = easeInOut(rise(u, 0, 0.15));
+  const stage1Rock = Math.sin(rise(u, 0.15, 0.45) * Math.PI);
+  const stage2Rock = Math.sin(rise(u, 0.45, 0.75) * Math.PI);
+  const stage3Rock = Math.sin(rise(u, 0.75, 0.98) * Math.PI);
+
+  const rotX = lerp(5, 0, openUnTilt);
+  const rotY = lerp(-18, 0, openUnTilt) + stage1Rock * 6.5 - stage2Rock * 5.5 + stage3Rock * 4.5;
+  const rotZ = lerp(1.5, 0, openUnTilt);
+  const phScale = lerp(0.95, 1.0, openUnTilt);
+  const phTranslateY = lerp(8, -10, openUnTilt);
+
+  // Continuous Horizontal Giant Typography Tracks
+  const word1Op = rise(u, 0.1, 0.18) * (1 - rise(u, 0.37, 0.44));
+  const word1X = lerp(34, -28, rise(u, 0.1, 0.44));
+
+  const word2Op = rise(u, 0.4, 0.48) * (1 - rise(u, 0.67, 0.74));
+  const word2X = lerp(34, -28, rise(u, 0.4, 0.74));
+
+  const word3Op = rise(u, 0.7, 0.78) * (1 - rise(u, 0.92, 0.98));
+  const word3X = lerp(34, -28, rise(u, 0.7, 0.98));
+
+  // Cross-fade opaquely between the real hardware visual layers inside the 3D screen
+  const screenVideoOp = 1 - rise(u, 0.11, 0.19);
+  const screenIdeOp = rise(u, 0.11, 0.19) * (1 - rise(u, 0.41, 0.49));
+  const screenClassOp = rise(u, 0.41, 0.49) * (1 - rise(u, 0.71, 0.79));
+  const screenLockOp = rise(u, 0.71, 0.79);
+
+  // Opening cord fades gracefully once showcase enters
+  const cordOpacity = 1 - rise(u, 0.03, 0.14);
+  const copy = SUITE_BEAT_COPY[activeBeat];
+  const progressBarTranslate = -100 + clamp(u, 0, 1) * 100;
 
   return (
     <section
       id="top"
       ref={sectionRef}
       data-active-beat={activeBeat}
-      className="relative lg:min-h-[340vh]"
-      style={{
-        backgroundColor: meta.bg,
-        color: meta.ink,
-        transition:
-          'background-color 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.42s cubic-bezier(0.2, 0.7, 0.2, 1)',
-      }}
+      className="relative lg:h-[493svh] bg-[#E2D4BE]"
+      style={{ color: fgColor }}
     >
-      <div className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-6 sm:pt-24 sm:pb-8 lg:pt-24">
-        {/* Soft Ambient Radial Glow for Dark Beats */}
-        {meta.glow && (
+      <div className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-5 sm:pt-24 sm:pb-6 lg:pt-[90px] lg:pb-5">
+        {/* Continuous Stacked Surface Layers (.vt-bgs i) */}
+        <div className="pointer-events-none absolute inset-0 bg-[#E2D4BE]" aria-hidden="true">
+          {/* 1. Espresso (#161311) + Warm Glow */}
           <div
-            className="pointer-events-none absolute inset-0"
-            style={{ backgroundImage: meta.glow }}
-            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              opacity: bgEspressoOp,
+              backgroundColor: '#161311',
+              backgroundImage:
+                'radial-gradient(60% 55% at 50% 42%, rgba(58, 51, 45, 0.88) 0%, rgba(22, 19, 17, 0) 100%)',
+            }}
           />
-        )}
+          {/* 2. Greige (#CBC5BB) */}
+          <div
+            className="absolute inset-0"
+            style={{ opacity: bgGreigeOp, backgroundColor: '#CBC5BB' }}
+          />
+          {/* 3. Deep Teal (#173C46) */}
+          <div
+            className="absolute inset-0"
+            style={{
+              opacity: bgTealOp,
+              backgroundColor: '#173C46',
+              backgroundImage:
+                'radial-gradient(60% 55% at 50% 42%, rgba(44, 102, 118, 0.45) 0%, rgba(23, 60, 70, 0) 100%)',
+            }}
+          />
+          {/* 4. Paper (#FFFFFF) */}
+          <div
+            className="absolute inset-0"
+            style={{ opacity: bgPaperOp, backgroundColor: '#FFFFFF' }}
+          />
+        </div>
 
-        {/* Sweeping Signature Cord Ribbon behind Opening Tilted Frame */}
+        {/* Opening Sand Sweeping Architectural Cord Ribbon */}
         <svg
           viewBox="0 0 1440 520"
           preserveAspectRatio="none"
           aria-hidden="true"
-          className={`pointer-events-none absolute left-0 right-0 top-[18%] h-[52%] w-full transition-opacity duration-500 ${
-            activeBeat === 0 ? 'opacity-100' : 'opacity-0'
-          }`}
+          className="pointer-events-none absolute left-0 right-0 top-[18%] h-[52%] w-full"
+          style={{ opacity: cordOpacity }}
         >
           <path
+            pathLength={1}
+            className="arcord-cord-draw"
             d="M 190 365 C 210 135, 390 85, 585 95 C 790 105, 920 185, 935 305 C 948 395, 1085 415, 1465 408"
             fill="none"
             stroke="#121010"
@@ -244,317 +267,227 @@ export const LandingHero: React.FC = () => {
           />
         </svg>
 
-        {/* Giant Architectural Background Wordmark for Showcase Beats 1-3 */}
+        {/* Continuous Horizontally Gliding Giant Typography Behind 3D Hardware */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none px-4"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none"
         >
           <span
-            className={`arcord-display whitespace-nowrap font-medium tracking-[-0.055em] leading-[0.82] transition-all duration-700 ${meta.giantClass}`}
-            style={{ fontSize: 'clamp(76px, 15.5vw, 310px)' }}
+            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E2D4BE] will-change-transform"
+            style={{
+              fontSize: 'clamp(96px, 16.5vw, 340px)',
+              lineHeight: 0.8,
+              letterSpacing: '-0.055em',
+              opacity: word1Op * 0.24,
+              transform: `translate3d(${word1X.toFixed(2)}vw, -50%, 0)`,
+            }}
           >
-            {meta.giantWord}
+            CLOUD IDE
+          </span>
+
+          <span
+            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#0B0B0B] will-change-transform"
+            style={{
+              fontSize: 'clamp(96px, 16.5vw, 340px)',
+              lineHeight: 0.8,
+              letterSpacing: '-0.055em',
+              opacity: word2Op * 0.14,
+              transform: `translate3d(${word2X.toFixed(2)}vw, -50%, 0)`,
+            }}
+          >
+            CLASSROOM
+          </span>
+
+          <span
+            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#FFC58C] will-change-transform"
+            style={{
+              fontSize: 'clamp(96px, 16.5vw, 340px)',
+              lineHeight: 0.8,
+              letterSpacing: '-0.055em',
+              opacity: word3Op * 0.24,
+              transform: `translate3d(${word3X.toFixed(2)}vw, -50%, 0)`,
+            }}
+          >
+            LOCKDOWN
           </span>
         </div>
 
-        {/* Acoustic Sound Toggle Floating cleanly on Right */}
+        {/* Acoustic Sound Toggle on Right */}
         <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-end">
           <SoundTogglePill
-            tone={activeBeat === 1 || activeBeat === 3 ? 'dark' : activeBeat === 2 ? 'stone' : 'light'}
+            tone={isLightInkSurface ? (activeBeat === 2 ? 'stone' : 'light') : 'dark'}
           />
         </div>
 
-        {/* Centerpiece: Tilted 3D Obsidian Desktop / Browser Frame */}
-        <div className="relative z-20 mx-auto my-4 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center">
-          <div className="arcord-stage-perspective w-full max-w-[780px]">
-            <div
-              className="arcord-hardware-tilt relative overflow-hidden rounded-[22px] border border-[rgba(255,197,140,0.22)] bg-[#101010] text-[#F4F2EE] shadow-[0_36px_90px_-18px_rgba(11,11,11,0.52)]"
-              style={{
-                transform: isTilted
-                  ? 'rotateY(-6deg) rotateX(3.5deg) translateY(-4px)'
-                  : 'rotateY(0deg) rotateX(0deg) translateY(0px)',
-              }}
-            >
-              {/* Metallic sheen overlay */}
-              <div className="arcord-hardware-sheen absolute inset-0 z-10" aria-hidden="true" />
-
-              {/* Hardware Browser Chrome Header */}
-              <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-4 py-2.5">
+        {/* Centerpiece: 12-Plate Extruded 3D Obsidian Desktop Hardware Frame */}
+        <div className="relative z-20 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
+          <div
+            className="w-full max-w-[620px] xl:max-w-[680px] will-change-transform"
+            style={{
+              transform: `translate3d(0, ${phTranslateY.toFixed(1)}px, 0) scale(${phScale.toFixed(3)})`,
+            }}
+          >
+            <ArcordBevelFrame rotX={rotX} rotY={rotY} rotZ={rotZ}>
+              {/* Hardware Browser Bezel Header */}
+              <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
                   <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
                   <span className="h-2.5 w-2.5 rounded-full bg-[#8BC79A]" />
                   <span className="ml-2 font-mono text-[11px] text-[#A49F98]">
-                    {screenMode === 'ide'
-                      ? `cortex.dev/ide · ${activeMini.tab}`
-                      : screenMode === 'classroom'
-                        ? 'cortex.dev/classroom · CS-322 Live Lab'
-                        : 'cortex.dev/lockdown · Kiosk Runtime'}
+                    {activeBeat === 0
+                      ? 'cortex.platform · Live Walkthrough'
+                      : activeBeat === 1
+                        ? 'cortex.dev/ide · Monaco Cloud Workspace'
+                        : activeBeat === 2
+                          ? 'cortex.dev/classroom · CS-322 Live Lab'
+                          : 'cortex.dev/lockdown · Candidate Kiosk'}
                   </span>
                 </div>
 
-                {/* In-Frame Suite & Action Bar */}
-                {screenMode === 'ide' && (
-                  <div className="flex items-center gap-1.5">
-                    {(['python', 'cpp'] as const).map((langKey) => (
-                      <button
-                        key={langKey}
-                        type="button"
-                        onClick={() => {
-                          setMiniLang(langKey);
-                          setMiniRunStatus('done');
-                        }}
-                        className={`rounded px-2 py-0.5 font-mono text-[11px] transition-colors cursor-pointer ${
-                          miniLang === langKey
-                            ? 'bg-[#FFC58C] text-[#0B0B0B] font-semibold'
-                            : 'text-[#A49F98] hover:text-[#F4F2EE]'
-                        }`}
-                      >
-                        {langKey === 'python' ? 'Python' : 'C++'}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={handleRunMini}
-                      className="ml-1 inline-flex items-center gap-1 rounded bg-[#8BC79A] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0B0B0B] hover:bg-[#9FD4AB] transition-colors cursor-pointer"
-                    >
-                      <Play className="h-2.5 w-2.5 fill-current" />
-                      <span>Run</span>
-                    </button>
-                  </div>
-                )}
+                <span className="hidden sm:inline font-mono text-[10.5px] text-[#8BC79A]">
+                  16 Runtimes · Live Preview
+                </span>
               </div>
 
-              {/* Dynamic Screen Canvas */}
-              <div className="relative z-20 p-4 sm:p-5">
-                {screenMode === 'ide' && (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div className="min-w-0 md:col-span-7 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
-                      <div className="mb-2 flex items-center justify-between font-mono text-[11px] text-[#A49F98]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Code2 className="h-3.5 w-3.5 text-[#FFC58C]" />
-                          <span>{activeMini.tab}</span>
-                        </span>
-                        <span>{activeMini.badge}</span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <pre className="font-mono text-[11.5px] leading-5 text-[#F4F2EE] min-w-max">
-                          {activeMini.code.map((line, idx) => (
-                            <div key={idx} className="flex gap-3">
-                              <span className="w-4 shrink-0 select-none text-right text-[#6F6A64]">
-                                {idx + 1}
-                              </span>
-                              <span>{line || ' '}</span>
-                            </div>
-                          ))}
-                        </pre>
-                      </div>
-                    </div>
+              {/* 16:10 Hardware Display Aperture with Real Video & Real Cortex Screenshots */}
+              <div className="relative aspect-[16/10] w-full bg-[#0E0D0C] overflow-hidden">
+                {/* Opening Beat (00): Auto-looping muted real walkthrough inside 3D Monitor */}
+                <div
+                  className="absolute inset-0 transition-opacity duration-200"
+                  style={{ opacity: screenVideoOp }}
+                >
+                  <video
+                    src="/videos/finalcortex.mp4"
+                    poster="/screenshots/ide-workspace.png"
+                    muted
+                    autoPlay
+                    loop
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
 
-                    <div className="min-w-0 md:col-span-5 flex flex-col justify-between rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#1C1916] p-3.5 font-mono text-[11.5px]">
-                      <div>
-                        <div className="flex items-center justify-between text-[#A49F98] pb-2 border-b border-[rgba(244,242,238,0.08)]">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Terminal className="h-3.5 w-3.5 text-[#8BC79A]" />
-                            <span>stdout</span>
-                          </span>
-                          <span className="text-[#8BC79A]">Sandboxed</span>
-                        </div>
-                        <div className="mt-3 text-[#F4F2EE] leading-relaxed">
-                          {miniRunStatus === 'running' ? (
-                            <span className="text-[#FFC58C]">Compiling in Worker runtime...</span>
-                          ) : (
-                            <span>{activeMini.stdout}</span>
-                          )}
-                        </div>
-                      </div>
+                {/* Beat 01: Real Cloud IDE Screenshot (/ide) */}
+                <img
+                  src="/screenshots/ide-workspace.png"
+                  alt="Cortex Cloud IDE interface with file explorer, Monaco editor, and output console"
+                  className="absolute inset-0 h-full w-full object-cover object-top"
+                  style={{ opacity: screenIdeOp }}
+                />
 
-                      <div className="mt-4 grid grid-cols-2 gap-2 pt-3 border-t border-[rgba(244,242,238,0.08)] text-[10.5px] text-[#A49F98]">
-                        <div>16 Runtimes Ready</div>
-                        <div className="text-right text-[#F4F2EE]">Zero Installs</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                {/* Beat 02: Real Virtual Classroom Screenshot (CS-322 Labs) */}
+                <img
+                  src="/screenshots/classroom-labs.jpg"
+                  alt="Cortex Virtual Classroom with CS-322 AVL rotation assignment and solution editor"
+                  className="absolute inset-0 h-full w-full object-cover object-top"
+                  style={{ opacity: screenClassOp }}
+                />
 
-                {screenMode === 'classroom' && (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div className="min-w-0 md:col-span-7 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-4 space-y-3">
-                      <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.08)] pb-2 font-mono text-[11px]">
-                        <span className="text-[#F4F2EE]">Instructor Code Broadcast · main.cpp</span>
-                        <span className="rounded-full bg-[#8BC79A]/20 px-2 py-0.5 text-[#8BC79A]">
-                          34 Synced Peers
-                        </span>
-                      </div>
-                      <div className="overflow-x-auto">
-                        <pre className="font-mono text-[11.5px] leading-5 text-[#E2D4BE] min-w-max">
-                          {[
-                            'Node* rotateLeftRight(Node* z) {',
-                            '    z->left = rotateLeft(z->left);',
-                            '    return rotateRight(z);',
-                            '}',
-                          ].join('\n')}
-                        </pre>
-                      </div>
-                    </div>
-
-                    <div className="min-w-0 md:col-span-5 flex flex-col justify-between rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#1C1916] p-4 font-mono text-[11.5px]">
-                      <div className="space-y-2.5">
-                        <div className="text-[#A49F98] uppercase text-[10px]">
-                          Room Capabilities
-                        </div>
-                        <div className="flex items-center gap-2 text-[#F4F2EE]">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A] shrink-0" />
-                          <span>Monaco CRDT + Live Follow</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[#F4F2EE]">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A] shrink-0" />
-                          <span>WebRTC Stage &amp; Whiteboard</span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[#F4F2EE]">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A] shrink-0" />
-                          <span>Lab 04 Auto-Grade: 100/100</span>
-                        </div>
-                      </div>
-                      <div className="mt-4 border-t border-[rgba(244,242,238,0.08)] pt-2 text-[10.5px] text-[#A49F98]">
-                        ZIP &amp; CSV Lecture Bundles Ready
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {screenMode === 'lockdown' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-[11.5px]">
-                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
-                      <div className="flex items-center justify-between text-[#A49F98]">
-                        <span>Capture Mask</span>
-                        <Lock className="h-3.5 w-3.5 text-[#8BC79A]" />
-                      </div>
-                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">
-                        WDA_EXCLUDEFROMCAPTURE
-                      </div>
-                      <div className="mt-1 text-[10.5px] text-[#8BC79A]">
-                        OS screen capture blocked
-                      </div>
-                    </div>
-
-                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
-                      <div className="text-[#A49F98]">Global Shortcut Guard</div>
-                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">WH_KEYBOARD_LL Hook</div>
-                      <div className="mt-1 text-[10.5px] text-[#8BC79A]">
-                        Alt+Tab &amp; PrintScreen blocked
-                      </div>
-                    </div>
-
-                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
-                      <div className="text-[#A49F98]">Process Watchdog</div>
-                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">1,500ms Host Audit</div>
-                      <div className="mt-1 text-[10.5px] text-[#A49F98]">
-                        40+ signatures · Signed alerts
-                      </div>
-                    </div>
-
-                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
-                      <div className="text-[#A49F98]">Offline Checkpoint</div>
-                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">10s Auto-Save Buffer</div>
-                      <div className="mt-1 text-[10.5px] text-[#A49F98]">
-                        SEB header + SHA-256 log
-                      </div>
-                    </div>
-                  </div>
-                )}
+                {/* Beat 03: Real Lockdown Examination Kiosk Screenshot */}
+                <img
+                  src="/screenshots/lockdown-kiosk.png"
+                  alt="Cortex Lockdown candidate exam readiness and restricted assessment console"
+                  className="absolute inset-0 h-full w-full object-cover object-top"
+                  style={{ opacity: screenLockOp }}
+                />
               </div>
-            </div>
+            </ArcordBevelFrame>
           </div>
         </div>
 
-        {/* Bottom Editorial Lockup + CTA + Beat Progress Indicator */}
-        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            {/* Left Copy Block */}
-            <div className="max-w-2xl space-y-2.5">
+        {/* Bottom Typography Lockup, Vertical Animated Scroll Gauge, Pill CTA & Progress Line */}
+        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="max-w-2xl space-y-2">
               {activeBeat > 0 && (
                 <div
-                  className="text-[13px] font-medium tracking-wide uppercase"
-                  style={{ color: meta.muted }}
+                  className="text-[13px] font-medium uppercase tracking-wide"
+                  style={{ color: mutedColor }}
                 >
-                  {meta.kicker}
+                  {copy.kicker}
                 </div>
               )}
               {activeBeat === 0 ? (
-                <h1 className="arcord-display-m">{meta.title}</h1>
+                <h1 className="arcord-display-m">{copy.title}</h1>
               ) : (
                 <div className="arcord-display-m" role="heading" aria-level={2}>
-                  {meta.title}
+                  {copy.title}
                 </div>
               )}
-              <p className="arcord-body max-w-xl" style={{ color: meta.muted }}>
-                {meta.subtitle}
+              <p className="arcord-body max-w-xl" style={{ color: mutedColor }}>
+                {copy.subtitle}
               </p>
             </div>
 
-            {/* Right CTA & Vertical Hairline */}
             <div className="flex items-center gap-5 shrink-0">
+              {/* Signature Animated Vertical Scroll Gauge (.hp-go) */}
               {activeBeat === 0 && (
-                <div className="hidden sm:flex items-center gap-3 pr-2 text-[13px]" style={{ color: meta.muted }}>
-                  <span className="block h-9 w-px bg-current opacity-30" aria-hidden="true" />
-                  <span>Scroll to explore</span>
+                <div
+                  className="hidden sm:flex items-center gap-3 pr-1 text-[13px]"
+                  style={{ color: mutedColor, opacity: cordOpacity }}
+                >
+                  <div
+                    className="relative h-10 w-[2px] overflow-hidden rounded-full bg-[#0B0B0B]/20"
+                    aria-hidden="true"
+                  >
+                    <span className="arcord-scroll-line absolute inset-0 rounded-full bg-[#0B0B0B]" />
+                  </div>
+                  <span>Scroll</span>
                 </div>
               )}
+
               <ArcordPillLink
-                href={meta.ctaHref}
-                prefetch={meta.ctaPrefetch}
-                variant={meta.pillVariant}
+                href={copy.ctaHref}
+                prefetch={copy.ctaPrefetch}
+                variant={effectivePillVariant}
               >
-                {meta.ctaLabel}
+                {copy.ctaLabel}
               </ArcordPillLink>
             </div>
           </div>
 
-          {/* Interactive Suite Stage Switcher / Arc Progress Strip */}
-          <div
-            className={`flex flex-wrap items-center justify-between gap-3 border-t pt-3.5 ${
-              activeBeat === 1 || activeBeat === 3
-                ? 'border-[rgba(244,242,238,0.16)]'
-                : 'border-[#0B0B0B]/15'
-            }`}
-          >
-            <div
-              role="tablist"
-              aria-label="Hero showcase stages"
-              className="flex flex-wrap items-center gap-1.5 sm:gap-2"
-            >
-              {([0, 1, 2, 3] as HeroBeat[]).map((beat) => {
-                const selected = activeBeat === beat;
-                const isDarkBg = activeBeat === 1 || activeBeat === 3;
-                return (
-                  <button
-                    key={beat}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => handleSelectBeat(beat)}
-                    className={`rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                      selected
-                        ? isDarkBg
-                          ? 'bg-[#F4F2EE] text-[#0B0B0B]'
-                          : 'bg-[#0B0B0B] text-[#FFFFFF]'
-                        : isDarkBg
-                          ? 'text-[#A49F98] hover:text-[#F4F2EE]'
-                          : 'text-[#45413C] hover:text-[#0B0B0B]'
-                    }`}
-                  >
-                    {BEAT_META[beat].tabLabel}
-                  </button>
-                );
-              })}
+          {/* Masked Continuous Bottom Progress Line (.gp / .gp-m) + Clickable Beat Tabs */}
+          <div className="space-y-2.5">
+            <div className="relative h-[2px] w-full overflow-hidden bg-current/20" aria-hidden="true">
+              <div
+                className="h-full w-full bg-current will-change-transform"
+                style={{ transform: `translate3d(${progressBarTranslate.toFixed(2)}%, 0, 0)` }}
+              />
             </div>
 
-            <span className="hidden sm:inline font-mono text-[12px]" style={{ color: meta.muted }}>
-              {activeBeat === 0
-                ? 'Scroll down for Cloud IDE · Classroom · Lockdown'
-                : `Stage ${activeBeat} of 3`}
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="tablist" aria-label="Hero showcase stages" className="flex flex-wrap items-center gap-1.5">
+                {([0, 1, 2, 3] as HeroBeat[]).map((beat) => {
+                  const selected = activeBeat === beat;
+                  return (
+                    <button
+                      key={beat}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => handleSelectBeat(beat)}
+                      className={`rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                        selected
+                          ? isLightInkSurface
+                            ? 'bg-[#0B0B0B] text-white'
+                            : 'bg-[#F4F2EE] text-[#0B0B0B]'
+                          : isLightInkSurface
+                            ? 'text-[#45413C] hover:text-[#0B0B0B]'
+                            : 'text-[#C8C3BC] hover:text-white'
+                      }`}
+                    >
+                      {SUITE_BEAT_COPY[beat].tabLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="hidden sm:inline font-mono text-[12px]" style={{ color: mutedColor }}>
+                {activeBeat === 0 ? 'Scroll down to transform stage' : `Stage ${activeBeat} of 3`}
+              </span>
+            </div>
           </div>
         </div>
       </div>

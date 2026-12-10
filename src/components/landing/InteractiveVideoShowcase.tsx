@@ -63,7 +63,7 @@ export const InteractiveVideoShowcase: React.FC = () => {
     <section
       id="demo-video"
       aria-label="Platform Walkthrough Video"
-      className="bg-white text-[#0B0B0B] py-14 sm:py-20"
+      className="text-[#0B0B0B] py-14 sm:py-20"
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
         <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -78,11 +78,11 @@ export const InteractiveVideoShowcase: React.FC = () => {
           </div>
 
           <p className="arcord-body max-w-md text-[#45413C]">
-            Watch multi-language code execution, live classroom synchronization, and tamper-resistant exam lockdown run side by side in the browser.
+            Watch multi-language compilation, synchronous classroom broadcasts, and exam proctoring
+            operating cleanly inside a single browser tab.
           </p>
         </div>
 
-        {/* Architectural Obsidian Browser Frame */}
         <div
           ref={containerRef}
           className="relative overflow-hidden rounded-[22px] border border-[#0B0B0B]/15 bg-[#121010] shadow-[0_32px_70px_-20px_rgba(11,11,11,0.22)]"
@@ -123,6 +123,7 @@ export const InteractiveVideoShowcase: React.FC = () => {
             <video
               ref={videoRef}
               src="/videos/finalcortex.mp4"
+              poster="/screenshots/ide-workspace.png"
               muted={isMuted}
               loop
               playsInline

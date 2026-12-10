@@ -8,7 +8,7 @@ import { ArcordPillLink, CortexArcMark } from './ArcordPrimitives';
 const NAV_LINKS = [
   { id: 'top', label: 'Suites' },
   { id: 'servizi', label: 'Modules' },
-  { id: 'architecture', label: 'Workflow' },
+  { id: 'metodo', label: 'Workflow' },
   { id: 'contatti', label: 'Launcher' },
 ];
 
@@ -19,6 +19,7 @@ export const LandingHeaderNav: React.FC = () => {
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
   const [tone, setTone] = useState<HeaderTone>('sand');
+  const [heroTone, setHeroTone] = useState<HeaderTone>('sand');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -36,7 +37,6 @@ export const LandingHeaderNav: React.FC = () => {
       const topRect = topEl?.getBoundingClientRect();
       const headerMid = 44;
 
-      // Determine which architectural surface currently sits behind the fixed top bar
       if (nightEl && nightEl.getBoundingClientRect().top <= headerMid && nightEl.getBoundingClientRect().bottom > headerMid) {
         setTone('dark');
       } else if (footerEl && footerEl.getBoundingClientRect().top <= headerMid) {
@@ -44,49 +44,43 @@ export const LandingHeaderNav: React.FC = () => {
       } else if (serviziEl && serviziEl.getBoundingClientRect().top <= headerMid && serviziEl.getBoundingClientRect().bottom > headerMid) {
         setTone('stone');
       } else if (topRect && topRect.bottom > 110) {
-        const beatAttr = topEl?.getAttribute('data-active-beat');
-        if (beatAttr === '1' || beatAttr === '3') {
-          setTone('dark');
-        } else if (beatAttr === '2') {
-          setTone('stone');
-        } else {
-          setTone('sand');
-        }
+        setTone(heroTone);
       } else {
         setTone('light');
       }
 
-      const heroDone = !topRect || topRect.bottom <= 160;
-      setScrolledPastHero(y > 480 && heroDone);
+      const heroDone = !topRect || topRect.bottom <= 180;
+      setScrolledPastHero(y > 520 && heroDone);
 
-      // Hide only while scrolling down smoothly past the opening fold inside the top stage
-      const goingDown = y > lastScrollY + 8;
-      const inShowcaseStage = y > 220 && topRect && topRect.bottom > 180;
-      if (goingDown && inShowcaseStage && !mobileMenuOpen) {
+      const goingDown = y > lastScrollY + 10;
+      const inHeroStage = y > 240 && topRect && topRect.bottom > 220;
+      if (goingDown && inHeroStage && !mobileMenuOpen) {
         setHeaderHidden(true);
-      } else if (y < lastScrollY - 4 || y <= 140 || !inShowcaseStage) {
+      } else if (y < lastScrollY - 4 || y <= 140 || !inHeroStage) {
         setHeaderHidden(false);
       }
       lastScrollY = y;
     };
 
     const onScroll = () => {
-      if (rafId === null) {
-        rafId = requestAnimationFrame(evaluateHeader);
-      }
+      if (rafId === null) rafId = requestAnimationFrame(evaluateHeader);
     };
 
-    const onBeatChange = () => evaluateHeader();
+    const onHeroChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ tone?: HeaderTone }>).detail;
+      if (detail?.tone) setHeroTone(detail.tone);
+      if (rafId === null) rafId = requestAnimationFrame(evaluateHeader);
+    };
 
     evaluateHeader();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('cortex-hero-beat-change', onBeatChange);
+    window.addEventListener('cortex-hero-beat-change', onHeroChange);
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('cortex-hero-beat-change', onBeatChange);
+      window.removeEventListener('cortex-hero-beat-change', onHeroChange);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [mobileMenuOpen]);
+  }, [heroTone, mobileMenuOpen]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -123,7 +117,6 @@ export const LandingHeaderNav: React.FC = () => {
         </a>
 
         <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-6 sm:px-8 lg:px-12">
-          {/* Left Wordmark */}
           <Link
             href="/"
             className="inline-flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current rounded-sm"
@@ -138,7 +131,6 @@ export const LandingHeaderNav: React.FC = () => {
             </span>
           </Link>
 
-          {/* Center Navigation */}
           <nav
             aria-label="Primary sections"
             className="hidden md:flex items-center gap-7 lg:gap-9 text-[15px] font-normal"
@@ -155,7 +147,6 @@ export const LandingHeaderNav: React.FC = () => {
             ))}
           </nav>
 
-          {/* Right Quick Switcher & Contextual Pill CTA */}
           <div className="hidden md:flex items-center gap-5">
             <div className="inline-flex items-center gap-2 text-[14.5px]">
               <Link href="/ide" className="arcord-u font-medium">
@@ -186,14 +177,11 @@ export const LandingHeaderNav: React.FC = () => {
             )}
           </div>
 
-          {/* Mobile Controls */}
           <div className="flex md:hidden items-center gap-2.5">
             <Link
               href="/ide"
               className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
-                isDarkSurface
-                  ? 'bg-[#F4F2EE] text-[#0B0B0B]'
-                  : 'bg-[#0B0B0B] text-white'
+                isDarkSurface ? 'bg-[#F4F2EE] text-[#0B0B0B]' : 'bg-[#0B0B0B] text-white'
               }`}
             >
               Open IDE
@@ -215,7 +203,6 @@ export const LandingHeaderNav: React.FC = () => {
         </div>
       </header>
 
-      {/* Full-Screen Dark Mobile Drawer */}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 flex flex-col justify-between bg-[#0B0B0B] px-6 pb-10 pt-24 text-[#F4F2EE] md:hidden overflow-y-auto"

@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowUpRight, Check, RotateCcw } from 'lucide-react';
-import { ArcordPillLink } from './ArcordPrimitives';
+import { ArcordPillLink, ArcordStringRule } from './ArcordPrimitives';
+import { useTheme } from './ThemeContext';
 
 type RoleChoice = 'student' | 'instructor' | 'proctor';
 type SuiteChoice = 'ide' | 'classroom' | 'lockdown' | 'practice';
@@ -12,7 +13,7 @@ const ROLE_OPTIONS: { id: RoleChoice; title: string; subtitle: string }[] = [
   {
     id: 'student',
     title: 'Student or Developer',
-    subtitle: 'Solve problems, follow live lectures, or compile across 16 languages',
+    subtitle: 'Solve challenges, follow live lectures, or compile across 16 languages',
   },
   {
     id: 'instructor',
@@ -66,6 +67,7 @@ const SUITE_OPTIONS: {
 ];
 
 export const WorkspaceLauncherSection: React.FC = () => {
+  const { playChordNote, playChordStrum } = useTheme();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedRole, setSelectedRole] = useState<RoleChoice | null>(null);
   const [selectedSuite, setSelectedSuite] = useState<SuiteChoice | null>(null);
@@ -73,12 +75,14 @@ export const WorkspaceLauncherSection: React.FC = () => {
   const chosenRoleObj = ROLE_OPTIONS.find((r) => r.id === selectedRole) ?? ROLE_OPTIONS[0];
   const chosenSuiteObj = SUITE_OPTIONS.find((s) => s.id === selectedSuite) ?? SUITE_OPTIONS[0];
 
-  const handleSelectRole = (role: RoleChoice) => {
+  const handleSelectRole = (role: RoleChoice, idx: number) => {
+    playChordNote(idx, 0.52, 0.45, -0.2);
     setSelectedRole(role);
     setStep(2);
   };
 
   const handleSelectSuite = (suite: SuiteChoice) => {
+    playChordStrum(1, 0.48, 1);
     setSelectedSuite(suite);
     setStep(3);
   };
@@ -89,19 +93,17 @@ export const WorkspaceLauncherSection: React.FC = () => {
     setStep(1);
   };
 
-  // Smooth Arc Progress stroke (total length ~260)
   const arcOffset = step === 1 ? 174 : step === 2 ? 87 : 0;
 
   return (
     <section
       id="contatti"
       aria-label="Interactive Workspace Launcher"
-      className="relative bg-[#121010] text-[#F4F2EE] py-20 sm:py-28 lg:py-32 scroll-mt-40 overflow-hidden"
+      className="relative bg-transparent text-[#F4F2EE] py-20 sm:py-28 lg:py-32 scroll-mt-40 overflow-hidden"
     >
       <div className="arcord-grain-night pointer-events-none absolute inset-0" aria-hidden="true" />
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
-        {/* Top Row: Headline & Curved Progress Indicator */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-12 sm:pb-16 border-b border-[rgba(244,242,238,0.14)] items-end">
           <div className="lg:col-span-8 space-y-5">
             <div className="inline-flex items-center gap-2.5 text-[13.5px] text-[#A49F98]">
@@ -109,9 +111,7 @@ export const WorkspaceLauncherSection: React.FC = () => {
               <span>16 Edge Runtimes Online · Zero Install Required</span>
             </div>
 
-            <h2 className="arcord-display-l text-[#F4F2EE]">
-              Launch your workspace.
-            </h2>
+            <h2 className="arcord-display-l text-[#F4F2EE]">Launch your workspace.</h2>
 
             <p className="arcord-lead max-w-2xl text-[#A49F98]">
               Three steps. Pick your workflow and jump straight into the Cloud IDE, Virtual
@@ -119,7 +119,6 @@ export const WorkspaceLauncherSection: React.FC = () => {
             </p>
           </div>
 
-          {/* Signature Curved Arc Progress Indicator */}
           <div className="lg:col-span-4 flex items-end justify-between lg:justify-end gap-6">
             <div className="text-left lg:text-right">
               <div className="font-mono text-[12px] uppercase tracking-wider text-[#A49F98]">
@@ -156,7 +155,6 @@ export const WorkspaceLauncherSection: React.FC = () => {
           </div>
         </div>
 
-        {/* Step Controls Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 py-6">
           <div className="text-[15px] font-medium text-[#FFC58C]">
             {step === 1
@@ -188,67 +186,70 @@ export const WorkspaceLauncherSection: React.FC = () => {
           )}
         </div>
 
-        {/* Step 1: Role Rows */}
-        {step === 1 && (
-          <div className="divide-y divide-[rgba(244,242,238,0.14)] border-y border-[rgba(244,242,238,0.14)]">
-            {ROLE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleSelectRole(opt.id)}
-                className="group w-full py-6 sm:py-7 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
-              >
-                <div className="space-y-1">
-                  <div className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
-                    {opt.title}
-                  </div>
-                  <div className="text-[15px] text-[#A49F98]">{opt.subtitle}</div>
-                </div>
-                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
-                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        <ArcordStringRule baseFreq={261.63} tone="dark" />
 
-        {/* Step 2: Suite / Environment Rows */}
-        {step === 2 && (
-          <div className="divide-y divide-[rgba(244,242,238,0.14)] border-y border-[rgba(244,242,238,0.14)]">
-            {SUITE_OPTIONS.map((suite) => {
-              const isRec = selectedRole ? suite.recommendedFor.includes(selectedRole) : false;
-              return (
+        {step === 1 && (
+          <div>
+            {ROLE_OPTIONS.map((opt, idx) => (
+              <React.Fragment key={opt.id}>
                 <button
-                  key={suite.id}
                   type="button"
-                  onClick={() => handleSelectSuite(suite.id)}
-                  className="group w-full py-6 sm:py-7 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
+                  onClick={() => handleSelectRole(opt.id, idx)}
+                  className="group w-full py-5 sm:py-6 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
                 >
                   <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
-                        {suite.title}
-                      </span>
-                      {isRec && (
-                        <span className="rounded-full bg-[#8BC79A]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#8BC79A]">
-                          Recommended
-                        </span>
-                      )}
+                    <div className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
+                      {opt.title}
                     </div>
-                    <div className="text-[15px] text-[#A49F98]">{suite.subtitle}</div>
+                    <div className="text-[15px] text-[#A49F98]">{opt.subtitle}</div>
                   </div>
                   <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </span>
                 </button>
+                <ArcordStringRule baseFreq={220 - idx * 25} tone="dark" />
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            {SUITE_OPTIONS.map((suite, idx) => {
+              const isRec = selectedRole ? suite.recommendedFor.includes(selectedRole) : false;
+              return (
+                <React.Fragment key={suite.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSuite(suite.id)}
+                    className="group w-full py-5 sm:py-6 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
+                          {suite.title}
+                        </span>
+                        {isRec && (
+                          <span className="rounded-full bg-[#8BC79A]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#8BC79A]">
+                            Recommended
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[15px] text-[#A49F98]">{suite.subtitle}</div>
+                    </div>
+                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
+                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </button>
+                  <ArcordStringRule baseFreq={293.66 - idx * 30} tone="dark" />
+                </React.Fragment>
               );
             })}
           </div>
         )}
 
-        {/* Step 3: Configured Direct Launch Summary */}
         {step === 3 && (
-          <div className="rounded-[22px] border border-[rgba(244,242,238,0.2)] bg-[#1C1916] p-6 sm:p-10">
+          <div className="mt-4 rounded-[22px] border border-[rgba(244,242,238,0.2)] bg-[#1C1916] p-6 sm:p-10">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-8 space-y-4">
                 <div className="inline-flex items-center gap-2 rounded-full bg-[#8BC79A]/15 px-3 py-1 font-mono text-[12px] text-[#8BC79A]">
@@ -258,7 +259,8 @@ export const WorkspaceLauncherSection: React.FC = () => {
 
                 <h3 className="arcord-display-m text-[#F4F2EE]">{chosenSuiteObj.title}</h3>
                 <p className="arcord-body text-[#A49F98]">
-                  Prepared for <strong className="text-[#F4F2EE] font-medium">{chosenRoleObj.title}</strong>.
+                  Prepared for{' '}
+                  <strong className="text-[#F4F2EE] font-medium">{chosenRoleObj.title}</strong>.
                   Route target:{' '}
                   <code className="rounded bg-[#121010] px-2 py-0.5 font-mono text-[13px] text-[#FFC58C]">
                     {chosenSuiteObj.href}
@@ -279,7 +281,6 @@ export const WorkspaceLauncherSection: React.FC = () => {
           </div>
         )}
 
-        {/* Fallback Direct Links Below Selector */}
         <div className="mt-10 flex flex-wrap items-center justify-between gap-4 text-[14px] text-[#A49F98]">
           <span>Prefer direct routes?</span>
           <div className="flex flex-wrap items-center gap-6">
