@@ -83,8 +83,12 @@ export class BenchmarkCollabClient {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private isPolling = false;
   private pollIntervalMs: number;
+  private pendingPatch: BenchmarkPaneUpdate | null = null;
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private isFlushing = false;
+  private syncThrottleMs = 80;
 
-  constructor(pollIntervalMs = 450) {
+  constructor(pollIntervalMs = 250) {
     this.pollIntervalMs = pollIntervalMs;
   }
 
@@ -189,6 +193,39 @@ export class BenchmarkCollabClient {
     }
   }
 
+  private hasSnapshotVisualChange(
+    prev: BenchmarkRoomSnapshot | null,
+    next: BenchmarkRoomSnapshot,
+    localClientId?: string
+  ): boolean {
+    if (!prev) return true;
+    if (prev.participants.length !== next.participants.length) return true;
+    const prevMap = new Map(prev.participants.map((p) => [p.clientId, p]));
+    for (const p of next.participants) {
+      const old = prevMap.get(p.clientId);
+      if (!old) return true;
+      if (p.clientId === localClientId) {
+        if (old.name !== p.name || old.color !== p.color || old.language !== p.language) {
+          return true;
+        }
+        continue;
+      }
+      if (
+        old.code !== p.code ||
+        old.language !== p.language ||
+        old.name !== p.name ||
+        old.color !== p.color ||
+        old.metrics?.executionTimeMs !== p.metrics?.executionTimeMs ||
+        old.metrics?.status !== p.metrics?.status ||
+        old.metrics?.stdout !== p.metrics?.stdout ||
+        old.metrics?.stderr !== p.metrics?.stderr
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private async pollOnce(): Promise<void> {
     if (!this.roomId || typeof fetch === 'undefined' || this.isPolling) return;
     if (typeof document !== 'undefined' && document.hidden) return;
@@ -201,7 +238,7 @@ export class BenchmarkCollabClient {
       if (!res.ok) return;
       const data = (await res.json()) as BenchmarkRoomSnapshot;
       if (data && Array.isArray(data.participants)) {
-        if (!this.snapshot || data.seq >= this.lastServerSeq) {
+        if (!this.snapshot || data.seq > this.lastServerSeq) {
           this.lastServerSeq = Math.max(this.lastServerSeq, data.seq);
           const latestLocal = this.localParticipant;
           let participants = data.participants;
@@ -211,17 +248,23 @@ export class BenchmarkCollabClient {
               participants = [...participants, latestLocal];
             } else {
               participants = participants.map((p) =>
-                p.clientId === latestLocal.clientId && latestLocal.updatedAt > p.updatedAt
+                p.clientId === latestLocal.clientId &&
+                (this.isFlushing || this.pendingPatch !== null || latestLocal.updatedAt > p.updatedAt)
                   ? latestLocal
                   : p
               );
             }
           }
-          this.emitSnapshot({
+          const nextSnap: BenchmarkRoomSnapshot = {
             ...data,
             seq: Math.max(data.seq, this.snapshot?.seq ?? 0),
             participants,
-          });
+          };
+          if (this.hasSnapshotVisualChange(this.snapshot, nextSnap, latestLocal?.clientId)) {
+            this.emitSnapshot(nextSnap);
+          } else {
+            this.snapshot = nextSnap;
+          }
         }
       }
     } catch {
@@ -308,6 +351,57 @@ export class BenchmarkCollabClient {
     return initialSnapshot;
   }
 
+  private async flushPendingUpdates(): Promise<void> {
+    if (this.isFlushing || !this.roomId || !this.localParticipant) return;
+    this.isFlushing = true;
+    try {
+      while (this.pendingPatch && this.roomId && this.localParticipant) {
+        const batch = this.pendingPatch;
+        this.pendingPatch = null;
+        const localAtSend = this.localParticipant;
+        const serverSnapshot = await this.postApi({
+          action: 'update',
+          clientId: localAtSend.clientId,
+          participant: {
+            name: localAtSend.name,
+            color: localAtSend.color,
+          },
+          ...batch,
+        });
+        if (serverSnapshot && (!this.snapshot || serverSnapshot.seq > this.lastServerSeq)) {
+          this.lastServerSeq = Math.max(this.lastServerSeq, serverSnapshot.seq);
+          const latestLocal = this.localParticipant;
+          const mergedParticipants = latestLocal
+            ? serverSnapshot.participants.map((p) =>
+                p.clientId === latestLocal.clientId &&
+                (this.pendingPatch !== null || latestLocal.updatedAt > p.updatedAt)
+                  ? latestLocal
+                  : p
+              )
+            : serverSnapshot.participants;
+          const nextSnap: BenchmarkRoomSnapshot = {
+            ...serverSnapshot,
+            seq: Math.max(serverSnapshot.seq, this.snapshot?.seq ?? 0),
+            participants: mergedParticipants,
+          };
+          if (this.hasSnapshotVisualChange(this.snapshot, nextSnap, latestLocal?.clientId)) {
+            this.emitSnapshot(nextSnap);
+          } else {
+            this.snapshot = nextSnap;
+          }
+        }
+      }
+    } finally {
+      this.isFlushing = false;
+      if (this.pendingPatch && this.roomId && this.localParticipant && !this.flushTimer) {
+        this.flushTimer = setTimeout(() => {
+          this.flushTimer = null;
+          void this.flushPendingUpdates();
+        }, 0);
+      }
+    }
+  }
+
   async updateLocalPane(patch: BenchmarkPaneUpdate): Promise<void> {
     if (!this.roomId || !this.localParticipant) return;
 
@@ -321,33 +415,47 @@ export class BenchmarkCollabClient {
     };
     this.localParticipant = updated;
 
-    this.mergeRemoteParticipant(updated);
+    // Update internal snapshot synchronously; only emit to React listeners when
+    // non-code fields (metrics/language) changed so local typing stays 60fps.
+    if (this.snapshot) {
+      const idx = this.snapshot.participants.findIndex((p) => p.clientId === updated.clientId);
+      const nextParticipants =
+        idx !== -1
+          ? this.snapshot.participants.map((p, i) => (i === idx ? updated : p))
+          : [...this.snapshot.participants, updated];
+      const nextSnap: BenchmarkRoomSnapshot = {
+        ...this.snapshot,
+        participants: nextParticipants,
+      };
+      if (patch.metrics !== undefined || patch.language !== undefined) {
+        this.emitSnapshot({ ...nextSnap, seq: nextSnap.seq + 1 });
+      } else {
+        this.snapshot = nextSnap;
+      }
+    }
+
     this.postToBroadcastChannel({ type: 'update', participant: updated });
 
-    const serverSnapshot = await this.postApi({
-      action: 'update',
-      clientId: updated.clientId,
-      participant: {
-        name: updated.name,
-        color: updated.color,
-      },
+    this.pendingPatch = {
+      ...(this.pendingPatch || {}),
       ...patch,
-    });
-    if (serverSnapshot && (!this.snapshot || serverSnapshot.seq >= this.lastServerSeq)) {
-      this.lastServerSeq = Math.max(this.lastServerSeq, serverSnapshot.seq);
-      const latestLocal = this.localParticipant;
-      const mergedParticipants = latestLocal
-        ? serverSnapshot.participants.map((p) =>
-            p.clientId === latestLocal.clientId && latestLocal.updatedAt > p.updatedAt
-              ? latestLocal
-              : p
-          )
-        : serverSnapshot.participants;
-      this.emitSnapshot({
-        ...serverSnapshot,
-        seq: Math.max(serverSnapshot.seq, this.snapshot?.seq ?? 0),
-        participants: mergedParticipants,
-      });
+    };
+
+    // Flush immediately for metrics/language changes; coalesce rapid keystrokes.
+    if (patch.metrics !== undefined || patch.language !== undefined) {
+      if (this.flushTimer) {
+        clearTimeout(this.flushTimer);
+        this.flushTimer = null;
+      }
+      await this.flushPendingUpdates();
+      return;
+    }
+
+    if (!this.isFlushing && !this.flushTimer) {
+      this.flushTimer = setTimeout(() => {
+        this.flushTimer = null;
+        void this.flushPendingUpdates();
+      }, this.syncThrottleMs);
     }
   }
 
@@ -355,6 +463,12 @@ export class BenchmarkCollabClient {
     const prevRoomId = this.roomId;
     const prevClientId = this.localParticipant?.clientId;
     const prevJoinedAt = this.localParticipant?.joinedAt;
+
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    this.pendingPatch = null;
 
     if (this.pollTimer) {
       clearInterval(this.pollTimer);

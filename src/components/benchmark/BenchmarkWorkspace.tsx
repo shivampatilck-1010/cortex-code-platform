@@ -69,6 +69,77 @@ function toMonacoLang(langId: string): string {
   return cfg?.monacoLang || langId || 'plaintext';
 }
 
+interface BenchmarkPaneEditorProps {
+  value: string;
+  language: string;
+  theme: 'vs-dark' | 'light';
+  readOnly: boolean;
+  onChange?: (val: string) => void;
+}
+
+const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
+  ({ value, language, theme, readOnly, onChange }) => {
+    const editorRef = useRef<any>(null);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+
+    useEffect(() => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const model = editor.getModel?.();
+      if (!model) return;
+      const current = model.getValue();
+      if (current === value) return;
+
+      const scrollTop = editor.getScrollTop?.() ?? 0;
+      const scrollLeft = editor.getScrollLeft?.() ?? 0;
+      if (readOnly) {
+        // Apply as a single model edit to avoid resetting view/scroll state
+        model.setValue(value);
+      } else {
+        const pos = editor.getPosition?.();
+        model.setValue(value);
+        if (pos) editor.setPosition?.(pos);
+      }
+      editor.setScrollTop?.(scrollTop);
+      editor.setScrollLeft?.(scrollLeft);
+    }, [value, readOnly]);
+
+    return (
+      <Editor
+        height="100%"
+        language={language}
+        theme={theme}
+        defaultValue={value}
+        onMount={(editor) => {
+          editorRef.current = editor;
+        }}
+        onChange={
+          readOnly
+            ? undefined
+            : (val) => {
+                onChangeRef.current?.(val ?? '');
+              }
+        }
+        options={{
+          readOnly,
+          minimap: { enabled: false },
+          fontSize: 13,
+          wordWrap: 'on',
+          scrollBeyondLastLine: false,
+          automaticLayout: true,
+        }}
+      />
+    );
+  },
+  (prev, next) =>
+    prev.value === next.value &&
+    prev.language === next.language &&
+    prev.theme === next.theme &&
+    prev.readOnly === next.readOnly
+);
+BenchmarkPaneEditor.displayName = 'BenchmarkPaneEditor';
+
 export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   initialCode,
   initialLanguage,
@@ -770,22 +841,12 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                     )}
                   </div>
                   <div className="flex-1 min-h-0">
-                    <Editor
-                      height="100%"
+                    <BenchmarkPaneEditor
                       language={toMonacoLang(paneLang)}
                       theme={isDarkMode ? 'vs-dark' : 'light'}
                       value={paneCode}
-                      onChange={
-                        isLocal ? (val) => handleLocalCodeChange(val ?? '') : undefined
-                      }
-                      options={{
-                        readOnly: !isLocal,
-                        minimap: { enabled: false },
-                        fontSize: 13,
-                        wordWrap: 'on',
-                        scrollBeyondLastLine: false,
-                        automaticLayout: true,
-                      }}
+                      readOnly={!isLocal}
+                      onChange={isLocal ? handleLocalCodeChange : undefined}
                     />
                   </div>
                   {renderMetricsBar(paneMetrics, fastestKey === p.clientId)}
