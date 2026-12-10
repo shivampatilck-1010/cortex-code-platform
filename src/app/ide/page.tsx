@@ -192,7 +192,11 @@ function CloudIDEPageInner() {
             const data = await res.json();
             if (mounted && data?.project) {
               setProjectId(data.project.id);
-              if (getCachedPrivateDataSnapshot()?.authenticated) {
+              const cachedSnapshot = getCachedPrivateDataSnapshot();
+              if (
+                cachedSnapshot?.authenticated &&
+                cachedSnapshot.data?.ideState?.activeProjectId !== data.project.id
+              ) {
                 void patchUserPrivateData({ ideState: { activeProjectId: data.project.id } });
               }
               if (data.project.name) {
@@ -241,12 +245,14 @@ function CloudIDEPageInner() {
         };
 
         const resolveOrCreateDefaultProject = async () => {
-          const res = await fetch('/api/v1/projects', { credentials: 'include' });
+          const [res, snapshot] = await Promise.all([
+            fetch('/api/v1/projects', { credentials: 'include' }),
+            loadUserSessionAndPrivateData(),
+          ]);
           if (!res.ok) return;
           const data = await res.json();
           let targetId: string | null = null;
           if (Array.isArray(data?.projects) && data.projects.length > 0) {
-            const snapshot = await loadUserSessionAndPrivateData();
             const preferredId = snapshot.data?.ideState?.activeProjectId;
             const preferred = preferredId ? data.projects.find((p: any) => p.id === preferredId) : null;
             targetId = preferred ? preferred.id : data.projects[0].id;
@@ -2842,20 +2848,21 @@ function CloudIDEPageInner() {
     return <div className="min-h-screen bg-[#0A0A0C] flex items-center justify-center text-zinc-300 text-xs font-mono">Loading workspace...</div>;
   }
 
+  const activeRailHighlightTab =
+    isPracticeHubOpen || isPracticeProblemMode
+      ? 'practice'
+      : isBenchmarkModeOpen
+        ? 'benchmark'
+        : isSidebarOpen
+          ? activeSidebarTab
+          : undefined;
+
   return (
     <AppShell
       isDarkMode={isDarkMode}
       onOpenSettings={() => setIsSettingsOpen(true)}
       hideSidebar={isFlagshipIdeMode}
-      highlightTab={
-        isPracticeHubOpen || isPracticeProblemMode
-          ? 'practice'
-          : isBenchmarkModeOpen
-            ? 'benchmark'
-            : isSidebarOpen
-              ? activeSidebarTab
-              : undefined
-      }
+      highlightTab={activeRailHighlightTab}
       hasPracticeSession={Boolean(activePracticeChallenge)}
     >
       <div className={`flex flex-col h-full w-full ${isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'} overflow-hidden font-sans select-none`}>
@@ -3241,6 +3248,7 @@ function CloudIDEPageInner() {
                 <GlobalSidebar
                   isDarkMode={isDarkMode}
                   onOpenSettings={() => setIsSettingsOpen(true)}
+                  highlightTab={activeRailHighlightTab}
                   hasPracticeSession={Boolean(activePracticeChallenge)}
                 />
               )}

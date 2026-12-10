@@ -27,18 +27,6 @@ export function usePracticeProgress() {
         const nextMap: PracticeProgressMap = {
           ...(snapshot.data.practiceState?.progressMap || {}),
         };
-        try {
-          const dashRes = await fetch('/api/v1/auth/me/dashboard', { credentials: 'include' });
-          if (dashRes.ok) {
-            const dashData = await dashRes.json();
-            const solvedIds: string[] = Array.isArray(dashData?.stats?.solvedChallengeIds)
-              ? dashData.stats.solvedChallengeIds
-              : [];
-            for (const id of solvedIds) {
-              nextMap[id] = 'solved';
-            }
-          }
-        } catch {}
         if (active) setProgressMap(nextMap);
         return;
       }

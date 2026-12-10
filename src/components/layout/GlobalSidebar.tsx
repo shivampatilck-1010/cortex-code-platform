@@ -113,8 +113,8 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   useEffect(() => {
     let active = true;
-    const syncAuthUser = () => {
-      loadUserSessionAndPrivateData(true)
+    const syncAuthUser = (forceRefresh = false) => {
+      loadUserSessionAndPrivateData(forceRefresh)
         .then((snapshot) => {
           if (!active) return;
           if (snapshot.authenticated && snapshot.user) {
@@ -135,14 +135,13 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
         .catch(() => {});
     };
 
-    syncAuthUser();
+    syncAuthUser(false);
     if (typeof window !== 'undefined') {
-      window.addEventListener('cortex-auth-changed', syncAuthUser);
-      window.addEventListener('focus', syncAuthUser);
+      const handleAuthChanged = () => syncAuthUser(true);
+      window.addEventListener('cortex-auth-changed', handleAuthChanged);
       return () => {
         active = false;
-        window.removeEventListener('cortex-auth-changed', syncAuthUser);
-        window.removeEventListener('focus', syncAuthUser);
+        window.removeEventListener('cortex-auth-changed', handleAuthChanged);
       };
     }
     return () => {
