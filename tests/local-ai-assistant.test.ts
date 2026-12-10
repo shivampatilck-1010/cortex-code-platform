@@ -1309,8 +1309,8 @@ export async function runLocalAiAssistantSuite(
       harness.assertIncludes(shellSrc, tabId, `Shell preserves workbench tab ${tabId}`);
     }
     harness.assert(
-      shellSrc.includes("renderTests ? [{ id: 'tests'"),
-      'CortexIdeShell only renders Tests tab conditionally when renderTests is provided'
+      !shellSrc.includes("id: 'tests'"),
+      'CortexIdeShell does not render Tests tab in bottom workbench'
     );
     harness.assert(
       !shellSrc.includes("'Run Tests'"),

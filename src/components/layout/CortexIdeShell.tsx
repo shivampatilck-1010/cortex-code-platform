@@ -7,10 +7,8 @@ import {
   ChevronDown,
   Columns2,
   FileCode2,
-  FlaskConical,
   Globe,
   Maximize2,
-  MessageSquarePlus,
   Minimize2,
   Moon,
   PanelBottom,
@@ -18,14 +16,13 @@ import {
   Play,
   Plus,
   Search,
-  Share2,
   Sparkles,
   Sun,
   Terminal,
   Trash2,
   X,
 } from 'lucide-react';
-import { LanguageConfig, SUPPORTED_LANGUAGES } from '@/config/languages';
+import { LanguageConfig } from '@/config/languages';
 import { LanguageIcon } from '@/components/common/LanguageIcon';
 import { detectLanguageFromFilename } from '@/lib/editor/language-detector';
 import { ExecutionResult, ProjectFile } from '@/lib/execution/types';
@@ -170,7 +167,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   isDarkMode,
   onToggleDarkMode,
   currentLanguage,
-  onLanguageChange,
+  onLanguageChange: _onLanguageChange,
   isExecutable = true,
   selectedSqlDialect = 'sqlite',
   onSqlDialectChange,
@@ -194,12 +191,12 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   onChangeEditorLayoutMode,
   onClearOutput,
   executionResult,
-  saveStatus,
+  saveStatus: _saveStatus,
   cursorPos,
   tabSize: _tabSize = 4,
   hasActiveError: _hasActiveError = false,
-  onOpenFeedback,
-  onShare,
+  onOpenFeedback: _onOpenFeedback,
+  onShare: _onShare,
   activeSidebarTab,
   isSidebarOpen,
   hideSidebarDrawer = false,
@@ -398,7 +395,6 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
   const workbenchTabs: { id: BottomPanelTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'output', label: 'Output', icon: FileCode2 },
     { id: 'terminal', label: 'Terminal', icon: Terminal },
-    ...(renderTests ? [{ id: 'tests' as const, label: 'Tests', icon: FlaskConical }] : []),
     { id: 'ai', label: 'Assistant', icon: Sparkles },
     { id: 'debug', label: 'Debugger', icon: Bug },
     ...(canPreviewWeb ? [{ id: 'preview' as const, label: 'Preview', icon: Globe }] : []),
@@ -715,45 +711,6 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1 shrink-0 font-sans">
-                  <span
-                    data-testid="ide-save-status"
-                    className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                      saveStatus === 'saving'
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : saveStatus === 'error' || saveStatus === 'conflict'
-                          ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10'
-                          : 'text-zinc-500'
-                    }`}
-                  >
-                    {saveStatus === 'saving'
-                      ? 'Saving...'
-                      : saveStatus === 'conflict'
-                        ? 'Conflict'
-                        : saveStatus === 'error'
-                          ? 'Save Error'
-                          : 'Saved'}
-                  </span>
-
-                  {onLanguageChange && (
-                    <select
-                      aria-label="Editor Language"
-                      data-testid="ide-language-select"
-                      disabled={hideBottomWorkbench}
-                      value={currentLanguage.id}
-                      onChange={(e) => {
-                        const found = SUPPORTED_LANGUAGES.find((l) => l.id === e.target.value);
-                        if (found) onLanguageChange(found);
-                      }}
-                      className="h-5 px-1.5 rounded text-[10.5px] bg-transparent border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 focus:outline-none disabled:opacity-45 disabled:pointer-events-none"
-                    >
-                      {SUPPORTED_LANGUAGES.map((lang) => (
-                        <option key={lang.id} value={lang.id} className="bg-white dark:bg-[#141418]">
-                          {lang.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
                   {currentLanguage.id === 'sql' && onSqlDialectChange && (
                     <select
                       aria-label="SQL Dialect"
@@ -845,30 +802,6 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                       <PanelBottomOpen className="w-3 h-3" />
                     )}
                     <span className="hidden lg:inline">Workbench</span>
-                  </button>
-
-                  {onShare && (
-                    <button
-                      type="button"
-                      onClick={onShare}
-                      title="Share Project"
-                      aria-label="Share Project"
-                      className="h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors"
-                    >
-                      <Share2 className="w-3 h-3" />
-                      <span className="hidden xl:inline">Share</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={onOpenFeedback}
-                    title="Send Feedback"
-                    aria-label="Send Feedback"
-                    className="h-5 px-1.5 rounded inline-flex items-center gap-1 text-[10.5px] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05] transition-colors"
-                  >
-                    <MessageSquarePlus className="w-3 h-3" />
-                    <span className="hidden xl:inline">Feedback</span>
                   </button>
                 </div>
               </div>
