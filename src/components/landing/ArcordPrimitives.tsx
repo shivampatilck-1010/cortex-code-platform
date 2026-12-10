@@ -52,17 +52,19 @@ export const CortexArcMark: React.FC<{
 );
 
 export const SoundTogglePill: React.FC<{
-  tone?: 'light' | 'dark' | 'stone';
+  tone?: 'light' | 'dark' | 'stone' | 'cord';
   className?: string;
 }> = ({ tone = 'light', className = '' }) => {
   const { soundEnabled, toggleSound } = useTheme();
 
   const toneStyle =
-    tone === 'dark'
-      ? 'border-[rgba(244,242,238,0.22)] bg-[#1C1916]/85 text-[#F4F2EE] hover:bg-[#1C1916]'
-      : tone === 'stone'
-        ? 'border-[#D9D6D0] bg-white/80 text-[#0B0B0B] hover:bg-white'
-        : 'border-[#0B0B0B]/15 bg-white/75 text-[#0B0B0B] hover:bg-white';
+    tone === 'cord'
+      ? 'border-transparent bg-transparent text-[#F4F2EE] hover:bg-white/10 !px-3 !py-1.5 text-[15px]'
+      : tone === 'dark'
+        ? 'border-[rgba(244,242,238,0.22)] bg-[#1C1916]/85 text-[#F4F2EE] hover:bg-[#1C1916]'
+        : tone === 'stone'
+          ? 'border-[#D9D6D0] bg-white/80 text-[#0B0B0B] hover:bg-white'
+          : 'border-[#0B0B0B]/15 bg-white/75 text-[#0B0B0B] hover:bg-white';
 
   return (
     <button

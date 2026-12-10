@@ -81,7 +81,7 @@ export const LandingHero: React.FC = () => {
         targetURef.current = clamp(-rect.top / scrollable, 0, 1);
       }
 
-      if (reduced) {
+      if (reduced || Math.abs(targetURef.current - smoothURef.current) > 0.55) {
         smoothURef.current = targetURef.current;
       } else {
         smoothURef.current += (targetURef.current - smoothURef.current) * 0.16;
@@ -117,9 +117,9 @@ export const LandingHero: React.FC = () => {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const cordFlood = rise(u, 0.04, 0.13);
+    const espressoOp = rise(u, 0.09, 0.16);
     const tone =
-      u < 0.07 && cordFlood < 0.65
+      espressoOp < 0.5
         ? 'sand'
         : activeBeat === 1 || activeBeat === 3
           ? 'dark'
@@ -155,8 +155,8 @@ export const LandingHero: React.FC = () => {
   const cordShiftY = zoomT * -10;
   const cordShiftX = zoomT * -4;
 
-  // Opening text & sound fade smoothly away as the black cord zooms across the sand background
-  const openCopyOp = 1 - rise(u, 0.02, 0.11);
+  // Opening text & sound fade completely out before Espresso dark flood switches text to white
+  const openCopyOp = 1 - rise(u, 0.02, 0.085);
 
   // 2. Layered Background Crossfades (.vt-bgs i) taking over after cord swallows screen
   const bgEspressoOp = rise(u, 0.09, 0.16);
@@ -164,8 +164,8 @@ export const LandingHero: React.FC = () => {
   const bgTealOp = rise(u, 0.69, 0.79);
   const bgPaperOp = rise(u, 0.96, 1.0);
 
-  // Determine luminance cleanly so CTA & copy always have crisp AA contrast
-  const inEspressoZoom = u >= 0.075 && bgGreigeOp < 0.45;
+  // Determine luminance strictly from actual visible overlay opacity so light/dark ink never mismatches sand
+  const inEspressoZoom = bgEspressoOp >= 0.45 && bgGreigeOp < 0.45;
   const isLightInkSurface =
     bgPaperOp > 0.45 || (!inEspressoZoom && (bgGreigeOp > 0.45 && bgTealOp < 0.45 || bgEspressoOp < 0.45));
   const fgColor = isLightInkSurface ? '#0B0B0B' : '#F4F2EE';
@@ -176,7 +176,7 @@ export const LandingHero: React.FC = () => {
       : 'dark-outline'
     : 'light-outline';
 
-  // 3. Continuous 3D Hardware Rotation & Translation Tracks
+  // 3. Continuous 3D Hardware Rotation & Size Expansion Tracks
   const openUnTilt = easeInOut(rise(u, 0, 0.16));
   const stage1Rock = Math.sin(rise(u, 0.16, 0.45) * Math.PI);
   const stage2Rock = Math.sin(rise(u, 0.45, 0.75) * Math.PI);
@@ -185,8 +185,9 @@ export const LandingHero: React.FC = () => {
   const rotX = lerp(5, 0, openUnTilt);
   const rotY = lerp(-18, 0, openUnTilt) + stage1Rock * 6.5 - stage2Rock * 5.5 + stage3Rock * 4.5;
   const rotZ = lerp(1.5, 0, openUnTilt);
-  const phScale = lerp(0.95, 1.0, openUnTilt);
-  const phTranslateY = lerp(8, -10, openUnTilt);
+  // Start compact inside the unobstructed cord arch (u=0), then scale smoothly to 1.38x in showcase stages
+  const phScale = lerp(1.0, 1.38, openUnTilt);
+  const phTranslateY = lerp(2, -10, openUnTilt);
 
   // 4. Giant Sliding Background Display Titles Behind 3D Monitor (just like Studio 96 in Frame 5)
   const word1Op = rise(u, 0.12, 0.19) * (1 - rise(u, 0.37, 0.44));
@@ -248,32 +249,45 @@ export const LandingHero: React.FC = () => {
           />
         </div>
 
-        {/* SIGNATURE ARCORD BACK ANIMATION (.hp-w): Curved Black Ribbon Zooming Toward Viewer to Flood Canvas */}
+        {/* SIGNATURE ARCORD BACK ANIMATION (.hp-w): True Circular Arch + Right S-Turn & Horizontal Cord */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center will-change-transform -translate-y-14 sm:-translate-y-8 md:translate-y-0"
           style={{
             opacity: bgEspressoOp >= 0.99 ? 0 : 1,
             transformOrigin: '48% 36%',
             transform: `translate3d(${cordShiftX.toFixed(2)}%, ${cordShiftY.toFixed(2)}%, 0) scale(${cordScale.toFixed(3)})`,
           }}
         >
-          <svg
-            viewBox="0 0 1440 520"
-            preserveAspectRatio="none"
-            className="absolute left-0 right-0 top-[18%] h-[54%] w-full overflow-visible"
-          >
-            <path
-              pathLength={1}
-              className="arcord-cord-draw"
-              d="M 190 365 C 210 135, 390 85, 585 95 C 790 105, 920 185, 935 305 C 948 395, 1085 415, 1465 408"
-              fill="none"
-              stroke="#121010"
-              strokeWidth="128"
-              strokeLinecap="round"
-            />
-          </svg>
+          <div className="relative w-[700px] sm:w-[920px] aspect-[16/10] md:aspect-auto md:w-full md:h-full max-w-none shrink-0">
+            <svg
+              viewBox="0 0 1440 900"
+              preserveAspectRatio="xMidYMid meet"
+              className="h-full w-full block overflow-visible"
+            >
+              <path
+                pathLength={1}
+                className="arcord-cord-draw"
+                d="M 405 518 C 360 445, 365 320, 445 245 C 515 180, 610 175, 695 175 C 865 175, 1005 250, 1005 420 L 1005 445 Q 1005 535 1095 535 L 2400 535"
+                fill="none"
+                stroke="#121010"
+                strokeWidth="112"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
         </div>
+
+        {/* Embedded "Sound" Control Living Directly Inside the Right Black Ribbon Bar (Opening Beat on Desktop) */}
+        {activeBeat === 0 && (
+          <div
+            className="hidden md:block absolute right-12 lg:right-16 top-[59.4%] -translate-y-1/2 z-30 transition-opacity duration-200"
+            style={{ opacity: openCopyOp }}
+          >
+            <SoundTogglePill tone="cord" />
+          </div>
+        )}
 
         {/* Giant Sliding Background Typography Behind 3D Monitor */}
         <div
@@ -318,7 +332,7 @@ export const LandingHero: React.FC = () => {
           </span>
         </div>
 
-        {/* Top Bar Inside Stage: "Work" Kicker Left (Beats 1-3) + Acoustic Sound Toggle Right */}
+        {/* Top Bar Inside Stage: "Suites" Kicker Left (Beats 1-3) + Sound Toggle (Mobile Always, Desktop During Beats 1-3) */}
         <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-between pt-2">
           <span
             className="arcord-label transition-opacity duration-200"
@@ -329,7 +343,7 @@ export const LandingHero: React.FC = () => {
           >
             Suites
           </span>
-          <div style={{ opacity: activeBeat === 0 ? openCopyOp : 1 }}>
+          <div className={activeBeat === 0 ? 'md:hidden' : ''}>
             <SoundTogglePill
               tone={isLightInkSurface ? (activeBeat === 2 ? 'stone' : 'light') : 'dark'}
             />
@@ -339,29 +353,35 @@ export const LandingHero: React.FC = () => {
         {/* Centerpiece: 12-Plate Extruded 3D Obsidian Desktop Hardware Frame */}
         <div className="relative z-20 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
           <div
-            className="w-full max-w-[620px] xl:max-w-[680px] will-change-transform"
+            className="w-full max-w-[250px] sm:max-w-[360px] lg:max-w-[430px] will-change-transform"
             style={{
               transform: `translate3d(0, ${phTranslateY.toFixed(1)}px, 0) scale(${phScale.toFixed(3)})`,
             }}
           >
             <ArcordBevelFrame rotX={rotX} rotY={rotY} rotZ={rotZ}>
-              <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-4 py-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#8BC79A]" />
-                  <span className="ml-2 font-mono text-[11px] text-[#A49F98]">
+              <div className="flex items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-3.5 py-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="h-2 w-2 rounded-full bg-[#45413C] shrink-0" />
+                  <span className="h-2 w-2 rounded-full bg-[#45413C] shrink-0" />
+                  <span className="h-2 w-2 rounded-full bg-[#8BC79A] shrink-0" />
+                  <span className="ml-1.5 font-mono text-[10.5px] text-[#A49F98] whitespace-nowrap truncate">
                     {activeBeat === 0
-                      ? 'cortex.platform · Live Walkthrough'
+                      ? 'cortex.platform'
                       : activeBeat === 1
-                        ? 'cortex.dev/ide · Monaco Cloud Workspace'
+                        ? 'cortex.dev/ide'
                         : activeBeat === 2
-                          ? 'cortex.dev/classroom · CS-322 Live Lab'
-                          : 'cortex.dev/lockdown · Candidate Kiosk'}
+                          ? 'cortex.dev/classroom'
+                          : 'cortex.dev/lockdown'}
                   </span>
                 </div>
-                <span className="hidden sm:inline font-mono text-[10.5px] text-[#8BC79A]">
-                  16 Runtimes · Live Preview
+                <span className="hidden sm:inline font-mono text-[10px] text-[#8BC79A] whitespace-nowrap shrink-0">
+                  {activeBeat === 0
+                    ? '16 Runtimes'
+                    : activeBeat === 1
+                      ? 'Monaco Cloud'
+                      : activeBeat === 2
+                        ? 'CS-322 Sync'
+                        : 'Kiosk Guard'}
                 </span>
               </div>
 
