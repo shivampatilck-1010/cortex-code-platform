@@ -13,7 +13,7 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
-import { ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
 
 interface CodeSnippet {
   language: string;
@@ -63,11 +63,7 @@ const SNIPPETS: Record<'python' | 'cpp' | 'rust' | 'typescript', CodeSnippet> = 
       '    std::cout << "Sum: " << total << std::endl;',
       '}',
     ],
-    output: [
-      '[LLVM Clang 18.1.0 -O3]',
-      'Sum: 150',
-      'Process finished with exit code 0.',
-    ],
+    output: ['[LLVM Clang 18.1.0 -O3]', 'Sum: 150', 'Process finished with exit code 0.'],
     latency: '12ms',
     memory: '4.8 MB',
   },
@@ -84,11 +80,7 @@ const SNIPPETS: Record<'python' | 'cpp' | 'rust' | 'typescript', CodeSnippet> = 
       '    println!("Found {} primes", primes.len());',
       '}',
     ],
-    output: [
-      '[rustc 1.78.0 --release]',
-      'Found 10 primes',
-      'Process finished with exit code 0.',
-    ],
+    output: ['[rustc 1.78.0 --release]', 'Found 10 primes', 'Process finished with exit code 0.'],
     latency: '9ms',
     memory: '3.1 MB',
   },
@@ -137,25 +129,17 @@ export const IdeProductShowcase: React.FC = () => {
   };
 
   return (
-    <section
-      id="servizi"
-      aria-label="What Cortex unifies"
-      className="pt-20 sm:pt-28 text-[#0B0B0B]"
-    >
+    <section id="servizi" aria-label="What Cortex unifies" className="pt-20 sm:pt-28 text-[#0B0B0B]">
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
-        {/* Matrix Header */}
-        <div className="mb-10 flex items-center justify-between gap-4">
+        <ArcordRevealBlock className="mb-10 flex items-center justify-between gap-4">
           <span className="arcord-label text-[#6F6A64]">What Cortex does</span>
           <SoundTogglePill tone="stone" />
-        </div>
+        </ArcordRevealBlock>
 
-        {/* Acoustic String 1 (E4 - 329.63 Hz) */}
         <ArcordStringRule baseFreq={329.63} tone="stone" />
 
-        {/* Arcord-Style Airy 6+6 Editorial Capability Row */}
         <div id="cortex-ide" className="group scroll-mt-40 py-10 sm:py-14">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
-            {/* Cols 1-6: Tight Display Title + Real IDE Screenshot Thumb */}
+          <ArcordRevealBlock className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
             <div className="min-w-0 lg:col-span-6 space-y-5">
               <div className="text-[13px] font-medium text-[#6F6A64]">
                 For individual learners &amp; teams
@@ -167,12 +151,11 @@ export const IdeProductShowcase: React.FC = () => {
                 <img
                   src="/screenshots/ide-workspace.png"
                   alt="Cortex Cloud IDE screen capture"
-                  className="aspect-[16/10] w-full object-cover object-top"
+                  className="aspect-[16/10] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                 />
               </div>
             </div>
 
-            {/* Cols 7-12: Editorial Description + Underlined Action Links + Interactive Toggle */}
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
               <p className="arcord-body text-[#45413C] max-w-xl">
                 Write, compile, step-debug, and benchmark programs directly in the browser across 16
@@ -184,10 +167,7 @@ export const IdeProductShowcase: React.FC = () => {
                 <Link href="/ide" className="arcord-u arcord-u-static text-[#0B0B0B]">
                   Open Cloud IDE
                 </Link>
-                <Link
-                  href={activeSnippet.route}
-                  className="arcord-u arcord-u-static text-[#45413C]"
-                >
+                <Link href={activeSnippet.route} className="arcord-u arcord-u-static text-[#45413C]">
                   Launch {activeSnippet.language} Compiler
                 </Link>
                 <button
@@ -322,10 +302,9 @@ export const IdeProductShowcase: React.FC = () => {
                 </div>
               )}
             </div>
-          </div>
+          </ArcordRevealBlock>
         </div>
 
-        {/* Acoustic String 2 (C4 - 261.63 Hz) */}
         <ArcordStringRule baseFreq={261.63} tone="stone" />
       </div>
     </section>

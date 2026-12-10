@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, EyeOff, Keyboard, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { ArcordStringRule } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordStringRule } from './ArcordPrimitives';
 
 interface SecurityEvent {
   id: string;
@@ -46,8 +46,7 @@ export const LockdownProductShowcase: React.FC = () => {
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
         <div className="group py-10 sm:py-14">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
-            {/* Cols 1-6: Tight Display Title + Real Lockdown Screenshot */}
+          <ArcordRevealBlock className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
             <div className="min-w-0 lg:col-span-6 space-y-5">
               <div className="text-[13px] font-medium text-[#6F6A64]">
                 For controlled technical examinations
@@ -59,12 +58,11 @@ export const LockdownProductShowcase: React.FC = () => {
                 <img
                   src="/screenshots/lockdown-kiosk.png"
                   alt="Cortex Lockdown Proctored Examination Dashboard capture"
-                  className="aspect-[16/10] w-full object-cover object-top"
+                  className="aspect-[16/10] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                 />
               </div>
             </div>
 
-            {/* Cols 7-12: Editorial Copy + Links + Expandable Defense Simulator */}
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
               <p className="arcord-body text-[#45413C] max-w-xl">
                 Conduct high-stakes exams with Safe Exam Browser header validation, hardware
@@ -164,10 +162,9 @@ export const LockdownProductShowcase: React.FC = () => {
                 </div>
               )}
             </div>
-          </div>
+          </ArcordRevealBlock>
         </div>
 
-        {/* Acoustic String 4 (E3 - 164.81 Hz) */}
         <ArcordStringRule baseFreq={164.81} tone="stone" />
       </div>
     </section>

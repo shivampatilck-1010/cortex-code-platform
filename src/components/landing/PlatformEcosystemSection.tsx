@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
-import { ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
 
 interface EcosystemRow {
   id: string;
@@ -117,37 +117,39 @@ export const PlatformEcosystemSection: React.FC = () => {
       onPointerLeave={() => setHoveredRow(null)}
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
-        <div className="mb-8 flex items-center justify-between gap-4">
+        <ArcordRevealBlock className="mb-8 flex items-center justify-between gap-4">
           <span className="arcord-label text-[#6F6A64]">Platform surfaces &amp; banners</span>
           <SoundTogglePill tone="light" />
-        </div>
+        </ArcordRevealBlock>
 
         <div>
           <ArcordStringRule baseFreq={392.0} tone="light" />
-          {ECOSYSTEM_ROWS.map((row) => (
+          {ECOSYSTEM_ROWS.map((row, idx) => (
             <React.Fragment key={row.id}>
-              <Link
-                href={row.href}
-                prefetch={row.prefetch}
-                onMouseEnter={() => setHoveredRow(row)}
-                onFocus={() => setHoveredRow(row)}
-                onBlur={() => setHoveredRow(null)}
-                className="group grid grid-cols-1 md:grid-cols-12 items-baseline gap-2 md:gap-6 py-5 sm:py-6 transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B0B0B]"
-              >
-                <div className="md:col-span-5 flex items-baseline justify-between gap-4">
-                  <span className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
-                    {row.name}
-                  </span>
-                </div>
-                <div className="md:col-span-5 text-[16px] text-[#45413C]">{row.category}</div>
-                <div className="md:col-span-2 flex items-center md:justify-end gap-2 text-[14.5px] font-medium text-[#0B0B0B]">
-                  <span className="arcord-u">{row.metric}</span>
-                  <ArrowUpRight
-                    className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                    aria-hidden="true"
-                  />
-                </div>
-              </Link>
+              <ArcordRevealBlock delayMs={idx * 65}>
+                <Link
+                  href={row.href}
+                  prefetch={row.prefetch}
+                  onMouseEnter={() => setHoveredRow(row)}
+                  onFocus={() => setHoveredRow(row)}
+                  onBlur={() => setHoveredRow(null)}
+                  className="group grid grid-cols-1 md:grid-cols-12 items-baseline gap-2 md:gap-6 py-5 sm:py-6 transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B0B0B]"
+                >
+                  <div className="md:col-span-5 flex items-baseline justify-between gap-4">
+                    <span className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
+                      {row.name}
+                    </span>
+                  </div>
+                  <div className="md:col-span-5 text-[16px] text-[#45413C]">{row.category}</div>
+                  <div className="md:col-span-2 flex items-center md:justify-end gap-2 text-[14.5px] font-medium text-[#0B0B0B]">
+                    <span className="arcord-u">{row.metric}</span>
+                    <ArrowUpRight
+                      className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </Link>
+              </ArcordRevealBlock>
               <ArcordStringRule baseFreq={row.freq} tone="light" />
             </React.Fragment>
           ))}

@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpRight, Check, RotateCcw } from 'lucide-react';
-import { ArcordPillLink, ArcordStringRule } from './ArcordPrimitives';
+import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react';
+import { ArcordPillLink, ArcordRevealBlock, ArcordStringRule } from './ArcordPrimitives';
 import { useTheme } from './ThemeContext';
 
 type RoleChoice = 'student' | 'instructor' | 'proctor';
@@ -71,6 +71,23 @@ export const WorkspaceLauncherSection: React.FC = () => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedRole, setSelectedRole] = useState<RoleChoice | null>(null);
   const [selectedSuite, setSelectedSuite] = useState<SuiteChoice | null>(null);
+  const [liveTime, setLiveTime] = useState<string>('Active Now');
+
+  useEffect(() => {
+    const updateTime = () => {
+      try {
+        const now = new Date();
+        setLiveTime(
+          now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      } catch {
+        setLiveTime('Active Now');
+      }
+    };
+    updateTime();
+    const id = setInterval(updateTime, 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const chosenRoleObj = ROLE_OPTIONS.find((r) => r.id === selectedRole) ?? ROLE_OPTIONS[0];
   const chosenSuiteObj = SUITE_OPTIONS.find((s) => s.id === selectedSuite) ?? SUITE_OPTIONS[0];
@@ -104,11 +121,11 @@ export const WorkspaceLauncherSection: React.FC = () => {
       <div className="arcord-grain-night pointer-events-none absolute inset-0" aria-hidden="true" />
 
       <div className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-12 sm:pb-16 border-b border-[rgba(244,242,238,0.14)] items-end">
+        <ArcordRevealBlock className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-12 sm:pb-16 border-b border-[rgba(244,242,238,0.14)] items-end">
           <div className="lg:col-span-8 space-y-5">
-            <div className="inline-flex items-center gap-2.5 text-[13.5px] text-[#A49F98]">
+            <div className="inline-flex flex-wrap items-center gap-2.5 text-[13.5px] text-[#A49F98]">
               <span className="arcord-beacon h-2.5 w-2.5 rounded-full bg-[#8BC79A]" />
-              <span>16 Edge Runtimes Online · Zero Install Required</span>
+              <span>16 Edge Runtimes Online · Zero Install Required · {liveTime}</span>
             </div>
 
             <h2 className="arcord-display-l text-[#F4F2EE]">Launch your workspace.</h2>
@@ -153,7 +170,7 @@ export const WorkspaceLauncherSection: React.FC = () => {
               />
             </svg>
           </div>
-        </div>
+        </ArcordRevealBlock>
 
         <div className="flex flex-wrap items-center justify-between gap-4 py-6">
           <div className="text-[15px] font-medium text-[#FFC58C]">
@@ -189,7 +206,7 @@ export const WorkspaceLauncherSection: React.FC = () => {
         <ArcordStringRule baseFreq={261.63} tone="dark" />
 
         {step === 1 && (
-          <div>
+          <div key="step-1" className="arcord-hero-enter">
             {ROLE_OPTIONS.map((opt, idx) => (
               <React.Fragment key={opt.id}>
                 <button
@@ -203,7 +220,7 @@ export const WorkspaceLauncherSection: React.FC = () => {
                     </div>
                     <div className="text-[15px] text-[#A49F98]">{opt.subtitle}</div>
                   </div>
-                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
+                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] group-hover:scale-105 transition-all">
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </span>
                 </button>
@@ -214,7 +231,7 @@ export const WorkspaceLauncherSection: React.FC = () => {
         )}
 
         {step === 2 && (
-          <div>
+          <div key="step-2" className="arcord-hero-enter">
             {SUITE_OPTIONS.map((suite, idx) => {
               const isRec = selectedRole ? suite.recommendedFor.includes(selectedRole) : false;
               return (
@@ -237,7 +254,7 @@ export const WorkspaceLauncherSection: React.FC = () => {
                       </div>
                       <div className="text-[15px] text-[#A49F98]">{suite.subtitle}</div>
                     </div>
-                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
+                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] group-hover:scale-105 transition-all">
                       <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                     </span>
                   </button>
@@ -249,11 +266,21 @@ export const WorkspaceLauncherSection: React.FC = () => {
         )}
 
         {step === 3 && (
-          <div className="mt-4 rounded-[22px] border border-[rgba(244,242,238,0.2)] bg-[#1C1916] p-6 sm:p-10">
+          <div key="step-3" className="mt-4 rounded-[22px] border border-[rgba(244,242,238,0.2)] bg-[#1C1916] p-6 sm:p-10 arcord-hero-enter">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-8 space-y-4">
                 <div className="inline-flex items-center gap-2 rounded-full bg-[#8BC79A]/15 px-3 py-1 font-mono text-[12px] text-[#8BC79A]">
-                  <Check className="h-3.5 w-3.5" />
+                  <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                    <path
+                      d="M4 10.5L8.2 14.5L16.5 6"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      pathLength={1}
+                      className="arcord-check-draw"
+                    />
+                  </svg>
                   <span>Workspace Configuration Ready</span>
                 </div>
 

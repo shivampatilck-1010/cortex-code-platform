@@ -43,6 +43,20 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Signature Arcord Focus Tightening Ring (@keyframes tie) */
+@keyframes arcordTie {
+  from {
+    outline-offset: 12px;
+    outline-color: transparent;
+  }
+}
+
+.arcord-root :is(a, button, summary):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  animation: arcordTie 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 .arcord-display {
   font-family: 'Instrument Sans', 'Inter', sans-serif;
   font-stretch: 88%;
@@ -93,6 +107,35 @@
   font-size: var(--ac-fs-label);
   font-weight: 500;
   line-height: 1.4;
+}
+
+/* Scroll-Triggered Stagger Reveal (.rv) */
+.arcord-rv {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition: opacity 0.72s cubic-bezier(0.2, 0.7, 0.2, 1) var(--ac-delay, 0ms),
+    transform 0.82s cubic-bezier(0.2, 0.7, 0.2, 1) var(--ac-delay, 0ms);
+}
+
+.arcord-rv.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Hero Opening Entrance Upward Slide */
+@keyframes arcordHeroUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.arcord-hero-enter {
+  animation: arcordHeroUp 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
 }
 
 /* Tactile Micro-Grain Overlay (no external asset fetch) */
@@ -319,7 +362,7 @@
 .arcord-cord-draw {
   stroke-dasharray: 1 2;
   stroke-dashoffset: 1;
-  animation: arcordCordDraw 1.5s cubic-bezier(0.65, 0, 0.2, 1) 0.15s forwards;
+  animation: arcordCordDraw 1.4s cubic-bezier(0.65, 0, 0.2, 1) 0.1s forwards;
 }
 
 .arcord-scroll-line {
@@ -344,24 +387,22 @@
   animation: arcordPulseBeacon 2.4s ease-in-out infinite;
 }
 
-/* Footer Half-Speed Curtain Reveal */
-@keyframes arcordFooterRide {
+/* Option Step Checkmark Draw */
+@keyframes arcordRedrawCheck {
   from {
-    transform: translate3d(0, calc(var(--fh, 560px) * -0.45), 0);
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1;
   }
   to {
-    transform: translate3d(0, 0, 0);
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 0;
   }
 }
 
-@supports (animation-timeline: scroll()) and (height: 100lvh) {
-  @media (prefers-reduced-motion: no-preference) {
-    .arcord-footer-curtain {
-      animation: arcordFooterRide linear both;
-      animation-timeline: scroll(root block);
-      animation-range: var(--fa, 0px) calc(var(--fa, 0px) + var(--fh, 560px));
-    }
-  }
+.arcord-check-draw {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1;
+  animation: arcordRedrawCheck 0.45s cubic-bezier(0.65, 0, 0.2, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -369,14 +410,18 @@
   .arcord-pill,
   .arcord-pill svg.arcord-arrow,
   .arcord-rot-frame,
-  .arcord-u {
+  .arcord-u,
+  .arcord-rv {
     transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
   .arcord-beacon,
   .arcord-scroll-line,
   .arcord-screen-glare::after,
   .arcord-cord-draw,
-  .arcord-footer-curtain {
+  .arcord-hero-enter,
+  .arcord-check-draw {
     animation: none !important;
     stroke-dashoffset: 0 !important;
   }

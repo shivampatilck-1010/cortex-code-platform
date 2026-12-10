@@ -6,8 +6,11 @@ import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { arcordAudio } from './ArcordAudioEngine';
 import { useTheme } from './ThemeContext';
 
-/* Original Cortex geometric arc monogram */
-export const CortexArcMark: React.FC<{ className?: string }> = ({ className = 'h-7 w-7' }) => (
+/* Original Cortex geometric arc monogram (supports animated stroke-dashoffset reveal) */
+export const CortexArcMark: React.FC<{
+  className?: string;
+  strokeDashoffset?: number;
+}> = ({ className = 'h-7 w-7', strokeDashoffset }) => (
   <svg
     viewBox="0 0 36 28"
     fill="none"
@@ -21,8 +24,30 @@ export const CortexArcMark: React.FC<{ className?: string }> = ({ className = 'h
       strokeWidth="3.6"
       strokeLinecap="round"
       pathLength={1}
+      style={
+        strokeDashoffset !== undefined
+          ? {
+              strokeDasharray: '1 2',
+              strokeDashoffset,
+              transition: 'stroke-dashoffset 0.9s cubic-bezier(0.65, 0, 0.2, 1)',
+            }
+          : undefined
+      }
     />
-    <circle cx="19" cy="18" r="2.8" fill="currentColor" />
+    <circle
+      cx="19"
+      cy="18"
+      r="2.8"
+      fill="currentColor"
+      style={
+        strokeDashoffset !== undefined
+          ? {
+              opacity: strokeDashoffset > 0.5 ? 0 : 1,
+              transition: 'opacity 0.45s ease 0.55s',
+            }
+          : undefined
+      }
+    />
   </svg>
 );
 
@@ -132,7 +157,46 @@ export const ArcordPillButton: React.FC<ArcordPillButtonProps> = ({
   );
 };
 
-/* Interactive 33-point SVG Standing-Wave Guitar String (exact Arcord SBEND=14px / SH=3 harmonics / speed-based pluck) */
+/* Scroll-Triggered Stagger Wrapper (.rv) */
+export const ArcordRevealBlock: React.FC<{
+  delayMs?: number;
+  className?: string;
+  children: React.ReactNode;
+}> = ({ delayMs = 0, className = '', children }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setVisible(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={`arcord-rv ${visible ? 'is-visible' : ''} ${className}`}
+      style={{ '--ac-delay': `${delayMs}ms` } as React.CSSProperties}
+    >
+      {children}
+    </div>
+  );
+};
+
+/* Interactive 33-point SVG Standing-Wave Guitar String + Scroll Wipe-In (exact Arcord SBEND=14px / SH=3) */
 const STRING_POINTS = 33;
 const SBEND = 14;
 const MID_Y = 20;
@@ -148,6 +212,7 @@ export const ArcordStringRule: React.FC<{
   const containerRef = useRef<HTMLDivElement>(null);
   const polylineRef = useRef<SVGPolylineElement>(null);
   const rafRef = useRef<number | null>(null);
+  const [wipedIn, setWipedIn] = useState(false);
   const stateRef = useRef({
     pluckX: 0.5,
     bend: 0,
@@ -156,7 +221,6 @@ export const ArcordStringRule: React.FC<{
     lastY: null as number | null,
     lastTime: 0,
     lastAudioMs: 0,
-    active: false,
   });
 
   const restPoints = Array.from({ length: STRING_POINTS }, (_, i) => {
@@ -165,7 +229,23 @@ export const ArcordStringRule: React.FC<{
   }).join(' ');
 
   useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setWipedIn(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setWipedIn(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.1 }
+    );
+    io.observe(el);
     return () => {
+      io.disconnect();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
   }, []);
@@ -185,7 +265,6 @@ export const ArcordStringRule: React.FC<{
       const x = t * 1000;
       let dy = 0;
       if (s.bend !== 0) {
-        // Triangular bend envelope peaked at cursor x0
         const env =
           t <= s.pluckX
             ? t / Math.max(0.05, s.pluckX)
@@ -193,7 +272,6 @@ export const ArcordStringRule: React.FC<{
         dy += s.bend * env;
       }
       if (Math.abs(s.amp) > 0.01) {
-        // 3 standing harmonics (h1 + 0.35 h2 + 0.15 h3)
         const wave =
           Math.sin(Math.PI * t) +
           0.35 * Math.sin(2 * Math.PI * t) * (s.pluckX - 0.5) * 2 +
@@ -234,7 +312,10 @@ export const ArcordStringRule: React.FC<{
 
     const rect = containerRef.current?.getBoundingClientRect();
     const pan = rect
-      ? Math.max(-0.75, Math.min(0.75, (((rect.left + relX * rect.width) / (window.innerWidth || 1440)) * 2 - 1) * 0.75))
+      ? Math.max(
+          -0.75,
+          Math.min(0.75, (((rect.left + relX * rect.width) / (window.innerWidth || 1440)) * 2 - 1) * 0.75)
+        )
       : 0;
 
     if (isChordStrum) {
@@ -273,14 +354,12 @@ export const ArcordStringRule: React.FC<{
       polylineRef.current.setAttribute('stroke', strokeActive);
     }
 
-    // Fast snap OR center crossing plucks immediately
     if (speedPxPerMs > 0.45 || crossedCenter) {
       const vNorm = Math.max(0.2, Math.min(1, speedPxPerMs / 1.8));
       s.vel = (dy >= 0 ? 1 : -1) * Math.max(4.5, vNorm * 11.5);
       s.bend = 0;
       triggerSound(relX, vNorm);
     } else {
-      // Slow push bends the string before release
       s.bend = Math.max(-SBEND, Math.min(SBEND, relY * 0.65));
     }
 
@@ -309,6 +388,10 @@ export const ArcordStringRule: React.FC<{
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       className={`relative h-10 w-full select-none overflow-visible cursor-crosshair ${className}`}
+      style={{
+        clipPath: wipedIn ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)',
+        transition: 'clip-path 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s',
+      }}
       aria-hidden="true"
     >
       <svg
@@ -338,7 +421,6 @@ export const ArcordBevelFrame: React.FC<{
   className?: string;
   children: React.ReactNode;
 }> = ({ rotX, rotY, rotZ, rimScale = 1, className = '', children }) => {
-  // Compute directional light intensity across the 4 bezel sides from current 3D angle
   const topRim = Math.min(0.65, Math.max(0.08, (rotX > 0 ? rotX * 0.025 : 0.08) * rimScale));
   const rightRim = Math.min(0.65, Math.max(0.08, (rotY < 0 ? -rotY * 0.025 : rotZ < 0 ? -rotZ * 0.015 : 0.08) * rimScale));
   const leftRim = Math.min(0.65, Math.max(0.08, (rotY > 0 ? rotY * 0.025 : 0.08) * rimScale));
@@ -352,14 +434,12 @@ export const ArcordBevelFrame: React.FC<{
           transform: `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg)`,
         }}
       >
-        {/* 12 Extruded Metallic Thickness Plates */}
         <div className="arcord-ph-plates" aria-hidden="true">
           {Array.from({ length: 12 }, (_, idx) => (
             <i key={idx} style={{ '--k': idx + 1 } as React.CSSProperties} />
           ))}
         </div>
 
-        {/* 4 Directional Bronze Rim Glows */}
         <div className="arcord-ph-rim" aria-hidden="true">
           <i className="base" />
           <i
@@ -396,7 +476,6 @@ export const ArcordBevelFrame: React.FC<{
           />
         </div>
 
-        {/* Main Screen Container + Glare */}
         <div className="arcord-screen-glare relative overflow-hidden rounded-[22px] border border-[rgba(255,197,140,0.22)] bg-[#101010] text-[#F4F2EE] shadow-[0_38px_90px_-20px_rgba(11,11,11,0.58)]">
           {children}
         </div>
@@ -405,7 +484,7 @@ export const ArcordBevelFrame: React.FC<{
   );
 };
 
-/* Editorial Scroll-Fill Manifesto Statement + Strummable Underline Chord */
+/* Editorial Scroll-Fill Manifesto Statement + Strummable Chord Underline */
 export const ScrollFillStatement: React.FC<{
   words: string[];
   accentPhrase: string;
@@ -483,7 +562,6 @@ export const ScrollFillStatement: React.FC<{
                 >
                   {accentPhrase}
                 </span>
-                {/* Interactive Strummable Chord Underline */}
                 <span
                   className="block w-full -mt-1 origin-left transition-transform duration-700"
                   style={{

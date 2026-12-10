@@ -14,10 +14,6 @@ export const LandingFooter: React.FC = () => {
     if (typeof window === 'undefined') return;
     let rafId: number | null = null;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const nativeTimeline =
-      typeof CSS !== 'undefined' &&
-      CSS.supports('animation-timeline', 'scroll()') &&
-      CSS.supports('height', '100lvh');
 
     const update = () => {
       rafId = null;
@@ -28,18 +24,17 @@ export const LandingFooter: React.FC = () => {
       const fh = ftr.offsetHeight || 580;
       const rect = ftr.getBoundingClientRect();
       const vh = window.innerHeight || 900;
-      const fa = Math.max(0, ftr.offsetTop - vh);
-      ftr.style.setProperty('--fh', `${fh}px`);
-      ftr.style.setProperty('--fa', `${fa}px`);
 
       const visiblePx = Math.max(0, Math.min(fh, vh - rect.top));
-      if (visiblePx >= fh * 0.65 || reduced) {
+      if (visiblePx >= fh * 0.45 || reduced) {
         setRevealed(true);
       }
 
-      if (!nativeTimeline && !reduced) {
-        const shift = -Math.max(0, (fh - visiblePx) * 0.45);
-        wrap.style.transform = `translate3d(0, ${shift.toFixed(1)}px, 0)`;
+      if (!reduced) {
+        // Deterministic half-speed curtain emergence beneath the lifting <main> edge
+        const hiddenPx = Math.max(0, fh - visiblePx);
+        const shiftY = -hiddenPx * 0.45;
+        wrap.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0)`;
       }
     };
 
@@ -71,7 +66,7 @@ export const LandingFooter: React.FC = () => {
     >
       <div
         ref={curtainRef}
-        className="arcord-footer-curtain mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12 will-change-transform"
+        className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12 will-change-transform"
       >
         <div className="grid grid-cols-1 gap-10 pb-14 lg:grid-cols-12">
           <div className="lg:col-span-6 space-y-4">
@@ -170,28 +165,24 @@ export const LandingFooter: React.FC = () => {
           </div>
         </div>
 
-        {/* Edge-to-Edge Signature Stroke-Draw + Upward-Mask Lockup (.fbig) */}
+        {/* Edge-to-Edge Signature Stroke-Draw Arc + Masked Wordmark Upward Slide (.fbig) */}
         <div
           className="border-y border-[#D9D6D0] py-6 sm:py-10 overflow-hidden select-none"
           aria-hidden="true"
         >
           <div className="flex items-center justify-center gap-3 sm:gap-6 text-[#0B0B0B]">
-            <span
-              className="inline-block transition-all duration-700"
-              style={{
-                opacity: revealed ? 1 : 0.25,
-                transform: revealed ? 'scale(1)' : 'scale(0.92)',
-              }}
-            >
-              <CortexArcMark className="h-12 w-14 sm:h-24 sm:w-28 lg:h-32 lg:w-36 shrink-0" />
-            </span>
-            <span className="overflow-hidden inline-block">
+            <CortexArcMark
+              strokeDashoffset={revealed ? 0 : 1}
+              className="h-12 w-14 sm:h-24 sm:w-28 lg:h-32 lg:w-36 shrink-0"
+            />
+            <span className="overflow-hidden inline-block pt-2">
               <span
-                className="inline-block arcord-display font-medium tracking-[-0.055em] leading-[0.86] transition-transform duration-700"
+                className="inline-block arcord-display font-medium tracking-[-0.055em] leading-[0.86]"
                 style={{
                   fontSize: 'clamp(56px, 16vw, 232px)',
-                  transform: revealed ? 'translateY(0%)' : 'translateY(32%)',
-                  transitionTimingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+                  transform: revealed ? 'translateY(0%)' : 'translateY(112%)',
+                  transition:
+                    'transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s',
                 }}
               >
                 cortex

@@ -19,49 +19,44 @@ const SUITE_BEAT_COPY: Record<
     ctaLabel: string;
     ctaHref: string;
     ctaPrefetch?: boolean;
-    pillVariant: 'ink' | 'light-outline' | 'dark-outline';
     tabLabel: string;
   }
 > = {
   0: {
-    kicker: 'Cortex Platform · Unified Code Infrastructure',
+    kicker: '',
     title: 'Write, teach, and assess code.',
     subtitle:
-      'From individual compilers to full department labs: real-time cloud IDE, synchronous classrooms, and native lockdown software.',
+      'From individual compilers to full department labs: cloud IDE, virtual classrooms, and exam lockdown software.',
     ctaLabel: 'Open Cloud IDE',
     ctaHref: '/ide',
-    pillVariant: 'ink',
-    tabLabel: '00 · Overview',
+    tabLabel: 'Overview',
   },
   1: {
-    kicker: '01 · Developer Workspace',
-    title: 'Cortex Cloud IDE',
+    kicker: 'Cloud IDE · 16 Runtimes & Debugger',
+    title: 'Cortex IDE',
     subtitle:
-      '16 sandboxed runtimes, Monaco IntelliSense, step debugger, SQL visualizer, and interactive shell with sub-50ms startup.',
-    ctaLabel: 'Launch Cloud IDE',
+      'Sandboxed execution, Monaco IntelliSense, step debugger, SQL table view, and interactive shell with sub-50ms startup.',
+    ctaLabel: 'See Cloud IDE',
     ctaHref: '/ide',
-    pillVariant: 'light-outline',
     tabLabel: '01 · Cloud IDE',
   },
   2: {
-    kicker: '02 · Synchronous Virtual Labs',
-    title: 'Cortex Classroom',
+    kicker: 'Virtual Classroom · Live Synchronized Labs',
+    title: 'Classroom',
     subtitle:
-      'Live instructor code buffers, WebRTC video stage, shared vector whiteboard, and automated rubric test grading.',
-    ctaLabel: 'Enter Classroom',
+      'Shared instructor code buffers, WebRTC video stage, collaborative whiteboard, and automated rubric test grading.',
+    ctaLabel: 'See Classroom',
     ctaHref: '/classroom',
     ctaPrefetch: false,
-    pillVariant: 'dark-outline',
     tabLabel: '02 · Classroom',
   },
   3: {
-    kicker: '03 · Proctored Exam Engine',
-    title: 'Cortex Lockdown',
+    kicker: 'Exam Lockdown · Hardware Isolation & Audit',
+    title: 'Lockdown',
     subtitle:
-      'Display-capture hardware blocking, low-level keystroke interception, 10s offline recovery buffers, and signed audit logs.',
-    ctaLabel: 'Explore Lockdown',
+      'Display capture exclusion, low-level key interception, 10s offline recovery buffers, and signed integrity trails.',
+    ctaLabel: 'See Lockdown',
     ctaHref: '/lockdown',
-    pillVariant: 'light-outline',
     tabLabel: '03 · Lockdown',
   },
 };
@@ -71,8 +66,6 @@ export const LandingHero: React.FC = () => {
   const manualPinUntilRef = useRef(0);
   const targetURef = useRef(0);
   const smoothURef = useRef(0);
-
-  // Continuous scroll progress [0..1] on desktop, or stepped when clicking beat buttons / mobile
   const [u, setU] = useState(0);
 
   useEffect(() => {
@@ -107,9 +100,7 @@ export const LandingHero: React.FC = () => {
     };
 
     const kick = () => {
-      if (rafId === null) {
-        rafId = requestAnimationFrame(tick);
-      }
+      if (rafId === null) rafId = requestAnimationFrame(tick);
     };
 
     kick();
@@ -122,19 +113,21 @@ export const LandingHero: React.FC = () => {
     };
   }, []);
 
-  // Derive discrete active Beat for copy & header contract while keeping continuous visual transforms on `u`
-  const activeBeat: HeroBeat = u < 0.15 ? 0 : u < 0.45 ? 1 : u < 0.74 ? 2 : 3;
+  const activeBeat: HeroBeat = u < 0.14 ? 0 : u < 0.45 ? 1 : u < 0.74 ? 2 : 3;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const cordFlood = rise(u, 0.04, 0.13);
     const tone =
-      activeBeat === 0
+      u < 0.07 && cordFlood < 0.65
         ? 'sand'
         : activeBeat === 1 || activeBeat === 3
           ? 'dark'
-          : u > 0.94
+          : u > 0.96
             ? 'light'
-            : 'stone';
+            : activeBeat === 2
+              ? 'stone'
+              : 'dark';
     window.dispatchEvent(new CustomEvent('cortex-hero-beat-change', { detail: { beat: activeBeat, tone } }));
   }, [activeBeat, u]);
 
@@ -156,14 +149,25 @@ export const LandingHero: React.FC = () => {
     }
   };
 
-  // Continuous Layered Background Crossfades (exact Arcord .vt-bgs i stack)
-  const bgEspressoOp = rise(u, 0.08, 0.18);
+  // 1. Signature Arcord Back Animation (.hp-w): giant zoom-portal scaling the black curved cord behind hardware until it fills the screen with dark Espresso!
+  const zoomT = easeInOut(rise(u, 0, 0.16));
+  const cordScale = 1 + Math.pow(zoomT, 1.28) * 6.4;
+  const cordShiftY = zoomT * -10;
+  const cordShiftX = zoomT * -4;
+
+  // Opening text & sound fade smoothly away as the black cord zooms across the sand background
+  const openCopyOp = 1 - rise(u, 0.02, 0.11);
+
+  // 2. Layered Background Crossfades (.vt-bgs i) taking over after cord swallows screen
+  const bgEspressoOp = rise(u, 0.09, 0.16);
   const bgGreigeOp = rise(u, 0.39, 0.49);
   const bgTealOp = rise(u, 0.69, 0.79);
   const bgPaperOp = rise(u, 0.96, 1.0);
 
-  // Continuous Text Contrast Transition
-  const isLightInkSurface = bgPaperOp > 0.45 || (bgGreigeOp > 0.45 && bgTealOp < 0.45) || bgEspressoOp < 0.45;
+  // Determine luminance cleanly so CTA & copy always have crisp AA contrast
+  const inEspressoZoom = u >= 0.075 && bgGreigeOp < 0.45;
+  const isLightInkSurface =
+    bgPaperOp > 0.45 || (!inEspressoZoom && (bgGreigeOp > 0.45 && bgTealOp < 0.45 || bgEspressoOp < 0.45));
   const fgColor = isLightInkSurface ? '#0B0B0B' : '#F4F2EE';
   const mutedColor = isLightInkSurface ? '#45413C' : '#C8C3BC';
   const effectivePillVariant: 'ink' | 'light-outline' | 'dark-outline' = isLightInkSurface
@@ -172,9 +176,9 @@ export const LandingHero: React.FC = () => {
       : 'dark-outline'
     : 'light-outline';
 
-  // Continuous 3D Hardware Rotation & Translation Tracks
-  const openUnTilt = easeInOut(rise(u, 0, 0.15));
-  const stage1Rock = Math.sin(rise(u, 0.15, 0.45) * Math.PI);
+  // 3. Continuous 3D Hardware Rotation & Translation Tracks
+  const openUnTilt = easeInOut(rise(u, 0, 0.16));
+  const stage1Rock = Math.sin(rise(u, 0.16, 0.45) * Math.PI);
   const stage2Rock = Math.sin(rise(u, 0.45, 0.75) * Math.PI);
   const stage3Rock = Math.sin(rise(u, 0.75, 0.98) * Math.PI);
 
@@ -184,26 +188,26 @@ export const LandingHero: React.FC = () => {
   const phScale = lerp(0.95, 1.0, openUnTilt);
   const phTranslateY = lerp(8, -10, openUnTilt);
 
-  // Continuous Horizontal Giant Typography Tracks
-  const word1Op = rise(u, 0.1, 0.18) * (1 - rise(u, 0.37, 0.44));
-  const word1X = lerp(34, -28, rise(u, 0.1, 0.44));
+  // 4. Giant Sliding Background Display Titles Behind 3D Monitor (just like Studio 96 in Frame 5)
+  const word1Op = rise(u, 0.12, 0.19) * (1 - rise(u, 0.37, 0.44));
+  const word1X = lerp(36, -30, rise(u, 0.12, 0.44));
 
-  const word2Op = rise(u, 0.4, 0.48) * (1 - rise(u, 0.67, 0.74));
-  const word2X = lerp(34, -28, rise(u, 0.4, 0.74));
+  const word2Op = rise(u, 0.41, 0.48) * (1 - rise(u, 0.67, 0.74));
+  const word2X = lerp(36, -30, rise(u, 0.41, 0.74));
 
-  const word3Op = rise(u, 0.7, 0.78) * (1 - rise(u, 0.92, 0.98));
-  const word3X = lerp(34, -28, rise(u, 0.7, 0.98));
+  const word3Op = rise(u, 0.71, 0.78) * (1 - rise(u, 0.92, 0.98));
+  const word3X = lerp(36, -30, rise(u, 0.71, 0.98));
 
-  // Cross-fade opaquely between the real hardware visual layers inside the 3D screen
-  const screenVideoOp = 1 - rise(u, 0.11, 0.19);
-  const screenIdeOp = rise(u, 0.11, 0.19) * (1 - rise(u, 0.41, 0.49));
+  // 5. Real Video + High-Res Cortex Screen Layer Crossfades
+  const screenVideoOp = 1 - rise(u, 0.12, 0.19);
+  const screenIdeOp = rise(u, 0.12, 0.19) * (1 - rise(u, 0.41, 0.49));
   const screenClassOp = rise(u, 0.41, 0.49) * (1 - rise(u, 0.71, 0.79));
   const screenLockOp = rise(u, 0.71, 0.79);
 
-  // Opening cord fades gracefully once showcase enters
-  const cordOpacity = 1 - rise(u, 0.03, 0.14);
+  // Bottom Work copy fade-in (only after cord zoom finishes, u >= 0.14)
+  const showcaseCopyOp = rise(u, 0.14, 0.21);
   const copy = SUITE_BEAT_COPY[activeBeat];
-  const progressBarTranslate = -100 + clamp(u, 0, 1) * 100;
+  const progressNorm = clamp(rise(u, 0.14, 0.95), 0, 1);
 
   return (
     <section
@@ -213,10 +217,9 @@ export const LandingHero: React.FC = () => {
       className="relative lg:h-[493svh] bg-[#E2D4BE]"
       style={{ color: fgColor }}
     >
-      <div className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-5 sm:pt-24 sm:pb-6 lg:pt-[90px] lg:pb-5">
+      <div className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-5 sm:pt-24 sm:pb-6 lg:pt-[88px] lg:pb-5">
         {/* Continuous Stacked Surface Layers (.vt-bgs i) */}
         <div className="pointer-events-none absolute inset-0 bg-[#E2D4BE]" aria-hidden="true">
-          {/* 1. Espresso (#161311) + Warm Glow */}
           <div
             className="absolute inset-0"
             style={{
@@ -226,12 +229,10 @@ export const LandingHero: React.FC = () => {
                 'radial-gradient(60% 55% at 50% 42%, rgba(58, 51, 45, 0.88) 0%, rgba(22, 19, 17, 0) 100%)',
             }}
           />
-          {/* 2. Greige (#CBC5BB) */}
           <div
             className="absolute inset-0"
             style={{ opacity: bgGreigeOp, backgroundColor: '#CBC5BB' }}
           />
-          {/* 3. Deep Teal (#173C46) */}
           <div
             className="absolute inset-0"
             style={{
@@ -241,33 +242,40 @@ export const LandingHero: React.FC = () => {
                 'radial-gradient(60% 55% at 50% 42%, rgba(44, 102, 118, 0.45) 0%, rgba(23, 60, 70, 0) 100%)',
             }}
           />
-          {/* 4. Paper (#FFFFFF) */}
           <div
             className="absolute inset-0"
             style={{ opacity: bgPaperOp, backgroundColor: '#FFFFFF' }}
           />
         </div>
 
-        {/* Opening Sand Sweeping Architectural Cord Ribbon */}
-        <svg
-          viewBox="0 0 1440 520"
-          preserveAspectRatio="none"
+        {/* SIGNATURE ARCORD BACK ANIMATION (.hp-w): Curved Black Ribbon Zooming Toward Viewer to Flood Canvas */}
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute left-0 right-0 top-[18%] h-[52%] w-full"
-          style={{ opacity: cordOpacity }}
+          className="pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
+          style={{
+            opacity: bgEspressoOp >= 0.99 ? 0 : 1,
+            transformOrigin: '48% 36%',
+            transform: `translate3d(${cordShiftX.toFixed(2)}%, ${cordShiftY.toFixed(2)}%, 0) scale(${cordScale.toFixed(3)})`,
+          }}
         >
-          <path
-            pathLength={1}
-            className="arcord-cord-draw"
-            d="M 190 365 C 210 135, 390 85, 585 95 C 790 105, 920 185, 935 305 C 948 395, 1085 415, 1465 408"
-            fill="none"
-            stroke="#121010"
-            strokeWidth="128"
-            strokeLinecap="round"
-          />
-        </svg>
+          <svg
+            viewBox="0 0 1440 520"
+            preserveAspectRatio="none"
+            className="absolute left-0 right-0 top-[18%] h-[54%] w-full overflow-visible"
+          >
+            <path
+              pathLength={1}
+              className="arcord-cord-draw"
+              d="M 190 365 C 210 135, 390 85, 585 95 C 790 105, 920 185, 935 305 C 948 395, 1085 415, 1465 408"
+              fill="none"
+              stroke="#121010"
+              strokeWidth="128"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
 
-        {/* Continuous Horizontally Gliding Giant Typography Behind 3D Hardware */}
+        {/* Giant Sliding Background Typography Behind 3D Monitor */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none"
@@ -278,13 +286,12 @@ export const LandingHero: React.FC = () => {
               fontSize: 'clamp(96px, 16.5vw, 340px)',
               lineHeight: 0.8,
               letterSpacing: '-0.055em',
-              opacity: word1Op * 0.24,
+              opacity: word1Op * 0.25,
               transform: `translate3d(${word1X.toFixed(2)}vw, -50%, 0)`,
             }}
           >
             CLOUD IDE
           </span>
-
           <span
             className="arcord-display absolute top-1/2 whitespace-nowrap text-[#0B0B0B] will-change-transform"
             style={{
@@ -297,14 +304,13 @@ export const LandingHero: React.FC = () => {
           >
             CLASSROOM
           </span>
-
           <span
             className="arcord-display absolute top-1/2 whitespace-nowrap text-[#FFC58C] will-change-transform"
             style={{
               fontSize: 'clamp(96px, 16.5vw, 340px)',
               lineHeight: 0.8,
               letterSpacing: '-0.055em',
-              opacity: word3Op * 0.24,
+              opacity: word3Op * 0.25,
               transform: `translate3d(${word3X.toFixed(2)}vw, -50%, 0)`,
             }}
           >
@@ -312,11 +318,22 @@ export const LandingHero: React.FC = () => {
           </span>
         </div>
 
-        {/* Acoustic Sound Toggle on Right */}
-        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-end">
-          <SoundTogglePill
-            tone={isLightInkSurface ? (activeBeat === 2 ? 'stone' : 'light') : 'dark'}
-          />
+        {/* Top Bar Inside Stage: "Work" Kicker Left (Beats 1-3) + Acoustic Sound Toggle Right */}
+        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-between pt-2">
+          <span
+            className="arcord-label transition-opacity duration-200"
+            style={{
+              opacity: activeBeat > 0 ? showcaseCopyOp : 0,
+              color: mutedColor,
+            }}
+          >
+            Suites
+          </span>
+          <div style={{ opacity: activeBeat === 0 ? openCopyOp : 1 }}>
+            <SoundTogglePill
+              tone={isLightInkSurface ? (activeBeat === 2 ? 'stone' : 'light') : 'dark'}
+            />
+          </div>
         </div>
 
         {/* Centerpiece: 12-Plate Extruded 3D Obsidian Desktop Hardware Frame */}
@@ -328,7 +345,6 @@ export const LandingHero: React.FC = () => {
             }}
           >
             <ArcordBevelFrame rotX={rotX} rotY={rotY} rotZ={rotZ}>
-              {/* Hardware Browser Bezel Header */}
               <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-4 py-2.5">
                 <div className="flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
@@ -344,19 +360,13 @@ export const LandingHero: React.FC = () => {
                           : 'cortex.dev/lockdown · Candidate Kiosk'}
                   </span>
                 </div>
-
                 <span className="hidden sm:inline font-mono text-[10.5px] text-[#8BC79A]">
                   16 Runtimes · Live Preview
                 </span>
               </div>
 
-              {/* 16:10 Hardware Display Aperture with Real Video & Real Cortex Screenshots */}
               <div className="relative aspect-[16/10] w-full bg-[#0E0D0C] overflow-hidden">
-                {/* Opening Beat (00): Auto-looping muted real walkthrough inside 3D Monitor */}
-                <div
-                  className="absolute inset-0 transition-opacity duration-200"
-                  style={{ opacity: screenVideoOp }}
-                >
+                <div className="absolute inset-0" style={{ opacity: screenVideoOp }}>
                   <video
                     src="/videos/finalcortex.mp4"
                     poster="/screenshots/ide-workspace.png"
@@ -368,24 +378,18 @@ export const LandingHero: React.FC = () => {
                     className="h-full w-full object-cover"
                   />
                 </div>
-
-                {/* Beat 01: Real Cloud IDE Screenshot (/ide) */}
                 <img
                   src="/screenshots/ide-workspace.png"
                   alt="Cortex Cloud IDE interface with file explorer, Monaco editor, and output console"
                   className="absolute inset-0 h-full w-full object-cover object-top"
                   style={{ opacity: screenIdeOp }}
                 />
-
-                {/* Beat 02: Real Virtual Classroom Screenshot (CS-322 Labs) */}
                 <img
                   src="/screenshots/classroom-labs.jpg"
                   alt="Cortex Virtual Classroom with CS-322 AVL rotation assignment and solution editor"
                   className="absolute inset-0 h-full w-full object-cover object-top"
                   style={{ opacity: screenClassOp }}
                 />
-
-                {/* Beat 03: Real Lockdown Examination Kiosk Screenshot */}
                 <img
                   src="/screenshots/lockdown-kiosk.png"
                   alt="Cortex Lockdown candidate exam readiness and restricted assessment console"
@@ -397,15 +401,15 @@ export const LandingHero: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Typography Lockup, Vertical Animated Scroll Gauge, Pill CTA & Progress Line */}
-        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-            <div className="max-w-2xl space-y-2">
+        {/* Bottom Editorial Lockup + Arc Progress Line (.gp) */}
+        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-3">
+          <div
+            className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 arcord-hero-enter"
+            style={{ opacity: activeBeat === 0 ? openCopyOp : showcaseCopyOp }}
+          >
+            <div className="max-w-2xl space-y-1.5">
               {activeBeat > 0 && (
-                <div
-                  className="text-[13px] font-medium uppercase tracking-wide"
-                  style={{ color: mutedColor }}
-                >
+                <div className="text-[13px] font-medium" style={{ color: mutedColor }}>
                   {copy.kicker}
                 </div>
               )}
@@ -422,14 +426,13 @@ export const LandingHero: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-5 shrink-0">
-              {/* Signature Animated Vertical Scroll Gauge (.hp-go) */}
               {activeBeat === 0 && (
                 <div
                   className="hidden sm:flex items-center gap-3 pr-1 text-[13px]"
-                  style={{ color: mutedColor, opacity: cordOpacity }}
+                  style={{ color: mutedColor }}
                 >
                   <div
-                    className="relative h-10 w-[2px] overflow-hidden rounded-full bg-[#0B0B0B]/20"
+                    className="relative h-9 w-[2px] overflow-hidden rounded-full bg-[#0B0B0B]/20"
                     aria-hidden="true"
                   >
                     <span className="arcord-scroll-line absolute inset-0 rounded-full bg-[#0B0B0B]" />
@@ -448,13 +451,35 @@ export const LandingHero: React.FC = () => {
             </div>
           </div>
 
-          {/* Masked Continuous Bottom Progress Line (.gp / .gp-m) + Clickable Beat Tabs */}
-          <div className="space-y-2.5">
-            <div className="relative h-[2px] w-full overflow-hidden bg-current/20" aria-hidden="true">
-              <div
-                className="h-full w-full bg-current will-change-transform"
-                style={{ transform: `translate3d(${progressBarTranslate.toFixed(2)}%, 0, 0)` }}
-              />
+          {/* Signature Frame 5 Arch-Bump Bottom Progress Line (.gp / .gp-m) + Clean Stage Controls */}
+          <div className="pt-1 space-y-2">
+            <div className="relative h-6 w-full overflow-hidden" aria-hidden="true">
+              <svg
+                viewBox="0 0 1200 28"
+                preserveAspectRatio="none"
+                className="h-full w-full block overflow-visible"
+              >
+                {/* Resting 22% Track */}
+                <path
+                  d="M 0 24 L 28 24 A 14 14 0 0 1 56 24 L 1200 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeOpacity="0.22"
+                  strokeWidth="1.4"
+                  vectorEffect="non-scaling-stroke"
+                />
+                {/* Masked Progress Sweep */}
+                <path
+                  d="M 0 24 L 28 24 A 14 14 0 0 1 56 24 L 1200 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  vectorEffect="non-scaling-stroke"
+                  style={{
+                    clipPath: `inset(0 ${((1 - progressNorm) * 100).toFixed(2)}% 0 0)`,
+                  }}
+                />
+              </svg>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -468,7 +493,7 @@ export const LandingHero: React.FC = () => {
                       role="tab"
                       aria-selected={selected}
                       onClick={() => handleSelectBeat(beat)}
-                      className={`rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
                         selected
                           ? isLightInkSurface
                             ? 'bg-[#0B0B0B] text-white'
@@ -484,8 +509,8 @@ export const LandingHero: React.FC = () => {
                 })}
               </div>
 
-              <span className="hidden sm:inline font-mono text-[12px]" style={{ color: mutedColor }}>
-                {activeBeat === 0 ? 'Scroll down to transform stage' : `Stage ${activeBeat} of 3`}
+              <span className="hidden sm:inline font-mono text-[11.5px]" style={{ color: mutedColor }}>
+                {activeBeat === 0 ? 'Scroll down for cord zoom reveal' : `Stage ${activeBeat} of 3`}
               </span>
             </div>
           </div>

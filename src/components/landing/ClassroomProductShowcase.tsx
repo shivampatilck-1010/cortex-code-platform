@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ChevronDown, ClipboardCheck, Radio } from 'lucide-react';
-import { ArcordStringRule } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordStringRule } from './ArcordPrimitives';
 
 type ClassroomTabId = 'studio' | 'whiteboard' | 'assignments';
 
@@ -25,8 +25,7 @@ export const ClassroomProductShowcase: React.FC = () => {
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
         <div className="group py-10 sm:py-14">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
-            {/* Cols 1-6: Tight Display Title + Real CS-322 Classroom Screenshot */}
+          <ArcordRevealBlock className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
             <div className="min-w-0 lg:col-span-6 space-y-5">
               <div className="text-[13px] font-medium text-[#6F6A64]">
                 For university CS courses &amp; instructors
@@ -38,12 +37,11 @@ export const ClassroomProductShowcase: React.FC = () => {
                 <img
                   src="/screenshots/classroom-labs.jpg"
                   alt="Cortex Classroom CS-322 AVL rotation lab assignment screen capture"
-                  className="aspect-[16/10] w-full object-cover object-top"
+                  className="aspect-[16/10] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                 />
               </div>
             </div>
 
-            {/* Cols 7-12: Editorial Copy + Links + Expandable Inspector */}
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
               <p className="arcord-body text-[#45413C] max-w-xl">
                 Synchronize instructor code buffers in real time, sketch algorithm diagrams on the
@@ -146,10 +144,9 @@ export const ClassroomProductShowcase: React.FC = () => {
                 </div>
               )}
             </div>
-          </div>
+          </ArcordRevealBlock>
         </div>
 
-        {/* Acoustic String 3 (A3 - 220.00 Hz) */}
         <ArcordStringRule baseFreq={220.0} tone="stone" />
       </div>
     </section>
