@@ -13,7 +13,13 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
-import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
+import {
+  ArcordRevealBlock,
+  ArcordSplitHeading,
+  ArcordStringRule,
+  ArcordWordReveal,
+  SoundTogglePill,
+} from './ArcordPrimitives';
 
 interface CodeSnippet {
   language: string;
@@ -159,11 +165,11 @@ export const IdeProductShowcase: React.FC = () => {
             </div>
 
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
-              <p className="arcord-body text-[#45413C] max-w-xl">
-                Write, compile, step-debug, and benchmark programs directly in the browser across 16
-                languages—Python, C++, Rust, TypeScript, Go, Java, and SQL—without touching local
-                PATH configuration.
-              </p>
+              <ArcordWordReveal
+                as="p"
+                text="Write, compile, step-debug, and benchmark programs directly in the browser across 16 languages—Python, C++, Rust, TypeScript, Go, Java, and SQL—without touching local PATH configuration."
+                className="arcord-body text-[#45413C] max-w-xl"
+              />
 
               <div className="flex flex-wrap items-center gap-6 text-[15px] font-medium">
                 <Link href="/ide" className="arcord-u arcord-u-static text-[#0B0B0B]">

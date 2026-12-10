@@ -54,50 +54,17 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
     };
   }, [onSelectSection]);
 
-  const handleSelect = (id: string) => {
-    setInternalActiveSection(id);
-    onSelectSection?.(id);
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('cortex-active-section', { detail: currentSection }));
+  }, [currentSection]);
 
   return (
-    <div className="sticky top-[88px] z-30 hidden sm:block border-b border-[#E3E1DD] bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1440px] items-center justify-between px-6 py-2 sm:px-8 lg:px-12">
-        <span className="text-[12.5px] font-medium text-[#6F6A64]">Modules &amp; Workflow</span>
-
-        <nav
-          aria-label="Suite capability navigation"
-          className="inline-flex items-center gap-1 rounded-full border border-[#E3E1DD] bg-[#FAF9F7] p-1"
-        >
-          {SECTION_ITEMS.map((item) => {
-            const isActive = currentSection === item.id;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelect(item.id)}
-                aria-current={isActive ? 'location' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-[#0B0B0B] text-white'
-                    : 'text-[#45413C] hover:bg-white hover:text-[#0B0B0B]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <span className="hidden lg:inline text-[12.5px] text-[#6F6A64]">
-          Pluck dividers to hear chord notes
-        </span>
-      </div>
-    </div>
+    <div
+      id="landing-section-observer"
+      data-active-section={currentSection}
+      className="sr-only"
+      aria-hidden="true"
+    />
   );
 };

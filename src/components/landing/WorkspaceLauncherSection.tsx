@@ -3,7 +3,13 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react';
-import { ArcordPillLink, ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule } from './ArcordPrimitives';
+import {
+  ArcordPillLink,
+  ArcordRevealBlock,
+  ArcordSplitHeading,
+  ArcordStringRule,
+  ArcordWordReveal,
+} from './ArcordPrimitives';
 import { useTheme } from './ThemeContext';
 
 type RoleChoice = 'student' | 'instructor' | 'proctor';
@@ -134,10 +140,12 @@ export const WorkspaceLauncherSection: React.FC = () => {
               className="arcord-display-l text-[#F4F2EE]"
             />
 
-            <p className="arcord-lead max-w-2xl text-[#A49F98]">
-              Three steps. Pick your workflow and jump straight into the Cloud IDE, Virtual
-              Classroom, or Lockdown Exam Engine.
-            </p>
+            <ArcordWordReveal
+              as="p"
+              text="Three steps. Pick your workflow and jump straight into the Cloud IDE, Virtual Classroom, or Lockdown Exam Engine."
+              baseDelayMs={90}
+              className="arcord-lead max-w-2xl text-[#A49F98]"
+            />
           </div>
 
           <div className="lg:col-span-4 flex items-end justify-between lg:justify-end gap-6">
@@ -178,15 +186,17 @@ export const WorkspaceLauncherSection: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-4 py-6">
           <div key={`step-q-${step}`} className="text-[15px] font-medium text-[#FFC58C] overflow-hidden">
-            <span className="arcord-hero-ln">
-              <span>
-                {step === 1
+            <ArcordWordReveal
+              as="span"
+              immediate
+              text={
+                step === 1
                   ? '1. How will you use Cortex today?'
                   : step === 2
                     ? '2. Which workspace environment do you need?'
-                    : '3. Ready to launch directly into your environment'}
-              </span>
-            </span>
+                    : '3. Ready to launch directly into your environment'
+              }
+            />
           </div>
 
           {step > 1 && (

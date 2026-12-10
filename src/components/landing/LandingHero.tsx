@@ -5,6 +5,7 @@ import {
   ArcordBevelFrame,
   ArcordPillLink,
   ArcordSplitHeading,
+  ArcordWordReveal,
   CortexArcMark,
   SoundTogglePill,
 } from './ArcordPrimitives';
@@ -19,7 +20,7 @@ const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2,
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const CORD_TAIL_X0 = 1095;
-const CORD_TAIL_X1 = 2450;
+const CORD_TAIL_X1 = 2900;
 const CORD_TAIL_Y = 535;
 const CORD_TAIL_PTS = 33;
 
@@ -87,6 +88,7 @@ export const LandingHero: React.FC = () => {
   }, [soundEnabled]);
 
   const sectionRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const cordTailRef = useRef<SVGPolylineElement>(null);
   const soundRiderRef = useRef<HTMLDivElement>(null);
@@ -95,6 +97,13 @@ export const LandingHero: React.FC = () => {
   const targetURef = useRef(0);
   const smoothURef = useRef(0);
   const [u, setU] = useState(0);
+  const [skipCordIntro, setSkipCordIntro] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.scrollY > 24) {
+      setSkipCordIntro(true);
+    }
+  }, []);
 
   // Subtle pointer depth on Beat 00 hardware card (Arcord hx, hy smoothed at 0.07)
   const targetPtrRef = useRef({ x: 0, y: 0 });
@@ -333,8 +342,23 @@ export const LandingHero: React.FC = () => {
       }
     };
 
+    const syncSoundRiderPosition = () => {
+      const rider = soundRiderRef.current;
+      const stage = stageRef.current;
+      const m = getMeetMetrics();
+      if (!rider || !stage || !m || smoothURef.current > 0.02) return;
+      const stageTop = stage.getBoundingClientRect().top;
+      const cordCenterY = m.offsetY + CORD_TAIL_Y * m.scale - stageTop;
+      if (cordCenterY > 80) {
+        rider.style.top = `${cordCenterY.toFixed(1)}px`;
+      }
+    };
+
+    syncSoundRiderPosition();
+    window.addEventListener('resize', syncSoundRiderPosition, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     return () => {
+      window.removeEventListener('resize', syncSoundRiderPosition);
       window.removeEventListener('pointermove', onPointerMove);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
@@ -466,7 +490,10 @@ export const LandingHero: React.FC = () => {
       className="relative lg:h-[493svh] bg-[#E2D4BE]"
       style={{ color: fgColor }}
     >
-      <div className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-5 sm:pt-24 sm:pb-6 lg:pt-[88px] lg:pb-5">
+      <div
+        ref={stageRef}
+        className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-5 sm:pt-24 sm:pb-6 lg:pt-[88px] lg:pb-5"
+      >
         {/* Continuous Stacked Surface Layers (.vt-bgs i) */}
         <div className="pointer-events-none absolute inset-0 bg-[#E2D4BE]" aria-hidden="true">
           <div
@@ -500,13 +527,15 @@ export const LandingHero: React.FC = () => {
         {/* SIGNATURE ARCORD CENTRAL BACK RIBBON (.hp-w): Scales Outward from Top Apex Stroke Core (695, 175) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center -translate-y-14 sm:-translate-y-8 md:translate-y-0"
+          className={`pointer-events-none absolute inset-0 flex items-center justify-center -translate-y-12 sm:-translate-y-6 md:translate-y-0 ${
+            skipCordIntro ? 'arcord-cord-skip' : ''
+          }`}
           style={{
             opacity: bgEspressoOp >= 0.99 ? 0 : 1,
           }}
         >
           <div
-            className="relative w-[700px] sm:w-[920px] aspect-[16/10] md:aspect-auto md:w-full md:h-full max-w-none shrink-0 will-change-transform"
+            className="relative w-[700px] sm:w-[920px] md:w-[min(100vw,calc(100svh*1.6))] aspect-[16/10] max-w-none shrink-0 will-change-transform"
             style={{
               transformOrigin: '48.26% 19.44%',
               transform: `scale(${cordScale.toFixed(4)})`,
@@ -520,7 +549,6 @@ export const LandingHero: React.FC = () => {
             >
               {/* Semi-circular Left Arch -> Shoulder Elbow at (1095, 535) */}
               <path
-                pathLength={1}
                 className="arcord-cord-draw"
                 d="M 405 518 C 360 445, 365 320, 445 245 C 515 180, 610 175, 695 175 C 865 175, 1005 250, 1005 420 L 1005 445 Q 1005 535 1095 535"
                 fill="none"
@@ -530,16 +558,17 @@ export const LandingHero: React.FC = () => {
                 strokeLinejoin="round"
               />
               {/* Live 33-Vertex Pluckable Horizontal Black Tail (.hp-cord) Extending Off Right Edge */}
-              <polyline
-                ref={cordTailRef}
-                className="arcord-cord-tail-in"
-                points={REST_CORD_POINTS}
-                fill="none"
-                stroke="#121010"
-                strokeWidth="112"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+              <g className="arcord-cord-tail-in">
+                <polyline
+                  ref={cordTailRef}
+                  points={REST_CORD_POINTS}
+                  fill="none"
+                  stroke="#121010"
+                  strokeWidth="112"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
             </svg>
           </div>
         </div>
@@ -548,7 +577,9 @@ export const LandingHero: React.FC = () => {
         {activeBeat === 0 && (
           <div
             ref={soundRiderRef}
-            className="hidden md:block absolute right-12 lg:right-16 top-[59.4%] -translate-y-1/2 z-30 transition-opacity duration-200 arcord-hero-enter-late"
+            className={`hidden md:block absolute right-12 lg:right-16 top-[59.4%] -translate-y-1/2 z-30 transition-opacity duration-200 ${
+              skipCordIntro ? 'arcord-cord-skip' : 'arcord-sound-cord-enter'
+            }`}
             style={{ opacity: openCopyOp }}
           >
             <SoundTogglePill tone="cord" />
@@ -619,7 +650,7 @@ export const LandingHero: React.FC = () => {
         {/* Centerpiece: 12-Plate Extruded 3D Obsidian Desktop Hardware Frame in Central Motion */}
         <div className="relative z-20 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
           <div
-            className="w-full max-w-[250px] sm:max-w-[360px] lg:max-w-[430px] will-change-transform"
+            className="w-[min(250px,38vh)] sm:w-[min(350px,46vh)] lg:w-[min(420px,50vh)] xl:w-[min(450px,50vh)] will-change-transform"
             style={{
               transform: `translate3d(${phTranslateX.toFixed(1)}px, ${phTranslateY.toFixed(1)}px, 0) scale(${phScale.toFixed(3)})`,
             }}
@@ -741,8 +772,12 @@ export const LandingHero: React.FC = () => {
           >
             <div className="max-w-2xl space-y-1.5">
               {activeBeat > 0 && (
-                <div className="text-[13px] font-medium" style={{ color: mutedColor }}>
-                  {copy.kicker}
+                <div
+                  key={`beat-kicker-${activeBeat}`}
+                  className="arcord-beat-ln text-[13px] font-medium"
+                  style={{ color: mutedColor }}
+                >
+                  <span>{copy.kicker}</span>
                 </div>
               )}
               {activeBeat === 0 ? (
@@ -753,16 +788,22 @@ export const LandingHero: React.FC = () => {
                   className="arcord-display-m"
                 />
               ) : (
-                <div className="arcord-display-m" role="heading" aria-level={2}>
-                  {copy.title}
+                <div
+                  key={`beat-title-${activeBeat}`}
+                  className="arcord-display-m arcord-beat-ln"
+                  role="heading"
+                  aria-level={2}
+                >
+                  <span>{copy.title}</span>
                 </div>
               )}
-              <p
-                className={`arcord-body max-w-xl ${activeBeat === 0 ? 'arcord-hero-enter' : ''}`}
-                style={{ color: mutedColor }}
-              >
-                {copy.subtitle}
-              </p>
+              <ArcordWordReveal
+                key={`beat-sub-${activeBeat}`}
+                as="p"
+                immediate
+                text={copy.subtitle}
+                className="arcord-body max-w-xl"
+              />
             </div>
 
             <div

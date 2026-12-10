@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, EyeOff, Keyboard, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule, ArcordWordReveal } from './ArcordPrimitives';
 
 interface SecurityEvent {
   id: string;
@@ -66,11 +66,11 @@ export const LockdownProductShowcase: React.FC = () => {
             </div>
 
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
-              <p className="arcord-body text-[#45413C] max-w-xl">
-                Conduct high-stakes exams with Safe Exam Browser header validation, hardware
-                capture exclusion, low-level key interception, and 10-second offline candidate
-                recovery buffers.
-              </p>
+              <ArcordWordReveal
+                as="p"
+                text="Conduct high-stakes exams with Safe Exam Browser header validation, hardware capture exclusion, low-level key interception, and 10-second offline candidate recovery buffers."
+                className="arcord-body text-[#45413C] max-w-xl"
+              />
 
               <div className="flex flex-wrap items-center gap-6 text-[15px] font-medium">
                 <Link href="/lockdown" className="arcord-u arcord-u-static text-[#0B0B0B]">

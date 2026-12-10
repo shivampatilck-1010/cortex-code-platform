@@ -23,7 +23,8 @@ export const CortexArcMark: React.FC<{
       stroke="currentColor"
       strokeWidth="3.6"
       strokeLinecap="round"
-      pathLength={1}
+      pathLength={strokeDashoffset !== undefined ? 1 : undefined}
+      className={strokeDashoffset === undefined ? 'arcord-logo-arc' : undefined}
       style={
         strokeDashoffset !== undefined
           ? {
@@ -97,6 +98,7 @@ interface ArcordPillLinkProps {
   variant?: 'ink' | 'inverted' | 'light-outline' | 'dark-outline';
   prefetch?: boolean;
   className?: string;
+  tabIndex?: number;
   onClick?: () => void;
 }
 
@@ -106,6 +108,7 @@ export const ArcordPillLink: React.FC<ArcordPillLinkProps> = ({
   variant = 'ink',
   prefetch,
   className = '',
+  tabIndex,
   onClick,
 }) => {
   const variantClass =
@@ -121,6 +124,7 @@ export const ArcordPillLink: React.FC<ArcordPillLinkProps> = ({
     <Link
       href={href}
       prefetch={prefetch}
+      tabIndex={tabIndex}
       onClick={onClick}
       className={`arcord-pill ${variantClass} ${className}`}
     >
@@ -177,6 +181,11 @@ export const ArcordSplitHeading: React.FC<{
       setReady(true);
       return;
     }
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.98) {
+      setReady(true);
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -184,7 +193,7 @@ export const ArcordSplitHeading: React.FC<{
           io.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+      { threshold: 0.02, rootMargin: '0px 0px -1% 0px' }
     );
     io.observe(el);
     return () => io.disconnect();
@@ -208,6 +217,65 @@ export const ArcordSplitHeading: React.FC<{
   );
 };
 
+/* Masked Word-by-Word Rising Typography (Arcord .wr .w > span) */
+export const ArcordWordReveal: React.FC<{
+  text: string;
+  as?: 'p' | 'div' | 'span' | 'h3';
+  className?: string;
+  baseDelayMs?: number;
+  immediate?: boolean;
+}> = ({ text, as: Tag = 'p', className = '', baseDelayMs = 0, immediate = false }) => {
+  const ref = useRef<HTMLElement>(null);
+  const [ready, setReady] = useState(immediate);
+
+  useEffect(() => {
+    if (immediate) {
+      setReady(true);
+      return;
+    }
+    const el = ref.current;
+    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setReady(true);
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.98) {
+      setReady(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setReady(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.02, rootMargin: '0px 0px -1% 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [immediate]);
+
+  const words = text.split(' ').filter(Boolean);
+
+  return (
+    <Tag
+      ref={ref as React.RefObject<HTMLParagraphElement>}
+      className={`${immediate ? '' : ready ? 'arcord-wr-ready' : ''} ${className}`}
+      style={{ '--ac-delay': `${baseDelayMs}ms` } as React.CSSProperties}
+    >
+      {words.map((word, idx) => (
+        <React.Fragment key={`${word}-${idx}`}>
+          <span className={immediate ? 'arcord-w arcord-w-immediate' : 'arcord-w'}>
+            <span style={{ '--ac-word': Math.min(idx, 14) } as React.CSSProperties}>{word}</span>
+          </span>
+          {idx < words.length - 1 ? ' ' : ''}
+        </React.Fragment>
+      ))}
+    </Tag>
+  );
+};
+
 /* Scroll-Triggered Stagger Wrapper (.rv) */
 export const ArcordRevealBlock: React.FC<{
   delayMs?: number;
@@ -223,6 +291,11 @@ export const ArcordRevealBlock: React.FC<{
       setVisible(true);
       return;
     }
+    const rect = el.getBoundingClientRect();
+    if (rect.top <= window.innerHeight * 0.98) {
+      setVisible(true);
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -230,7 +303,7 @@ export const ArcordRevealBlock: React.FC<{
           io.disconnect();
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+      { threshold: 0.02, rootMargin: '0px 0px -1% 0px' }
     );
     io.observe(el);
     return () => io.disconnect();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Menu, X } from 'lucide-react';
 import { ArcordPillLink, CortexArcMark } from './ArcordPrimitives';
@@ -18,9 +18,29 @@ export const LandingHeaderNav: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [headerHidden, setHeaderHidden] = useState(false);
+  const [activeNav, setActiveNav] = useState<string>('top');
   const [tone, setTone] = useState<HeaderTone>('sand');
   const [heroTone, setHeroTone] = useState<HeaderTone>('sand');
   const [navInverted, setNavInverted] = useState(false);
+  const ctaWrapRef = useRef<HTMLDivElement>(null);
+  const [ctaOffsetPx, setCtaOffsetPx] = useState<number>(172);
+
+  useEffect(() => {
+    const el = ctaWrapRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 40) {
+        setCtaOffsetPx(Math.round(w + 20));
+      }
+    };
+    measure();
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -32,6 +52,7 @@ export const LandingHeaderNav: React.FC = () => {
       const y = window.scrollY;
       const topEl = document.getElementById('top');
       const serviziEl = document.getElementById('servizi');
+      const metodoEl = document.getElementById('metodo');
       const nightEl = document.getElementById('contatti');
       const footerEl = document.getElementById('landing-footer');
 
@@ -48,6 +69,16 @@ export const LandingHeaderNav: React.FC = () => {
         setTone(heroTone);
       } else {
         setTone('light');
+      }
+
+      if (nightEl && nightEl.getBoundingClientRect().top <= 180) {
+        setActiveNav('contatti');
+      } else if (metodoEl && metodoEl.getBoundingClientRect().top <= 180) {
+        setActiveNav('metodo');
+      } else if (serviziEl && serviziEl.getBoundingClientRect().top <= 180) {
+        setActiveNav('servizi');
+      } else {
+        setActiveNav('top');
       }
 
       const heroDone = !topRect || topRect.bottom <= 180;
@@ -99,17 +130,16 @@ export const LandingHeaderNav: React.FC = () => {
       : tone === 'stone'
         ? 'bg-[#F2F1EE]/90 text-[#0B0B0B] border-[#D9D6D0] backdrop-blur-md'
         : tone === 'sand'
-          ? navInverted
-            ? 'bg-transparent text-[#0B0B0B] border-transparent'
-            : 'bg-[#E2D4BE]/85 text-[#0B0B0B] border-transparent backdrop-blur-sm'
+          ? 'bg-transparent text-[#0B0B0B] border-transparent'
           : 'bg-white/95 text-[#0B0B0B] border-[#E3E1DD] backdrop-blur-md';
 
   const mutedText = isDarkSurface ? 'text-[#A49F98]' : 'text-[#6F6A64]';
+  const activeMobileTitle = NAV_LINKS.find((n) => n.id === activeNav)?.label ?? 'Suites';
 
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 h-14 md:h-[88px] border-b transition-transform duration-300 ${surfaceClasses} ${
+        className={`fixed top-0 left-0 right-0 z-50 h-14 md:h-[88px] border-b transition-[transform,background-color,color,border-color] duration-300 ${surfaceClasses} ${
           headerHidden ? '-translate-y-full focus-within:translate-y-0' : 'translate-y-0'
         }`}
       >
@@ -120,10 +150,10 @@ export const LandingHeaderNav: React.FC = () => {
           Skip to content
         </a>
 
-        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-6 sm:px-8 lg:px-12">
+        <div className="relative mx-auto flex h-full max-w-[1440px] items-center justify-between px-6 sm:px-8 lg:px-12">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current rounded-sm"
+            className="arcord-hd-logo inline-flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current rounded-sm shrink-0"
             aria-label="Cortex Home"
           >
             <CortexArcMark className="h-6 w-7 md:h-7 md:w-8 shrink-0" />
@@ -133,11 +163,30 @@ export const LandingHeaderNav: React.FC = () => {
             <span className={`hidden lg:inline-block ml-1.5 text-[14.5px] font-normal ${mutedText}`}>
               Code Platform
             </span>
+            <span
+              className={`md:hidden inline-grid items-center ml-1 text-[13.5px] font-normal ${mutedText}`}
+              aria-hidden="true"
+            >
+              <span
+                className={`col-start-1 row-start-1 transition-opacity duration-300 ${
+                  scrolledPastHero ? 'opacity-0' : 'opacity-100'
+                }`}
+              >
+                Platform
+              </span>
+              <span
+                className={`col-start-1 row-start-1 transition-opacity duration-300 ${
+                  scrolledPastHero ? 'opacity-100' : 'opacity-0'
+                }`}
+              >
+                {activeMobileTitle}
+              </span>
+            </span>
           </Link>
 
           <nav
             aria-label="Primary sections"
-            className={`hidden md:flex items-center gap-7 lg:gap-9 text-[15px] font-normal transition-colors duration-150 ${
+            className={`hidden md:flex md:absolute md:left-1/2 md:-translate-x-1/2 items-center gap-7 lg:gap-9 text-[15px] font-normal transition-colors duration-200 ${
               tone === 'sand' && navInverted ? 'text-[#F4F2EE]' : ''
             }`}
           >
@@ -145,6 +194,7 @@ export const LandingHeaderNav: React.FC = () => {
               <button
                 key={item.id}
                 type="button"
+                aria-current={activeNav === item.id ? 'true' : undefined}
                 onClick={() => scrollToSection(item.id)}
                 className="arcord-u whitespace-nowrap cursor-pointer bg-transparent"
               >
@@ -153,8 +203,15 @@ export const LandingHeaderNav: React.FC = () => {
             ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-5">
-            <div className="inline-flex items-center gap-2 text-[14.5px]">
+          <div className="hidden md:flex items-center gap-5 shrink-0">
+            <div
+              className="arcord-hd-lang inline-flex items-center gap-2 text-[14.5px]"
+              style={{
+                transform: scrolledPastHero
+                  ? 'translate3d(0, 0, 0)'
+                  : `translate3d(${ctaOffsetPx}px, 0, 0)`,
+              }}
+            >
               <Link href="/ide" className="arcord-u font-medium">
                 IDE
               </Link>
@@ -172,15 +229,24 @@ export const LandingHeaderNav: React.FC = () => {
               </Link>
             </div>
 
-            {scrolledPastHero && (
+            <div
+              ref={ctaWrapRef}
+              aria-hidden={!scrolledPastHero}
+              className={`arcord-hd-cta ${
+                scrolledPastHero
+                  ? 'opacity-100 scale-100 translate-x-0 pointer-events-auto'
+                  : 'opacity-0 scale-95 translate-x-2 pointer-events-none'
+              }`}
+            >
               <ArcordPillLink
                 href="/ide"
                 variant={isDarkSurface ? 'inverted' : 'ink'}
+                tabIndex={scrolledPastHero ? undefined : -1}
                 className="!px-4 !py-2.5 !text-[13.5px]"
               >
                 Launch Studio
               </ArcordPillLink>
-            )}
+            </div>
           </div>
 
           <div className="flex md:hidden items-center gap-2.5">

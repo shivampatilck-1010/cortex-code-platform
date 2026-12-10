@@ -3,7 +3,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bell, CheckCircle2, Cpu, Database, Globe2, HardDrive } from 'lucide-react';
-import { ArcordBevelFrame, ArcordPillLink, ArcordRevealBlock, ArcordSplitHeading } from './ArcordPrimitives';
+import {
+  ArcordBevelFrame,
+  ArcordPillLink,
+  ArcordRevealBlock,
+  ArcordSplitHeading,
+  ArcordWordReveal,
+} from './ArcordPrimitives';
 import { useTheme } from './ThemeContext';
 
 const clamp = (v: number, min = 0, max = 1) => Math.max(min, Math.min(max, v));
@@ -198,10 +204,12 @@ export const TechnicalArchitectureGrid: React.FC = () => {
               lines={['Tailored to fit', 'every lab.']}
               className="arcord-display-l text-[#0B0B0B]"
             />
-            <p className="arcord-lead max-w-2xl text-[#45413C]">
-              Every subsystem runs on distributed Cloudflare Workers (&lt;50ms latency) and edge
-              D1 SQL (&lt;15ms query latency)—from first keystroke to signed gradebook export.
-            </p>
+            <ArcordWordReveal
+              as="p"
+              text="Every subsystem runs on distributed Cloudflare Workers (<50ms latency) and edge D1 SQL (<15ms query latency)—from first keystroke to signed gradebook export."
+              baseDelayMs={110}
+              className="arcord-lead max-w-2xl text-[#45413C]"
+            />
           </div>
         </ArcordRevealBlock>
 

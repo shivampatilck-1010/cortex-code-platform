@@ -123,8 +123,8 @@
   display: block;
   transform: translate3d(0, 118%, 0);
   opacity: 0;
-  transition: transform 0.98s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-line, 0) * 95ms + var(--ac-delay, 0ms)),
-    opacity 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-line, 0) * 95ms + var(--ac-delay, 0ms));
+  transition: transform 0.92s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-line, 0) * 85ms + var(--ac-delay, 0ms)),
+    opacity 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-line, 0) * 85ms + var(--ac-delay, 0ms));
 }
 
 .arcord-ln-ready .arcord-ln > span {
@@ -132,10 +132,75 @@
   opacity: 1;
 }
 
+/* Masked Word-by-Word Rising Typography (Arcord .wr .w > span & .qm) */
+.arcord-w {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-top: 0.04em;
+  padding-bottom: 0.1em;
+  margin-top: -0.04em;
+  margin-bottom: -0.1em;
+}
+
+.arcord-w > span {
+  display: inline-block;
+  transform: translate3d(0, 112%, 0);
+  opacity: 0;
+  transition: transform 0.82s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-word, 0) * 26ms + var(--ac-delay, 0ms)),
+    opacity 0.48s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-word, 0) * 26ms + var(--ac-delay, 0ms));
+}
+
+.arcord-wr-ready .arcord-w > span {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+@keyframes arcordWordRiseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 112%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.arcord-w-immediate > span {
+  animation: arcordWordRiseIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) calc(min(var(--ac-word, 0), 10) * 16ms + var(--ac-delay, 0ms)) both;
+}
+
+/* Keyed Hero / Workflow Beat Masked Line Entrance */
+@keyframes arcordBeatLineIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 108%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.arcord-beat-ln {
+  display: block;
+  overflow: hidden;
+  padding-top: 0.06em;
+  padding-bottom: 0.12em;
+  margin-top: -0.06em;
+  margin-bottom: -0.12em;
+}
+
+.arcord-beat-ln > span {
+  display: block;
+  animation: arcordBeatLineIn 0.56s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-line, 0) * 55ms) both;
+}
+
 @keyframes arcordLineIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 122%, 0);
+    transform: translate3d(0, 118%, 0);
   }
   to {
     opacity: 1;
@@ -152,15 +217,15 @@
 
 .arcord-hero-ln > span {
   display: block;
-  animation: arcordLineIn 0.72s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--ac-line, 0) * 95ms + 60ms) both;
+  animation: arcordLineIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--ac-line, 0) * 55ms) both;
 }
 
 /* Scroll-Triggered Stagger Reveal (.rv) */
 .arcord-rv {
   opacity: 0;
   transform: translate3d(0, 22px, 0);
-  transition: opacity 0.72s cubic-bezier(0.2, 0.7, 0.2, 1) var(--ac-delay, 0ms),
-    transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) var(--ac-delay, 0ms);
+  transition: opacity 0.68s cubic-bezier(0.2, 0.7, 0.2, 1) var(--ac-delay, 0ms),
+    transform 0.82s cubic-bezier(0.2, 0.7, 0.2, 1) var(--ac-delay, 0ms);
 }
 
 .arcord-rv.is-visible {
@@ -172,7 +237,7 @@
 @keyframes arcordHeroUp {
   from {
     opacity: 0;
-    transform: translate3d(0, 20px, 0);
+    transform: translate3d(0, 18px, 0);
   }
   to {
     opacity: 1;
@@ -181,11 +246,45 @@
 }
 
 .arcord-hero-enter {
-  animation: arcordHeroUp 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.16s both;
+  animation: arcordHeroUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
 }
 
 .arcord-hero-enter-late {
-  animation: arcordHeroUp 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.26s both;
+  animation: arcordHeroUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.arcord-sound-cord-enter {
+  animation: arcordHeroUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
+}
+
+/* Header Arcord Stroke Redraw + Smooth Right Track (.nocta) */
+@keyframes arcordLogoRedraw {
+  0% {
+    stroke-dashoffset: 44;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.arcord-logo-arc {
+  stroke-dasharray: 44 88;
+  stroke-dashoffset: 0;
+}
+
+.arcord-hd-logo:hover .arcord-logo-arc,
+.arcord-hd-logo:focus-visible .arcord-logo-arc {
+  animation: arcordLogoRedraw 0.58s cubic-bezier(0.65, 0, 0.2, 1) forwards;
+}
+
+.arcord-hd-lang {
+  transition: transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
+}
+
+.arcord-hd-cta {
+  transition: opacity 0.36s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 /* Tactile Micro-Grain Overlay (no external asset fetch) */
@@ -393,7 +492,7 @@
 /* Opening Sand Cord Stroke Draw & Vertical Scroll Pulse */
 @keyframes arcordCordDraw {
   from {
-    stroke-dashoffset: 1;
+    stroke-dashoffset: 1180;
   }
   to {
     stroke-dashoffset: 0;
@@ -410,24 +509,32 @@
 }
 
 .arcord-cord-draw {
-  stroke-dasharray: 1 2;
-  stroke-dashoffset: 1;
-  animation: arcordCordDraw 0.85s cubic-bezier(0.65, 0, 0.2, 1) 0.04s forwards;
+  stroke-dasharray: 1180 2400;
+  stroke-dashoffset: 1180;
+  animation: arcordCordDraw 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
 }
 
-@keyframes arcordCordTailIn {
+@keyframes arcordCordTailSweep {
   from {
-    transform: scaleX(0);
+    clip-path: inset(-200px 100% -200px 0);
   }
   to {
-    transform: scaleX(1);
+    clip-path: inset(-200px 0% -200px 0);
   }
 }
 
 .arcord-cord-tail-in {
-  transform-box: fill-box;
-  transform-origin: 0% 50%;
-  animation: arcordCordTailIn 0.42s cubic-bezier(0.65, 0, 0.2, 1) 0.55s both;
+  animation: arcordCordTailSweep 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+}
+
+.arcord-cord-skip .arcord-cord-draw,
+.arcord-cord-skip .arcord-cord-tail-in,
+.arcord-cord-skip .arcord-sound-cord-enter {
+  animation: none !important;
+  stroke-dashoffset: 0 !important;
+  clip-path: none !important;
+  opacity: 1 !important;
+  transform: none !important;
 }
 
 .arcord-scroll-line {
@@ -477,7 +584,10 @@
   .arcord-rot-frame,
   .arcord-u,
   .arcord-rv,
-  .arcord-ln > span {
+  .arcord-ln > span,
+  .arcord-w > span,
+  .arcord-hd-lang,
+  .arcord-hd-cta {
     transition: none !important;
     opacity: 1 !important;
     transform: none !important;
@@ -487,12 +597,17 @@
   .arcord-screen-glare::after,
   .arcord-cord-draw,
   .arcord-cord-tail-in,
+  .arcord-sound-cord-enter,
   .arcord-hero-ln > span,
+  .arcord-beat-ln > span,
+  .arcord-w-immediate > span,
   .arcord-hero-enter,
   .arcord-hero-enter-late,
+  .arcord-logo-arc,
   .arcord-check-draw {
     animation: none !important;
     stroke-dashoffset: 0 !important;
+    clip-path: none !important;
     opacity: 1 !important;
     transform: none !important;
   }

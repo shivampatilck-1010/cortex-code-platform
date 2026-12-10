@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ChevronDown, ClipboardCheck, Radio } from 'lucide-react';
-import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule, ArcordWordReveal } from './ArcordPrimitives';
 
 type ClassroomTabId = 'studio' | 'whiteboard' | 'assignments';
 
@@ -45,11 +45,11 @@ export const ClassroomProductShowcase: React.FC = () => {
             </div>
 
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
-              <p className="arcord-body text-[#45413C] max-w-xl">
-                Synchronize instructor code buffers in real time, sketch algorithm diagrams on the
-                shared whiteboard, host peer WebRTC streams, and grade lab submissions automatically
-                inside one unified room.
-              </p>
+              <ArcordWordReveal
+                as="p"
+                text="Synchronize instructor code buffers in real time, sketch algorithm diagrams on the shared whiteboard, host peer WebRTC streams, and grade lab submissions automatically inside one unified room."
+                className="arcord-body text-[#45413C] max-w-xl"
+              />
 
               <div className="flex flex-wrap items-center gap-6 text-[15px] font-medium">
                 <Link
