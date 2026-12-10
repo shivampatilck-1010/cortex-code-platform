@@ -135,6 +135,19 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         ...(fileNameChanged ? { fileName: `optimized_${initialFileName}` } : {}),
       }));
     }
+
+    if (
+      activeRoomId &&
+      collabClientRef.current &&
+      lastEmittedCodeRef.current === null &&
+      isExternalCodeChange
+    ) {
+      void collabClientRef.current.updateLocalPane({
+        code: initialCode,
+        ...(languageChanged ? { language: initialLanguage } : {}),
+        ...(fileNameChanged ? { fileName: initialFileName } : {}),
+      });
+    }
   }, [initialCode, initialLanguage, initialFileName]);
 
   // AI Optimize state
@@ -191,6 +204,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       }
     });
 
+    const joinEpoch = Date.now();
     client
       .join(activeRoomId, {
         clientId: clientIdRef.current,
@@ -200,6 +214,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         language: leftPane.language,
         fileName: leftPane.fileName,
         metrics: leftPane.metrics,
+        joinedAt: joinEpoch,
       })
       .then((snap) => {
         if (!cancelled) {

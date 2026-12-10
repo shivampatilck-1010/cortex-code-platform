@@ -203,7 +203,25 @@ export class BenchmarkCollabClient {
       if (data && Array.isArray(data.participants)) {
         if (!this.snapshot || data.seq >= this.lastServerSeq) {
           this.lastServerSeq = Math.max(this.lastServerSeq, data.seq);
-          this.emitSnapshot(data);
+          const latestLocal = this.localParticipant;
+          let participants = data.participants;
+          if (latestLocal) {
+            const hasLocal = participants.some((p) => p.clientId === latestLocal.clientId);
+            if (!hasLocal && participants.length < MAX_BENCHMARK_PARTICIPANTS) {
+              participants = [...participants, latestLocal];
+            } else {
+              participants = participants.map((p) =>
+                p.clientId === latestLocal.clientId && latestLocal.updatedAt > p.updatedAt
+                  ? latestLocal
+                  : p
+              );
+            }
+          }
+          this.emitSnapshot({
+            ...data,
+            seq: Math.max(data.seq, this.snapshot?.seq ?? 0),
+            participants,
+          });
         }
       }
     } catch {
@@ -309,6 +327,10 @@ export class BenchmarkCollabClient {
     const serverSnapshot = await this.postApi({
       action: 'update',
       clientId: updated.clientId,
+      participant: {
+        name: updated.name,
+        color: updated.color,
+      },
       ...patch,
     });
     if (serverSnapshot && (!this.snapshot || serverSnapshot.seq >= this.lastServerSeq)) {
@@ -332,6 +354,7 @@ export class BenchmarkCollabClient {
   async leave(): Promise<void> {
     const prevRoomId = this.roomId;
     const prevClientId = this.localParticipant?.clientId;
+    const prevJoinedAt = this.localParticipant?.joinedAt;
 
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
@@ -340,10 +363,14 @@ export class BenchmarkCollabClient {
 
     if (prevRoomId && prevClientId) {
       this.postToBroadcastChannel({ type: 'leave', clientId: prevClientId });
-      await this.postApi({
-        action: 'leave',
-        clientId: prevClientId,
-      });
+      await this.postApi(
+        {
+          action: 'leave',
+          clientId: prevClientId,
+          ...(typeof prevJoinedAt === 'number' ? { joinedAt: prevJoinedAt } : {}),
+        },
+        prevRoomId
+      );
     }
 
     if (this.channel) {

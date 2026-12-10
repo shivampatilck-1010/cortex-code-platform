@@ -6,6 +6,7 @@ import {
   BenchmarkRoomSnapshot,
   MAX_BENCHMARK_PARTICIPANTS,
 } from '@/lib/benchmark/benchmark-collab';
+import { DBInstance, getDbInstance } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,15 +15,85 @@ interface RoomState {
   participants: Map<string, BenchmarkParticipant>;
 }
 
-const rooms = new Map<string, RoomState>();
+const memoryRooms = new Map<string, RoomState>();
+let schemaInitializedForDb: DBInstance | null = null;
 
-function getOrCreateRoom(roomId: string): RoomState {
-  let room = rooms.get(roomId);
-  if (!room) {
-    room = { seq: 0, participants: new Map() };
-    rooms.set(roomId, room);
+async function getCollabDb(): Promise<DBInstance | null> {
+  try {
+    const db = await getDbInstance('.cortex-data/benchmark-collab.db');
+    if (!db) return null;
+    if (schemaInitializedForDb !== db) {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS benchmark_collab_rooms (
+          room_id TEXT PRIMARY KEY,
+          seq INTEGER NOT NULL DEFAULT 0,
+          participants_json TEXT NOT NULL DEFAULT '[]',
+          updated_at INTEGER NOT NULL DEFAULT 0
+        )
+      `);
+      schemaInitializedForDb = db;
+    }
+    return db;
+  } catch {
+    return null;
   }
-  return room;
+}
+
+async function loadRoomState(roomId: string): Promise<RoomState> {
+  const db = await getCollabDb();
+  if (!db) {
+    let mem = memoryRooms.get(roomId);
+    if (!mem) {
+      mem = { seq: 0, participants: new Map() };
+      memoryRooms.set(roomId, mem);
+    }
+    return mem;
+  }
+
+  const row = (await db
+    .prepare('SELECT seq, participants_json FROM benchmark_collab_rooms WHERE room_id = ?')
+    .get(roomId)) as { seq?: number; participants_json?: string } | null | undefined;
+
+  const participants = new Map<string, BenchmarkParticipant>();
+  if (row && typeof row.participants_json === 'string') {
+    try {
+      const parsed = JSON.parse(row.participants_json);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item.clientId === 'string') {
+            participants.set(item.clientId, item as BenchmarkParticipant);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed rows
+    }
+  }
+
+  return {
+    seq: typeof row?.seq === 'number' ? row.seq : 0,
+    participants,
+  };
+}
+
+async function saveRoomState(roomId: string, room: RoomState, now: number): Promise<void> {
+  const db = await getCollabDb();
+  if (!db) {
+    memoryRooms.set(roomId, room);
+    return;
+  }
+
+  const participantsJson = JSON.stringify(Array.from(room.participants.values()));
+  await db
+    .prepare(
+      `INSERT INTO benchmark_collab_rooms (room_id, seq, participants_json, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(room_id) DO UPDATE SET
+         seq = excluded.seq,
+         participants_json = excluded.participants_json,
+         updated_at = excluded.updated_at`
+    )
+    .run(roomId, room.seq, participantsJson, now);
 }
 
 function pruneStaleParticipants(room: RoomState, now: number): boolean {
@@ -55,8 +126,11 @@ export async function GET(
   { params }: { params: Promise<{ roomId: string }> }
 ) {
   const { roomId } = await params;
-  const room = getOrCreateRoom(roomId);
-  pruneStaleParticipants(room, Date.now());
+  const now = Date.now();
+  const room = await loadRoomState(roomId);
+  if (pruneStaleParticipants(room, now)) {
+    await saveRoomState(roomId, room, now);
+  }
   return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
 }
 
@@ -64,6 +138,7 @@ interface CollabPostBody {
   action?: 'join' | 'update' | 'leave';
   participant?: Partial<BenchmarkParticipant>;
   clientId?: string;
+  joinedAt?: number;
   code?: string;
   language?: string;
   fileName?: string;
@@ -83,8 +158,8 @@ export async function POST(
   }
 
   const now = Date.now();
-  const room = getOrCreateRoom(roomId);
-  pruneStaleParticipants(room, now);
+  const room = await loadRoomState(roomId);
+  const pruned = pruneStaleParticipants(room, now);
 
   const action = body.action;
 
@@ -100,6 +175,7 @@ export async function POST(
 
     const existing = room.participants.get(clientId);
     if (!existing && room.participants.size >= MAX_BENCHMARK_PARTICIPANTS) {
+      if (pruned) await saveRoomState(roomId, room, now);
       return NextResponse.json(
         { error: 'Room is full (4/4 participants).' },
         { status: 409 }
@@ -114,12 +190,13 @@ export async function POST(
       language: incoming?.language ?? existing?.language ?? 'python',
       fileName: incoming?.fileName ?? existing?.fileName ?? 'main.py',
       metrics: incoming?.metrics ?? existing?.metrics,
-      joinedAt: existing?.joinedAt ?? incoming?.joinedAt ?? now,
+      joinedAt: incoming?.joinedAt ?? existing?.joinedAt ?? now,
       updatedAt: now,
     };
 
     room.participants.set(clientId, participant);
     room.seq += 1;
+    await saveRoomState(roomId, room, now);
     return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
   }
 
@@ -135,6 +212,7 @@ export async function POST(
     const existing = room.participants.get(clientId);
     if (!existing) {
       if (room.participants.size >= MAX_BENCHMARK_PARTICIPANTS) {
+        if (pruned) await saveRoomState(roomId, room, now);
         return NextResponse.json(
           { error: 'Room is full (4/4 participants).' },
           { status: 409 }
@@ -154,6 +232,8 @@ export async function POST(
     } else {
       room.participants.set(clientId, {
         ...existing,
+        ...(body.participant?.name ? { name: body.participant.name } : {}),
+        ...(body.participant?.color ? { color: body.participant.color } : {}),
         ...(body.code !== undefined ? { code: body.code } : {}),
         ...(body.language !== undefined ? { language: body.language } : {}),
         ...(body.fileName !== undefined ? { fileName: body.fileName } : {}),
@@ -163,6 +243,7 @@ export async function POST(
     }
 
     room.seq += 1;
+    await saveRoomState(roomId, room, now);
     return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
   }
 
@@ -175,8 +256,20 @@ export async function POST(
       );
     }
 
+    const existing = room.participants.get(clientId);
+    if (
+      existing &&
+      typeof body.joinedAt === 'number' &&
+      existing.joinedAt > body.joinedAt
+    ) {
+      return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
+    }
+
     if (room.participants.delete(clientId)) {
       room.seq += 1;
+      await saveRoomState(roomId, room, now);
+    } else if (pruned) {
+      await saveRoomState(roomId, room, now);
     }
     return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
   }
