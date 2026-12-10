@@ -2625,7 +2625,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await benchmarkBtn.click();
       await page.clock.runFor(350);
 
-      const tipCount = await page.locator('[data-testid="global-activity-rail"] >> text=Telemetry').count();
+      const tipCount = await page.locator('[data-testid="global-activity-rail"] >> text=Benchmark').count();
       ctx.harness.assertEquals(tipCount, 0, 'Rapid hover-then-click before 280ms must never flash tooltip');
     });
   },
@@ -2644,7 +2644,7 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await page.clock.runFor(400);
 
       ctx.harness.assertEquals(
-        await page.locator('[data-testid="global-activity-rail"] >> text=Telemetry').count(),
+        await page.locator('[data-testid="global-activity-rail"] >> text=Benchmark').count(),
         0,
         'Tooltip must stay dismissed while mouse remains stationary after click'
       );
@@ -2653,9 +2653,9 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await benchmarkBtn.hover();
       await page.clock.runFor(350);
       ctx.harness.assertEquals(
-        await page.locator('[data-testid="global-activity-rail"] >> text=Telemetry').count(),
+        await page.locator('[data-testid="global-activity-rail"] >> text=Benchmark').count(),
         0,
-        'Tooltip must stay suppressed while Telemetry sidebar tab is active/open'
+        'Tooltip must stay suppressed while Benchmark sidebar tab is active/open'
       );
     });
   },
@@ -2675,8 +2675,8 @@ const TEST_HANDLERS: Record<string, BrowserTestHandler> = {
       await benchmarkBtn.hover();
       await page.clock.runFor(350);
 
-      const tip = page.locator('[data-testid="global-activity-rail"] >> text=Telemetry');
-      ctx.harness.assert(await tip.isVisible(), 'Re-hovering after closing Telemetry sidebar should show tooltip');
+      const tip = page.locator('[data-testid="global-activity-rail"] >> text=Benchmark');
+      ctx.harness.assert(await tip.isVisible(), 'Re-hovering after closing Benchmark sidebar should show tooltip');
       const tipBox = await tip.boundingBox();
       ctx.harness.assertGreaterThanOrEqual(tipBox?.x ?? 0, 58, 'Tooltip x coordinate must be >= 58px');
     });

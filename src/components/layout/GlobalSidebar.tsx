@@ -401,7 +401,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   const navItems: NavItem[] = [
     { id: 'files', name: 'Explorer', href: '/ide', icon: FolderOpen },
     { id: 'practice', name: 'Practice Hub', href: '/challenges', icon: Swords },
-    { id: 'benchmark', name: 'Telemetry', href: '/compare', icon: BarChart3 },
+    { id: 'benchmark', name: 'Benchmark', href: '/compare', icon: BarChart3 },
     { id: 'learn', name: 'CortexLearn', href: '/learn', icon: BookOpen },
   ];
 
