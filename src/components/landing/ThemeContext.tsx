@@ -1,97 +1,104 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 
-type ThemeMode = 'dark' | 'light';
+export type LandingSurfaceTone = 'sand' | 'espresso' | 'greige' | 'teal' | 'paper' | 'stone' | 'night';
 
-const LANDING_THEME_STORAGE_KEY = 'cortex-landing-theme';
-
-interface ThemeContextValue {
-  theme: ThemeMode;
+interface LandingThemeContextValue {
   isDark: boolean;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
+  toggleSound: () => void;
+  playChordNote: (index?: number) => void;
   toggleTheme: () => void;
-  setTheme: (theme: ThemeMode) => void;
 }
 
-const ThemeContext = createContext<ThemeContextValue>({
-  theme: 'light',
+const AMINOR_FREQUENCIES = [329.63, 261.63, 220.0, 164.81, 130.81];
+
+const LandingThemeContext = createContext<LandingThemeContextValue>({
   isDark: false,
+  soundEnabled: false,
+  setSoundEnabled: () => {},
+  toggleSound: () => {},
+  playChordNote: () => {},
   toggleTheme: () => {},
-  setTheme: () => {},
 });
 
-function applyLandingDocumentTheme(mode: ThemeMode) {
-  if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dark', mode === 'dark');
-  const meta = document.querySelector('meta[name="color-scheme"]');
-  if (meta) {
-    meta.setAttribute('content', mode);
-  }
-}
-
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>('light');
+  const [soundEnabled, setSoundEnabled] = useState(false);
 
-  useEffect(() => {
-    let initial: ThemeMode = 'light';
+  const playTone = useCallback((freq: number, gainPeak = 0.045) => {
+    if (typeof window === 'undefined') return;
     try {
-      const stored = window.localStorage.getItem(LANDING_THEME_STORAGE_KEY);
-      if (stored === 'dark' || stored === 'light') {
-        initial = stored;
-      }
-    } catch {
-      initial = 'light';
-    }
-    setThemeState(initial);
-    applyLandingDocumentTheme(initial);
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
 
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== LANDING_THEME_STORAGE_KEY) return;
-      const next: ThemeMode = e.newValue === 'dark' ? 'dark' : 'light';
-      setThemeState(next);
-      applyLandingDocumentTheme(next);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+      const win = window as unknown as { __cortexArcordAudioCtx?: AudioContext };
+      if (!win.__cortexArcordAudioCtx) {
+        win.__cortexArcordAudioCtx = new AudioCtx();
+      }
+      const ctx = win.__cortexArcordAudioCtx;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.76);
+    } catch {
+      // Ignore browser audio autoplay restrictions cleanly
+    }
   }, []);
 
-  const setTheme = useCallback((nextTheme: ThemeMode) => {
-    setThemeState(nextTheme);
-    try {
-      window.localStorage.setItem(LANDING_THEME_STORAGE_KEY, nextTheme);
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
-    applyLandingDocumentTheme(nextTheme);
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
-      try {
-        window.localStorage.setItem(LANDING_THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage failures
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        playTone(AMINOR_FREQUENCIES[0], 0.04);
       }
-      applyLandingDocumentTheme(next);
       return next;
     });
-  }, []);
+  }, [playTone]);
+
+  const playChordNote = useCallback(
+    (index = 0) => {
+      if (!soundEnabled) return;
+      const freq = AMINOR_FREQUENCIES[Math.abs(index) % AMINOR_FREQUENCIES.length];
+      playTone(freq);
+    },
+    [soundEnabled, playTone]
+  );
+
+  // Kept for interface compatibility; Arcord `/` uses deterministic scroll choreography.
+  const toggleTheme = useCallback(() => {}, []);
 
   return (
-    <ThemeContext.Provider
+    <LandingThemeContext.Provider
       value={{
-        theme,
-        isDark: theme === 'dark',
+        isDark: false,
+        soundEnabled,
+        setSoundEnabled,
+        toggleSound,
+        playChordNote,
         toggleTheme,
-        setTheme,
       }}
     >
       {children}
-    </ThemeContext.Provider>
+    </LandingThemeContext.Provider>
   );
 };
 
-export function useTheme(): ThemeContextValue {
-  return useContext(ThemeContext);
-}
+export const useTheme = () => useContext(LandingThemeContext);

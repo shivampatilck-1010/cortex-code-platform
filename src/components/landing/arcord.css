@@ -1,0 +1,274 @@
+/* Scoped Arcord Studio Architectural Design System for Cortex Root (/) */
+
+.arcord-root {
+  --ac-ink: #0B0B0B;
+  --ac-paper: #FFFFFF;
+  --ac-stone: #F2F1EE;
+  --ac-night: #121010;
+  --ac-night-2: #1C1916;
+  --ac-on-night: #F4F2EE;
+  --ac-sand: #E2D4BE;
+  --ac-espresso: #161311;
+  --ac-greige: #CBC5BB;
+  --ac-teal: #173C46;
+
+  --ac-body: #45413C;
+  --ac-muted: #6F6A64;
+  --ac-soft: #8E8983;
+  --ac-fill-off: #8A857F;
+  --ac-on-night-muted: #A49F98;
+
+  --ac-line: #E3E1DD;
+  --ac-stone-line: #D9D6D0;
+  --ac-rule: #D9D5CF;
+  --ac-night-line: rgba(244, 242, 238, 0.14);
+  --ac-night-edge: rgba(244, 242, 238, 0.30);
+
+  --ac-warm-rim: #FFC58C;
+  --ac-green: #8BC79A;
+
+  /* Fluid Typographic Scale */
+  --ac-fs-xl: clamp(46px, 5.905vw + 24px, 108px);
+  --ac-fs-l: clamp(34px, 4.19vw + 18px, 78px);
+  --ac-fs-m: clamp(26px, 2.286vw + 17px, 50px);
+  --ac-fs-lead: clamp(19px, 0.762vw + 16px, 26px);
+  --ac-fs-body: clamp(16px, 0.19vw + 15.2px, 18.5px);
+  --ac-fs-label: 14.5px;
+  --ac-fs-sm: 13px;
+
+  font-family: 'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--ac-ink);
+  background-color: var(--ac-sand);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Expressive Narrow Display Cut */
+.arcord-display {
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-stretch: 88%;
+  font-weight: 500;
+}
+
+.arcord-display-xl {
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-stretch: 88%;
+  font-weight: 500;
+  font-size: var(--ac-fs-xl);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+}
+
+.arcord-display-l {
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-stretch: 88%;
+  font-weight: 500;
+  font-size: var(--ac-fs-l);
+  line-height: 1.05;
+  letter-spacing: -0.038em;
+}
+
+.arcord-display-m {
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-stretch: 88%;
+  font-weight: 500;
+  font-size: var(--ac-fs-m);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+
+.arcord-lead {
+  font-size: var(--ac-fs-lead);
+  font-weight: 400;
+  line-height: 1.34;
+  letter-spacing: -0.015em;
+}
+
+.arcord-body {
+  font-size: var(--ac-fs-body);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.arcord-label {
+  font-size: var(--ac-fs-label);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Subtle organic micro-grain overlay without external image fetch */
+.arcord-grain {
+  background-image: radial-gradient(rgba(11, 11, 11, 0.08) 0.55px, transparent 0.55px);
+  background-size: 6px 6px;
+}
+
+.arcord-grain-night {
+  background-image: radial-gradient(rgba(244, 242, 238, 0.065) 0.55px, transparent 0.55px);
+  background-size: 6px 6px;
+}
+
+/* Animated Underline Links */
+.arcord-u {
+  position: relative;
+  display: inline-block;
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 1px;
+  padding-bottom: 2px;
+  transition: background-size 0.36s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.25s ease;
+}
+
+.arcord-u:hover,
+.arcord-u:focus-visible,
+.arcord-u[aria-current='page'],
+.arcord-u[aria-current='true'] {
+  background-size: 100% 1px;
+}
+
+.arcord-u-static {
+  background-size: 100% 1px;
+}
+
+.arcord-u-static:hover {
+  opacity: 0.72;
+}
+
+/* Signature Arched Pill Button (bottom-up elastic fill) */
+.arcord-pill {
+  --pill-bg: #0B0B0B;
+  --pill-fg: #FFFFFF;
+  --pill-hover-bg: #262320;
+  --pill-hover-fg: #FFFFFF;
+  --pill-border: transparent;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  border: 1px solid var(--pill-border);
+  background-color: var(--pill-bg);
+  color: var(--pill-fg);
+  padding: 0.9rem 1.55rem;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+  transition: color 0.42s cubic-bezier(0.76, 0, 0.24, 1),
+    border-color 0.35s ease,
+    transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.arcord-pill::before {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -140%;
+  height: 155%;
+  border-radius: 50% 50% 0 0;
+  background-color: var(--pill-hover-bg);
+  transform: translateY(15%) scaleX(1.04);
+  transition: transform 0.48s cubic-bezier(0.76, 0, 0.24, 1);
+  z-index: -1;
+}
+
+.arcord-pill:hover::before,
+.arcord-pill:focus-visible::before {
+  transform: translateY(-90%) scaleX(1.06);
+}
+
+.arcord-pill:hover,
+.arcord-pill:focus-visible {
+  color: var(--pill-hover-fg);
+}
+
+.arcord-pill svg.arcord-arrow {
+  transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.arcord-pill:hover svg.arcord-arrow,
+.arcord-pill:focus-visible svg.arcord-arrow {
+  transform: translateX(3px);
+}
+
+.arcord-pill-light-outline {
+  --pill-bg: transparent;
+  --pill-fg: #F4F2EE;
+  --pill-hover-bg: #F4F2EE;
+  --pill-hover-fg: #0B0B0B;
+  --pill-border: rgba(244, 242, 238, 0.36);
+}
+
+.arcord-pill-dark-outline {
+  --pill-bg: transparent;
+  --pill-fg: #0B0B0B;
+  --pill-hover-bg: #0B0B0B;
+  --pill-hover-fg: #FFFFFF;
+  --pill-border: rgba(11, 11, 11, 0.32);
+}
+
+.arcord-pill-inverted {
+  --pill-bg: #FFFFFF;
+  --pill-fg: #0B0B0B;
+  --pill-hover-bg: #E2D4BE;
+  --pill-hover-fg: #0B0B0B;
+  --pill-border: transparent;
+}
+
+/* 3D Hardware Mockup Perspective Stage */
+.arcord-stage-perspective {
+  perspective: 1800px;
+}
+
+.arcord-hardware-tilt {
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 0.65s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.arcord-hardware-sheen {
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(255, 197, 140, 0.08) 46%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0) 64%
+  );
+  pointer-events: none;
+}
+
+/* Status Availability Beacon */
+@keyframes arcordPulseBeacon {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(139, 199, 154, 0.55);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px rgba(139, 199, 154, 0);
+  }
+}
+
+.arcord-beacon {
+  animation: arcordPulseBeacon 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcord-pill::before,
+  .arcord-pill,
+  .arcord-pill svg.arcord-arrow,
+  .arcord-hardware-tilt,
+  .arcord-u {
+    transition: none !important;
+  }
+  .arcord-beacon {
+    animation: none !important;
+  }
+}

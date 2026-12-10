@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Code2, Cpu, ShieldCheck } from 'lucide-react';
-import { useTheme } from './ThemeContext';
 
 interface LandingStickyNavProps {
   activeSection?: string;
@@ -13,16 +12,14 @@ const SECTION_ITEMS = [
   { id: 'cortex-ide', label: '01 · Cloud IDE', icon: Code2 },
   { id: 'cortex-classroom', label: '02 · Classroom', icon: BookOpen },
   { id: 'cortex-browser', label: '03 · Lockdown', icon: ShieldCheck },
-  { id: 'architecture', label: 'Architecture', icon: Cpu },
+  { id: 'architecture', label: 'Workflow & Edge', icon: Cpu },
 ];
 
 export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
   activeSection: externalActiveSection,
   onSelectSection,
 }) => {
-  const { isDark } = useTheme();
   const [internalActiveSection, setInternalActiveSection] = useState<string>('cortex-ide');
-
   const currentSection = externalActiveSection || internalActiveSection;
 
   useEffect(() => {
@@ -67,21 +64,13 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
   };
 
   return (
-    <div
-      className={`sticky top-16 z-30 hidden sm:block border-b backdrop-blur-md transition-colors ${
-        isDark
-          ? 'border-white/[0.08] bg-[#0B0C0E]/95'
-          : 'border-zinc-200/80 bg-[#FAFAFA]/95'
-      }`}
-    >
-      <div className="mx-auto flex max-w-6xl justify-center px-4 py-2 sm:px-6 lg:px-8">
+    <div className="sticky top-[88px] z-30 hidden sm:block border-b border-[#D9D6D0] bg-[#F2F1EE]/95 backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1440px] items-center justify-between px-6 py-2 sm:px-8 lg:px-12">
+        <span className="text-[13px] font-medium text-[#6F6A64]">Suite Capabilities</span>
+
         <nav
-          aria-label="Section jump navigation"
-          className={`inline-flex items-center gap-1 rounded-full border p-1 transition-colors ${
-            isDark
-              ? 'border-white/[0.1] bg-[#111216]'
-              : 'border-zinc-200 bg-white shadow-sm'
-          }`}
+          aria-label="Suite capability navigation"
+          className="inline-flex items-center gap-1 rounded-full border border-[#D9D6D0] bg-white p-1"
         >
           {SECTION_ITEMS.map((item) => {
             const isActive = currentSection === item.id;
@@ -92,14 +81,10 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
                 type="button"
                 onClick={() => handleSelect(item.id)}
                 aria-current={isActive ? 'location' : undefined}
-                className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? isDark
-                      ? 'bg-white text-zinc-950 font-semibold'
-                      : 'bg-zinc-950 text-white font-semibold'
-                    : isDark
-                      ? 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
-                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+                    ? 'bg-[#0B0B0B] text-white'
+                    : 'text-[#45413C] hover:bg-[#F2F1EE] hover:text-[#0B0B0B]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -108,6 +93,10 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
             );
           })}
         </nav>
+
+        <span className="hidden lg:inline text-[13px] text-[#6F6A64]">
+          Pluck dividers or jump below
+        </span>
       </div>
     </div>
   );

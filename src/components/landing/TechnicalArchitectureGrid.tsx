@@ -1,253 +1,307 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle2, Layers } from 'lucide-react';
-import { useTheme } from './ThemeContext';
+import Link from 'next/link';
+import {
+  CheckCircle2,
+  Cpu,
+  Database,
+  Globe2,
+  HardDrive,
+  Lock,
+  Radio,
+} from 'lucide-react';
+import { ArcordPillLink } from './ArcordPrimitives';
 
-interface TierData {
-  id: string;
-  name: string;
-  tagline: string;
-  specs: { label: string; value: string }[];
+interface ArchStep {
+  id: 'compute' | 'state' | 'collab' | 'lockdown';
+  num: string;
+  label: string;
+  title: string;
   description: string;
-  technologies: string[];
+  metricValue: string;
+  metricUnit: string;
+  details: string[];
+  mockRoute: string;
+  mockStatus: string;
 }
 
-const ARCHITECTURE_TIERS: TierData[] = [
-  {
-    id: 'client',
-    name: '01 · Client Tier',
-    tagline: 'Next.js Web Workspace & Native OS Kiosk Agent',
-    description:
-      'Combines a responsive React/Next.js frontend and Monaco editor with a Windows 10/11 x64 Kiosk Agent that enforces display capture exclusion and OS shortcut hooks directly on candidate machines.',
-    specs: [
-      { label: 'Web Framework', value: 'Next.js 15 App Router + React 19' },
-      { label: 'Native Kiosk Agent', value: 'C# .NET / Win32 Hooks' },
-      { label: 'Display Affinity', value: 'WDA_EXCLUDEFROMCAPTURE' },
-      { label: 'Code Editor', value: 'Monaco Language Service' },
-    ],
-    technologies: ['Next.js', 'React 19', 'TypeScript', 'Monaco Editor', 'C# / WPF', 'WebView2'],
-  },
-  {
-    id: 'edge',
-    name: '02 · Edge Tier',
-    tagline: 'Cloudflare Workers Routing & Edge SQLite',
-    description:
-      'Routes requests across global edge points of presence with TLS termination, low-latency SQL queries (< 15ms D1 SQL latency), and Durable Objects rooms for classroom coordination.',
-    specs: [
-      { label: 'Database Query Speed', value: '< 15ms D1 SQL latency' },
-      { label: 'Global Edge Network', value: 'Cloudflare Workers & Anycast' },
-      { label: 'Room Coordination', value: 'Durable Objects WebSockets' },
-      { label: 'Transport', value: 'HTTP/3 & TLS 1.3' },
-    ],
-    technologies: ['Cloudflare Workers', 'Cloudflare D1', 'Durable Objects', 'V8 Isolates', 'TLS 1.3'],
-  },
+const ARCH_STEPS: ArchStep[] = [
   {
     id: 'compute',
-    name: '03 · Execution Sandboxes',
-    tagline: 'Ephemeral Multi-Language Compilation & Evaluation',
+    num: '01',
+    label: 'Edge Execution Engine',
+    title: 'Code compiles at the nearest edge node in under 50ms.',
     description:
-      'Executes submissions in isolated sandboxes with memory caps, syscall filters, and timeout watchdogs so student programs compile quickly with < 50ms worker latency.',
-    specs: [
-      { label: 'Worker Execution Overhead', value: '< 50ms worker latency' },
-      { label: 'Language Coverage', value: '16+ Runtimes' },
-      { label: 'Memory Limit', value: 'Bounded Per-Run Envelope' },
-      { label: 'Security Isolation', value: 'Seccomp & Worker Sandboxes' },
+      'Distributed Cloudflare Workers and sandboxed compiler pools eliminate local toolchain installation and cold-start queue spikes across entire lecture halls.',
+    metricValue: '<50ms',
+    metricUnit: 'Worker Dispatch Latency',
+    details: [
+      '16 pre-warmed language runtimes with deterministic resource limits',
+      'Client WASM runners for instant Python, SQLite, and JS execution',
+      'Interactive stdin pipelines and structured memory telemetry',
     ],
-    technologies: ['LLVM Clang', 'CPython', 'Rustc', 'OpenJDK', 'Go', 'WebAssembly'],
+    mockRoute: 'edge-runner / python-3.12 · worker-iad',
+    mockStatus: 'Compiled · Exit 0 · 24ms',
   },
   {
     id: 'state',
-    name: '04 · Collaboration & Audit',
-    tagline: 'Real-Time Sync & Tamper-Evident Audit Chain',
+    num: '02',
+    label: 'Relational D1 & Durable State',
+    title: 'Database queries stay under 15ms even under exam concurrency.',
     description:
-      'Supports WebRTC classroom media streams alongside synchronized code buffers and cryptographic event ledgers for grading transparency and academic exam integrity.',
-    specs: [
-      { label: 'Realtime Sync', value: 'CRDT & WebSocket Rooms' },
-      { label: 'Audit Chain', value: 'SHA-256 Event Signatures' },
-      { label: 'Edge Database', value: 'D1 SQL (< 15ms D1 SQL latency)' },
-      { label: 'Reliability', value: '99.99% Availability SLA' },
+      'Every classroom file, submission score, poll vote, and attendance log persists transactionally in edge D1 SQL with zero split-brain race conditions.',
+    metricValue: '<15ms',
+    metricUnit: 'D1 SQL Read Latency',
+    details: [
+      'Durable Object alarms flush atomic D1 checkpoints cleanly',
+      'Idempotent attempt ledgers prevent double-submit anomalies',
+      'One-click CSV and ZIP archive export for department records',
     ],
-    technologies: ['WebRTC Mesh', 'Yjs CRDT', 'Cloudflare D1', 'WebSockets', 'SHA-256 Audit Log'],
+    mockRoute: 'd1-sqlite / classroom_state · primary',
+    mockStatus: 'Snapshot Synced · 11ms',
+  },
+  {
+    id: 'collab',
+    num: '03',
+    label: 'Real-Time CRDT & WebRTC',
+    title: 'Shared buffers, voice, video, and canvas in one room.',
+    description:
+      'Conflict-free CRDT text synchronization pairs with peer-to-peer WebRTC media, single-presenter screen-share guards, and versioned whiteboard strokes.',
+    metricValue: '0ms',
+    metricUnit: 'Leading Edge Frame Push',
+    details: [
+      'Leading + trailing sync throttle eliminates keystroke stalls',
+      'Presenter screen-share conflict defense prevents student overrides',
+      'Unified whiteboard + slide annotations preserved per lecture',
+    ],
+    mockRoute: 'durable-object / room-cs322 · 34 peers',
+    mockStatus: 'CRDT & Stage Connected',
+  },
+  {
+    id: 'lockdown',
+    num: '04',
+    label: 'Tamper-Resistant Exam Layer',
+    title: 'Strict kiosk isolation without losing a single student line.',
+    description:
+      'Safe Exam Browser (.seb) request verification pairs with hardware display-capture masks, keystroke filtering, and encrypted 10-second offline buffers.',
+    metricValue: '10s',
+    metricUnit: 'Local Recovery Interval',
+    details: [
+      'Hardware display affinity (WDA_EXCLUDEFROMCAPTURE) enforcement',
+      'HMAC key separation and replay-protected quit verification',
+      'Cryptographic SHA-256 chain across proctor audit events',
+    ],
+    mockRoute: 'kiosk-engine / win32-seb-verified',
+    mockStatus: 'Integrity Chain Verified',
   },
 ];
 
-export const TechnicalArchitectureGrid: React.FC = () => {
-  const { isDark } = useTheme();
-  const [selectedTierId, setSelectedTierId] = useState<string>('client');
-  const activeTier =
-    ARCHITECTURE_TIERS.find((t) => t.id === selectedTierId) || ARCHITECTURE_TIERS[0];
+const BENCHMARKS = [
+  { label: 'Worker Edge Latency', value: '<50ms', icon: Globe2 },
+  { label: 'D1 SQL Read Latency', value: '<15ms', icon: Database },
+  { label: 'Supported Runtimes', value: '16+', icon: Cpu },
+  { label: 'Room Sync Guarantee', value: 'CRDT', icon: HardDrive },
+];
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const idx = ARCHITECTURE_TIERS.findIndex((t) => t.id === selectedTierId);
-    if (e.key === 'ArrowRight') {
+export const TechnicalArchitectureGrid: React.FC = () => {
+  const [selectedId, setSelectedId] = useState<ArchStep['id']>('compute');
+  const activeStep = ARCH_STEPS.find((s) => s.id === selectedId) ?? ARCH_STEPS[0];
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const ids = ARCH_STEPS.map((s) => s.id);
+    const idx = ids.indexOf(selectedId);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
       e.preventDefault();
-      setSelectedTierId(ARCHITECTURE_TIERS[(idx + 1) % ARCHITECTURE_TIERS.length].id);
-    } else if (e.key === 'ArrowLeft') {
+      setSelectedId(ids[(idx + 1) % ids.length]);
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      setSelectedTierId(
-        ARCHITECTURE_TIERS[(idx - 1 + ARCHITECTURE_TIERS.length) % ARCHITECTURE_TIERS.length].id
-      );
+      setSelectedId(ids[(idx - 1 + ids.length) % ids.length]);
     }
   };
 
   return (
     <section
       id="architecture"
-      className={`border-b py-20 sm:py-24 scroll-mt-32 transition-colors duration-200 ${
-        isDark
-          ? 'border-white/[0.08] bg-[#0D0F13] text-zinc-100'
-          : 'border-zinc-200/80 bg-white text-zinc-950'
-      }`}
+      aria-label="System Workflow and Edge Architecture"
+      className="bg-white text-[#0B0B0B] py-20 sm:py-28 lg:py-32 scroll-mt-40"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center mb-12">
-          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-mono text-[11px] font-semibold text-zinc-700 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300">
-            <Layers className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-            <span>System Architecture</span>
+      <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-20 sm:space-y-28">
+        {/* Part A: System Workflow Header (Arcord #metodo intro) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-3 pt-2">
+            <span className="arcord-label text-[#6F6A64]">System workflow</span>
           </div>
-          <h2 className="mt-4 font-heading text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
-            Modular Edge Architecture Built for Reliability
-          </h2>
-          <p className="mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
-            Independent web workspaces, isolated execution sandboxes, Durable Objects classroom
-            coordination, and native assessment security.
-          </p>
-        </div>
-
-        {/* 4 Benchmark Metric Cards */}
-        <div className="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
-            <div className="font-mono text-2xl font-bold text-amber-700 sm:text-3xl dark:text-amber-400">
-              &lt; 15ms
-            </div>
-            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
-              Edge SQL Latency
-            </div>
-            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-              Distributed Cloudflare D1 reads near every campus region.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
-            <div className="font-mono text-2xl font-bold text-sky-700 sm:text-3xl dark:text-sky-400">
-              16+
-            </div>
-            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
-              Supported Languages
-            </div>
-            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-              Zero-install sandboxes with &lt;50ms worker overhead.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
-            <div className="font-mono text-2xl font-bold text-indigo-700 sm:text-3xl dark:text-indigo-400">
-              SHA-256
-            </div>
-            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
-              Cryptographic Audit
-            </div>
-            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-              Verifiable event signatures for academic exam integrity.
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
-            <div className="font-mono text-2xl font-bold text-emerald-700 sm:text-3xl dark:text-emerald-400">
-              99.99%
-            </div>
-            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
-              Session Resilience
-            </div>
-            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-              Offline answer buffers protect submissions on weak Wi-Fi.
+          <div className="lg:col-span-9 min-w-0 space-y-4">
+            <h2 className="arcord-display-l text-[#0B0B0B]">
+              Built from lecture to gradebook.
+            </h2>
+            <p className="arcord-lead max-w-2xl text-[#45413C]">
+              Every subsystem runs on deterministic edge compute and relational persistence—fast
+              enough for instant student practice and reliable enough for live examinations.
             </p>
           </div>
         </div>
 
-        {/* 4-Tier Interactive Architecture Breakdown */}
-        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-white/[0.08] dark:bg-[#111216]">
+        {/* Benchmark Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-y border-[#E3E1DD] py-8">
+          {BENCHMARKS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.label} className="min-w-0 space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-[13px] font-medium text-[#6F6A64]">
+                  <Icon className="h-4 w-4 text-[#0B0B0B]" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </div>
+                <div className="arcord-display-m text-[#0B0B0B]">{item.value}</div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Part B: 4-Step Interactive Workflow + Sticky Architectural Stage */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          {/* Left Interactive Step List */}
           <div
             role="tablist"
-            aria-label="Architecture Layers"
-            onKeyDown={handleKeyDown}
-            className="grid grid-cols-2 md:grid-cols-4 border-b border-zinc-200 bg-zinc-50 dark:border-white/[0.08] dark:bg-[#161821]"
+            aria-label="Architecture workflow stages"
+            onKeyDown={handleTabKeyDown}
+            className="min-w-0 lg:col-span-6 divide-y divide-[#E3E1DD] border-y border-[#E3E1DD]"
           >
-            {ARCHITECTURE_TIERS.map((tier) => {
-              const selected = tier.id === selectedTierId;
+            {ARCH_STEPS.map((step) => {
+              const selected = step.id === selectedId;
               return (
                 <button
-                  key={tier.id}
-                  id={`arch-tab-${tier.id}`}
+                  key={step.id}
+                  id={`arch-tab-${step.id}`}
                   type="button"
                   role="tab"
                   aria-selected={selected}
                   tabIndex={selected ? 0 : -1}
-                  onClick={() => setSelectedTierId(tier.id)}
-                  className={`p-4 text-left font-mono transition-colors border-r last:border-r-0 border-zinc-200 dark:border-white/[0.08] cursor-pointer ${
-                    selected
-                      ? 'bg-white text-zinc-950 font-semibold border-b-2 border-b-amber-600 dark:bg-[#111216] dark:text-white dark:border-b-amber-400'
-                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 border-b-2 border-b-transparent dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-white'
+                  onClick={() => setSelectedId(step.id)}
+                  className={`w-full py-6 sm:py-7 text-left transition-colors cursor-pointer flex items-start justify-between gap-4 ${
+                    selected ? 'opacity-100' : 'opacity-55 hover:opacity-85'
                   }`}
                 >
-                  <div className="text-xs font-semibold">{tier.name}</div>
-                  <div className="mt-0.5 text-[10.5px] text-zinc-500 truncate dark:text-zinc-400">
-                    {tier.tagline}
+                  <div className="space-y-2 pr-4">
+                    <div className="flex items-center gap-3 font-mono text-[12px] text-[#6F6A64]">
+                      <span>{step.num}</span>
+                      <span>·</span>
+                      <span>{step.label}</span>
+                    </div>
+                    <div className="text-xl sm:text-2xl font-medium tracking-tight text-[#0B0B0B]">
+                      {step.title}
+                    </div>
+                    {selected && (
+                      <p className="arcord-body pt-1 text-[#45413C]">{step.description}</p>
+                    )}
                   </div>
+                  <span
+                    className={`shrink-0 rounded-full px-3 py-1 font-mono text-[12px] font-medium ${
+                      selected
+                        ? 'bg-[#0B0B0B] text-white'
+                        : 'bg-[#F2F1EE] text-[#45413C]'
+                    }`}
+                  >
+                    {step.metricValue}
+                  </span>
                 </button>
               );
             })}
           </div>
 
+          {/* Right Sticky Hardware/System Inspector */}
           <div
             role="tabpanel"
-            aria-labelledby={`arch-tab-${activeTier.id}`}
-            className="grid grid-cols-1 gap-8 p-6 sm:p-8 lg:grid-cols-12"
+            aria-labelledby={`arch-tab-${activeStep.id}`}
+            tabIndex={0}
+            className="min-w-0 lg:col-span-6 lg:sticky lg:top-36 rounded-[22px] border border-[#D9D6D0] bg-[#F2F1EE] p-6 sm:p-8"
           >
-            <div className="min-w-0 lg:col-span-7 space-y-4">
-              <h3 className="text-xl font-bold text-zinc-950 sm:text-2xl dark:text-white">
-                {activeTier.tagline}
-              </h3>
-              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                {activeTier.description}
-              </p>
+            <div className="overflow-hidden rounded-[16px] border border-[#0B0B0B]/15 bg-[#121010] text-[#F4F2EE] shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.12)] bg-[#1C1916] px-4 py-3 font-mono text-[11px]">
+                <span className="inline-flex items-center gap-2 text-[#A49F98]">
+                  <Radio className="h-3.5 w-3.5 text-[#8BC79A]" />
+                  <span>{activeStep.mockRoute}</span>
+                </span>
+                <span className="text-[#8BC79A]">{activeStep.mockStatus}</span>
+              </div>
 
-              <div>
-                <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Core Technologies
+              <div className="p-5 sm:p-6 space-y-6">
+                <div className="flex items-end justify-between border-b border-[rgba(244,242,238,0.1)] pb-5">
+                  <div>
+                    <div className="font-mono text-[11px] uppercase tracking-wider text-[#FFC58C]">
+                      {activeStep.metricUnit}
+                    </div>
+                    <div className="mt-1 arcord-display-xl text-[#F4F2EE]">
+                      {activeStep.metricValue}
+                    </div>
+                  </div>
+                  <div className="rounded-full border border-[rgba(244,242,238,0.2)] px-3 py-1 font-mono text-[11px] text-[#A49F98]">
+                    {activeStep.num} / 04
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeTier.technologies.map((tech) => (
-                    <span
-                      key={tech}
-                      className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-xs text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300"
-                    >
-                      {tech}
-                    </span>
+
+                <ul className="space-y-3 text-[14px] text-[#F4F2EE]">
+                  {activeStep.details.map((line) => (
+                    <li key={line} className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#8BC79A]" />
+                      <span className="text-[#E2D4BE]">{line}</span>
+                    </li>
                   ))}
+                </ul>
+
+                <div className="flex items-center justify-between border-t border-[rgba(244,242,238,0.1)] pt-4 font-mono text-[11px] text-[#A49F98]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 text-[#8BC79A]" />
+                    <span>Zero-Trust Route Isolation</span>
+                  </span>
+                  <span>Cloudflare Workers + D1</span>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
 
-            <div className="min-w-0 lg:col-span-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 font-mono text-xs space-y-3 dark:border-white/[0.08] dark:bg-[#0D0F14]">
-              <div className="border-b border-zinc-200 pb-2 text-[10.5px] uppercase tracking-wider text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400">
-                Layer Specifications
-              </div>
-              {activeTier.specs.map((spec) => (
-                <div
-                  key={spec.label}
-                  className="flex items-center justify-between gap-3 border-b border-zinc-200/80 pb-2 last:border-b-0 dark:border-white/[0.06]"
-                >
-                  <span className="text-zinc-500 dark:text-zinc-400">{spec.label}</span>
-                  <span className="font-semibold text-zinc-900 text-right dark:text-zinc-200">
-                    {spec.value}
-                  </span>
+        {/* Part C: Asymmetric Editorial Principle Statement (Arcord #studio) */}
+        <div className="border-t border-[#E3E1DD] pt-16 sm:pt-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-3 pt-2">
+              <span className="arcord-label text-[#6F6A64]">Design philosophy</span>
+            </div>
+
+            <div className="lg:col-span-9 space-y-10 min-w-0">
+              <h3 className="arcord-display-l text-[#0B0B0B]">
+                Before building another playground, we fixed what breaks real CS courses.
+              </h3>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+                <div className="md:col-span-7">
+                  <p className="arcord-lead text-[#0B0B0B]">
+                    Students shouldn&apos;t spend the first week of semester fighting local path
+                    variables, broken screen shares, or lost exam answers—and professors
+                    shouldn&apos;t juggle five separate tools to run one lab.
+                  </p>
                 </div>
-              ))}
-              <div className="flex items-center gap-1.5 pt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                <span>Verified in Classroom &amp; CI Suites</span>
+
+                <div className="md:col-span-5 space-y-5 text-[16.5px] leading-relaxed text-[#45413C]">
+                  <p>
+                    Cortex keeps the IDE, classroom rooms, rubric evaluator, and kiosk security in
+                    one coherent platform backed by Cloudflare Workers (&lt;50ms compute) and D1
+                    SQL (&lt;15ms queries).
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-5 pt-1">
+                    <ArcordPillLink href="/learn" variant="dark-outline">
+                      Browse Courses
+                    </ArcordPillLink>
+                    <Link
+                      href="/challenges"
+                      className="arcord-u arcord-u-static text-[14.5px] font-medium text-[#0B0B0B]"
+                    >
+                      Practice Hub
+                    </Link>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

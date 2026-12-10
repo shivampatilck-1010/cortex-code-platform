@@ -2,39 +2,91 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import {
-  ArrowRight,
-  BookOpen,
-  Code2,
-  Menu,
-  Moon,
-  ShieldCheck,
-  Sun,
-  X,
-} from 'lucide-react';
-import { useTheme } from './ThemeContext';
+import { Menu, X } from 'lucide-react';
+import { ArcordPillLink, CortexArcMark } from './ArcordPrimitives';
 
-const NAV_ANCHORS = [
-  { id: 'cortex-ide', label: 'Cloud IDE' },
-  { id: 'cortex-classroom', label: 'Classroom' },
-  { id: 'cortex-browser', label: 'Lockdown' },
-  { id: 'architecture', label: 'Architecture' },
+const NAV_LINKS = [
+  { id: 'top', label: 'Suites' },
+  { id: 'servizi', label: 'Modules' },
+  { id: 'architecture', label: 'Workflow' },
+  { id: 'contatti', label: 'Launcher' },
 ];
 
+type HeaderTone = 'sand' | 'dark' | 'light' | 'stone';
+
 export const LandingHeaderNav: React.FC = () => {
-  const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const [logoError, setLogoError] = useState(false);
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [tone, setTone] = useState<HeaderTone>('sand');
 
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 12);
+    if (typeof window === 'undefined') return;
+    let lastScrollY = window.scrollY;
+    let rafId: number | null = null;
+
+    const evaluateHeader = () => {
+      rafId = null;
+      const y = window.scrollY;
+      const topEl = document.getElementById('top');
+      const serviziEl = document.getElementById('servizi');
+      const nightEl = document.getElementById('contatti');
+      const footerEl = document.getElementById('landing-footer');
+
+      const topRect = topEl?.getBoundingClientRect();
+      const headerMid = 44;
+
+      // Determine which architectural surface currently sits behind the fixed top bar
+      if (nightEl && nightEl.getBoundingClientRect().top <= headerMid && nightEl.getBoundingClientRect().bottom > headerMid) {
+        setTone('dark');
+      } else if (footerEl && footerEl.getBoundingClientRect().top <= headerMid) {
+        setTone('stone');
+      } else if (serviziEl && serviziEl.getBoundingClientRect().top <= headerMid && serviziEl.getBoundingClientRect().bottom > headerMid) {
+        setTone('stone');
+      } else if (topRect && topRect.bottom > 110) {
+        const beatAttr = topEl?.getAttribute('data-active-beat');
+        if (beatAttr === '1' || beatAttr === '3') {
+          setTone('dark');
+        } else if (beatAttr === '2') {
+          setTone('stone');
+        } else {
+          setTone('sand');
+        }
+      } else {
+        setTone('light');
+      }
+
+      const heroDone = !topRect || topRect.bottom <= 160;
+      setScrolledPastHero(y > 480 && heroDone);
+
+      // Hide only while scrolling down smoothly past the opening fold inside the top stage
+      const goingDown = y > lastScrollY + 8;
+      const inShowcaseStage = y > 220 && topRect && topRect.bottom > 180;
+      if (goingDown && inShowcaseStage && !mobileMenuOpen) {
+        setHeaderHidden(true);
+      } else if (y < lastScrollY - 4 || y <= 140 || !inShowcaseStage) {
+        setHeaderHidden(false);
+      }
+      lastScrollY = y;
     };
-    onScroll();
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(evaluateHeader);
+      }
+    };
+
+    const onBeatChange = () => evaluateHeader();
+
+    evaluateHeader();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    window.addEventListener('cortex-hero-beat-change', onBeatChange);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('cortex-hero-beat-change', onBeatChange);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [mobileMenuOpen]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -44,204 +96,179 @@ export const LandingHeaderNav: React.FC = () => {
     }
   };
 
+  const isDarkSurface = tone === 'dark';
+  const surfaceClasses =
+    tone === 'dark'
+      ? 'bg-[#121010]/85 text-[#F4F2EE] border-[rgba(244,242,238,0.12)] backdrop-blur-md'
+      : tone === 'stone'
+        ? 'bg-[#F2F1EE]/90 text-[#0B0B0B] border-[#D9D6D0] backdrop-blur-md'
+        : tone === 'sand'
+          ? 'bg-[#E2D4BE]/85 text-[#0B0B0B] border-transparent backdrop-blur-sm'
+          : 'bg-white/95 text-[#0B0B0B] border-[#E3E1DD] backdrop-blur-md';
+
+  const mutedText = isDarkSurface ? 'text-[#A49F98]' : 'text-[#6F6A64]';
+
   return (
-    <header
-      className={`sticky top-0 z-50 w-full border-b transition-colors duration-200 backdrop-blur-md ${
-        scrolled
-          ? isDark
-            ? 'border-white/[0.08] bg-[#0B0C0E]/95'
-            : 'border-zinc-200 bg-white/95 shadow-sm'
-          : isDark
-            ? 'border-white/[0.06] bg-[#0B0C0E]/95'
-            : 'border-zinc-200/80 bg-[#FAFAFA]/95'
-      }`}
-    >
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-3 focus:py-1.5 focus:rounded-md focus:bg-zinc-950 focus:text-white focus:text-xs focus:font-medium"
+    <>
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 h-14 md:h-[88px] border-b transition-all duration-300 ${surfaceClasses} ${
+          headerHidden ? '-translate-y-full focus-within:translate-y-0' : 'translate-y-0'
+        }`}
       >
-        Skip to content
-      </a>
-
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Clean Brand Wordmark */}
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 rounded-md py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-          aria-label="Cortex Home"
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-full focus:bg-[#0B0B0B] focus:px-4 focus:py-2 focus:text-xs focus:font-medium focus:text-white"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white shadow-sm dark:border-white/10 dark:bg-zinc-900">
-            {logoError ? (
-              <span className="font-mono text-xs font-bold text-amber-600">CX</span>
-            ) : (
-              <img
-                src="/brand/cortex-emblem.png"
-                alt=""
-                className="h-5 w-5 object-contain"
-                onError={() => setLogoError(true)}
-              />
+          Skip to content
+        </a>
+
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-6 sm:px-8 lg:px-12">
+          {/* Left Wordmark */}
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current rounded-sm"
+            aria-label="Cortex Home"
+          >
+            <CortexArcMark className="h-6 w-7 md:h-7 md:w-8 shrink-0" />
+            <span className="font-medium text-[26px] md:text-[32px] tracking-[-0.045em] leading-none">
+              cortex
+            </span>
+            <span className={`hidden lg:inline-block ml-1.5 text-[14.5px] font-normal ${mutedText}`}>
+              Code Platform
+            </span>
+          </Link>
+
+          {/* Center Navigation */}
+          <nav
+            aria-label="Primary sections"
+            className="hidden md:flex items-center gap-7 lg:gap-9 text-[15px] font-normal"
+          >
+            {NAV_LINKS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => scrollToSection(item.id)}
+                className="arcord-u whitespace-nowrap cursor-pointer bg-transparent"
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Right Quick Switcher & Contextual Pill CTA */}
+          <div className="hidden md:flex items-center gap-5">
+            <div className="inline-flex items-center gap-2 text-[14.5px]">
+              <Link href="/ide" className="arcord-u font-medium">
+                IDE
+              </Link>
+              <span className={mutedText} aria-hidden="true">
+                /
+              </span>
+              <Link href="/classroom" prefetch={false} className={`arcord-u ${mutedText}`}>
+                Labs
+              </Link>
+              <span className={mutedText} aria-hidden="true">
+                /
+              </span>
+              <Link href="/lockdown" className={`arcord-u ${mutedText}`}>
+                Exam
+              </Link>
+            </div>
+
+            {scrolledPastHero && (
+              <ArcordPillLink
+                href="/ide"
+                variant={isDarkSurface ? 'inverted' : 'ink'}
+                className="!px-4 !py-2.5 !text-[13.5px]"
+              >
+                Launch Studio
+              </ArcordPillLink>
             )}
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-[15px] font-semibold tracking-tight text-zinc-950 dark:text-white">
-              Cortex
-            </span>
-            <span className="hidden sm:inline font-mono text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              Platform
-            </span>
-          </div>
-        </Link>
 
-        {/* Primary In-Page & Platform Navigation */}
-        <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
-          {NAV_ANCHORS.map((item) => (
+          {/* Mobile Controls */}
+          <div className="flex md:hidden items-center gap-2.5">
+            <Link
+              href="/ide"
+              className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors ${
+                isDarkSurface
+                  ? 'bg-[#F4F2EE] text-[#0B0B0B]'
+                  : 'bg-[#0B0B0B] text-white'
+              }`}
+            >
+              Open IDE
+            </Link>
             <button
-              key={item.id}
               type="button"
-              onClick={() => scrollToSection(item.id)}
-              className="rounded-md px-3 py-1.5 text-[13px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white transition-colors cursor-pointer"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label="Toggle navigation menu"
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                isDarkSurface
+                  ? 'border-[rgba(244,242,238,0.22)] text-[#F4F2EE]'
+                  : 'border-[#0B0B0B]/15 text-[#0B0B0B]'
+              }`}
             >
-              {item.label}
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-          ))}
-          <div className="mx-1.5 h-4 w-px bg-zinc-200 dark:bg-white/10" aria-hidden="true" />
-          <Link
-            href="/challenges"
-            className="rounded-md px-3 py-1.5 text-[13px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white transition-colors"
-          >
-            Practice
-          </Link>
-          <Link
-            href="/learn"
-            className="rounded-md px-3 py-1.5 text-[13px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white transition-colors"
-          >
-            Courses
-          </Link>
-        </nav>
-
-        {/* Actions + Theme Toggle */}
-        <div className="hidden md:flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={isDark}
-            aria-label={isDark ? 'Switch to light appearance' : 'Switch to dark appearance'}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-[12px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors cursor-pointer"
-          >
-            {isDark ? (
-              <>
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
-                <span>Light</span>
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5 text-zinc-600" />
-                <span>Dark</span>
-              </>
-            )}
-          </button>
-
-          <Link
-            href="/classroom"
-            prefetch={false}
-            className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-[12.5px] font-medium text-zinc-800 hover:bg-zinc-50 dark:border-white/[0.12] dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
-          >
-            Classroom
-          </Link>
-
-          <Link
-            href="/ide"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-950 px-3.5 text-[12.5px] font-medium text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 transition-colors"
-          >
-            <span>Open IDE</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
+          </div>
         </div>
+      </header>
 
-        {/* Mobile Controls */}
-        <div className="flex md:hidden items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-pressed={isDark}
-            aria-label={isDark ? 'Switch to light appearance' : 'Switch to dark appearance'}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
-          >
-            {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-          </button>
-
-          <Link
-            href="/ide"
-            className="inline-flex h-8 items-center rounded-lg bg-zinc-950 px-3 text-xs font-medium text-white dark:bg-white dark:text-zinc-950"
-          >
-            Open IDE
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
-            aria-label="Toggle navigation menu"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-300"
-          >
-            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Drawer */}
+      {/* Full-Screen Dark Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-zinc-200 bg-white px-4 py-4 space-y-1.5 dark:border-white/[0.08] dark:bg-[#0B0C0E]">
-          <button
-            type="button"
-            onClick={() => scrollToSection('cortex-ide')}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
-          >
-            <Code2 className="h-4 w-4 text-amber-600" />
-            <span>Cloud IDE</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('cortex-classroom')}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
-          >
-            <BookOpen className="h-4 w-4 text-sky-600" />
-            <span>Virtual Classroom</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('cortex-browser')}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
-          >
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <span>Lockdown Browser</span>
-          </button>
-          <div className="my-2 border-t border-zinc-200 pt-2 dark:border-white/[0.08]">
-            <Link
-              href="/classroom"
-              prefetch={false}
+        <div
+          className="fixed inset-0 z-40 flex flex-col justify-between bg-[#0B0B0B] px-6 pb-10 pt-24 text-[#F4F2EE] md:hidden overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+        >
+          <div className="space-y-4">
+            <div className="text-[13px] font-medium text-[#A49F98]">Platform Navigation</div>
+            <div className="flex flex-col space-y-2">
+              {NAV_LINKS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => scrollToSection(item.id)}
+                  className="text-left arcord-display-m py-2 text-[#F4F2EE] hover:text-[#E2D4BE] transition-colors cursor-pointer"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-5 border-t border-[rgba(244,242,238,0.14)] pt-6">
+            <div className="flex flex-wrap gap-4 text-[15px] text-[#A49F98]">
+              <Link href="/ide" onClick={() => setMobileMenuOpen(false)} className="text-[#F4F2EE] underline">
+                Cloud IDE
+              </Link>
+              <Link href="/classroom" prefetch={false} onClick={() => setMobileMenuOpen(false)}>
+                Virtual Classroom
+              </Link>
+              <Link href="/lockdown" onClick={() => setMobileMenuOpen(false)}>
+                Exam Lockdown
+              </Link>
+              <Link href="/challenges" onClick={() => setMobileMenuOpen(false)}>
+                Practice
+              </Link>
+              <Link href="/learn" onClick={() => setMobileMenuOpen(false)}>
+                Courses
+              </Link>
+            </div>
+
+            <ArcordPillLink
+              href="/ide"
+              variant="inverted"
               onClick={() => setMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+              className="w-full"
             >
-              Classroom Portal
-            </Link>
-            <Link
-              href="/challenges"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
-            >
-              Coding Practice
-            </Link>
-            <Link
-              href="/lockdown"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
-            >
-              Lockdown Documentation
-            </Link>
+              Launch Cloud IDE
+            </ArcordPillLink>
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 };

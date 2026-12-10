@@ -192,7 +192,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Orbitron:ital,wght@0,700;0,900;1,800;1,900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
         <meta name="color-scheme" content="light dark" />
@@ -207,11 +207,11 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
 
-        {/* Prevent pre-hydration theme flash while keeping / daylight-first */}
+        {/* Prevent pre-hydration dark flash on Arcord-styled daylight landing route */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "(function(){try{var p=window.location.pathname;if(p==='/'||p===''){var lt=localStorage.getItem('cortex-landing-theme');if(lt==='dark'){document.documentElement.classList.add('dark');var m=document.querySelector('meta[name=\"color-scheme\"]');if(m)m.setAttribute('content','dark');}else{document.documentElement.classList.remove('dark');var m2=document.querySelector('meta[name=\"color-scheme\"]');if(m2)m2.setAttribute('content','light');}}else{var t=localStorage.getItem('cortex_theme')||localStorage.getItem('cortex_ide_theme');if(t!=='light'){document.documentElement.classList.add('dark');}}}catch(e){}})();",
+              "(function(){try{var p=window.location.pathname;if(p==='/'||p===''){document.documentElement.classList.remove('dark');var m=document.querySelector('meta[name=\"color-scheme\"]');if(m)m.setAttribute('content','light');}else{var t=localStorage.getItem('cortex_theme')||localStorage.getItem('cortex_ide_theme');if(t!=='light'){document.documentElement.classList.add('dark');}}}catch(e){}})();",
           }}
         />
       </head>

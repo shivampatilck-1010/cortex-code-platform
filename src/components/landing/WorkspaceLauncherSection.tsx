@@ -1,0 +1,303 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, ArrowUpRight, Check, RotateCcw } from 'lucide-react';
+import { ArcordPillLink } from './ArcordPrimitives';
+
+type RoleChoice = 'student' | 'instructor' | 'proctor';
+type SuiteChoice = 'ide' | 'classroom' | 'lockdown' | 'practice';
+
+const ROLE_OPTIONS: { id: RoleChoice; title: string; subtitle: string }[] = [
+  {
+    id: 'student',
+    title: 'Student or Developer',
+    subtitle: 'Solve problems, follow live lectures, or compile across 16 languages',
+  },
+  {
+    id: 'instructor',
+    title: 'Instructor or TA',
+    subtitle: 'Broadcast live code buffers, whiteboards, and auto-graded lab assignments',
+  },
+  {
+    id: 'proctor',
+    title: 'Exam Coordinator',
+    subtitle: 'Configure kiosk lockdown, SEB headers, and tamper-evident audit logs',
+  },
+];
+
+const SUITE_OPTIONS: {
+  id: SuiteChoice;
+  title: string;
+  subtitle: string;
+  href: string;
+  prefetch?: boolean;
+  recommendedFor: RoleChoice[];
+}[] = [
+  {
+    id: 'ide',
+    title: 'Cloud IDE — Python, C++, Rust & TS',
+    subtitle: 'Instant Monaco editor, step debugger, SQL table viewer & interactive shell',
+    href: '/ide',
+    recommendedFor: ['student'],
+  },
+  {
+    id: 'classroom',
+    title: 'Virtual CS Classroom & Labs',
+    subtitle: 'Shared CRDT code rooms, WebRTC stage, live polls & rubric grading',
+    href: '/classroom',
+    prefetch: false,
+    recommendedFor: ['instructor', 'student'],
+  },
+  {
+    id: 'lockdown',
+    title: 'Lockdown Exam Workspace',
+    subtitle: 'Hardware capture block, shortcut guard & offline answer recovery',
+    href: '/lockdown/workspace',
+    recommendedFor: ['proctor'],
+  },
+  {
+    id: 'practice',
+    title: 'DSA Practice & Guided Courses',
+    subtitle: 'Curated interview challenges, automated test verification & tutorials',
+    href: '/challenges',
+    recommendedFor: ['student'],
+  },
+];
+
+export const WorkspaceLauncherSection: React.FC = () => {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [selectedRole, setSelectedRole] = useState<RoleChoice | null>(null);
+  const [selectedSuite, setSelectedSuite] = useState<SuiteChoice | null>(null);
+
+  const chosenRoleObj = ROLE_OPTIONS.find((r) => r.id === selectedRole) ?? ROLE_OPTIONS[0];
+  const chosenSuiteObj = SUITE_OPTIONS.find((s) => s.id === selectedSuite) ?? SUITE_OPTIONS[0];
+
+  const handleSelectRole = (role: RoleChoice) => {
+    setSelectedRole(role);
+    setStep(2);
+  };
+
+  const handleSelectSuite = (suite: SuiteChoice) => {
+    setSelectedSuite(suite);
+    setStep(3);
+  };
+
+  const handleReset = () => {
+    setSelectedRole(null);
+    setSelectedSuite(null);
+    setStep(1);
+  };
+
+  // Smooth Arc Progress stroke (total length ~260)
+  const arcOffset = step === 1 ? 174 : step === 2 ? 87 : 0;
+
+  return (
+    <section
+      id="contatti"
+      aria-label="Interactive Workspace Launcher"
+      className="relative bg-[#121010] text-[#F4F2EE] py-20 sm:py-28 lg:py-32 scroll-mt-40 overflow-hidden"
+    >
+      <div className="arcord-grain-night pointer-events-none absolute inset-0" aria-hidden="true" />
+
+      <div className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
+        {/* Top Row: Headline & Curved Progress Indicator */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-12 sm:pb-16 border-b border-[rgba(244,242,238,0.14)] items-end">
+          <div className="lg:col-span-8 space-y-5">
+            <div className="inline-flex items-center gap-2.5 text-[13.5px] text-[#A49F98]">
+              <span className="arcord-beacon h-2.5 w-2.5 rounded-full bg-[#8BC79A]" />
+              <span>16 Edge Runtimes Online · Zero Install Required</span>
+            </div>
+
+            <h2 className="arcord-display-l text-[#F4F2EE]">
+              Launch your workspace.
+            </h2>
+
+            <p className="arcord-lead max-w-2xl text-[#A49F98]">
+              Three steps. Pick your workflow and jump straight into the Cloud IDE, Virtual
+              Classroom, or Lockdown Exam Engine.
+            </p>
+          </div>
+
+          {/* Signature Curved Arc Progress Indicator */}
+          <div className="lg:col-span-4 flex items-end justify-between lg:justify-end gap-6">
+            <div className="text-left lg:text-right">
+              <div className="font-mono text-[12px] uppercase tracking-wider text-[#A49F98]">
+                Configuration
+              </div>
+              <div className="mt-1 text-2xl font-medium text-[#F4F2EE]">Step {step} of 3</div>
+            </div>
+
+            <svg
+              viewBox="0 0 168 114"
+              className="h-20 w-28 sm:h-24 sm:w-36 shrink-0"
+              aria-hidden="true"
+            >
+              <path
+                d="M 18 98 C 18 32, 150 32, 150 98"
+                fill="none"
+                stroke="rgba(244, 242, 238, 0.16)"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 18 98 C 18 32, 150 32, 150 98"
+                fill="none"
+                stroke="#F4F2EE"
+                strokeWidth="5"
+                strokeLinecap="round"
+                style={{
+                  strokeDasharray: 262,
+                  strokeDashoffset: arcOffset,
+                  transition: 'stroke-dashoffset 0.55s cubic-bezier(0.2, 0.7, 0.2, 1)',
+                }}
+              />
+            </svg>
+          </div>
+        </div>
+
+        {/* Step Controls Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4 py-6">
+          <div className="text-[15px] font-medium text-[#FFC58C]">
+            {step === 1
+              ? '1. How will you use Cortex today?'
+              : step === 2
+                ? '2. Which workspace environment do you need?'
+                : '3. Ready to launch directly into your environment'}
+          </div>
+
+          {step > 1 && (
+            <div className="flex items-center gap-4 text-[14px]">
+              <button
+                type="button"
+                onClick={() => setStep(step === 3 ? 2 : 1)}
+                className="inline-flex items-center gap-1.5 text-[#A49F98] hover:text-[#F4F2EE] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="inline-flex items-center gap-1.5 text-[#A49F98] hover:text-[#F4F2EE] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Start over</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Step 1: Role Rows */}
+        {step === 1 && (
+          <div className="divide-y divide-[rgba(244,242,238,0.14)] border-y border-[rgba(244,242,238,0.14)]">
+            {ROLE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectRole(opt.id)}
+                className="group w-full py-6 sm:py-7 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
+              >
+                <div className="space-y-1">
+                  <div className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
+                    {opt.title}
+                  </div>
+                  <div className="text-[15px] text-[#A49F98]">{opt.subtitle}</div>
+                </div>
+                <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Step 2: Suite / Environment Rows */}
+        {step === 2 && (
+          <div className="divide-y divide-[rgba(244,242,238,0.14)] border-y border-[rgba(244,242,238,0.14)]">
+            {SUITE_OPTIONS.map((suite) => {
+              const isRec = selectedRole ? suite.recommendedFor.includes(selectedRole) : false;
+              return (
+                <button
+                  key={suite.id}
+                  type="button"
+                  onClick={() => handleSelectSuite(suite.id)}
+                  className="group w-full py-6 sm:py-7 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
+                        {suite.title}
+                      </span>
+                      {isRec && (
+                        <span className="rounded-full bg-[#8BC79A]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#8BC79A]">
+                          Recommended
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[15px] text-[#A49F98]">{suite.subtitle}</div>
+                  </div>
+                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] transition-colors">
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Step 3: Configured Direct Launch Summary */}
+        {step === 3 && (
+          <div className="rounded-[22px] border border-[rgba(244,242,238,0.2)] bg-[#1C1916] p-6 sm:p-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-8 space-y-4">
+                <div className="inline-flex items-center gap-2 rounded-full bg-[#8BC79A]/15 px-3 py-1 font-mono text-[12px] text-[#8BC79A]">
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Workspace Configuration Ready</span>
+                </div>
+
+                <h3 className="arcord-display-m text-[#F4F2EE]">{chosenSuiteObj.title}</h3>
+                <p className="arcord-body text-[#A49F98]">
+                  Prepared for <strong className="text-[#F4F2EE] font-medium">{chosenRoleObj.title}</strong>.
+                  Route target:{' '}
+                  <code className="rounded bg-[#121010] px-2 py-0.5 font-mono text-[13px] text-[#FFC58C]">
+                    {chosenSuiteObj.href}
+                  </code>
+                </p>
+              </div>
+
+              <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-3">
+                <ArcordPillLink
+                  href={chosenSuiteObj.href}
+                  prefetch={chosenSuiteObj.prefetch}
+                  variant="inverted"
+                >
+                  Open Environment
+                </ArcordPillLink>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Fallback Direct Links Below Selector */}
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 text-[14px] text-[#A49F98]">
+          <span>Prefer direct routes?</span>
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/ide" className="arcord-u text-[#F4F2EE]">
+              /ide Cloud IDE
+            </Link>
+            <Link href="/classroom" prefetch={false} className="arcord-u text-[#F4F2EE]">
+              /classroom Portal
+            </Link>
+            <Link href="/lockdown" className="arcord-u text-[#F4F2EE]">
+              /lockdown Kiosk
+            </Link>
+            <Link href="/learn" className="arcord-u text-[#F4F2EE]">
+              /learn Courses
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

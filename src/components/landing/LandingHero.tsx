@@ -1,660 +1,560 @@
 'use client';
 
-import React, { useState } from 'react';
-import Link from 'next/link';
-import {
-  ArrowRight,
-  BookOpen,
-  CheckCircle2,
-  Code2,
-  Lock,
-  Play,
-  ShieldCheck,
-  Terminal,
-  Users,
-} from 'lucide-react';
-import { useTheme } from './ThemeContext';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Code2, Lock, Play, Terminal } from 'lucide-react';
+import { ArcordPillLink, SoundTogglePill } from './ArcordPrimitives';
 
-type SuiteTabId = 'ide' | 'classroom' | 'lockdown';
+type HeroBeat = 0 | 1 | 2 | 3;
 
-const SUITE_PILLARS = [
+const BEAT_META: Record<
+  HeroBeat,
   {
-    index: '01',
-    id: 'ide' as const,
-    name: 'Cloud IDE & Compiler',
-    tagline: 'Instant Developer Workspace',
-    description:
-      'Write, debug, and benchmark across 16 languages with Monaco IntelliSense, integrated shell, and structured practice sets.',
-    href: '/ide',
-    cta: 'Open Cloud IDE',
-    accentText: 'text-amber-700 dark:text-amber-400',
-    accentDot: 'bg-amber-600 dark:bg-amber-400',
-    icon: Terminal,
-  },
-  {
-    index: '02',
-    id: 'classroom' as const,
-    name: 'Virtual CS Classroom',
-    tagline: 'Synchronous Lecture & Lab Suite',
-    description:
-      'Run live coding sessions with multi-cursor Code Studio, interactive Whiteboard, Slides, WebRTC stage, and auto-graded Labs.',
-    href: '/classroom',
-    cta: 'Enter Classroom',
-    accentText: 'text-sky-700 dark:text-sky-400',
-    accentDot: 'bg-sky-600 dark:bg-sky-400',
-    icon: BookOpen,
-  },
-  {
-    index: '03',
-    id: 'lockdown' as const,
-    name: 'Exam Lockdown Kiosk',
-    tagline: 'Proctored Assessment Integrity',
-    description:
-      'Native Windows kiosk enforcement with display capture blocking, OS shortcut suppression, and continuous 10s answer checkpoints.',
-    href: '/lockdown',
-    cta: 'Explore Security',
-    accentText: 'text-emerald-700 dark:text-emerald-400',
-    accentDot: 'bg-emerald-600 dark:bg-emerald-400',
-    icon: ShieldCheck,
-  },
-];
-
-const SUITE_TABS: { id: SuiteTabId; label: string; route: string; cta: string }[] = [
-  { id: 'ide', label: '01 · Cloud IDE', route: '/ide', cta: 'Launch in /ide' },
-  { id: 'classroom', label: '02 · Classroom Labs', route: '/classroom', cta: 'Open /classroom' },
-  { id: 'lockdown', label: '03 · Exam Lockdown', route: '/lockdown', cta: 'Inspect /lockdown' },
-];
-
-const PREVIEW_SNIPPETS: Record<
-  'python' | 'cpp',
-  { label: string; file: string; lines: string[]; stdout: string; stats: string }
+    bg: string;
+    ink: string;
+    muted: string;
+    glow?: string;
+    giantWord: string;
+    giantClass: string;
+    kicker: string;
+    title: string;
+    subtitle: string;
+    ctaLabel: string;
+    ctaHref: string;
+    ctaPrefetch?: boolean;
+    pillVariant: 'ink' | 'light-outline' | 'dark-outline';
+    tabLabel: string;
+  }
 > = {
-  python: {
-    label: 'Python 3.12',
-    file: 'quicksort_lab.py',
-    lines: [
-      'def partition(arr: list[int], low: int, high: int) -> int:',
-      '    pivot = arr[high]',
-      '    i = low - 1',
-      '    for j in range(low, high):',
-      '        if arr[j] <= pivot:',
-      '            i += 1',
-      '            arr[i], arr[j] = arr[j], arr[i]',
-      '    arr[i + 1], arr[high] = arr[high], arr[i + 1]',
-      '    return i + 1',
-    ],
-    stdout: 'Verified 12/12 unit tests · Runtime: 14ms · Memory: 11.4 MB',
-    stats: 'Exit 0 · Sandbox Isolated',
+  0: {
+    bg: '#E2D4BE',
+    ink: '#0B0B0B',
+    muted: '#45413C',
+    giantWord: '',
+    giantClass: 'opacity-0',
+    kicker: 'Cortex Platform · Unified Coding System',
+    title: 'Write, teach, and assess code.',
+    subtitle:
+      'Zero setup from lecture hall to examination room: cloud IDE, real-time virtual labs, and native lockdown software.',
+    ctaLabel: 'Open Cloud IDE',
+    ctaHref: '/ide',
+    pillVariant: 'ink',
+    tabLabel: '00 · Overview',
   },
-  cpp: {
-    label: 'C++ 20',
-    file: 'avl_rotation.cpp',
-    lines: [
-      'Node* rotateLeftRight(Node* z) {',
-      '    z->left = rotateLeft(z->left);',
-      '    Node* nextRoot = rotateRight(z);',
-      '    updateHeight(z);',
-      '    updateHeight(nextRoot);',
-      '    return nextRoot;',
-      '}',
-    ],
-    stdout: 'Compiled with clang++ 18 (-O3) · Height & BF invariants passed (4/4)',
-    stats: 'Exit 0 · 8ms Compute',
+  1: {
+    bg: '#161311',
+    ink: '#F4F2EE',
+    muted: '#A49F98',
+    glow: 'radial-gradient(60% 55% at 50% 42%, rgba(58, 51, 45, 0.85) 0%, rgba(22, 19, 17, 0) 100%)',
+    giantWord: 'CLOUD IDE',
+    giantClass: 'text-[#E2D4BE]/[0.13]',
+    kicker: '01 · Developer Workspace',
+    title: 'Cortex Cloud IDE',
+    subtitle:
+      '16 sandboxed runtimes, Monaco IntelliSense, step debugger, SQL visualizer, and interactive shell with sub-50ms cold start.',
+    ctaLabel: 'Launch Cloud IDE',
+    ctaHref: '/ide',
+    pillVariant: 'light-outline',
+    tabLabel: '01 · Cloud IDE',
+  },
+  2: {
+    bg: '#CBC5BB',
+    ink: '#0B0B0B',
+    muted: '#45413C',
+    giantWord: 'CLASSROOM',
+    giantClass: 'text-[#0B0B0B]/[0.09]',
+    kicker: '02 · Synchronous Virtual Labs',
+    title: 'Cortex Classroom',
+    subtitle:
+      'Synchronized instructor buffers, WebRTC AV stage, collaborative vector whiteboard, and automated test-case rubric grading.',
+    ctaLabel: 'Enter Classroom Portal',
+    ctaHref: '/classroom',
+    ctaPrefetch: false,
+    pillVariant: 'dark-outline',
+    tabLabel: '02 · Classroom',
+  },
+  3: {
+    bg: '#173C46',
+    ink: '#F4F2EE',
+    muted: '#C8D3D6',
+    glow: 'radial-gradient(60% 55% at 50% 42%, rgba(44, 102, 118, 0.45) 0%, rgba(23, 60, 70, 0) 100%)',
+    giantWord: 'LOCKDOWN',
+    giantClass: 'text-[#FFC58C]/[0.14]',
+    kicker: '03 · Proctored Exam Kiosk',
+    title: 'Cortex Lockdown',
+    subtitle:
+      'Hardware display affinity capture defense, low-level key interception, 10-second offline buffer recovery, and signed audit logs.',
+    ctaLabel: 'Explore Lockdown Suite',
+    ctaHref: '/lockdown',
+    pillVariant: 'light-outline',
+    tabLabel: '03 · Lockdown',
   },
 };
 
+const MINI_IDE_FILES = {
+  python: {
+    tab: 'quicksort.py',
+    badge: 'Python 3.12 · 24ms',
+    code: [
+      'def quicksort(arr: list[int]) -> list[int]:',
+      '    if len(arr) <= 1:',
+      '        return arr',
+      '    pivot = arr[len(arr) // 2]',
+      '    left = [x for x in arr if x < pivot]',
+      '    mid = [x for x in arr if x == pivot]',
+      '    right = [x for x in arr if x > pivot]',
+      '    return quicksort(left) + mid + quicksort(right)',
+      '',
+      'print("Sorted:", quicksort([34, 7, 23, 32, 5, 62]))',
+    ],
+    stdout: 'Sorted: [5, 7, 23, 32, 34, 62]   ·   Exit Code 0',
+  },
+  cpp: {
+    tab: 'avltree.cpp',
+    badge: 'LLVM Clang 18 -O3 · 9ms',
+    code: [
+      '#include <iostream>',
+      '#include <algorithm>',
+      '',
+      'int balanceFactor(int lh, int rh) {',
+      '    return lh - rh;',
+      '}',
+      '',
+      'int main() {',
+      '    std::cout << "AVL LR Invariant: bf = " << balanceFactor(3, 2) << "\\n";',
+      '}',
+    ],
+    stdout: 'AVL LR Invariant: bf = 1   ·   Exit Code 0',
+  },
+} as const;
+
 export const LandingHero: React.FC = () => {
-  const { isDark } = useTheme();
-  const [activeSuite, setActiveSuite] = useState<SuiteTabId>('ide');
-  const [heroLang, setHeroLang] = useState<'python' | 'cpp'>('python');
-  const [previewRunState, setPreviewRunState] = useState<'idle' | 'running' | 'done'>('done');
+  const sectionRef = useRef<HTMLElement>(null);
+  const manualOverrideUntilRef = useRef<number>(0);
+  const [activeBeat, setActiveBeat] = useState<HeroBeat>(0);
+  const [miniLang, setMiniLang] = useState<'python' | 'cpp'>('python');
+  const [miniRunStatus, setMiniRunStatus] = useState<'idle' | 'running' | 'done'>('done');
 
-  const activeTabMeta = SUITE_TABS.find((t) => t.id === activeSuite) || SUITE_TABS[0];
-  const snippet = PREVIEW_SNIPPETS[heroLang];
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('cortex-hero-beat-change', { detail: activeBeat }));
+  }, [activeBeat]);
 
-  const handleRunPreview = () => {
-    setPreviewRunState('running');
-    setTimeout(() => {
-      setPreviewRunState('done');
-    }, 350);
-  };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
 
-  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const idx = SUITE_TABS.findIndex((t) => t.id === activeSuite);
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setActiveSuite(SUITE_TABS[(idx + 1) % SUITE_TABS.length].id);
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setActiveSuite(SUITE_TABS[(idx - 1 + SUITE_TABS.length) % SUITE_TABS.length].id);
+    const updateFromScroll = () => {
+      rafId = null;
+      // Skip automatic scroll override right after manual beat click
+      if (performance.now() < manualOverrideUntilRef.current) return;
+      if (window.innerWidth < 1024) return;
+
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const totalScrollable = Math.max(1, el.offsetHeight - window.innerHeight);
+      const progress = Math.max(0, Math.min(1, -rect.top / totalScrollable));
+
+      let next: HeroBeat = 0;
+      if (progress < 0.19) next = 0;
+      else if (progress < 0.46) next = 1;
+      else if (progress < 0.74) next = 2;
+      else next = 3;
+
+      setActiveBeat((prev) => (prev === next ? prev : next));
+    };
+
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(updateFromScroll);
+      }
+    };
+
+    updateFromScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  const handleSelectBeat = (beat: HeroBeat) => {
+    manualOverrideUntilRef.current = performance.now() + 900;
+    setActiveBeat(beat);
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024 && sectionRef.current) {
+      const topOffset = sectionRef.current.offsetTop;
+      const scrollable = Math.max(0, sectionRef.current.offsetHeight - window.innerHeight);
+      const targets: Record<HeroBeat, number> = { 0: 0, 1: 0.32, 2: 0.60, 3: 0.90 };
+      const targetY = topOffset + scrollable * targets[beat];
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
     }
   };
 
-  const scrollToShowcase = () => {
-    const el = document.getElementById('interactive-showcase');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  const handleRunMini = () => {
+    setMiniRunStatus('running');
+    setTimeout(() => setMiniRunStatus('done'), 260);
   };
+
+  const meta = BEAT_META[activeBeat];
+  const isTilted = activeBeat === 0;
+  const activeMini = MINI_IDE_FILES[miniLang];
+  const screenMode: 'ide' | 'classroom' | 'lockdown' =
+    activeBeat === 2 ? 'classroom' : activeBeat === 3 ? 'lockdown' : 'ide';
 
   return (
     <section
-      className={`relative overflow-hidden border-b pt-14 pb-20 sm:pt-20 sm:pb-24 transition-colors duration-200 ${
-        isDark
-          ? 'border-white/[0.08] bg-[#0B0C0E] text-zinc-100'
-          : 'border-zinc-200/80 bg-[#FAFAFA] text-zinc-950'
-      }`}
+      id="top"
+      ref={sectionRef}
+      data-active-beat={activeBeat}
+      className="relative lg:min-h-[340vh]"
+      style={{
+        backgroundColor: meta.bg,
+        color: meta.ink,
+        transition:
+          'background-color 0.42s cubic-bezier(0.2, 0.7, 0.2, 1), color 0.42s cubic-bezier(0.2, 0.7, 0.2, 1)',
+      }}
     >
-      {/* Subtle static hairline dot pattern — zero WebGL noise */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage: isDark
-            ? 'radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px)'
-            : 'radial-gradient(rgba(24,24,27,0.07) 1px, transparent 1px)',
-          backgroundSize: '24px 24px',
-          maskImage: 'radial-gradient(ellipse 85% 70% at 50% 25%, black 35%, transparent 100%)',
-        }}
-      />
+      <div className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-6 sm:pt-24 sm:pb-8 lg:pt-24">
+        {/* Soft Ambient Radial Glow for Dark Beats */}
+        {meta.glow && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{ backgroundImage: meta.glow }}
+            aria-hidden="true"
+          />
+        )}
 
-      {/* Soft top warmth without harsh color patches */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-72"
-        style={{
-          background: isDark
-            ? 'radial-gradient(ellipse 60% 100% at 50% 0%, rgba(255,145,0,0.09), transparent 70%)'
-            : 'radial-gradient(ellipse 60% 100% at 50% 0%, rgba(234,88,12,0.055), transparent 70%)',
-        }}
-      />
-
-      <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Editorial Centered Header */}
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3.5 py-1 text-[12px] font-medium text-zinc-700 shadow-sm dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400" />
-            <span>Academic &amp; Cloud Engineering Platform</span>
-            <span className="text-zinc-300 dark:text-zinc-600">·</span>
-            <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-              16+ Languages
-            </span>
-          </div>
-
-          <h1 className="mt-6 font-heading text-4xl font-bold tracking-tight text-zinc-950 sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08] dark:text-white">
-            Write, Teach, and Assess Code Without Setup.
-          </h1>
-
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-zinc-600 sm:text-lg dark:text-zinc-400">
-            Cortex unifies an instant 16-language cloud IDE, synchronous computer science
-            virtual labs with automated rubric grading, and a native exam lockdown environment.
-          </p>
-
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href="/ide"
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-zinc-950 px-5 text-sm font-medium text-white shadow-sm hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 transition-colors"
-            >
-              <span>Launch Cloud IDE</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-
-            <Link
-              href="/classroom"
-              prefetch={false}
-              className="inline-flex h-11 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-5 text-sm font-medium text-zinc-800 shadow-sm hover:bg-zinc-50 dark:border-white/[0.12] dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <Users className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
-              <span>Enter Classroom Portal</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={scrollToShowcase}
-              className="inline-flex h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-white transition-colors cursor-pointer"
-            >
-              <Play className="h-3.5 w-3.5 fill-current text-amber-600 dark:text-amber-400" />
-              <span>Watch Walkthrough</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 3 Clean Hairline Suite Overview Cards */}
-        <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {SUITE_PILLARS.map((card) => {
-            const Icon = card.icon;
-            const isSelected = activeSuite === card.id;
-            return (
-              <div
-                key={card.id}
-                className={`group flex flex-col justify-between rounded-xl border p-5 transition-all duration-150 ${
-                  isDark
-                    ? isSelected
-                      ? 'border-amber-500/40 bg-[#12141A]'
-                      : 'border-white/[0.08] bg-[#111216] hover:border-white/[0.16]'
-                    : isSelected
-                      ? 'border-zinc-400 bg-white shadow-sm'
-                      : 'border-zinc-200 bg-white hover:border-zinc-300 hover:shadow-sm'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <span className={`font-mono text-[11px] font-semibold ${card.accentText}`}>
-                        {card.index}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSuite(card.id)}
-                      className="rounded-md px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.07] dark:hover:text-white transition-colors cursor-pointer"
-                    >
-                      {isSelected ? 'Previewing' : 'Preview'}
-                    </button>
-                  </div>
-
-                  <h2 className="mt-4 text-base font-semibold tracking-tight text-zinc-950 dark:text-white">
-                    {card.name}
-                  </h2>
-                  <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    {card.tagline}
-                  </p>
-                  <p className="mt-3 text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-                    {card.description}
-                  </p>
-                </div>
-
-                <div className="mt-5 flex items-center justify-between border-t border-zinc-100 pt-3.5 dark:border-white/[0.07]">
-                  <Link
-                    href={card.href}
-                    prefetch={card.href === '/classroom' ? false : undefined}
-                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-900 hover:text-amber-700 dark:text-zinc-200 dark:hover:text-amber-400 transition-colors"
-                  >
-                    <span>{card.cta}</span>
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                  <span className={`h-1.5 w-1.5 rounded-full ${card.accentDot}`} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Interactive 3-Suite Workbench Switcher */}
-        <div
-          className={`mt-10 overflow-hidden rounded-2xl border shadow-sm transition-colors ${
-            isDark
-              ? 'border-white/[0.1] bg-[#111216] shadow-black/50'
-              : 'border-zinc-200/90 bg-white shadow-zinc-900/[0.04]'
+        {/* Sweeping Signature Cord Ribbon behind Opening Tilted Frame */}
+        <svg
+          viewBox="0 0 1440 520"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className={`pointer-events-none absolute left-0 right-0 top-[18%] h-[52%] w-full transition-opacity duration-500 ${
+            activeBeat === 0 ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {/* Switcher Chrome Header */}
+          <path
+            d="M 190 365 C 210 135, 390 85, 585 95 C 790 105, 920 185, 935 305 C 948 395, 1085 415, 1465 408"
+            fill="none"
+            stroke="#121010"
+            strokeWidth="128"
+            strokeLinecap="round"
+          />
+        </svg>
+
+        {/* Giant Architectural Background Wordmark for Showcase Beats 1-3 */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none px-4"
+        >
+          <span
+            className={`arcord-display whitespace-nowrap font-medium tracking-[-0.055em] leading-[0.82] transition-all duration-700 ${meta.giantClass}`}
+            style={{ fontSize: 'clamp(76px, 15.5vw, 310px)' }}
+          >
+            {meta.giantWord}
+          </span>
+        </div>
+
+        {/* Acoustic Sound Toggle Floating cleanly on Right */}
+        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-end">
+          <SoundTogglePill
+            tone={activeBeat === 1 || activeBeat === 3 ? 'dark' : activeBeat === 2 ? 'stone' : 'light'}
+          />
+        </div>
+
+        {/* Centerpiece: Tilted 3D Obsidian Desktop / Browser Frame */}
+        <div className="relative z-20 mx-auto my-4 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center">
+          <div className="arcord-stage-perspective w-full max-w-[780px]">
+            <div
+              className="arcord-hardware-tilt relative overflow-hidden rounded-[22px] border border-[rgba(255,197,140,0.22)] bg-[#101010] text-[#F4F2EE] shadow-[0_36px_90px_-18px_rgba(11,11,11,0.52)]"
+              style={{
+                transform: isTilted
+                  ? 'rotateY(-6deg) rotateX(3.5deg) translateY(-4px)'
+                  : 'rotateY(0deg) rotateX(0deg) translateY(0px)',
+              }}
+            >
+              {/* Metallic sheen overlay */}
+              <div className="arcord-hardware-sheen absolute inset-0 z-10" aria-hidden="true" />
+
+              {/* Hardware Browser Chrome Header */}
+              <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#45413C]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#8BC79A]" />
+                  <span className="ml-2 font-mono text-[11px] text-[#A49F98]">
+                    {screenMode === 'ide'
+                      ? `cortex.dev/ide · ${activeMini.tab}`
+                      : screenMode === 'classroom'
+                        ? 'cortex.dev/classroom · CS-322 Live Lab'
+                        : 'cortex.dev/lockdown · Kiosk Runtime'}
+                  </span>
+                </div>
+
+                {/* In-Frame Suite & Action Bar */}
+                {screenMode === 'ide' && (
+                  <div className="flex items-center gap-1.5">
+                    {(['python', 'cpp'] as const).map((langKey) => (
+                      <button
+                        key={langKey}
+                        type="button"
+                        onClick={() => {
+                          setMiniLang(langKey);
+                          setMiniRunStatus('done');
+                        }}
+                        className={`rounded px-2 py-0.5 font-mono text-[11px] transition-colors cursor-pointer ${
+                          miniLang === langKey
+                            ? 'bg-[#FFC58C] text-[#0B0B0B] font-semibold'
+                            : 'text-[#A49F98] hover:text-[#F4F2EE]'
+                        }`}
+                      >
+                        {langKey === 'python' ? 'Python' : 'C++'}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleRunMini}
+                      className="ml-1 inline-flex items-center gap-1 rounded bg-[#8BC79A] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0B0B0B] hover:bg-[#9FD4AB] transition-colors cursor-pointer"
+                    >
+                      <Play className="h-2.5 w-2.5 fill-current" />
+                      <span>Run</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Dynamic Screen Canvas */}
+              <div className="relative z-20 p-4 sm:p-5">
+                {screenMode === 'ide' && (
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="min-w-0 md:col-span-7 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
+                      <div className="mb-2 flex items-center justify-between font-mono text-[11px] text-[#A49F98]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Code2 className="h-3.5 w-3.5 text-[#FFC58C]" />
+                          <span>{activeMini.tab}</span>
+                        </span>
+                        <span>{activeMini.badge}</span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <pre className="font-mono text-[11.5px] leading-5 text-[#F4F2EE] min-w-max">
+                          {activeMini.code.map((line, idx) => (
+                            <div key={idx} className="flex gap-3">
+                              <span className="w-4 shrink-0 select-none text-right text-[#6F6A64]">
+                                {idx + 1}
+                              </span>
+                              <span>{line || ' '}</span>
+                            </div>
+                          ))}
+                        </pre>
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 md:col-span-5 flex flex-col justify-between rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#1C1916] p-3.5 font-mono text-[11.5px]">
+                      <div>
+                        <div className="flex items-center justify-between text-[#A49F98] pb-2 border-b border-[rgba(244,242,238,0.08)]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Terminal className="h-3.5 w-3.5 text-[#8BC79A]" />
+                            <span>stdout</span>
+                          </span>
+                          <span className="text-[#8BC79A]">Sandboxed</span>
+                        </div>
+                        <div className="mt-3 text-[#F4F2EE] leading-relaxed">
+                          {miniRunStatus === 'running' ? (
+                            <span className="text-[#FFC58C]">Compiling in Worker runtime...</span>
+                          ) : (
+                            <span>{activeMini.stdout}</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-4 grid grid-cols-2 gap-2 pt-3 border-t border-[rgba(244,242,238,0.08)] text-[10.5px] text-[#A49F98]">
+                        <div>16 Runtimes Ready</div>
+                        <div className="text-right text-[#F4F2EE]">Zero Installs</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {screenMode === 'classroom' && (
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div className="min-w-0 md:col-span-7 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-4 space-y-3">
+                      <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.08)] pb-2 font-mono text-[11px]">
+                        <span className="text-[#F4F2EE]">Instructor Code Broadcast · main.cpp</span>
+                        <span className="rounded-full bg-[#8BC79A]/20 px-2 py-0.5 text-[#8BC79A]">
+                          34 Synced Peers
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <pre className="font-mono text-[11.5px] leading-5 text-[#E2D4BE] min-w-max">
+                          {[
+                            'Node* rotateLeftRight(Node* z) {',
+                            '    z->left = rotateLeft(z->left);',
+                            '    return rotateRight(z);',
+                            '}',
+                          ].join('\n')}
+                        </pre>
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 md:col-span-5 flex flex-col justify-between rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#1C1916] p-4 font-mono text-[11.5px]">
+                      <div className="space-y-2.5">
+                        <div className="text-[#A49F98] uppercase text-[10px]">
+                          Room Capabilities
+                        </div>
+                        <div className="flex items-center gap-2 text-[#F4F2EE]">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A] shrink-0" />
+                          <span>Monaco CRDT + Live Follow</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[#F4F2EE]">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A] shrink-0" />
+                          <span>WebRTC Stage &amp; Whiteboard</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[#F4F2EE]">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A] shrink-0" />
+                          <span>Lab 04 Auto-Grade: 100/100</span>
+                        </div>
+                      </div>
+                      <div className="mt-4 border-t border-[rgba(244,242,238,0.08)] pt-2 text-[10.5px] text-[#A49F98]">
+                        ZIP &amp; CSV Lecture Bundles Ready
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {screenMode === 'lockdown' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-[11.5px]">
+                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
+                      <div className="flex items-center justify-between text-[#A49F98]">
+                        <span>Capture Mask</span>
+                        <Lock className="h-3.5 w-3.5 text-[#8BC79A]" />
+                      </div>
+                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">
+                        WDA_EXCLUDEFROMCAPTURE
+                      </div>
+                      <div className="mt-1 text-[10.5px] text-[#8BC79A]">
+                        OS screen capture blocked
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
+                      <div className="text-[#A49F98]">Global Shortcut Guard</div>
+                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">WH_KEYBOARD_LL Hook</div>
+                      <div className="mt-1 text-[10.5px] text-[#8BC79A]">
+                        Alt+Tab &amp; PrintScreen blocked
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
+                      <div className="text-[#A49F98]">Process Watchdog</div>
+                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">1,500ms Host Audit</div>
+                      <div className="mt-1 text-[10.5px] text-[#A49F98]">
+                        40+ signatures · Signed alerts
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 rounded-xl border border-[rgba(244,242,238,0.1)] bg-[#141210] p-3.5">
+                      <div className="text-[#A49F98]">Offline Checkpoint</div>
+                      <div className="mt-1.5 font-semibold text-[#F4F2EE]">10s Auto-Save Buffer</div>
+                      <div className="mt-1 text-[10.5px] text-[#A49F98]">
+                        SEB header + SHA-256 log
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Editorial Lockup + CTA + Beat Progress Indicator */}
+        <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            {/* Left Copy Block */}
+            <div className="max-w-2xl space-y-2.5">
+              {activeBeat > 0 && (
+                <div
+                  className="text-[13px] font-medium tracking-wide uppercase"
+                  style={{ color: meta.muted }}
+                >
+                  {meta.kicker}
+                </div>
+              )}
+              {activeBeat === 0 ? (
+                <h1 className="arcord-display-m">{meta.title}</h1>
+              ) : (
+                <div className="arcord-display-m" role="heading" aria-level={2}>
+                  {meta.title}
+                </div>
+              )}
+              <p className="arcord-body max-w-xl" style={{ color: meta.muted }}>
+                {meta.subtitle}
+              </p>
+            </div>
+
+            {/* Right CTA & Vertical Hairline */}
+            <div className="flex items-center gap-5 shrink-0">
+              {activeBeat === 0 && (
+                <div className="hidden sm:flex items-center gap-3 pr-2 text-[13px]" style={{ color: meta.muted }}>
+                  <span className="block h-9 w-px bg-current opacity-30" aria-hidden="true" />
+                  <span>Scroll to explore</span>
+                </div>
+              )}
+              <ArcordPillLink
+                href={meta.ctaHref}
+                prefetch={meta.ctaPrefetch}
+                variant={meta.pillVariant}
+              >
+                {meta.ctaLabel}
+              </ArcordPillLink>
+            </div>
+          </div>
+
+          {/* Interactive Suite Stage Switcher / Arc Progress Strip */}
           <div
-            className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 sm:px-5 ${
-              isDark ? 'border-white/[0.08] bg-[#15171C]' : 'border-zinc-200 bg-zinc-50/80'
+            className={`flex flex-wrap items-center justify-between gap-3 border-t pt-3.5 ${
+              activeBeat === 1 || activeBeat === 3
+                ? 'border-[rgba(244,242,238,0.16)]'
+                : 'border-[#0B0B0B]/15'
             }`}
           >
             <div
               role="tablist"
-              aria-label="Interactive Suite Previews"
-              onKeyDown={handleTabKeyDown}
-              className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+              aria-label="Hero showcase stages"
+              className="flex flex-wrap items-center gap-1.5 sm:gap-2"
             >
-              {SUITE_TABS.map((tab) => {
-                const selected = activeSuite === tab.id;
+              {([0, 1, 2, 3] as HeroBeat[]).map((beat) => {
+                const selected = activeBeat === beat;
+                const isDarkBg = activeBeat === 1 || activeBeat === 3;
                 return (
                   <button
-                    key={tab.id}
-                    id={`hero-tab-${tab.id}`}
+                    key={beat}
                     type="button"
                     role="tab"
                     aria-selected={selected}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => setActiveSuite(tab.id)}
-                    className={`relative whitespace-nowrap px-3.5 py-3 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    onClick={() => handleSelectBeat(beat)}
+                    className={`rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
                       selected
-                        ? 'text-zinc-950 dark:text-white font-semibold border-b-2 border-amber-600 dark:border-amber-400'
-                        : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 border-b-2 border-transparent'
+                        ? isDarkBg
+                          ? 'bg-[#F4F2EE] text-[#0B0B0B]'
+                          : 'bg-[#0B0B0B] text-[#FFFFFF]'
+                        : isDarkBg
+                          ? 'text-[#A49F98] hover:text-[#F4F2EE]'
+                          : 'text-[#45413C] hover:text-[#0B0B0B]'
                     }`}
                   >
-                    {tab.label}
+                    {BEAT_META[beat].tabLabel}
                   </button>
                 );
               })}
             </div>
 
-            <Link
-              href={activeTabMeta.route}
-              prefetch={activeTabMeta.route === '/classroom' ? false : undefined}
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 font-mono text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <span>{activeTabMeta.cta}</span>
-              <ArrowRight className="h-3 w-3" />
-            </Link>
-          </div>
-
-          {/* Tab Panel: 01 Cloud IDE */}
-          <div
-            role="tabpanel"
-            aria-labelledby="hero-tab-ide"
-            hidden={activeSuite !== 'ide'}
-            tabIndex={0}
-          >
-            {activeSuite === 'ide' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12">
-                {/* Dark Code Editor Pane (purposefully dark for readability) */}
-                <div className="min-w-0 lg:col-span-7 bg-[#0F1117] p-5 text-zinc-100 border-b lg:border-b-0 lg:border-r border-zinc-800">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3 mb-3.5">
-                    <div className="flex items-center gap-2 font-mono text-[11.5px] text-zinc-400">
-                      <Code2 className="h-3.5 w-3.5 text-amber-400" />
-                      <span>{snippet.file}</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {(['python', 'cpp'] as const).map((langKey) => (
-                        <button
-                          key={langKey}
-                          type="button"
-                          onClick={() => {
-                            setHeroLang(langKey);
-                            setPreviewRunState('done');
-                          }}
-                          className={`rounded px-2.5 py-1 font-mono text-[11px] transition-colors cursor-pointer ${
-                            heroLang === langKey
-                              ? 'bg-amber-400 text-zinc-950 font-semibold'
-                              : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          {PREVIEW_SNIPPETS[langKey].label}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={handleRunPreview}
-                        className="ml-1 inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2.5 py-1 font-mono text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/30 transition-colors cursor-pointer"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
-                        <span>Run</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <pre className="overflow-x-auto font-mono text-[12px] leading-6 text-zinc-200">
-                    {snippet.lines.map((line, i) => (
-                      <div key={i} className="flex gap-4">
-                        <span className="w-5 select-none text-right text-zinc-600">{i + 1}</span>
-                        <span>{line}</span>
-                      </div>
-                    ))}
-                  </pre>
-                </div>
-
-                {/* Output & Capabilities Summary Pane */}
-                <div className="min-w-0 lg:col-span-5 flex flex-col justify-between p-5 bg-[#FAFAFA] dark:bg-[#14161D]">
-                  <div className="space-y-4">
-                    <div>
-                      <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        Execution Output
-                      </div>
-                      <div className="mt-2 rounded-lg border border-zinc-200 bg-white p-3.5 font-mono text-[12px] dark:border-white/[0.08] dark:bg-[#0D0F14]">
-                        {previewRunState === 'running' ? (
-                          <div className="text-amber-600 dark:text-amber-400">
-                            Compiling in isolated sandbox...
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                              <span>{snippet.stats}</span>
-                            </div>
-                            <p className="mt-1.5 text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                              {snippet.stdout}
-                            </p>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        Included in Cloud IDE
-                      </div>
-                      <ul className="space-y-1.5 text-[12.5px] text-zinc-700 dark:text-zinc-300">
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span>Monaco editor with breakpoints and call-stack debugger</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span>Interactive stdin, custom test cases, and micro-benchmarks</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span>Built-in DSA practice problems and guided CS courses</span>
-                        </li>
-                      </ul>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-white/[0.08]">
-                    <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Zero installs · Runs in browser
-                    </span>
-                    <Link
-                      href="/challenges"
-                      className="text-[12px] font-medium text-zinc-900 hover:text-amber-700 dark:text-zinc-200 dark:hover:text-amber-400"
-                    >
-                      Browse Practice Hub &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Tab Panel: 02 Classroom Labs */}
-          <div
-            role="tabpanel"
-            aria-labelledby="hero-tab-classroom"
-            hidden={activeSuite !== 'classroom'}
-            tabIndex={0}
-          >
-            {activeSuite === 'classroom' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12">
-                <div className="min-w-0 lg:col-span-7 bg-[#0F1117] p-5 text-zinc-100 border-b lg:border-b-0 lg:border-r border-zinc-800 space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-                    <span className="font-mono text-[11.5px] font-medium text-zinc-200">
-                      CS-322: Data Structures Lab
-                    </span>
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono">
-                      <span className="rounded bg-white/[0.06] px-2 py-0.5 text-zinc-400">
-                        Stage
-                      </span>
-                      <span className="rounded bg-white/[0.06] px-2 py-0.5 text-zinc-400">
-                        Code Studio
-                      </span>
-                      <span className="rounded bg-white/[0.06] px-2 py-0.5 text-zinc-400">
-                        Whiteboard
-                      </span>
-                      <span className="rounded bg-amber-400/20 px-2 py-0.5 text-amber-300 font-semibold">
-                        Labs
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-                    <div className="rounded-lg border border-white/[0.08] bg-[#161821] p-3.5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white">
-                          Lab 04: AVL LR Rotation
-                        </span>
-                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                          100/100
-                        </span>
-                      </div>
-                      <p className="text-[11.5px] text-zinc-400 leading-relaxed">
-                        Implement `rotateLeftRight(Node* z)` in O(1) and maintain subtree height
-                        invariants across all four sample test cases.
-                      </p>
-                      <div className="pt-1 font-mono text-[10.5px] text-zinc-500">
-                        Rubric: Correctness (60 pts) · Balance Factor (40 pts)
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg border border-white/[0.08] bg-[#161821] p-3.5 space-y-2 font-mono">
-                      <div className="text-[10.5px] text-zinc-400">
-                        Live Test Suite Results
-                      </div>
-                      <div className="space-y-1.5 text-[11px]">
-                        <div className="flex items-center justify-between text-emerald-400">
-                          <span>Case 1: Standard LR Tree</span>
-                          <span>Passed (3ms)</span>
-                        </div>
-                        <div className="flex items-center justify-between text-emerald-400">
-                          <span>Case 2: Subtree Re-link</span>
-                          <span>Passed (4ms)</span>
-                        </div>
-                        <div className="flex items-center justify-between text-emerald-400">
-                          <span>Case 3: Height Invariant</span>
-                          <span>Passed (2ms)</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="min-w-0 lg:col-span-5 flex flex-col justify-between p-5 bg-[#FAFAFA] dark:bg-[#14161D]">
-                  <div className="space-y-3">
-                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Built for University Cohorts
-                    </div>
-                    <h3 className="text-base font-semibold text-zinc-950 dark:text-white">
-                      Interactive Teaching, Shared Code, and Rubric Grading
-                    </h3>
-                    <ul className="space-y-2 text-[12.5px] text-zinc-600 dark:text-zinc-300">
-                      <li className="flex items-start gap-2">
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>
-                          Broadcast live editor buffers, observe individual students read-only, or run
-                          multi-presenter screencasts.
-                        </span>
-                      </li>
-                      <li className="flex items-start gap-2">
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>
-                          3-panel Lab workbench with isolated evaluation, hidden grading cases, and
-                          instructor qualitative feedback.
-                        </span>
-                      </li>
-                      <li className="flex items-start gap-2">
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>
-                          Live polls, Q&amp;A queue, slide annotations, and CSV attendance exports.
-                        </span>
-                      </li>
-                    </ul>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-white/[0.08]">
-                    <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Role-aware · Instructor &amp; Student views
-                    </span>
-                    <Link
-                      href="/classroom"
-                      prefetch={false}
-                      className="text-[12px] font-medium text-zinc-900 hover:text-amber-700 dark:text-zinc-200 dark:hover:text-amber-400"
-                    >
-                      Open Classroom Portal &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Tab Panel: 03 Exam Lockdown */}
-          <div
-            role="tabpanel"
-            aria-labelledby="hero-tab-lockdown"
-            hidden={activeSuite !== 'lockdown'}
-            tabIndex={0}
-          >
-            {activeSuite === 'lockdown' && (
-              <div className="grid grid-cols-1 lg:grid-cols-12">
-                <div className="min-w-0 lg:col-span-7 bg-[#0F1117] p-5 text-zinc-100 border-b lg:border-b-0 lg:border-r border-zinc-800 space-y-3">
-                  <div className="flex items-center justify-between border-b border-white/[0.08] pb-3 font-mono text-[11.5px]">
-                    <span className="inline-flex items-center gap-2 text-zinc-200">
-                      <Lock className="h-3.5 w-3.5 text-emerald-400" />
-                      <span>Cortex Lockdown Examination Engine</span>
-                    </span>
-                    <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10.5px] text-emerald-300">
-                      Integrity Verified
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-[11.5px]">
-                    <div className="rounded-lg border border-white/[0.08] bg-[#161821] p-3">
-                      <div className="text-zinc-400">Display Affinity Mask</div>
-                      <div className="mt-1 font-semibold text-white">WDA_EXCLUDEFROMCAPTURE</div>
-                      <div className="mt-1 text-[10.5px] text-emerald-400">
-                        Hardware screen capture blocked
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-white/[0.08] bg-[#161821] p-3">
-                      <div className="text-zinc-400">Shortcut Suppression</div>
-                      <div className="mt-1 font-semibold text-white">WH_KEYBOARD_LL Hook</div>
-                      <div className="mt-1 text-[10.5px] text-emerald-400">
-                        Alt+Tab / WinKey / PrintScreen intercepted
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-white/[0.08] bg-[#161821] p-3">
-                      <div className="text-zinc-400">Process Watchdog</div>
-                      <div className="mt-1 font-semibold text-white">1,500ms Host Audit</div>
-                      <div className="mt-1 text-[10.5px] text-zinc-400">
-                        40+ signature audit · Signed alerts
-                      </div>
-                    </div>
-                    <div className="rounded-lg border border-white/[0.08] bg-[#161821] p-3">
-                      <div className="text-zinc-400">Answer Checkpointing</div>
-                      <div className="mt-1 font-semibold text-white">10s Auto-Save + Buffer</div>
-                      <div className="mt-1 text-[10.5px] text-zinc-400">
-                        Recovers offline work on reconnect
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="min-w-0 lg:col-span-5 flex flex-col justify-between p-5 bg-[#FAFAFA] dark:bg-[#14161D]">
-                  <div className="space-y-3">
-                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      Controlled Coding Assessments
-                    </div>
-                    <h3 className="text-base font-semibold text-zinc-950 dark:text-white">
-                      Tamper-Resistant Exam Delivery &amp; Offline Resilience
-                    </h3>
-                    <p className="text-[12.5px] leading-relaxed text-zinc-600 dark:text-zinc-300">
-                      Students write and compile real code inside an isolated kiosk environment with
-                      Safe Exam Browser (SEB) header enforcement, cryptographic audit logs, and
-                      automatic offline submission queuing.
-                    </p>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-white/[0.08]">
-                    <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">
-                      Windows 10/11 x64 &amp; SEB compatible
-                    </span>
-                    <Link
-                      href="/lockdown"
-                      className="text-[12px] font-medium text-zinc-900 hover:text-amber-700 dark:text-zinc-200 dark:hover:text-amber-400"
-                    >
-                      Interactive Kiosk Demo &rarr;
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            )}
+            <span className="hidden sm:inline font-mono text-[12px]" style={{ color: meta.muted }}>
+              {activeBeat === 0
+                ? 'Scroll down for Cloud IDE · Classroom · Lockdown'
+                : `Stage ${activeBeat} of 3`}
+            </span>
           </div>
         </div>
       </div>

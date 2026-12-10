@@ -3,313 +3,279 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight,
-  Award,
-  BookOpen,
   CheckCircle2,
+  ClipboardCheck,
   Code2,
-  FileCheck,
+  Mic,
   PenTool,
+  Radio,
+  Users,
+  Video,
 } from 'lucide-react';
-import { useTheme } from './ThemeContext';
+import { ArcordPillLink, ArcordStringRule } from './ArcordPrimitives';
 
-type ClassroomTabId = 'studio' | 'whiteboard' | 'gradebook';
+type ClassroomTabId = 'studio' | 'whiteboard' | 'assignments';
 
-const CLASSROOM_TABS: { id: ClassroomTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'studio', label: 'Code Studio & Live Sync', icon: Code2 },
-  { id: 'whiteboard', label: 'Whiteboard & Lecture Stage', icon: PenTool },
-  { id: 'gradebook', label: 'Labs & Rubric Grading', icon: Award },
+const CLASSROOM_TABS: {
+  id: ClassroomTabId;
+  label: string;
+}[] = [
+  { id: 'studio', label: 'Code Studio Sync' },
+  { id: 'whiteboard', label: 'Whiteboard & Stage' },
+  { id: 'assignments', label: 'Labs & Auto-Grading' },
 ];
 
 export const ClassroomProductShowcase: React.FC = () => {
-  const { isDark } = useTheme();
   const [activeTab, setActiveTab] = useState<ClassroomTabId>('studio');
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const ids = CLASSROOM_TABS.map((t) => t.id);
+    const idx = ids.indexOf(activeTab);
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveTab(ids[(idx + 1) % ids.length]);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveTab(ids[(idx - 1 + ids.length) % ids.length]);
+    }
+  };
 
   return (
     <section
       id="cortex-classroom"
-      className={`border-b py-20 sm:py-24 scroll-mt-32 transition-colors duration-200 ${
-        isDark
-          ? 'border-white/[0.08] bg-[#0D0F13] text-zinc-100'
-          : 'border-zinc-200/80 bg-white text-zinc-950'
-      }`}
+      aria-label="Virtual Classroom Capabilities"
+      className="bg-[#F2F1EE] text-[#0B0B0B] scroll-mt-40"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-10">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-mono text-[11px] font-semibold text-sky-700 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-sky-400">
-              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>02 · Virtual CS Classroom</span>
+      <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12 py-12 sm:py-16">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Editorial Column */}
+          <div className="min-w-0 lg:col-span-5 space-y-5">
+            <div className="text-[13px] font-medium text-[#6F6A64]">
+              02 · Synchronous Virtual Labs
             </div>
-            <h2 className="mt-4 font-heading text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
-              Synchronous Computer Science Lectures and Live Labs
+            <h2 className="arcord-display-m text-[#0B0B0B]">
+              Virtual CS Classroom
             </h2>
-            <p className="mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
-              Run full lectures and lab hours in one room: broadcast code buffers, co-edit with
-              students, draw algorithm diagrams on the whiteboard, and collect auto-graded
-              submissions.
+            <p className="arcord-body text-[#45413C]">
+              Run live lectures and supervised lab sessions in one room: broadcast code buffers,
+              collaborate on the vector whiteboard, host peer WebRTC streams, and export attendance
+              or rubric grades cleanly.
             </p>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <Link
-              href="/classroom?tab=teams"
-              prefetch={false}
-              className="inline-flex h-10 items-center rounded-lg border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-white/[0.12] dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
-            >
-              Project Teams
-            </Link>
-            <Link
-              href="/classroom"
-              prefetch={false}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-zinc-950 px-4 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 transition-colors"
-            >
-              <span>Enter Classroom Suite</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Accessible Tabs */}
-        <div
-          role="tablist"
-          aria-label="Classroom Features"
-          className="mb-6 flex gap-2 border-b border-zinc-200 dark:border-white/[0.08] overflow-x-auto no-scrollbar"
-        >
-          {CLASSROOM_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`classroom-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 whitespace-nowrap px-3.5 pb-3 text-xs sm:text-[13px] font-medium transition-colors cursor-pointer ${
-                  selected
-                    ? 'border-b-2 border-sky-600 text-sky-700 font-semibold dark:border-sky-400 dark:text-sky-300'
-                    : 'border-b-2 border-transparent text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'
-                }`}
+            <div className="flex flex-wrap items-center gap-5 pt-2">
+              <ArcordPillLink href="/classroom" prefetch={false} variant="ink">
+                Enter Classroom
+              </ArcordPillLink>
+              <Link
+                href="/classroom?tab=teams"
+                prefetch={false}
+                className="arcord-u arcord-u-static text-[14.5px] font-medium text-[#0B0B0B]"
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Tab Panel 1: Code Studio */}
-        {activeTab === 'studio' && (
-          <div
-            role="tabpanel"
-            aria-labelledby="classroom-tab-studio"
-            className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 dark:border-white/[0.08] dark:bg-[#111216]"
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3 dark:border-white/[0.08]">
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span className="font-mono font-semibold text-zinc-900 dark:text-white">
-                  CS-301 · Distributed Systems Lab
-                </span>
-                <span className="font-mono text-zinc-500 dark:text-zinc-400">
-                  24 participants connected
-                </span>
-              </div>
-              <div className="flex items-center gap-2 font-mono text-[11px]">
-                <span className="rounded border border-sky-500/25 bg-sky-500/10 px-2 py-0.5 text-sky-700 dark:text-sky-300">
-                  CRDT Sync Active
-                </span>
-                <span className="rounded border border-zinc-200 bg-white px-2 py-0.5 text-zinc-600 dark:border-white/10 dark:bg-zinc-900 dark:text-zinc-400">
-                  WebSocket Room
-                </span>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-zinc-800 bg-[#0F1117] p-4 font-mono text-xs text-zinc-200 overflow-x-auto space-y-1.5">
-              <div className="flex gap-4">
-                <span className="w-5 select-none text-right text-zinc-600">1</span>
-                <span>
-                  <span className="text-sky-400">package</span> main
-                </span>
-              </div>
-              <div className="flex gap-4">
-                <span className="w-5 select-none text-right text-zinc-600">2</span>
-                <span>
-                  <span className="text-sky-400">import</span>{' '}
-                  <span className="text-amber-300">&quot;sync&quot;</span>
-                </span>
-              </div>
-              <div className="flex gap-4">
-                <span className="w-5 select-none text-right text-zinc-600">3</span>
-                <span>
-                  <span className="text-sky-400">type</span>{' '}
-                  <span className="text-emerald-300">RaftNode</span>{' '}
-                  <span className="text-sky-400">struct</span> {'{'}
-                </span>
-              </div>
-              <div className="flex items-center gap-4">
-                <span className="w-5 select-none text-right text-zinc-600">4</span>
-                <span className="pl-4 text-zinc-300">mu sync.RWMutex</span>
-                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  Instructor Cursor
-                </span>
-              </div>
-              <div className="flex items-center gap-4">
-                <span className="w-5 select-none text-right text-zinc-600">5</span>
-                <span className="pl-4 text-zinc-300">peers []string</span>
-                <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
-                  Student Workspace Observation
-                </span>
-              </div>
-              <div className="flex gap-4">
-                <span className="w-5 select-none text-right text-zinc-600">6</span>
-                <span>{'}'}</span>
-              </div>
+                Project Teams Mode
+              </Link>
             </div>
           </div>
-        )}
 
-        {/* Tab Panel 2: Whiteboard & AV Stage */}
-        {activeTab === 'whiteboard' && (
-          <div
-            role="tabpanel"
-            aria-labelledby="classroom-tab-whiteboard"
-            className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 dark:border-white/[0.08] dark:bg-[#111216]"
-          >
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              <div className="min-w-0 lg:col-span-2 flex min-h-[260px] flex-col justify-between rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/[0.08] dark:bg-[#0D0F14]">
-                <div className="flex items-center justify-between border-b border-zinc-100 pb-3 dark:border-white/[0.06]">
-                  <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-sky-700 dark:text-sky-400">
-                    <PenTool className="h-3.5 w-3.5" />
-                    <span>Synchronized Whiteboard &amp; Annotated Slides</span>
-                  </span>
-                  <span className="font-mono text-[11px] text-zinc-500">Live Vector Sync</span>
-                </div>
-
-                <div className="my-6 space-y-3 text-center font-mono">
-                  <div className="text-base font-semibold text-zinc-900 sm:text-lg dark:text-zinc-100">
-                    T(n) = 2T(n/2) + O(n) &rArr; O(n log n)
-                  </div>
-                  <div className="text-xs text-sky-700 dark:text-sky-400">
-                    For every graph G(V, E): sum of degrees equals 2|E|
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-zinc-100 pt-3 font-mono text-[11px] text-zinc-500 dark:border-white/[0.06]">
-                  <span>Exportable Lecture Bundle (.zip)</span>
-                  <span>Instructor Lock Supported</span>
-                </div>
+          {/* Interactive Tabbed Preview Frame */}
+          <div className="min-w-0 lg:col-span-7 overflow-hidden rounded-[20px] border border-[#D9D6D0] bg-white shadow-[0_20px_48px_-20px_rgba(11,11,11,0.12)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E1DD] px-4 py-3 sm:px-5">
+              <div
+                role="tablist"
+                aria-label="Classroom Features"
+                onKeyDown={handleTabKeyDown}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {CLASSROOM_TABS.map((tab) => {
+                  const selected = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      id={`cls-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-[#0B0B0B] text-white'
+                          : 'bg-[#F2F1EE] text-[#45413C] hover:text-[#0B0B0B]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="space-y-3">
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  WebRTC Stage &amp; Screencasts
-                </div>
-
-                {[
-                  { initials: 'PC', name: 'Prof. Chen', role: 'Host · Presenting IDE', status: 'Live' },
-                  { initials: 'AK', name: 'Alex K.', role: 'Student · Unmuted', status: 'Audio' },
-                  { initials: 'SM', name: 'Sarah M.', role: 'Student · Hand Raised', status: 'Queue' },
-                ].map((person) => (
-                  <div
-                    key={person.name}
-                    className="flex items-center justify-between rounded-xl border border-zinc-200 bg-white p-3 dark:border-white/[0.08] dark:bg-[#0D0F14]"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-zinc-100 font-mono text-xs font-semibold text-zinc-800 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-200">
-                        {person.initials}
-                      </div>
-                      <div>
-                        <div className="text-xs font-semibold text-zinc-950 dark:text-white">
-                          {person.name}
-                        </div>
-                        <div className="font-mono text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                          {person.role}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                      {person.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab Panel 3: Gradebook & Labs */}
-        {activeTab === 'gradebook' && (
-          <div
-            role="tabpanel"
-            aria-labelledby="classroom-tab-gradebook"
-            className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 sm:p-6 dark:border-white/[0.08] dark:bg-[#111216]"
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3 dark:border-white/[0.08]">
-              <div className="flex items-center gap-2 text-xs font-mono font-semibold text-zinc-900 dark:text-white">
-                <FileCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Automated Lab Evaluation · Lab 04</span>
-              </div>
-              <span className="rounded bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                Score: 100 / 100
+              <span className="font-mono text-[11px] text-[#6F6A64]">
+                CRDT + Durable Object WebSocket
               </span>
             </div>
 
-            <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#0D0F14]">
-                <div className="font-mono text-[10.5px] text-zinc-500">Test Case Accuracy</div>
-                <div className="mt-1 font-mono text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                  12 / 12 Passed
-                </div>
-                <div className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                  Includes hidden edge-case grading
-                </div>
-              </div>
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#0D0F14]">
-                <div className="font-mono text-[10.5px] text-zinc-500">Rubric Alignment</div>
-                <div className="mt-1 font-mono text-lg font-bold text-zinc-900 dark:text-white">
-                  3 Criteria Graded
-                </div>
-                <div className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                  Instructor qualitative feedback included
-                </div>
-              </div>
-              <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#0D0F14]">
-                <div className="font-mono text-[10.5px] text-zinc-500">Evaluation Runtime</div>
-                <div className="mt-1 font-mono text-lg font-bold text-amber-700 dark:text-amber-400">
-                  14ms Avg
-                </div>
-                <div className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
-                  Isolated sandbox timeout enforcement
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-zinc-200 bg-white p-4 font-mono text-xs space-y-2 dark:border-white/[0.08] dark:bg-[#0D0F14]">
-              {[
-                { label: 'Test 01: Standard Array Partitioning', time: '2ms' },
-                { label: 'Test 02: Large Input Stress Test (N = 100,000)', time: '8ms' },
-                { label: 'Test 03: Duplicate & Negative Boundary Values', time: '1ms' },
-              ].map((row) => (
+            <div className="p-4 sm:p-6">
+              {activeTab === 'studio' && (
                 <div
-                  key={row.label}
-                  className="flex items-center justify-between border-b border-zinc-100 pb-2 last:border-b-0 last:pb-0 dark:border-white/[0.06]"
+                  role="tabpanel"
+                  aria-labelledby="cls-tab-studio"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-5"
                 >
-                  <span className="inline-flex items-center gap-2 text-zinc-700 dark:text-zinc-300">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>{row.label}</span>
-                  </span>
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                    Passed ({row.time})
-                  </span>
+                  <div className="min-w-0 md:col-span-7 rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 flex flex-col justify-between min-h-[240px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E3E1DD] pb-2.5 text-xs">
+                      <span className="font-mono font-medium text-[#0B0B0B]">
+                        AVLRotationLab.cpp
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0B0B] px-2.5 py-0.5 font-mono text-[10.5px] text-[#F4F2EE]">
+                        <Radio className="h-3 w-3 text-[#8BC79A]" />
+                        <span>34 Synced Peers</span>
+                      </span>
+                    </div>
+
+                    <div className="my-3 overflow-x-auto">
+                      <pre className="font-mono text-[12px] leading-6 text-[#0B0B0B] min-w-max">
+                        {[
+                          'Node* rotateLeftRight(Node* z) {',
+                          '    z->left = rotateLeft(z->left);',
+                          '    return rotateRight(z);',
+                          '}',
+                        ].join('\n')}
+                      </pre>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[#E3E1DD] pt-2.5 font-mono text-[11px] text-[#6F6A64]">
+                      <span>Mode: Instructor Lead + Peer Delta</span>
+                      <span>D1 Snapshot Saved</span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 md:col-span-5 space-y-3">
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-medium text-[#0B0B0B]">
+                        <Code2 className="h-4 w-4 text-[#0B0B0B]" />
+                        <span>Live Code Broadcast</span>
+                      </div>
+                      <p className="text-[12.5px] leading-relaxed text-[#45413C]">
+                        Push updates or fork instructor files into every connected student workspace
+                        with conflict-free merge state.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-medium text-[#0B0B0B]">
+                        <Users className="h-4 w-4 text-[#0B0B0B]" />
+                        <span>Attendance &amp; Replay Export</span>
+                      </div>
+                      <p className="text-[12.5px] leading-relaxed text-[#45413C]">
+                        One-click export packages attendance CSVs, poll logs, chat threads, and room
+                        code snapshots into a single archive.
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              ))}
+              )}
+
+              {activeTab === 'whiteboard' && (
+                <div
+                  role="tabpanel"
+                  aria-labelledby="cls-tab-whiteboard"
+                  className="grid grid-cols-1 md:grid-cols-12 gap-5"
+                >
+                  <div className="min-w-0 md:col-span-7 rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 flex flex-col justify-between min-h-[240px]">
+                    <div className="flex items-center justify-between border-b border-[#E3E1DD] pb-2.5 font-mono text-[11px] text-[#6F6A64]">
+                      <span>Shared Vector Whiteboard</span>
+                      <span>Versioned Stroke State</span>
+                    </div>
+
+                    <div className="my-4 grid grid-cols-3 gap-3 text-center font-mono text-[11px]">
+                      <div className="rounded-lg border border-[#D9D6D0] bg-white p-3">
+                        <div className="text-[#6F6A64]">Step 1</div>
+                        <div className="mt-1 font-semibold text-[#0B0B0B]">Edge Root (30)</div>
+                      </div>
+                      <div className="rounded-lg border border-[#0B0B0B] bg-[#0B0B0B] p-3 text-[#F4F2EE]">
+                        <div className="text-[#FFC58C]">Step 2</div>
+                        <div className="mt-1 font-semibold">Left-Right</div>
+                      </div>
+                      <div className="rounded-lg border border-[#D9D6D0] bg-white p-3">
+                        <div className="text-[#6F6A64]">Step 3</div>
+                        <div className="mt-1 font-semibold text-[#0B0B0B]">Balanced (20)</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[#E3E1DD] pt-2.5 font-mono text-[11px] text-[#6F6A64]">
+                      <span>Single-Presenter Lock Active</span>
+                      <span>Stale-Pin Cleanup Verified</span>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 md:col-span-5 space-y-3">
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 space-y-2">
+                      <div className="flex items-center gap-2 text-xs font-medium text-[#0B0B0B]">
+                        <Video className="h-4 w-4 text-[#0B0B0B]" />
+                        <span>WebRTC Stage &amp; Screen Share</span>
+                      </div>
+                      <p className="text-[12.5px] text-[#45413C]">
+                        Conflict-free media pinning and presenter lock controls prevent colliding
+                        student screenshares during class demos.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 flex items-center justify-between text-xs font-mono">
+                      <span className="inline-flex items-center gap-2 text-[#0B0B0B]">
+                        <Mic className="h-4 w-4" />
+                        <span>Teacher Stage Control</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[#173C46] font-semibold">
+                        <PenTool className="h-3.5 w-3.5" />
+                        <span>Synced</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'assignments' && (
+                <div role="tabpanel" aria-labelledby="cls-tab-assignments" className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-3.5">
+                      <div className="text-[#6F6A64] text-[11px]">Visible Test Cases</div>
+                      <div className="mt-1 text-base font-semibold text-[#0B0B0B]">3 / 3 Passed</div>
+                    </div>
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-3.5">
+                      <div className="text-[#6F6A64] text-[11px]">Hidden Edge Cases</div>
+                      <div className="mt-1 text-base font-semibold text-[#0B0B0B]">
+                        Sanitized Pre-Submit
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-3.5">
+                      <div className="text-[#6F6A64] text-[11px]">Score Ledger</div>
+                      <div className="mt-1 text-base font-semibold text-[#0B0B0B]">100 / 100 pts</div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E3E1DD] bg-[#FAF9F7] p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#0B0B0B]">
+                        <ClipboardCheck className="h-4 w-4" />
+                        <span>Lab 04 · AVL Double Rotation Rubric</span>
+                      </div>
+                      <p className="text-[12.5px] text-[#45413C]">
+                        Teacher gradebooks sync immediately as students submit inside the room.
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B0B0B] px-3 py-1 font-mono text-[11px] text-[#8BC79A]">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Graded &amp; Synced</span>
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
-        )}
+        </div>
+
+        <div className="mt-12 sm:mt-16">
+          <ArcordStringRule noteIndex={2} tone="stone" />
+        </div>
       </div>
     </section>
   );
