@@ -1,20 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { 
-  Cpu, 
-  Globe, 
-  Layers, 
-  ShieldCheck, 
-  Zap, 
-  Database, 
-  Server, 
-  Clock, 
-  Lock,
-  Network,
-  Activity,
-  CheckCircle2
-} from 'lucide-react';
+import { CheckCircle2, Layers } from 'lucide-react';
 import { useTheme } from './ThemeContext';
 
 interface TierData {
@@ -29,216 +16,212 @@ interface TierData {
 const ARCHITECTURE_TIERS: TierData[] = [
   {
     id: 'client',
-    name: '01 // Client Tier',
-    tagline: 'Modern Web Frontends & Native OS Kiosk Agents',
-    description: 
-      'Combines Next.js 14 App Router on the web with a native Windows 10/11 x64 Kiosk Agent written in C#/.NET. Enforces Win32 display exclusion and low-level keyboard hook suppression directly on candidate hardware.',
+    name: '01 · Client Tier',
+    tagline: 'Next.js Web Workspace & Native OS Kiosk Agent',
+    description:
+      'Combines a responsive React/Next.js frontend and Monaco editor with a Windows 10/11 x64 Kiosk Agent that enforces display capture exclusion and OS shortcut hooks directly on candidate machines.',
     specs: [
-      { label: 'Rendering Pipeline', value: 'SSR + React 19 Client Hydration' },
-      { label: 'Native Agent', value: 'C# .NET / Win32 P/Invoke Hooks' },
+      { label: 'Web Framework', value: 'Next.js 15 App Router + React 19' },
+      { label: 'Native Kiosk Agent', value: 'C# .NET / Win32 Hooks' },
       { label: 'Display Affinity', value: 'WDA_EXCLUDEFROMCAPTURE' },
-      { label: 'Bundle Footprint', value: '< 2.4 MB Compressed' },
+      { label: 'Code Editor', value: 'Monaco Language Service' },
     ],
-    technologies: ['Next.js 14', 'React 19', 'Tailwind CSS', 'Monaco Editor', 'C# / WPF', 'WebView2'],
+    technologies: ['Next.js', 'React 19', 'TypeScript', 'Monaco Editor', 'C# / WPF', 'WebView2'],
   },
   {
     id: 'edge',
-    name: '02 // Edge Routing Tier',
-    tagline: 'Global Anycast Edge Network & Zero-Cold-Start Gateways',
+    name: '02 · Edge Tier',
+    tagline: 'Cloudflare Workers Routing & Edge SQLite',
     description:
-      'All traffic routes through 300+ global Cloudflare edge points of presence. Provides edge TLS 1.3 termination, automatic DDoS mitigation, dynamic caching, and instant request routing with < 15ms D1 SQL latency.',
+      'Routes requests across global edge points of presence with TLS termination, low-latency SQL queries (< 15ms D1 SQL latency), and Durable Objects rooms for classroom coordination.',
     specs: [
-      { label: 'Global Edge Latency', value: '< 15ms D1 SQL latency' },
-      { label: 'Edge POPs', value: '300+ Global Locations' },
-      { label: 'DDoS Capacity', value: '192 Tbps Mitigation Fabric' },
-      { label: 'HTTP Protocol', value: 'HTTP/3 over QUIC' },
+      { label: 'Database Query Speed', value: '< 15ms D1 SQL latency' },
+      { label: 'Global Edge Network', value: 'Cloudflare Workers & Anycast' },
+      { label: 'Room Coordination', value: 'Durable Objects WebSockets' },
+      { label: 'Transport', value: 'HTTP/3 & TLS 1.3' },
     ],
-    technologies: ['Cloudflare Workers', 'V8 Isolates', 'Cloudflare D1', 'Anycast Routing', 'TLS 1.3'],
+    technologies: ['Cloudflare Workers', 'Cloudflare D1', 'Durable Objects', 'V8 Isolates', 'TLS 1.3'],
   },
   {
     id: 'compute',
-    name: '03 // Compute Sandboxes',
-    tagline: 'Ephemeral Micro-VM Runtimes & Isolated Execution',
+    name: '03 · Execution Sandboxes',
+    tagline: 'Ephemeral Multi-Language Compilation & Evaluation',
     description:
-      'Multi-language code compilation runs in isolated ephemeral micro-VM environments with strict memory cgroups, seccomp-bpf syscall filtering, and zero persistent disk access to guarantee absolute tenant isolation with < 50ms worker latency.',
+      'Executes submissions in isolated sandboxes with memory caps, syscall filters, and timeout watchdogs so student programs compile quickly with < 50ms worker latency.',
     specs: [
-      { label: 'Worker Latency', value: '< 50ms worker latency' },
-      { label: 'Runtime Matrix', value: '16 Polyglot Environments' },
-      { label: 'Memory Ceiling', value: '512 MB per Execution' },
-      { label: 'Syscall Security', value: 'Seccomp-BPF / Linux Namespaces' },
+      { label: 'Worker Execution Overhead', value: '< 50ms worker latency' },
+      { label: 'Language Coverage', value: '16+ Runtimes' },
+      { label: 'Memory Limit', value: 'Bounded Per-Run Envelope' },
+      { label: 'Security Isolation', value: 'Seccomp & Worker Sandboxes' },
     ],
-    technologies: ['Docker / Firecracker', 'LLVM Clang', 'Rustc', 'CPython', 'OpenJDK', 'Go Toolchain'],
+    technologies: ['LLVM Clang', 'CPython', 'Rustc', 'OpenJDK', 'Go', 'WebAssembly'],
   },
   {
     id: 'state',
-    name: '04 // State Fabric',
-    tagline: 'Distributed Real-Time WebRTC Mesh & Cryptographic Ledger',
+    name: '04 · Collaboration & Audit',
+    tagline: 'Real-Time Sync & Tamper-Evident Audit Chain',
     description:
-      'Facilitates peer-to-peer audio/video streaming via WebRTC mesh networks while simultaneously syncing collaborative editor state via CRDTs. All exam telemetry is sealed into an append-only SHA-256 integrity chain.',
+      'Supports WebRTC classroom media streams alongside synchronized code buffers and cryptographic event ledgers for grading transparency and academic exam integrity.',
     specs: [
-      { label: 'Collaboration Sync', value: '< 20ms Peer Mesh' },
-      { label: 'Integrity Chain', value: 'SHA-256 Merkle Verification' },
-      { label: 'Database Engine', value: 'Cloudflare D1 SQLite Cluster (< 15ms D1 SQL latency)' },
-      { label: 'Availability SLA', value: '99.99% Uptime Guarantee' },
+      { label: 'Realtime Sync', value: 'CRDT & WebSocket Rooms' },
+      { label: 'Audit Chain', value: 'SHA-256 Event Signatures' },
+      { label: 'Edge Database', value: 'D1 SQL (< 15ms D1 SQL latency)' },
+      { label: 'Reliability', value: '99.99% Availability SLA' },
     ],
-    technologies: ['WebRTC Mesh', 'CRDT Yjs', 'Cloudflare D1', 'WebSockets', 'SHA-256 Merkle Ledger'],
+    technologies: ['WebRTC Mesh', 'Yjs CRDT', 'Cloudflare D1', 'WebSockets', 'SHA-256 Audit Log'],
   },
 ];
 
 export const TechnicalArchitectureGrid: React.FC = () => {
   const { isDark } = useTheme();
   const [selectedTierId, setSelectedTierId] = useState<string>('client');
-  const activeTier = ARCHITECTURE_TIERS.find((t) => t.id === selectedTierId) || ARCHITECTURE_TIERS[0];
+  const activeTier =
+    ARCHITECTURE_TIERS.find((t) => t.id === selectedTierId) || ARCHITECTURE_TIERS[0];
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = ARCHITECTURE_TIERS.findIndex((t) => t.id === selectedTierId);
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setSelectedTierId(ARCHITECTURE_TIERS[(idx + 1) % ARCHITECTURE_TIERS.length].id);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setSelectedTierId(
+        ARCHITECTURE_TIERS[(idx - 1 + ARCHITECTURE_TIERS.length) % ARCHITECTURE_TIERS.length].id
+      );
+    }
+  };
 
   return (
-    <section 
-      className={`py-24 border-t relative transition-colors duration-300 ${
-        isDark ? 'border-[#1F2024] bg-[#08090A] text-[#E6EDF3]' : 'border-slate-200 bg-[#FFFFFF] text-zinc-950'
+    <section
+      id="architecture"
+      className={`border-b py-20 sm:py-24 scroll-mt-32 transition-colors duration-200 ${
+        isDark
+          ? 'border-white/[0.08] bg-[#0D0F13] text-zinc-100'
+          : 'border-zinc-200/80 bg-white text-zinc-950'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-semibold tracking-wider mb-4 border transition-colors bg-orange-500/10 border-orange-500/30 text-[#FF9100]">
-            <Layers className="w-3.5 h-3.5 text-[#FF9100]" />
-            <span>DISTRIBUTED INFRASTRUCTURE</span>
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-2xl text-center mb-12">
+          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 font-mono text-[11px] font-semibold text-zinc-700 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-zinc-300">
+            <Layers className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <span>System Architecture</span>
           </div>
-          <h2 className={`text-3xl sm:text-5xl font-extrabold tracking-tight mb-4 ${
-            isDark ? 'text-white' : 'text-zinc-900'
-          }`}>
-            Engineered for Millisecond Precision
+          <h2 className="mt-4 font-heading text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
+            Modular Edge Architecture Built for Reliability
           </h2>
-          <p className={`text-base sm:text-lg leading-relaxed ${
-            isDark ? 'text-zinc-400' : 'text-zinc-600'
-          }`}>
-            The Cortex platform combines global edge networks, ephemeral compute containers, 
-            and native OS-level integrity monitors into a cohesive, high-availability developer fabric.
+          <p className="mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
+            Independent web workspaces, isolated execution sandboxes, Durable Objects classroom
+            coordination, and native assessment security.
           </p>
         </div>
 
-        {/* 4 Performance Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-16">
-          <div className={`p-6 rounded-2xl border shadow-xl transition-colors ${
-            isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-white border-slate-200 shadow-slate-900/5'
-          }`}>
-            <div className="text-3xl sm:text-4xl font-extrabold font-mono text-[#FF9100] mb-2">
+        {/* 4 Benchmark Metric Cards */}
+        <div className="mb-10 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-2xl font-bold text-amber-700 sm:text-3xl dark:text-amber-400">
               &lt; 15ms
             </div>
-            <div className={`text-xs font-mono font-bold uppercase tracking-wider mb-1 ${
-              isDark ? 'text-white' : 'text-zinc-900'
-            }`}>
-              Global Edge Latency
+            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
+              Edge SQL Latency
             </div>
-            <div className="text-[11px] text-zinc-500">
-              Distributed Cloudflare Workers network routing across 300+ edge locations.
-            </div>
+            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+              Distributed Cloudflare D1 reads near every campus region.
+            </p>
           </div>
 
-          <div className={`p-6 rounded-2xl border shadow-xl transition-colors ${
-            isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-white border-slate-200 shadow-slate-900/5'
-          }`}>
-            <div className="text-3xl sm:text-4xl font-extrabold font-mono text-cyan-500 mb-2">
-              16
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-2xl font-bold text-sky-700 sm:text-3xl dark:text-sky-400">
+              16+
             </div>
-            <div className={`text-xs font-mono font-bold uppercase tracking-wider mb-1 ${
-              isDark ? 'text-white' : 'text-zinc-900'
-            }`}>
-              Isolated Runtimes
+            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
+              Supported Languages
             </div>
-            <div className="text-[11px] text-zinc-500">
-              Native compiler sandboxes with zero-install execution for all major languages.
-            </div>
+            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+              Zero-install sandboxes with &lt;50ms worker overhead.
+            </p>
           </div>
 
-          <div className={`p-6 rounded-2xl border shadow-xl transition-colors ${
-            isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-white border-slate-200 shadow-slate-900/5'
-          }`}>
-            <div className="text-3xl sm:text-4xl font-extrabold font-mono text-purple-500 mb-2">
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-2xl font-bold text-indigo-700 sm:text-3xl dark:text-indigo-400">
               SHA-256
             </div>
-            <div className={`text-xs font-mono font-bold uppercase tracking-wider mb-1 ${
-              isDark ? 'text-white' : 'text-zinc-900'
-            }`}>
+            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
               Cryptographic Audit
             </div>
-            <div className="text-[11px] text-zinc-500">
-              Immutable telemetry event hashing for zero-trust institutional compliance.
-            </div>
+            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+              Verifiable event signatures for academic exam integrity.
+            </p>
           </div>
 
-          <div className={`p-6 rounded-2xl border shadow-xl transition-colors ${
-            isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-white border-slate-200 shadow-slate-900/5'
-          }`}>
-            <div className="text-3xl sm:text-4xl font-extrabold font-mono text-emerald-500 mb-2">
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-2xl font-bold text-emerald-700 sm:text-3xl dark:text-emerald-400">
               99.99%
             </div>
-            <div className={`text-xs font-mono font-bold uppercase tracking-wider mb-1 ${
-              isDark ? 'text-white' : 'text-zinc-900'
-            }`}>
-              SLA Availability
+            <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-white">
+              Session Resilience
             </div>
-            <div className="text-[11px] text-zinc-500">
-              Fault-tolerant state replication with resilient offline ring-buffering.
-            </div>
+            <p className="mt-1 text-[11.5px] text-zinc-500 dark:text-zinc-400">
+              Offline answer buffers protect submissions on weak Wi-Fi.
+            </p>
           </div>
         </div>
 
-        {/* 4-Tier Interactive Breakdown */}
-        <div className={`rounded-2xl border overflow-hidden shadow-2xl transition-colors ${
-          isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-white border-slate-200 shadow-slate-900/5'
-        }`}>
-          {/* Tier Switcher Header */}
-          <div className={`grid grid-cols-2 md:grid-cols-4 border-b ${
-            isDark ? 'border-[#1F2024] bg-[#111216]' : 'border-slate-200 bg-slate-50'
-          }`}>
+        {/* 4-Tier Interactive Architecture Breakdown */}
+        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-white/[0.08] dark:bg-[#111216]">
+          <div
+            role="tablist"
+            aria-label="Architecture Layers"
+            onKeyDown={handleKeyDown}
+            className="grid grid-cols-2 md:grid-cols-4 border-b border-zinc-200 bg-zinc-50 dark:border-white/[0.08] dark:bg-[#161821]"
+          >
             {ARCHITECTURE_TIERS.map((tier) => {
-              const isSelected = tier.id === selectedTierId;
+              const selected = tier.id === selectedTierId;
               return (
                 <button
                   key={tier.id}
+                  id={`arch-tab-${tier.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => setSelectedTierId(tier.id)}
-                  className={`p-4 text-left font-mono transition-colors border-r last:border-r-0 ${
-                    isDark ? 'border-[#1F2024]' : 'border-slate-200'
-                  } ${
-                    isSelected
-                      ? isDark
-                        ? 'bg-[#0B0C0E] text-white border-b-2 border-b-[#FF9100]'
-                        : 'bg-white text-zinc-900 border-b-2 border-b-orange-500 font-bold'
-                      : isDark
-                        ? 'text-zinc-400 hover:text-white hover:bg-white/5'
-                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-slate-100'
+                  className={`p-4 text-left font-mono transition-colors border-r last:border-r-0 border-zinc-200 dark:border-white/[0.08] cursor-pointer ${
+                    selected
+                      ? 'bg-white text-zinc-950 font-semibold border-b-2 border-b-amber-600 dark:bg-[#111216] dark:text-white dark:border-b-amber-400'
+                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 border-b-2 border-b-transparent dark:text-zinc-400 dark:hover:bg-white/[0.04] dark:hover:text-white'
                   }`}
                 >
-                  <div className="text-xs font-bold mb-1">{tier.name}</div>
-                  <div className="text-[10px] text-zinc-500 truncate">{tier.tagline}</div>
+                  <div className="text-xs font-semibold">{tier.name}</div>
+                  <div className="mt-0.5 text-[10.5px] text-zinc-500 truncate dark:text-zinc-400">
+                    {tier.tagline}
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          {/* Tier Detail Body */}
-          <div className="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 space-y-4">
-              <h3 className={`text-xl sm:text-2xl font-bold ${isDark ? 'text-white' : 'text-zinc-900'}`}>
+          <div
+            role="tabpanel"
+            aria-labelledby={`arch-tab-${activeTier.id}`}
+            className="grid grid-cols-1 gap-8 p-6 sm:p-8 lg:grid-cols-12"
+          >
+            <div className="min-w-0 lg:col-span-7 space-y-4">
+              <h3 className="text-xl font-bold text-zinc-950 sm:text-2xl dark:text-white">
                 {activeTier.tagline}
               </h3>
-              <p className={`text-sm leading-relaxed font-sans ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
                 {activeTier.description}
               </p>
 
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-2">
-                  Key Technologies &amp; Standards
+                <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Core Technologies
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {activeTier.technologies.map((tech) => (
                     <span
                       key={tech}
-                      className={`px-2.5 py-1 rounded-md text-xs font-mono border ${
-                        isDark 
-                          ? 'bg-[#111216] border-[#20222A] text-zinc-300' 
-                          : 'bg-slate-100 border-slate-200 text-zinc-700'
-                      }`}
+                      className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-xs text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300"
                     >
                       {tech}
                     </span>
@@ -247,21 +230,24 @@ export const TechnicalArchitectureGrid: React.FC = () => {
               </div>
             </div>
 
-            <div className={`lg:col-span-5 p-5 rounded-xl border font-mono text-xs space-y-3 ${
-              isDark ? 'bg-[#08090A] border-[#1F2024]' : 'bg-slate-50 border-slate-200'
-            }`}>
-              <div className="text-zinc-500 text-[10px] uppercase tracking-wider pb-2 border-b border-zinc-700/20">
-                System Specification Parameters
+            <div className="min-w-0 lg:col-span-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-5 font-mono text-xs space-y-3 dark:border-white/[0.08] dark:bg-[#0D0F14]">
+              <div className="border-b border-zinc-200 pb-2 text-[10.5px] uppercase tracking-wider text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400">
+                Layer Specifications
               </div>
-              {activeTier.specs.map((spec, idx) => (
-                <div key={idx} className="flex items-center justify-between py-1.5 border-b border-zinc-700/20">
-                  <span className="text-zinc-500">{spec.label}</span>
-                  <span className={`font-semibold ${isDark ? 'text-zinc-200' : 'text-zinc-800'}`}>{spec.value}</span>
+              {activeTier.specs.map((spec) => (
+                <div
+                  key={spec.label}
+                  className="flex items-center justify-between gap-3 border-b border-zinc-200/80 pb-2 last:border-b-0 dark:border-white/[0.06]"
+                >
+                  <span className="text-zinc-500 dark:text-zinc-400">{spec.label}</span>
+                  <span className="font-semibold text-zinc-900 text-right dark:text-zinc-200">
+                    {spec.value}
+                  </span>
                 </div>
               ))}
-              <div className="pt-2 flex items-center gap-1.5 text-emerald-500 text-[10px]">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Zero-Trust Enterprise Compliance Verified</span>
+              <div className="flex items-center gap-1.5 pt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Verified in Classroom &amp; CI Suites</span>
               </div>
             </div>
           </div>

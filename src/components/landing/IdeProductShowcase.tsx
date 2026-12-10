@@ -2,36 +2,35 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { 
-  Terminal, 
-  Play, 
-  RotateCcw, 
-  Sparkles, 
-  ArrowRight, 
-  CheckCircle2, 
-  Clock, 
-  HardDrive, 
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
   Code2,
   Cpu,
-  Layers,
-  ChevronRight
+  HardDrive,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Terminal,
 } from 'lucide-react';
 import { useTheme } from './ThemeContext';
-import { Squares, GlowCtaButton, InteractiveWavesBackground } from './EffectsSuite';
 
 interface CodeSnippet {
   language: string;
   filename: string;
+  route: string;
   code: string[];
   output: string[];
   latency: string;
   memory: string;
 }
 
-const SNIPPETS: Record<string, CodeSnippet> = {
+const SNIPPETS: Record<'python' | 'cpp' | 'rust' | 'typescript', CodeSnippet> = {
   python: {
     language: 'Python',
     filename: 'fibonacci.py',
+    route: '/python',
     code: [
       'def fibonacci(n: int) -> list[int]:',
       '    sequence = [0, 1]',
@@ -44,8 +43,8 @@ const SNIPPETS: Record<string, CodeSnippet> = {
       '    print(f"Fibonacci series (n=8): {result}")',
     ],
     output: [
-      '[Execution Engine: Cloudflare Micro-VM v1.4]',
-      'Compiling & Running Python 3.12 (CPython)...',
+      '[Execution Engine: CPython 3.12 Sandbox]',
+      'Compiling & running fibonacci.py...',
       'Fibonacci series (n=8): [0, 1, 1, 2, 3, 5, 8, 13]',
       '',
       'Process finished with exit code 0.',
@@ -56,6 +55,7 @@ const SNIPPETS: Record<string, CodeSnippet> = {
   cpp: {
     language: 'C++',
     filename: 'sum.cpp',
+    route: '/cpp',
     code: [
       '#include <iostream>',
       '#include <vector>',
@@ -81,6 +81,7 @@ const SNIPPETS: Record<string, CodeSnippet> = {
   rust: {
     language: 'Rust',
     filename: 'primes.rs',
+    route: '/rust',
     code: [
       'fn main() {',
       '    let mut primes = Vec::new();',
@@ -105,6 +106,7 @@ const SNIPPETS: Record<string, CodeSnippet> = {
   typescript: {
     language: 'TypeScript',
     filename: 'metrics.ts',
+    route: '/typescript',
     code: [
       'interface MetricPoint {',
       '  timestamp: number;',
@@ -119,8 +121,8 @@ const SNIPPETS: Record<string, CodeSnippet> = {
       'console.log("Edge SLA Check: PASS (<15ms verified)");',
     ],
     output: [
-      '[Execution Engine: V8 / Bun 1.4.2 Edge Runtime]',
-      'Executing TypeScript AST with zero-transpile delay...',
+      '[Execution Engine: Worker TypeScript Runtime]',
+      'Executing TypeScript AST with zero-config setup...',
       'Edge SLA Check: PASS (<15ms verified)',
       '',
       'Process finished with exit code 0.',
@@ -130,27 +132,47 @@ const SNIPPETS: Record<string, CodeSnippet> = {
   },
 };
 
+const LANG_KEYS: ('python' | 'cpp' | 'rust' | 'typescript')[] = [
+  'python',
+  'cpp',
+  'rust',
+  'typescript',
+];
+
 const RUNTIMES = [
-  'Python', 'TypeScript', 'JavaScript', 'C', 'C++', 'Rust',
-  'Go', 'Java', 'Kotlin', 'Swift', 'PHP', 'Ruby',
-  'C#', 'R', 'SQL', 'Bash'
+  'Python',
+  'TypeScript',
+  'JavaScript',
+  'C',
+  'C++',
+  'Rust',
+  'Go',
+  'Java',
+  'Kotlin',
+  'Swift',
+  'PHP',
+  'Ruby',
+  'C#',
+  'R',
+  'SQL',
+  'Bash',
 ];
 
 export const IdeProductShowcase: React.FC = () => {
   const { isDark } = useTheme();
-  const [selectedLang, setSelectedLang] = useState<string>('python');
+  const [selectedLang, setSelectedLang] = useState<'python' | 'cpp' | 'rust' | 'typescript'>('python');
   const [isRunning, setIsRunning] = useState(false);
   const [hasExecuted, setHasExecuted] = useState(true);
   const [aiAssistantFixed, setAiAssistantFixed] = useState(false);
 
-  const activeSnippet = SNIPPETS[selectedLang] || SNIPPETS.python;
+  const activeSnippet = SNIPPETS[selectedLang];
 
   const handleRunCode = () => {
     setIsRunning(true);
     setTimeout(() => {
       setIsRunning(false);
       setHasExecuted(true);
-    }, 450);
+    }, 350);
   };
 
   const handleAiFix = () => {
@@ -159,7 +181,7 @@ export const IdeProductShowcase: React.FC = () => {
     setTimeout(() => {
       setIsRunning(false);
       setHasExecuted(true);
-    }, 600);
+    }, 450);
   };
 
   const handleReset = () => {
@@ -168,67 +190,63 @@ export const IdeProductShowcase: React.FC = () => {
   };
 
   return (
-    <section 
-      id="cortex-ide" 
-      className={`py-24 border-t relative scroll-mt-24 transition-colors duration-300 ${
-        isDark ? 'border-[#1F2024] bg-[#08090A] text-[#E6EDF3]' : 'border-slate-200 bg-[#FFFFFF] text-zinc-950'
+    <section
+      id="cortex-ide"
+      className={`border-b py-20 sm:py-24 scroll-mt-32 transition-colors duration-200 ${
+        isDark
+          ? 'border-white/[0.08] bg-[#0B0C0E] text-zinc-100'
+          : 'border-zinc-200/80 bg-[#FAFAFA] text-zinc-950'
       }`}
     >
-      {/* Architectural Engineering Grid (Squares Component) */}
-      <Squares 
-        borderColor={isDark ? '#1F242D' : '#E2E8F0'}
-        hoverFillColor={isDark ? '#2A1C0D' : '#FFEDD5'}
-        speed={0.4}
-        squareSize={38}
-        direction="diagonal"
-        className="absolute inset-0 pointer-events-auto"
-      />
-
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="mb-12">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FF9100]/10 border border-[#FF9100]/30 text-[#FF9100] text-xs font-mono font-semibold tracking-wider mb-4">
-            <Terminal className="w-3.5 h-3.5" />
-            <span>01 // STANDALONE CLOUD IDE</span>
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between mb-10">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-1 font-mono text-[11px] font-semibold text-amber-700 dark:border-white/[0.1] dark:bg-zinc-900 dark:text-amber-400">
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>01 · Standalone Cloud IDE</span>
+            </div>
+            <h2 className="mt-4 font-heading text-3xl font-bold tracking-tight text-zinc-950 sm:text-4xl dark:text-white">
+              Multi-Language Workspace Built for Teaching and Prototyping
+            </h2>
+            <p className="mt-3 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Run student assignments, compile systems code, inspect variables with a visual step
+              debugger, or practice algorithms in 16+ supported languages directly in the browser.
+            </p>
           </div>
-          <h2 className={`text-3xl sm:text-5xl font-extrabold tracking-tight mb-4 ${
-            isDark ? 'text-white' : 'text-zinc-900'
-          }`}>
-            High-Performance Polyglot Workspace
-          </h2>
-          <p className={`max-w-3xl text-base sm:text-lg leading-relaxed mb-6 ${
-            isDark ? 'text-zinc-400' : 'text-zinc-600'
-          }`}>
-            Engineered completely decoupled from academic classroom infrastructure. 
-            Instant execution across 16 runtimes, Monaco-powered syntax intelligence, 
-            interactive step-debugging, and sub-50ms cloud sandbox latency.
-          </p>
-          <div>
-            <GlowCtaButton href="/ide" target="_blank" rel="noopener noreferrer">
-              LAUNCH STANDALONE IDE
-            </GlowCtaButton>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link
+              href={activeSnippet.route}
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 hover:bg-zinc-50 dark:border-white/[0.12] dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+            >
+              <span>Open {activeSnippet.language} Compiler</span>
+            </Link>
+            <Link
+              href="/ide"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-zinc-950 px-4 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 transition-colors"
+            >
+              <span>Launch Full IDE</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </div>
 
-        {/* 16 Cloud Runtime Badges */}
-        <div className={`mb-10 p-4 rounded-xl border transition-colors ${
-          isDark ? 'bg-[#0B0C0E]/70 border-[#1F2024]' : 'bg-white/80 border-slate-200 shadow-sm'
-        }`}>
-          <div className={`text-[11px] font-mono tracking-wider uppercase mb-3 flex items-center justify-between ${
-            isDark ? 'text-zinc-500' : 'text-zinc-500'
-          }`}>
-            <span>Supported Edge Execution Runtimes (16 Total)</span>
-            <span className="text-[#FF9100] font-semibold">100% Zero-Install Cloud Sandbox</span>
+        {/* 16 Supported Runtimes Strip */}
+        <div className="mb-8 rounded-xl border border-zinc-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#111216]">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-mono font-semibold text-zinc-700 dark:text-zinc-300">
+              Supported Execution Runtimes (16 Languages)
+            </span>
+            <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+              Browser WASM + Isolated Cloud Sandboxes
+            </span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {RUNTIMES.map((runtime) => (
               <span
                 key={runtime}
-                className={`px-2.5 py-1 rounded-md text-xs font-mono transition-colors border ${
-                  isDark 
-                    ? 'bg-[#111216] border-[#20222A] text-zinc-300 hover:border-[#FF9100]/50 hover:text-white' 
-                    : 'bg-slate-50 border-slate-200 text-zinc-700 hover:border-orange-400 hover:text-zinc-900'
-                }`}
+                className="rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[11.5px] font-medium text-zinc-700 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-zinc-300"
               >
                 {runtime}
               </span>
@@ -236,148 +254,137 @@ export const IdeProductShowcase: React.FC = () => {
           </div>
         </div>
 
-        {/* Interactive Editor & Terminal Mockup */}
-        <div className={`rounded-2xl border overflow-hidden shadow-2xl transition-colors ${
-          isDark ? 'bg-[#0B0C0E] border-[#1F2024]' : 'bg-white border-slate-200 shadow-slate-900/10'
-        }`}>
-          {/* Editor Header Toolbar */}
-          <div className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-3 transition-colors ${
-            isDark ? 'bg-[#111216] border-[#1F2024]' : 'bg-slate-100/90 border-slate-200'
-          }`}>
-            {/* Language Switcher Tabs */}
-            <div className="flex items-center gap-1">
-              {(['python', 'cpp', 'rust', 'typescript'] as const).map((langKey) => (
-                <button
-                  key={langKey}
-                  onClick={() => {
-                    setSelectedLang(langKey);
-                    setAiAssistantFixed(false);
-                    setHasExecuted(true);
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-mono font-medium transition-colors ${
-                    selectedLang === langKey
-                      ? 'bg-[#FF9100]/20 text-[#FF9100] border border-[#FF9100]/30 font-semibold'
-                      : isDark
-                        ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/5'
-                        : 'text-zinc-600 hover:text-zinc-900 hover:bg-white/60'
-                  }`}
-                >
-                  {SNIPPETS[langKey].language}
-                </button>
-              ))}
+        {/* Interactive IDE & Terminal Window */}
+        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#0F1117] shadow-sm dark:border-white/[0.1]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#161821] px-4 py-2.5">
+            <div role="tablist" aria-label="Code Snippet Languages" className="flex items-center gap-1">
+              {LANG_KEYS.map((langKey) => {
+                const selected = selectedLang === langKey;
+                return (
+                  <button
+                    key={langKey}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => {
+                      setSelectedLang(langKey);
+                      setAiAssistantFixed(false);
+                      setHasExecuted(true);
+                    }}
+                    className={`rounded-md px-3 py-1.5 font-mono text-xs transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-amber-400 text-zinc-950 font-semibold border-b-2 border-amber-500'
+                        : 'text-zinc-400 hover:bg-white/[0.06] hover:text-white'
+                    }`}
+                  >
+                    {SNIPPETS[langKey].language}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Action Buttons */}
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handleRunCode}
                 disabled={isRunning}
-                className="px-3.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-[#FF9100] text-black hover:bg-[#FFA726] transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-emerald-500 px-3 font-mono text-[11.5px] font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{isRunning ? 'RUNNING...' : 'RUN CODE'}</span>
+                <Play className="h-3 w-3 fill-current" />
+                <span>{isRunning ? 'Running...' : 'Run Code'}</span>
               </button>
 
               <button
+                type="button"
                 onClick={handleAiFix}
-                className={`px-3 py-1.5 rounded-md text-xs font-mono border transition-colors flex items-center gap-1.5 ${
-                  isDark 
-                    ? 'bg-[#1a1c24] border-purple-500/30 text-purple-300 hover:bg-purple-500/20' 
-                    : 'bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100'
-                }`}
-                title="Simulate Gemini AI Code Intelligence"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.05] px-2.5 font-mono text-[11.5px] font-medium text-zinc-200 hover:bg-white/[0.1] transition-colors cursor-pointer"
+                title="Preview AI Code Diagnostics"
               >
-                <Sparkles className="w-3.5 h-3.5 text-purple-500" />
-                <span>AI OPTIMIZE</span>
+                <Sparkles className="h-3 w-3 text-amber-400" />
+                <span>Inspect</span>
               </button>
 
               <button
+                type="button"
                 onClick={handleReset}
-                className={`p-1.5 rounded-md transition-colors ${
-                  isDark ? 'text-zinc-500 hover:text-zinc-300 hover:bg-white/5' : 'text-zinc-400 hover:text-zinc-800 hover:bg-slate-200'
-                }`}
-                title="Reset simulation"
+                aria-label="Reset terminal output"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Code Editor Window */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[380px]">
-            {/* Editor Body */}
-            <div className="lg:col-span-7 p-4 font-mono text-xs text-zinc-300 bg-[#08090A] border-b lg:border-b-0 lg:border-r border-[#1F2024] overflow-x-auto">
-              <div className="flex items-center justify-between text-zinc-500 text-[11px] pb-3 mb-3 border-b border-zinc-900">
-                <span className="flex items-center gap-2">
-                  <Code2 className="w-3.5 h-3.5 text-[#FF9100]" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[340px]">
+            {/* Code Pane */}
+            <div className="min-w-0 lg:col-span-7 border-b border-white/[0.08] p-5 font-mono text-xs text-zinc-200 lg:border-b-0 lg:border-r">
+              <div className="mb-3 flex items-center justify-between border-b border-white/[0.06] pb-2.5 text-[11px] text-zinc-400">
+                <span className="inline-flex items-center gap-2">
+                  <Code2 className="h-3.5 w-3.5 text-amber-400" />
                   <span>{activeSnippet.filename}</span>
                 </span>
-                <span>Monaco Language Service Active</span>
+                <span>Monaco Editor Engine</span>
               </div>
 
-              {/* Code Lines */}
-              <div className="space-y-1">
-                {activeSnippet.code.map((line, idx) => (
-                  <div key={idx} className="flex gap-4 group">
-                    <span className="w-6 text-right text-zinc-600 select-none group-hover:text-zinc-400">
-                      {idx + 1}
-                    </span>
-                    <pre className="text-zinc-300 leading-relaxed font-mono">
-                      {line}
-                    </pre>
-                  </div>
-                ))}
+              <div className="overflow-x-auto">
+                <div className="space-y-1 min-w-max">
+                  {activeSnippet.code.map((line, idx) => (
+                    <div key={idx} className="flex gap-4">
+                      <span className="w-5 shrink-0 select-none text-right text-zinc-600">{idx + 1}</span>
+                      <pre className="leading-relaxed text-zinc-200">{line}</pre>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {aiAssistantFixed && (
-                <div className="mt-4 p-3 rounded-lg bg-purple-950/30 border border-purple-500/30 text-purple-300 text-[11px] flex items-start gap-2">
-                  <Sparkles className="w-4 h-4 text-purple-400 flex-shrink-0 mt-0.5" />
+                <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-[11.5px] text-amber-200">
+                  <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
                   <div>
-                    <span className="font-semibold">Gemini 2.5 Flash Optimizer:</span> Code AST verified. Zero heap allocation leaks detected. Vectorized SIMD loop candidate flagged.
+                    <strong className="font-semibold text-white">Diagnostic Summary:</strong>{' '}
+                    Syntax tree valid, zero unbounded allocations detected, deterministic complexity
+                    verified.
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Terminal Output Panel */}
-            <div className={`lg:col-span-5 p-4 font-mono text-xs flex flex-col justify-between transition-colors ${
-              isDark ? 'bg-[#0B0C0E]' : 'bg-slate-900 text-zinc-100'
-            }`}>
+            {/* Output Terminal Pane */}
+            <div className="min-w-0 lg:col-span-5 flex flex-col justify-between bg-[#0B0C10] p-5 font-mono text-xs">
               <div>
-                <div className="flex items-center justify-between text-zinc-500 text-[11px] pb-2 mb-3 border-b border-zinc-800">
-                  <span className="flex items-center gap-1.5 text-zinc-400">
-                    <Terminal className="w-3.5 h-3.5 text-[#FF9100]" />
-                    <span>TERMINAL OUTPUT</span>
+                <div className="mb-3 flex items-center justify-between border-b border-white/[0.06] pb-2.5 text-[11px] text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Standard Output</span>
                   </span>
                   <div className="flex items-center gap-3">
-                    <span className="flex items-center gap-1 text-emerald-400">
-                      <Clock className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1 text-emerald-400">
+                      <Clock className="h-3 w-3" />
                       <span>{activeSnippet.latency}</span>
                     </span>
-                    <span className="flex items-center gap-1 text-zinc-400">
-                      <HardDrive className="w-3 h-3" />
+                    <span className="inline-flex items-center gap-1 text-zinc-400">
+                      <HardDrive className="h-3 w-3" />
                       <span>{activeSnippet.memory}</span>
                     </span>
                   </div>
                 </div>
 
-                {/* Output Lines */}
                 {isRunning ? (
-                  <div className="py-12 flex flex-col items-center justify-center text-zinc-400 space-y-2">
-                    <div className="w-5 h-5 border-2 border-[#FF9100] border-t-transparent rounded-full animate-spin" />
-                    <span className="text-[11px]">Executing in sandboxed micro-VM...</span>
+                  <div className="py-12 flex flex-col items-center justify-center space-y-2 text-zinc-400">
+                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-amber-400 border-t-transparent" />
+                    <span className="text-[11px]">Running in sandboxed environment...</span>
                   </div>
                 ) : hasExecuted ? (
-                  <div className="space-y-1.5 text-zinc-300 text-[11px] leading-relaxed">
+                  <div className="space-y-1.5 text-[11.5px] leading-relaxed">
                     {activeSnippet.output.map((outLine, idx) => (
-                      <div 
-                        key={idx} 
+                      <div
+                        key={idx}
                         className={
-                          outLine.includes('PASS') || outLine.includes('exit code 0')
-                            ? 'text-emerald-400' 
-                            : outLine.includes('[Execution Engine')
-                            ? 'text-zinc-500' 
-                            : 'text-zinc-200'
+                          outLine.includes('exit code 0') || outLine.includes('PASS')
+                            ? 'text-emerald-400'
+                            : outLine.startsWith('[')
+                              ? 'text-zinc-500'
+                              : 'text-zinc-200'
                         }
                       >
                         {outLine}
@@ -385,17 +392,16 @@ export const IdeProductShowcase: React.FC = () => {
                     ))}
                   </div>
                 ) : (
-                  <div className="py-12 text-center text-zinc-600 text-xs">
-                    Terminal idle. Click &quot;RUN CODE&quot; to execute in sandbox.
+                  <div className="py-12 text-center text-zinc-500">
+                    Terminal idle. Select Run Code to preview output.
                   </div>
                 )}
               </div>
 
-              {/* Status Footer */}
-              <div className="pt-4 border-t border-zinc-800 flex items-center justify-between text-[10px] text-zinc-500">
-                <span className="flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>Sandbox Isolation Active</span>
+              <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3 text-[10.5px] text-zinc-500">
+                <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>Sandboxed Execution</span>
                 </span>
                 <span>Sub-50ms Cold Start</span>
               </div>
@@ -403,102 +409,45 @@ export const IdeProductShowcase: React.FC = () => {
           </div>
         </div>
 
-        {/* 3 Small Rectangular Cut-Out Side Panels with Chamfered Corners and Perlin Waves */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* Panel 1: Gemini 2.5 Flash AI Assistant */}
-          <div 
-            className={`relative p-5 border overflow-hidden transition-colors ${
-              isDark ? 'bg-[#0B0C0E]/90 border-[#1F2024]' : 'bg-white/90 border-slate-300 shadow-md'
-            }`}
-            style={{
-              clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))',
-            }}
-          >
-            <InteractiveWavesBackground 
-              lineColor={isDark ? 'rgba(255, 145, 0, 0.22)' : 'rgba(234, 88, 12, 0.18)'}
-              waveSpeedX={0.014}
-              waveSpeedY={0.007}
-              waveAmpX={18}
-              waveAmpY={10}
-            />
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono tracking-widest text-[#FF9100] uppercase font-bold">
-                  AI ENGINE // GEMINI 2.5 FLASH
-                </span>
-                <span className="w-2 h-2 rounded-full bg-[#FF9100]" />
-              </div>
-              <h4 className={`text-sm font-bold mb-1.5 ${isDark ? 'text-white' : 'text-zinc-900'}`}>
-                Autonomous AST Self-Healing
-              </h4>
-              <p className={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                Underlying compiler diagnostics feed directly into Gemini Flash for instant syntax fix proposals and vector optimizations.
-              </p>
+        {/* 3 Clean Hairline Capability Highlights */}
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              AI Diagnostics
             </div>
+            <h3 className="mt-1.5 text-sm font-semibold text-zinc-950 dark:text-white">
+              Interactive Error Explanations
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Compiler diagnostics and stack traces pair with inline diff suggestions so students
+              learn why code fails before patching it.
+            </p>
           </div>
 
-          {/* Panel 2: Cloudflare D1 Database Schema */}
-          <div 
-            className={`relative p-5 border overflow-hidden transition-colors ${
-              isDark ? 'bg-[#0B0C0E]/90 border-[#1F2024]' : 'bg-white/90 border-slate-300 shadow-md'
-            }`}
-            style={{
-              clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))',
-            }}
-          >
-            <InteractiveWavesBackground 
-              lineColor={isDark ? 'rgba(255, 145, 0, 0.22)' : 'rgba(234, 88, 12, 0.18)'}
-              waveSpeedX={0.016}
-              waveSpeedY={0.008}
-              waveAmpX={18}
-              waveAmpY={10}
-            />
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono tracking-widest text-cyan-500 uppercase font-bold">
-                  DATABASE // CLOUDFLARE D1
-                </span>
-                <span className="text-[10px] font-mono text-emerald-400">&lt; 15ms D1 SQL latency</span>
-              </div>
-              <h4 className={`text-sm font-bold mb-1.5 ${isDark ? 'text-white' : 'text-zinc-900'}`}>
-                Distributed SQLite Replication
-              </h4>
-              <p className={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                Zero-cold-start edge SQL store replicating user snippets and workspace configs across 300+ global edge locations.
-              </p>
+          <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+              Cloudflare D1 Edge
             </div>
+            <h3 className="mt-1.5 text-sm font-semibold text-zinc-950 dark:text-white">
+              Persistent Projects &amp; Snippets
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Multi-file workspaces persist cleanly across sessions at the network edge with
+              sub-15ms SQL reads and zero local setup.
+            </p>
           </div>
 
-          {/* Panel 3: Isolated Sandboxed Micro-VM Telemetry */}
-          <div 
-            className={`relative p-5 border overflow-hidden transition-colors ${
-              isDark ? 'bg-[#0B0C0E]/90 border-[#1F2024]' : 'bg-white/90 border-slate-300 shadow-md'
-            }`}
-            style={{
-              clipPath: 'polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px))',
-            }}
-          >
-            <InteractiveWavesBackground 
-              lineColor={isDark ? 'rgba(255, 145, 0, 0.22)' : 'rgba(234, 88, 12, 0.18)'}
-              waveSpeedX={0.013}
-              waveSpeedY={0.009}
-              waveAmpX={18}
-              waveAmpY={10}
-            />
-            <div className="relative z-10">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-mono tracking-widest text-purple-400 uppercase font-bold">
-                  SECURITY // SECCOMP-BPF
-                </span>
-                <span className="text-[10px] font-mono text-purple-400">&lt; 50ms worker latency</span>
-              </div>
-              <h4 className={`text-sm font-bold mb-1.5 ${isDark ? 'text-white' : 'text-zinc-900'}`}>
-                Ephemeral Tenant Isolation
-              </h4>
-              <p className={`text-xs leading-relaxed ${isDark ? 'text-zinc-400' : 'text-zinc-600'}`}>
-                Strict memory cgroups and seccomp filters isolate every compilation process with zero persistent storage access.
-              </p>
+          <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/[0.08] dark:bg-[#111216]">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              Process Isolation
             </div>
+            <h3 className="mt-1.5 text-sm font-semibold text-zinc-950 dark:text-white">
+              Resource-Bounded Sandboxes
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              Strict CPU, memory, and syscall limits isolate untrusted student programs cleanly on
+              every run.
+            </p>
           </div>
         </div>
       </div>

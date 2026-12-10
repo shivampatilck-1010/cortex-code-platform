@@ -1,8 +1,10 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 type ThemeMode = 'dark' | 'light';
+
+const LANDING_THEME_STORAGE_KEY = 'cortex-landing-theme';
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -18,63 +20,78 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
+function applyLandingDocumentTheme(mode: ThemeMode) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('dark', mode === 'dark');
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute('content', mode);
+  }
+}
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<ThemeMode>('light');
-  const [mounted, setMounted] = useState<boolean>(false);
 
   useEffect(() => {
+    let initial: ThemeMode = 'light';
     try {
-      const storedTheme = localStorage.getItem('cortex-theme') as ThemeMode | null;
-      if (storedTheme === 'dark' || storedTheme === 'light') {
-        setThemeState(storedTheme);
-        document.documentElement.classList.toggle('dark', storedTheme === 'dark');
-      } else {
-        const initialTheme: ThemeMode = 'light';
-        setThemeState(initialTheme);
-        document.documentElement.classList.toggle('dark', false);
+      const stored = window.localStorage.getItem(LANDING_THEME_STORAGE_KEY);
+      if (stored === 'dark' || stored === 'light') {
+        initial = stored;
       }
     } catch {
-      // Fallback for sandboxed or SSR environments: default light
-      document.documentElement.classList.remove('dark');
+      initial = 'light';
     }
-    setMounted(true);
+    setThemeState(initial);
+    applyLandingDocumentTheme(initial);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== LANDING_THEME_STORAGE_KEY) return;
+      const next: ThemeMode = e.newValue === 'dark' ? 'dark' : 'light';
+      setThemeState(next);
+      applyLandingDocumentTheme(next);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const setTheme = (nextTheme: ThemeMode) => {
+  const setTheme = useCallback((nextTheme: ThemeMode) => {
     setThemeState(nextTheme);
     try {
-      localStorage.setItem('cortex-theme', nextTheme);
+      window.localStorage.setItem(LANDING_THEME_STORAGE_KEY, nextTheme);
     } catch {
-      // Ignored if storage is restricted
+      // Ignore storage failures in restricted contexts
     }
-    if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle('dark', nextTheme === 'dark');
-    }
-  };
+    applyLandingDocumentTheme(nextTheme);
+  }, []);
 
-  const toggleTheme = () => {
-    const nextTheme: ThemeMode = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-  };
-
-  const value: ThemeContextValue = {
-    theme,
-    isDark: theme === 'dark',
-    toggleTheme,
-    setTheme,
-  };
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      try {
+        window.localStorage.setItem(LANDING_THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage failures
+      }
+      applyLandingDocumentTheme(next);
+      return next;
+    });
+  }, []);
 
   return (
-    <ThemeContext.Provider value={value}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        isDark: theme === 'dark',
+        toggleTheme,
+        setTheme,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );
 };
 
 export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return ctx;
+  return useContext(ThemeContext);
 }

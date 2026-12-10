@@ -1,13 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Terminal, BookOpen, ShieldAlert, Video } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Code2, Cpu, ShieldCheck } from 'lucide-react';
 import { useTheme } from './ThemeContext';
 
 interface LandingStickyNavProps {
   activeSection?: string;
   onSelectSection?: (id: string) => void;
 }
+
+const SECTION_ITEMS = [
+  { id: 'cortex-ide', label: '01 · Cloud IDE', icon: Code2 },
+  { id: 'cortex-classroom', label: '02 · Classroom', icon: BookOpen },
+  { id: 'cortex-browser', label: '03 · Lockdown', icon: ShieldCheck },
+  { id: 'architecture', label: 'Architecture', icon: Cpu },
+];
 
 export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
   activeSection: externalActiveSection,
@@ -19,39 +26,31 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
   const currentSection = externalActiveSection || internalActiveSection;
 
   useEffect(() => {
-    // Only run if IntersectionObserver is available
     if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
       return;
     }
 
-    const sectionIds = ['interactive-showcase', 'cortex-ide', 'cortex-classroom', 'cortex-browser'];
-    const elements = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-
+    const elements = SECTION_ITEMS.map((item) => document.getElementById(item.id)).filter(
+      (el): el is HTMLElement => el !== null
+    );
     if (elements.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
+        for (const entry of entries) {
           if (entry.isIntersecting) {
-            const id = entry.target.id;
-            setInternalActiveSection(id);
-            if (onSelectSection) {
-              onSelectSection(id);
-            }
+            setInternalActiveSection(entry.target.id);
+            onSelectSection?.(entry.target.id);
           }
-        });
+        }
       },
       {
-        root: null,
-        rootMargin: '-20% 0px -60% 0px',
+        rootMargin: '-25% 0px -55% 0px',
         threshold: 0.1,
       }
     );
 
     elements.forEach((el) => observer.observe(el));
-
     return () => {
       elements.forEach((el) => observer.unobserve(el));
       observer.disconnect();
@@ -60,80 +59,56 @@ export const LandingStickyNav: React.FC<LandingStickyNavProps> = ({
 
   const handleSelect = (id: string) => {
     setInternalActiveSection(id);
-    if (onSelectSection) {
-      onSelectSection(id);
-    }
+    onSelectSection?.(id);
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
-  const navItems = [
-    {
-      id: 'cortex-ide',
-      label: '01 // CORTEX IDE',
-      icon: Terminal,
-      activeColor: 'text-[#FF9100]',
-      activeBg: isDark ? 'bg-[#FF9100]/10 border-[#FF9100]/30' : 'bg-orange-50 border-orange-300',
-      activeIndicator: 'bg-[#FF9100]',
-    },
-    {
-      id: 'cortex-classroom',
-      label: '02 // CORTEX CLASSROOM',
-      icon: BookOpen,
-      activeColor: 'text-cyan-500',
-      activeBg: isDark ? 'bg-cyan-500/10 border-cyan-500/30' : 'bg-cyan-50 border-cyan-300',
-      activeIndicator: 'bg-cyan-500',
-    },
-    {
-      id: 'cortex-browser',
-      label: '03 // CORTEX BROWSER',
-      icon: ShieldAlert,
-      activeColor: 'text-purple-500',
-      activeBg: isDark ? 'bg-purple-500/10 border-purple-500/30' : 'bg-purple-50 border-purple-300',
-      activeIndicator: 'bg-purple-500',
-    },
-  ];
-
   return (
-    <div className="sticky top-16 z-30 flex justify-center px-4 py-3 pointer-events-none">
-      <nav 
-        className={`pointer-events-auto backdrop-blur-xl border shadow-2xl rounded-full p-1.5 flex items-center gap-1 sm:gap-2 max-w-full overflow-x-auto no-scrollbar transition-colors ${
-          isDark 
-            ? 'bg-[#0B0C0E]/90 border-[#1F2024] shadow-black/60' 
-            : 'bg-white/95 border-slate-200 shadow-slate-900/10'
-        }`}
-        aria-label="Product Showcase Navigation"
-      >
-        {navItems.map((item) => {
-          const isActive = currentSection === item.id;
-          const Icon = item.icon;
-
-          return (
-            <button
-              key={item.id}
-              onClick={() => handleSelect(item.id)}
-              className={`relative flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full text-xs font-mono font-medium transition-all duration-300 border ${
-                isActive
-                  ? `${item.activeBg} ${item.activeColor} shadow-sm`
-                  : isDark
-                    ? 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/5'
-                    : 'border-transparent text-zinc-600 hover:text-zinc-900 hover:bg-slate-100'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 flex-shrink-0" />
-              <span className="whitespace-nowrap">{item.label}</span>
-              {isActive && (
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${item.activeIndicator}`}
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+    <div
+      className={`sticky top-16 z-30 hidden sm:block border-b backdrop-blur-md transition-colors ${
+        isDark
+          ? 'border-white/[0.08] bg-[#0B0C0E]/95'
+          : 'border-zinc-200/80 bg-[#FAFAFA]/95'
+      }`}
+    >
+      <div className="mx-auto flex max-w-6xl justify-center px-4 py-2 sm:px-6 lg:px-8">
+        <nav
+          aria-label="Section jump navigation"
+          className={`inline-flex items-center gap-1 rounded-full border p-1 transition-colors ${
+            isDark
+              ? 'border-white/[0.1] bg-[#111216]'
+              : 'border-zinc-200 bg-white shadow-sm'
+          }`}
+        >
+          {SECTION_ITEMS.map((item) => {
+            const isActive = currentSection === item.id;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelect(item.id)}
+                aria-current={isActive ? 'location' : undefined}
+                className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors cursor-pointer ${
+                  isActive
+                    ? isDark
+                      ? 'bg-white text-zinc-950 font-semibold'
+                      : 'bg-zinc-950 text-white font-semibold'
+                    : isDark
+                      ? 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
+                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
     </div>
   );
 };
