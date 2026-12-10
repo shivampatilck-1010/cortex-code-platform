@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, EyeOff, Keyboard, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { ArcordRevealBlock, ArcordStringRule } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule } from './ArcordPrimitives';
 
 interface SecurityEvent {
   id: string;
@@ -51,9 +51,11 @@ export const LockdownProductShowcase: React.FC = () => {
               <div className="text-[13px] font-medium text-[#6F6A64]">
                 For controlled technical examinations
               </div>
-              <h2 className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
-                Exam Lockdown &amp; audit engine
-              </h2>
+              <ArcordSplitHeading
+                as="h2"
+                lines={['Exam lockdown', '& audit engine']}
+                className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2"
+              />
               <div className="max-w-[360px] overflow-hidden rounded-[12px] border border-[#D9D6D0] bg-[#121010] shadow-sm">
                 <img
                   src="/screenshots/lockdown-kiosk.png"

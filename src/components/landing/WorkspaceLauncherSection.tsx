@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowUpRight, RotateCcw } from 'lucide-react';
-import { ArcordPillLink, ArcordRevealBlock, ArcordStringRule } from './ArcordPrimitives';
+import { ArcordPillLink, ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule } from './ArcordPrimitives';
 import { useTheme } from './ThemeContext';
 
 type RoleChoice = 'student' | 'instructor' | 'proctor';
@@ -128,7 +128,11 @@ export const WorkspaceLauncherSection: React.FC = () => {
               <span>16 Edge Runtimes Online · Zero Install Required · {liveTime}</span>
             </div>
 
-            <h2 className="arcord-display-l text-[#F4F2EE]">Launch your workspace.</h2>
+            <ArcordSplitHeading
+              as="h2"
+              lines={['Launch your', 'workspace.']}
+              className="arcord-display-l text-[#F4F2EE]"
+            />
 
             <p className="arcord-lead max-w-2xl text-[#A49F98]">
               Three steps. Pick your workflow and jump straight into the Cloud IDE, Virtual
@@ -173,12 +177,16 @@ export const WorkspaceLauncherSection: React.FC = () => {
         </ArcordRevealBlock>
 
         <div className="flex flex-wrap items-center justify-between gap-4 py-6">
-          <div className="text-[15px] font-medium text-[#FFC58C]">
-            {step === 1
-              ? '1. How will you use Cortex today?'
-              : step === 2
-                ? '2. Which workspace environment do you need?'
-                : '3. Ready to launch directly into your environment'}
+          <div key={`step-q-${step}`} className="text-[15px] font-medium text-[#FFC58C] overflow-hidden">
+            <span className="arcord-hero-ln">
+              <span>
+                {step === 1
+                  ? '1. How will you use Cortex today?'
+                  : step === 2
+                    ? '2. Which workspace environment do you need?'
+                    : '3. Ready to launch directly into your environment'}
+              </span>
+            </span>
           </div>
 
           {step > 1 && (

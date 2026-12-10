@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUp } from 'lucide-react';
-import { CortexArcMark } from './ArcordPrimitives';
+import { ArcordSplitHeading, CortexArcMark } from './ArcordPrimitives';
 
 export const LandingFooter: React.FC = () => {
   const footerRef = useRef<HTMLElement>(null);
@@ -70,9 +70,11 @@ export const LandingFooter: React.FC = () => {
       >
         <div className="grid grid-cols-1 gap-10 pb-14 lg:grid-cols-12">
           <div className="lg:col-span-6 space-y-4">
-            <h2 className="arcord-display-m text-[#0B0B0B] max-w-md">
-              Code, teach, and assess without friction.
-            </h2>
+            <ArcordSplitHeading
+              as="h2"
+              lines={['Code, teach, and assess', 'without friction.']}
+              className="arcord-display-m text-[#0B0B0B] max-w-md"
+            />
             <p className="text-[15px] text-[#6F6A64] max-w-sm">
               Built for computer science courses, daily algorithm drills, and secure coding
               examinations.

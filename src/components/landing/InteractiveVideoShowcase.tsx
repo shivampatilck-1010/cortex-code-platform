@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { MonitorPlay, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { ArcordRevealBlock, ArcordSplitHeading } from './ArcordPrimitives';
 
 export const InteractiveVideoShowcase: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -72,15 +73,19 @@ export const InteractiveVideoShowcase: React.FC = () => {
               <MonitorPlay className="h-4 w-4 text-[#0B0B0B]" aria-hidden="true" />
               <span>Walkthrough Recording</span>
             </span>
-            <h2 className="arcord-display-m text-[#0B0B0B]">
-              One workflow from editor to gradebook.
-            </h2>
+            <ArcordSplitHeading
+              as="h2"
+              lines={['One workflow from editor', 'to gradebook.']}
+              className="arcord-display-m text-[#0B0B0B]"
+            />
           </div>
 
-          <p className="arcord-body max-w-md text-[#45413C]">
-            Watch multi-language compilation, synchronous classroom broadcasts, and exam proctoring
-            operating cleanly inside a single browser tab.
-          </p>
+          <ArcordRevealBlock delayMs={90}>
+            <p className="arcord-body max-w-md text-[#45413C]">
+              Watch multi-language compilation, synchronous classroom broadcasts, and exam proctoring
+              operating cleanly inside a single browser tab.
+            </p>
+          </ArcordRevealBlock>
         </div>
 
         <div

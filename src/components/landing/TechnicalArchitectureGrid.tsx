@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bell, CheckCircle2, Cpu, Database, Globe2, HardDrive } from 'lucide-react';
-import { ArcordBevelFrame, ArcordPillLink, ArcordRevealBlock } from './ArcordPrimitives';
+import { ArcordBevelFrame, ArcordPillLink, ArcordRevealBlock, ArcordSplitHeading } from './ArcordPrimitives';
 import { useTheme } from './ThemeContext';
 
 const clamp = (v: number, min = 0, max = 1) => Math.max(min, Math.min(max, v));
@@ -135,7 +135,7 @@ export const TechnicalArchitectureGrid: React.FC = () => {
       manualPinUntilRef.current = performance.now() + 750;
       targetSRef.current = step.sTarget;
       setS(step.sTarget);
-      const topOffset = stageRef.current.offsetTop;
+      const topOffset = stageRef.current.getBoundingClientRect().top + window.scrollY;
       const scrollable = Math.max(0, stageRef.current.offsetHeight - window.innerHeight);
       window.scrollTo({ top: topOffset + (step.sTarget / 4.45) * scrollable, behavior: 'smooth' });
     } else {
@@ -193,7 +193,11 @@ export const TechnicalArchitectureGrid: React.FC = () => {
             <span className="arcord-label text-[#6F6A64]">How Cortex works</span>
           </div>
           <div className="lg:col-span-9 min-w-0 space-y-4">
-            <h2 className="arcord-display-l text-[#0B0B0B]">Tailored to fit every lab.</h2>
+            <ArcordSplitHeading
+              as="h2"
+              lines={['Tailored to fit', 'every lab.']}
+              className="arcord-display-l text-[#0B0B0B]"
+            />
             <p className="arcord-lead max-w-2xl text-[#45413C]">
               Every subsystem runs on distributed Cloudflare Workers (&lt;50ms latency) and edge
               D1 SQL (&lt;15ms query latency)—from first keystroke to signed gradebook export.
@@ -249,12 +253,52 @@ export const TechnicalArchitectureGrid: React.FC = () => {
                   </span>
                 </div>
 
-                <div key={activeStep.num} className="space-y-3 arcord-hero-enter">
-                  <div className="text-[14px] font-medium text-[#6F6A64]">
-                    {activeStep.num} · {activeStep.kicker}
-                  </div>
-                  <h3 className="arcord-display-l text-[#0B0B0B]">{activeStep.title}</h3>
-                  <p className="arcord-lead text-[#45413C]">{activeStep.description}</p>
+                <div className="grid grid-cols-1 items-center">
+                  {METHOD_STEPS.map((st, idx) => {
+                    const boundaries = [1.25, 2.38, 3.48];
+                    const enterT =
+                      idx === 0
+                        ? 1
+                        : ease(rise(s, boundaries[idx - 1] - 0.02, boundaries[idx - 1] + 0.16));
+                    const leaveT =
+                      idx < 3
+                        ? ease(rise(s, boundaries[idx] - 0.16, boundaries[idx] + 0.02))
+                        : 0;
+                    const yPct = (1 - enterT) * 120 - leaveT * 120;
+                    const vis = enterT * (1 - leaveT);
+                    return (
+                      <div
+                        key={st.num}
+                        aria-hidden={st.idx !== activeStepIdx}
+                        className={`col-start-1 row-start-1 space-y-3 ${
+                          st.idx === activeStepIdx ? 'pointer-events-auto' : 'pointer-events-none'
+                        }`}
+                      >
+                        <div className="overflow-hidden">
+                          <div
+                            className="text-[14px] font-medium text-[#6F6A64]"
+                            style={{ opacity: vis }}
+                          >
+                            {st.num} · {st.kicker}
+                          </div>
+                        </div>
+                        <div className="overflow-hidden py-1 -my-1">
+                          <h3
+                            className="arcord-display-l text-[#0B0B0B] will-change-transform"
+                            style={{
+                              transform: `translate3d(0, ${yPct.toFixed(1)}%, 0)`,
+                              opacity: vis > 0.02 ? 1 : 0,
+                            }}
+                          >
+                            {st.title}
+                          </h3>
+                        </div>
+                        <p className="arcord-lead text-[#45413C]" style={{ opacity: vis }}>
+                          {st.description}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="text-[13px] font-mono text-[#6F6A64]">
@@ -456,9 +500,11 @@ export const TechnicalArchitectureGrid: React.FC = () => {
             </div>
 
             <div className="lg:col-span-9 space-y-10 min-w-0">
-              <h3 className="arcord-display-l text-[#0B0B0B]">
-                Before building another playground, we fixed what breaks real CS classes.
-              </h3>
+              <ArcordSplitHeading
+                as="h3"
+                lines={['Before building another playground,', 'we fixed what breaks real CS classes.']}
+                className="arcord-display-l text-[#0B0B0B]"
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
                 <div className="md:col-span-7">

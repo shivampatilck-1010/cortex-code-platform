@@ -20,6 +20,7 @@ export const LandingHeaderNav: React.FC = () => {
   const [headerHidden, setHeaderHidden] = useState(false);
   const [tone, setTone] = useState<HeaderTone>('sand');
   const [heroTone, setHeroTone] = useState<HeaderTone>('sand');
+  const [navInverted, setNavInverted] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -67,8 +68,9 @@ export const LandingHeaderNav: React.FC = () => {
     };
 
     const onHeroChange = (e: Event) => {
-      const detail = (e as CustomEvent<{ tone?: HeaderTone }>).detail;
+      const detail = (e as CustomEvent<{ tone?: HeaderTone; navLight?: boolean }>).detail;
       if (detail?.tone) setHeroTone(detail.tone);
+      if (typeof detail?.navLight === 'boolean') setNavInverted(detail.navLight);
       if (rafId === null) rafId = requestAnimationFrame(evaluateHeader);
     };
 
@@ -97,7 +99,9 @@ export const LandingHeaderNav: React.FC = () => {
       : tone === 'stone'
         ? 'bg-[#F2F1EE]/90 text-[#0B0B0B] border-[#D9D6D0] backdrop-blur-md'
         : tone === 'sand'
-          ? 'bg-[#E2D4BE]/85 text-[#0B0B0B] border-transparent backdrop-blur-sm'
+          ? navInverted
+            ? 'bg-transparent text-[#0B0B0B] border-transparent'
+            : 'bg-[#E2D4BE]/85 text-[#0B0B0B] border-transparent backdrop-blur-sm'
           : 'bg-white/95 text-[#0B0B0B] border-[#E3E1DD] backdrop-blur-md';
 
   const mutedText = isDarkSurface ? 'text-[#A49F98]' : 'text-[#6F6A64]';
@@ -105,7 +109,7 @@ export const LandingHeaderNav: React.FC = () => {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 h-14 md:h-[88px] border-b transition-all duration-300 ${surfaceClasses} ${
+        className={`fixed top-0 left-0 right-0 z-50 h-14 md:h-[88px] border-b transition-transform duration-300 ${surfaceClasses} ${
           headerHidden ? '-translate-y-full focus-within:translate-y-0' : 'translate-y-0'
         }`}
       >
@@ -133,7 +137,9 @@ export const LandingHeaderNav: React.FC = () => {
 
           <nav
             aria-label="Primary sections"
-            className="hidden md:flex items-center gap-7 lg:gap-9 text-[15px] font-normal"
+            className={`hidden md:flex items-center gap-7 lg:gap-9 text-[15px] font-normal transition-colors duration-150 ${
+              tone === 'sand' && navInverted ? 'text-[#F4F2EE]' : ''
+            }`}
           >
             {NAV_LINKS.map((item) => (
               <button

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ChevronDown, ClipboardCheck, Radio } from 'lucide-react';
-import { ArcordRevealBlock, ArcordStringRule } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule } from './ArcordPrimitives';
 
 type ClassroomTabId = 'studio' | 'whiteboard' | 'assignments';
 
@@ -30,9 +30,11 @@ export const ClassroomProductShowcase: React.FC = () => {
               <div className="text-[13px] font-medium text-[#6F6A64]">
                 For university CS courses &amp; instructors
               </div>
-              <h2 className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
-                Virtual labs &amp; live broadcasts
-              </h2>
+              <ArcordSplitHeading
+                as="h2"
+                lines={['Virtual labs &', 'live broadcasts']}
+                className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2"
+              />
               <div className="max-w-[360px] overflow-hidden rounded-[12px] border border-[#D9D6D0] bg-[#121010] shadow-sm">
                 <img
                   src="/screenshots/classroom-labs.jpg"

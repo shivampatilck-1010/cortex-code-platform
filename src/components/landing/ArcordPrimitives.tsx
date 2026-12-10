@@ -159,6 +159,55 @@ export const ArcordPillButton: React.FC<ArcordPillButtonProps> = ({
   );
 };
 
+/* Masked Line-by-Line Rising Typography (Arcord [data-split] .ln > span) */
+export const ArcordSplitHeading: React.FC<{
+  lines: string[];
+  as?: 'h1' | 'h2' | 'h3' | 'div';
+  className?: string;
+  baseDelayMs?: number;
+  immediate?: boolean;
+}> = ({ lines, as: Tag = 'h2', className = '', baseDelayMs = 0, immediate = false }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(immediate);
+
+  useEffect(() => {
+    if (immediate) return;
+    const el = ref.current;
+    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setReady(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setReady(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [immediate]);
+
+  return (
+    <Tag
+      ref={ref as React.RefObject<HTMLHeadingElement>}
+      className={`${immediate ? '' : ready ? 'arcord-ln-ready' : ''} ${className}`}
+      style={{ '--ac-delay': `${baseDelayMs}ms` } as React.CSSProperties}
+    >
+      {lines.map((line, idx) => (
+        <span
+          key={`${line}-${idx}`}
+          className={immediate ? 'arcord-hero-ln block' : 'arcord-ln'}
+        >
+          <span style={{ '--ac-line': idx } as React.CSSProperties}>{line}</span>
+        </span>
+      ))}
+    </Tag>
+  );
+};
+
 /* Scroll-Triggered Stagger Wrapper (.rv) */
 export const ArcordRevealBlock: React.FC<{
   delayMs?: number;
@@ -215,12 +264,22 @@ export const ArcordStringRule: React.FC<{
   const polylineRef = useRef<SVGPolylineElement>(null);
   const rafRef = useRef<number | null>(null);
   const [wipedIn, setWipedIn] = useState(false);
+  const soundEnabledRef = useRef(soundEnabled);
+  const playChordNoteRef = useRef(playChordNote);
+  const playChordStrumRef = useRef(playChordStrum);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+    playChordNoteRef.current = playChordNote;
+    playChordStrumRef.current = playChordStrum;
+  }, [soundEnabled, playChordNote, playChordStrum]);
+
   const stateRef = useRef({
     pluckX: 0.5,
     bend: 0,
     amp: 0,
     vel: 0,
-    lastY: null as number | null,
+    lastRelY: null as number | null,
     lastTime: 0,
     lastAudioMs: 0,
   });
@@ -230,169 +289,195 @@ export const ArcordStringRule: React.FC<{
     return `${x} ${MID_Y}`;
   }).join(' ');
 
+  const strokeRest = isChordStrum
+    ? '#0B0B0B'
+    : tone === 'dark'
+      ? 'rgba(244, 242, 238, 0.24)'
+      : tone === 'stone'
+        ? '#B9B4AA'
+        : '#CBC6BD';
+  const strokeActive = tone === 'dark' ? '#F4F2EE' : '#0B0B0B';
+
   useEffect(() => {
     const el = containerRef.current;
-    if (!el || typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+    if (!el || typeof window === 'undefined') {
       setWipedIn(true);
       return;
     }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setWipedIn(true);
-          io.disconnect();
+
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            setWipedIn(true);
+            io.disconnect();
+          }
+        },
+        { threshold: 0.1 }
+      );
+      io.observe(el);
+    } else {
+      setWipedIn(true);
+    }
+
+    const renderPolyline = () => {
+      const poly = polylineRef.current;
+      if (!poly) return;
+      const s = stateRef.current;
+      const pts: string[] = [];
+
+      for (let i = 0; i < STRING_POINTS; i++) {
+        const t = i / (STRING_POINTS - 1);
+        const x = t * 1000;
+        let dy = 0;
+        if (s.bend !== 0) {
+          const env =
+            t <= s.pluckX
+              ? t / Math.max(0.05, s.pluckX)
+              : (1 - t) / Math.max(0.05, 1 - s.pluckX);
+          dy += s.bend * env;
         }
-      },
-      { threshold: 0.1 }
-    );
-    io.observe(el);
+        if (Math.abs(s.amp) > 0.01) {
+          const wave =
+            Math.sin(Math.PI * t) +
+            0.35 * Math.sin(2 * Math.PI * t) * (s.pluckX - 0.5) * 2 +
+            0.15 * Math.sin(3 * Math.PI * t);
+          dy += s.amp * wave;
+        }
+        pts.push(`${x.toFixed(1)} ${(MID_Y + dy).toFixed(2)}`);
+      }
+      poly.setAttribute('points', pts.join(' '));
+    };
+
+    const stepPhysics = () => {
+      const s = stateRef.current;
+      const k = -0.28 * s.amp;
+      s.vel = (s.vel + k) * 0.88;
+      s.amp += s.vel;
+      renderPolyline();
+
+      if (Math.abs(s.amp) > 0.08 || Math.abs(s.vel) > 0.08 || Math.abs(s.bend) > 0.05) {
+        rafRef.current = requestAnimationFrame(stepPhysics);
+      } else {
+        s.amp = 0;
+        s.vel = 0;
+        s.bend = 0;
+        if (polylineRef.current) {
+          polylineRef.current.setAttribute('points', restPoints);
+          polylineRef.current.setAttribute('stroke', strokeRest);
+        }
+        rafRef.current = null;
+      }
+    };
+
+    const triggerSound = (relX: number, speedNorm: number) => {
+      if (!soundEnabledRef.current) return;
+      const now = performance.now();
+      if (now - stateRef.current.lastAudioMs < 130) return;
+      stateRef.current.lastAudioMs = now;
+
+      const rect = containerRef.current?.getBoundingClientRect();
+      const pan = rect
+        ? Math.max(
+            -0.75,
+            Math.min(0.75, (((rect.left + relX * rect.width) / (window.innerWidth || 1440)) * 2 - 1) * 0.75)
+          )
+        : 0;
+
+      if (isChordStrum) {
+        playChordStrumRef.current(1, Math.max(0.35, speedNorm), 1);
+      } else if (baseFreq) {
+        const snapped = arcordAudio.snapToScale(baseFreq, relX);
+        arcordAudio.playPluck(snapped, Math.max(0.25, speedNorm), 0, pan, relX);
+      } else {
+        playChordNoteRef.current(noteIndex, Math.max(0.25, speedNorm), relX, pan);
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const container = containerRef.current;
+      if (!container) return;
+
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0 || rect.bottom < -40 || rect.top > window.innerHeight + 40) return;
+
+      const midY = rect.top + rect.height / 2;
+      const relY = e.clientY - midY;
+      const inX = e.clientX >= rect.left && e.clientX <= rect.right;
+      const s = stateRef.current;
+      const now = e.timeStamp || performance.now();
+
+      if (!inX) {
+        if (Math.abs(s.bend) > 1.5) {
+          const vNorm = Math.max(0.25, Math.min(1, Math.abs(s.bend) / SBEND));
+          s.vel = -s.bend * 0.48;
+          triggerSound(s.pluckX, vNorm);
+          if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
+        }
+        s.bend = 0;
+        s.lastRelY = null;
+        return;
+      }
+
+      const relX = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
+      const dt = Math.max(1, now - s.lastTime);
+      const dy = s.lastRelY === null ? 0 : relY - s.lastRelY;
+      const speedPxPerMs = Math.abs(dy) / dt;
+      const crossedCenter =
+        s.lastRelY !== null && ((s.lastRelY < 0 && relY >= 0) || (s.lastRelY > 0 && relY <= 0));
+
+      s.pluckX = relX;
+      s.lastRelY = relY;
+      s.lastTime = now;
+
+      if (crossedCenter) {
+        if (polylineRef.current) {
+          polylineRef.current.setAttribute('stroke', strokeActive);
+        }
+        const vNorm = Math.max(0.24, Math.min(1, speedPxPerMs / 1.8));
+        s.vel = (dy >= 0 ? 1 : -1) * Math.max(5.0, vNorm * 12.0);
+        s.bend = 0;
+        triggerSound(relX, vNorm);
+        if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
+      } else if (Math.abs(relY) <= 18) {
+        if (polylineRef.current) {
+          polylineRef.current.setAttribute('stroke', strokeActive);
+        }
+        s.bend = Math.max(-SBEND, Math.min(SBEND, relY * 0.72));
+        if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
+      } else if (Math.abs(s.bend) > 1.5) {
+        const vNorm = Math.max(0.25, Math.min(1, Math.abs(s.bend) / SBEND));
+        s.vel = -s.bend * 0.48;
+        s.bend = 0;
+        triggerSound(relX, vNorm);
+        if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
+      }
+    };
+
+    const onPointerLeaveDoc = () => {
+      const s = stateRef.current;
+      s.bend = 0;
+      s.lastRelY = null;
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('mouseleave', onPointerLeaveDoc);
     return () => {
-      io.disconnect();
+      window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('mouseleave', onPointerLeaveDoc);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, []);
-
-  const strokeRest =
-    tone === 'dark' ? 'rgba(244, 242, 238, 0.22)' : tone === 'stone' ? '#D9D6D0' : '#E3E1DD';
-  const strokeActive = tone === 'dark' ? '#F4F2EE' : '#8E8983';
-
-  const renderPolyline = () => {
-    const poly = polylineRef.current;
-    if (!poly) return;
-    const s = stateRef.current;
-    const pts: string[] = [];
-
-    for (let i = 0; i < STRING_POINTS; i++) {
-      const t = i / (STRING_POINTS - 1);
-      const x = t * 1000;
-      let dy = 0;
-      if (s.bend !== 0) {
-        const env =
-          t <= s.pluckX
-            ? t / Math.max(0.05, s.pluckX)
-            : (1 - t) / Math.max(0.05, 1 - s.pluckX);
-        dy += s.bend * env;
-      }
-      if (Math.abs(s.amp) > 0.01) {
-        const wave =
-          Math.sin(Math.PI * t) +
-          0.35 * Math.sin(2 * Math.PI * t) * (s.pluckX - 0.5) * 2 +
-          0.15 * Math.sin(3 * Math.PI * t);
-        dy += s.amp * wave;
-      }
-      pts.push(`${x.toFixed(1)} ${(MID_Y + dy).toFixed(2)}`);
-    }
-    poly.setAttribute('points', pts.join(' '));
-  };
-
-  const stepPhysics = () => {
-    const s = stateRef.current;
-    const k = -0.28 * s.amp;
-    s.vel = (s.vel + k) * 0.88;
-    s.amp += s.vel;
-    renderPolyline();
-
-    if (Math.abs(s.amp) > 0.08 || Math.abs(s.vel) > 0.08 || Math.abs(s.bend) > 0.05) {
-      rafRef.current = requestAnimationFrame(stepPhysics);
-    } else {
-      s.amp = 0;
-      s.vel = 0;
-      s.bend = 0;
-      if (polylineRef.current) {
-        polylineRef.current.setAttribute('points', restPoints);
-        polylineRef.current.setAttribute('stroke', strokeRest);
-      }
-      rafRef.current = null;
-    }
-  };
-
-  const triggerSound = (relX: number, speedNorm: number) => {
-    if (!soundEnabled) return;
-    const now = performance.now();
-    if (now - stateRef.current.lastAudioMs < 130) return;
-    stateRef.current.lastAudioMs = now;
-
-    const rect = containerRef.current?.getBoundingClientRect();
-    const pan = rect
-      ? Math.max(
-          -0.75,
-          Math.min(0.75, (((rect.left + relX * rect.width) / (window.innerWidth || 1440)) * 2 - 1) * 0.75)
-        )
-      : 0;
-
-    if (isChordStrum) {
-      playChordStrum(1, Math.max(0.35, speedNorm), 1);
-    } else if (baseFreq) {
-      const snapped = arcordAudio.snapToScale(baseFreq, relX);
-      arcordAudio.playPluck(snapped, Math.max(0.25, speedNorm), 0, pan, relX);
-    } else {
-      playChordNote(noteIndex, Math.max(0.25, speedNorm), relX, pan);
-    }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
-
-    const now = performance.now();
-    const relX = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
-    const midY = rect.top + rect.height / 2;
-    const relY = e.clientY - midY;
-    const s = stateRef.current;
-
-    const dt = Math.max(1, now - s.lastTime);
-    const dy = s.lastY === null ? 0 : relY - s.lastY;
-    const speedPxPerMs = Math.abs(dy) / dt;
-    const crossedCenter = s.lastY !== null && ((s.lastY < 0 && relY >= 0) || (s.lastY > 0 && relY <= 0));
-
-    s.pluckX = relX;
-    s.lastY = relY;
-    s.lastTime = now;
-
-    if (polylineRef.current) {
-      polylineRef.current.setAttribute('stroke', strokeActive);
-    }
-
-    if (speedPxPerMs > 0.45 || crossedCenter) {
-      const vNorm = Math.max(0.2, Math.min(1, speedPxPerMs / 1.8));
-      s.vel = (dy >= 0 ? 1 : -1) * Math.max(4.5, vNorm * 11.5);
-      s.bend = 0;
-      triggerSound(relX, vNorm);
-    } else {
-      s.bend = Math.max(-SBEND, Math.min(SBEND, relY * 0.65));
-    }
-
-    if (rafRef.current === null) {
-      rafRef.current = requestAnimationFrame(stepPhysics);
-    }
-  };
-
-  const handlePointerLeave = () => {
-    const s = stateRef.current;
-    if (Math.abs(s.bend) > 1.5) {
-      const vNorm = Math.max(0.25, Math.min(1, Math.abs(s.bend) / SBEND));
-      s.vel = -s.bend * 0.48;
-      triggerSound(s.pluckX, vNorm);
-    }
-    s.bend = 0;
-    s.lastY = null;
-    if (rafRef.current === null && Math.abs(s.vel) > 0.08) {
-      rafRef.current = requestAnimationFrame(stepPhysics);
-    }
-  };
+  }, [baseFreq, isChordStrum, noteIndex, restPoints, strokeActive, strokeRest]);
 
   return (
     <div
       ref={containerRef}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={handlePointerLeave}
-      className={`relative h-10 w-full select-none overflow-visible cursor-crosshair ${className}`}
+      className={`pointer-events-none relative h-10 w-full select-none overflow-visible ${className}`}
       style={{
         clipPath: wipedIn ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)',
-        transition: 'clip-path 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s',
+        transition: 'clip-path 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s',
       }}
       aria-hidden="true"
     >
@@ -406,7 +491,8 @@ export const ArcordStringRule: React.FC<{
           points={restPoints}
           fill="none"
           stroke={strokeRest}
-          strokeWidth="1.25"
+          strokeWidth={isChordStrum ? 2.2 : 1.35}
+          strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         />
       </svg>
@@ -509,10 +595,8 @@ export const ScrollFillStatement: React.FC<{
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 900;
-      const start = vh * 0.88;
-      const end = vh * 0.24;
-      const raw = (start - rect.top) / Math.max(1, start - end);
-      setFillProgress(Math.max(0.06, Math.min(1, raw)));
+      const raw = (vh * 0.86 - rect.top) / Math.max(1, rect.height + vh * 0.3);
+      setFillProgress(Math.max(0.0, Math.min(1, raw)));
     };
 
     const onScroll = () => {
@@ -530,7 +614,8 @@ export const ScrollFillStatement: React.FC<{
   }, []);
 
   const totalTokens = words.length + 1;
-  const activeCount = Math.round(fillProgress * totalTokens);
+  const activeCount = Math.round(fillProgress * totalTokens * 1.12);
+  const accentReady = activeCount >= totalTokens;
 
   return (
     <section
@@ -540,8 +625,11 @@ export const ScrollFillStatement: React.FC<{
     >
       <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-3 pt-2">
-            <span className="arcord-label text-[#6F6A64]">In short</span>
+          <div className="lg:col-span-3 pt-2 space-y-2">
+            <span className="arcord-label text-[#6F6A64] block">In short</span>
+            <span className="hidden lg:block text-[12px] text-[#8E8983]">
+              Scroll to illuminate · Pluck chord line
+            </span>
           </div>
           <div className="lg:col-span-9 min-w-0">
             <h2 className="arcord-display-l text-left">
@@ -557,21 +645,21 @@ export const ScrollFillStatement: React.FC<{
                   </span>
                 );
               })}
-              <span className="relative inline-block whitespace-nowrap align-baseline">
+              <span className="relative inline-block whitespace-nowrap align-baseline pb-2">
                 <span
                   className="transition-colors duration-200"
-                  style={{ color: fillProgress > 0.85 ? '#0B0B0B' : '#8A857F' }}
+                  style={{ color: accentReady ? '#0B0B0B' : '#8A857F' }}
                 >
                   {accentPhrase}
                 </span>
                 <span
-                  className="block w-full -mt-1 origin-left transition-transform duration-700"
+                  className="block absolute left-0 right-0 -bottom-2 origin-left transition-transform duration-700"
                   style={{
-                    transform: `scaleX(${fillProgress > 0.8 ? 1 : 0})`,
+                    transform: `scaleX(${accentReady ? 1 : 0})`,
                     transitionTimingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
                   }}
                 >
-                  <ArcordStringRule isChordStrum tone="light" className="!h-5" />
+                  <ArcordStringRule isChordStrum tone="light" className="!h-6" />
                 </span>
               </span>
             </h2>

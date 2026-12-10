@@ -13,7 +13,7 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
-import { ArcordRevealBlock, ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
+import { ArcordRevealBlock, ArcordSplitHeading, ArcordStringRule, SoundTogglePill } from './ArcordPrimitives';
 
 interface CodeSnippet {
   language: string;
@@ -144,9 +144,11 @@ export const IdeProductShowcase: React.FC = () => {
               <div className="text-[13px] font-medium text-[#6F6A64]">
                 For individual learners &amp; teams
               </div>
-              <h2 className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
-                Cloud IDE from zero setup
-              </h2>
+              <ArcordSplitHeading
+                as="h2"
+                lines={['Cloud IDE from', 'zero setup']}
+                className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2"
+              />
               <div className="max-w-[360px] overflow-hidden rounded-[12px] border border-[#D9D6D0] bg-[#121010] shadow-sm">
                 <img
                   src="/screenshots/ide-workspace.png"
