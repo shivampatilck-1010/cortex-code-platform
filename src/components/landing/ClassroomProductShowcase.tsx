@@ -116,40 +116,67 @@ export const ClassroomProductShowcase: React.FC = () => {
                   </div>
 
                   {activeTab === 'studio' && (
-                    <div className="space-y-2 font-mono text-xs text-[#0B0B0B]">
-                      <div className="rounded-lg bg-[#FAF9F7] border border-[#E3E1DD] p-3 overflow-x-auto">
-                        <pre className="min-w-max">
-                          {`Node* rotateLeftRight(Node* z) {\n    z->left = rotateLeft(z->left);\n    return rotateRight(z);\n}`}
-                        </pre>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs text-[#0B0B0B]">
+                      <div className="sm:col-span-5 overflow-hidden rounded-lg border border-[#E3E1DD] bg-[#121010]">
+                        <img
+                          src="/screenshots/classroom-live-studio.jpg"
+                          alt="Live Class Code Studio preview"
+                          className="aspect-[16/10] w-full object-cover object-top"
+                        />
                       </div>
-                      <div className="text-[11px] text-[#6F6A64]">
-                        CRDT state converged across 34 connected sockets · Exportable as ZIP bundle
+                      <div className="sm:col-span-7 space-y-2 font-mono">
+                        <div className="rounded-lg bg-[#FAF9F7] border border-[#E3E1DD] p-3 overflow-x-auto">
+                          <pre className="min-w-max">
+                            {`function rotateRight(y: AVLNode): AVLNode {\n  const x = y.left!;\n  y.left = x.right; x.right = y;\n}`}
+                          </pre>
+                        </div>
+                        <div className="text-[11px] text-[#6F6A64]">
+                          CRDT state converged across connected sockets · Exportable as ZIP bundle
+                        </div>
                       </div>
                     </div>
                   )}
 
                   {activeTab === 'whiteboard' && (
-                    <div className="text-[13px] text-[#45413C] space-y-2">
-                      <div className="font-medium text-[#0B0B0B]">
-                        Presenter Screen Guard + Versioned Whiteboard
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-[13px] text-[#45413C]">
+                      <div className="sm:col-span-5 overflow-hidden rounded-lg border border-[#E3E1DD] bg-[#121010]">
+                        <img
+                          src="/screenshots/classroom-live-whiteboard.png"
+                          alt="Live Classroom collaborative dark-grid whiteboard preview"
+                          className="aspect-[16/10] w-full object-cover object-top"
+                        />
                       </div>
-                      <p>
-                        Enforces single-presenter screen locks, cleans stale pins on disconnect, and
-                        batches vector stroke deltas smoothly at 60fps.
-                      </p>
+                      <div className="sm:col-span-7 space-y-2">
+                        <div className="font-medium text-[#0B0B0B]">
+                          Presenter Screen Guard + Versioned Whiteboard
+                        </div>
+                        <p>
+                          Enforces single-presenter screen locks, cleans stale pins on disconnect, and
+                          batches vector stroke deltas smoothly at 60fps.
+                        </p>
+                      </div>
                     </div>
                   )}
 
                   {activeTab === 'assignments' && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#FAF9F7] border border-[#E3E1DD] p-3 text-xs">
-                      <span className="inline-flex items-center gap-2 font-medium text-[#0B0B0B]">
-                        <ClipboardCheck className="h-4 w-4" />
-                        <span>Lab 04 · 3/3 Public + Hidden Cases</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-mono text-[#173C46] font-semibold">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A]" />
-                        <span>100 / 100 pts</span>
-                      </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs">
+                      <div className="sm:col-span-5 overflow-hidden rounded-lg border border-[#E3E1DD] bg-[#121010]">
+                        <img
+                          src="/screenshots/classroom-assignments.jpg"
+                          alt="Course problem sets and autograder view"
+                          className="aspect-[16/10] w-full object-cover object-top"
+                        />
+                      </div>
+                      <div className="sm:col-span-7 flex flex-col gap-2 rounded-lg bg-[#FAF9F7] border border-[#E3E1DD] p-3">
+                        <span className="inline-flex items-center gap-2 font-medium text-[#0B0B0B]">
+                          <ClipboardCheck className="h-4 w-4" />
+                          <span>Lab 04 · 3/3 Public + Hidden Cases</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-mono text-[#173C46] font-semibold">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[#8BC79A]" />
+                          <span>100 / 100 pts · Autograded</span>
+                        </span>
+                      </div>
                     </div>
                   )}
                 </div>

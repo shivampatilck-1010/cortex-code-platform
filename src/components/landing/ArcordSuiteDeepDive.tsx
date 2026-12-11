@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ThemeProvider } from './ThemeContext';
 import { LandingFooter } from './LandingFooter';
+import { ClassroomScrollShowcase } from './ClassroomScrollShowcase';
 import {
   ArcordBevelFrame,
   ArcordPillLink,
@@ -555,11 +556,11 @@ export const ArcordSuiteDeepDive: React.FC<{ slug: SuiteSlug }> = ({ slug }) => 
                       {cfg.liveAppLabel}
                     </ArcordPillLink>
                     <a
-                      href="#suite-features"
+                      href={slug === 'classroom' ? '#classroom-walkthrough' : '#suite-features'}
                       className="arcord-u inline-flex items-center gap-1.5 text-[15px] font-medium"
                       style={{ color: cfg.heroFg }}
                     >
-                      <span>Explore features</span>
+                      <span>{slug === 'classroom' ? 'Scroll 9 workflow modules' : 'Explore features'}</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </a>
                   </div>
@@ -607,65 +608,72 @@ export const ArcordSuiteDeepDive: React.FC<{ slug: SuiteSlug }> = ({ slug }) => 
             </div>
           </section>
 
-          {/* Section 3: Front — Detailed Features & Real Screenshots */}
-          <section id="suite-features" className="bg-[#FFFFFF] pb-16 sm:pb-24 text-[#0B0B0B]">
-            <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
-              <ArcordStringRule noteIndex={0} baseFreq={261.63} tone="light" />
-              <div className="py-10 flex items-center justify-between">
-                <span className="arcord-label text-[#6F6A64]">{cfg.frontLabel}</span>
-                <span className="text-[12.5px] font-mono text-[#6F6A64]">
-                  {cfg.features.length} Core Modules
-                </span>
-              </div>
+          {/* Section 3: Front — Classroom Interactive 9-Slide Scroll Showcase OR Standard Feature Breakdown */}
+          {slug === 'classroom' ? (
+            <ClassroomScrollShowcase />
+          ) : (
+            <section id="suite-features" className="bg-[#FFFFFF] pb-14 text-[#0B0B0B] scroll-mt-20">
+              <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
+                <ArcordStringRule noteIndex={0} baseFreq={261.63} tone="light" />
+                <div className="py-10 flex items-center justify-between">
+                  <span className="arcord-label text-[#6F6A64]">{cfg.frontLabel}</span>
+                  <span className="text-[12.5px] font-mono text-[#6F6A64]">
+                    {cfg.features.length} Core Modules
+                  </span>
+                </div>
 
-              <div className="space-y-14">
-                {cfg.features.map((feat, idx) => (
-                  <React.Fragment key={feat.id}>
-                    <ArcordRevealBlock delayMs={idx * 45}>
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-                        <div className={feat.screenshot ? 'lg:col-span-6 space-y-4' : 'lg:col-span-12 space-y-4'}>
-                          <div className="flex items-center gap-2 text-[13px] font-mono text-[#6F6A64]">
-                            <span>{feat.num}</span>
-                            <span>·</span>
-                            <span>{feat.label}</span>
-                          </div>
-                          <h3 className="arcord-display-m text-[#0B0B0B]">{feat.title}</h3>
-                          <p className="arcord-body text-[#45413C] max-w-xl">{feat.description}</p>
-                          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-[14px] text-[#0B0B0B]">
-                            {feat.highlights.map((h) => (
-                              <li key={h} className="flex items-start gap-2">
-                                <CheckCircle2 className="h-4 w-4 text-[#0B0B0B] mt-0.5 shrink-0" />
-                                <span>{h}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        {feat.screenshot && (
-                          <div className="lg:col-span-6">
-                            <div className="overflow-hidden rounded-[18px] border border-[#E3E1DD] bg-[#121010] shadow-xl">
-                              <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.1)] px-4 py-2 text-[11px] font-mono text-[#A49F98]">
-                                <span>{feat.hostLabel}</span>
-                                <span className="text-[#8BC79A]">{feat.tagLabel}</span>
-                              </div>
-                              <img
-                                src={feat.screenshot}
-                                alt={feat.screenshotAlt ?? feat.title}
-                                className="aspect-[16/10] w-full object-cover object-top"
-                              />
+                <div className="space-y-14">
+                  {cfg.features.map((feat, idx) => (
+                    <React.Fragment key={feat.id}>
+                      <ArcordRevealBlock delayMs={idx * 45}>
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+                          <div className={feat.screenshot ? 'lg:col-span-6 space-y-4' : 'lg:col-span-12 space-y-4'}>
+                            <div className="flex items-center gap-2 text-[13px] font-mono text-[#6F6A64]">
+                              <span>{feat.num}</span>
+                              <span>·</span>
+                              <span>{feat.label}</span>
                             </div>
+                            <h3 className="arcord-display-m text-[#0B0B0B]">{feat.title}</h3>
+                            <p className="arcord-body text-[#45413C] max-w-xl">{feat.description}</p>
+                            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-[14px] text-[#0B0B0B]">
+                              {feat.highlights.map((h) => (
+                                <li key={h} className="flex items-start gap-2">
+                                  <CheckCircle2 className="h-4 w-4 text-[#0B0B0B] mt-0.5 shrink-0" />
+                                  <span>{h}</span>
+                                </li>
+                              ))}
+                            </ul>
                           </div>
-                        )}
-                      </div>
-                    </ArcordRevealBlock>
-                    <ArcordStringRule noteIndex={idx + 1} baseFreq={293.66 + idx * 33} tone="light" />
-                  </React.Fragment>
-                ))}
-              </div>
 
-              {/* Interactive Role / Subsystem Inspector */}
-              <div className="pt-14">
-                <div className="rounded-[24px] border border-[#E3E1DD] bg-[#F2F1EE] p-6 sm:p-10 space-y-6">
+                          {feat.screenshot && (
+                            <div className="lg:col-span-6">
+                              <div className="overflow-hidden rounded-[18px] border border-[#E3E1DD] bg-[#121010] shadow-xl">
+                                <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.1)] px-4 py-2 text-[11px] font-mono text-[#A49F98]">
+                                  <span>{feat.hostLabel}</span>
+                                  <span className="text-[#8BC79A]">{feat.tagLabel}</span>
+                                </div>
+                                <img
+                                  src={feat.screenshot}
+                                  alt={feat.screenshotAlt ?? feat.title}
+                                  className="aspect-[16/10] w-full object-cover object-top"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </ArcordRevealBlock>
+                      <ArcordStringRule noteIndex={idx + 1} baseFreq={293.66 + idx * 33} tone="light" />
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Shared Interactive Role / Subsystem Inspector */}
+          <section className="bg-[#FFFFFF] pb-16 sm:pb-24 text-[#0B0B0B]">
+            <div className="mx-auto max-w-[1440px] px-6 sm:px-8 lg:px-12">
+              <div className="rounded-[24px] border border-[#E3E1DD] bg-[#F2F1EE] p-6 sm:p-10 space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <div className="text-[12.5px] font-mono text-[#6F6A64] uppercase tracking-wider">
@@ -715,7 +723,6 @@ export const ArcordSuiteDeepDive: React.FC<{ slug: SuiteSlug }> = ({ slug }) => 
                       ))}
                     </div>
                   </div>
-                </div>
               </div>
             </div>
           </section>

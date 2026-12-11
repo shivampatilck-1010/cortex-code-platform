@@ -27,7 +27,7 @@ const HERO_TY_END = -4;
 const GIANT_BEAT_NAMES: readonly [string, string, string] = [
   'Cortex IDE',
   'Virtual Classroom',
-  'Exam Lockdown',
+  'Live Classroom',
 ];
 
 const clamp = (v: number, min = 0, max = 1) => Math.max(min, Math.min(max, v));
@@ -93,15 +93,16 @@ const SUITE_BEAT_COPY: Record<
     tabLabel: '02 · Classroom',
   },
   3: {
-    kicker: 'Exam Lockdown · Hardware Isolation & Audit',
-    title: 'Lockdown',
+    kicker: 'Live Classroom · Broadcast Studio & Whiteboard',
+    title: 'Live Class',
     subtitle:
-      'Display capture exclusion, low-level key interception, 10s offline recovery buffers, and signed integrity trails.',
-    ctaLabel: 'See Lockdown',
-    ctaHref: '/suites/lockdown',
-    liveHref: '/lockdown',
-    liveLabel: 'Open Lockdown',
-    tabLabel: '03 · Lockdown',
+      'Synchronized Teaching & Observe code buffers, multi-page vector whiteboard, split-screen coding labs, and WebRTC lectures.',
+    ctaLabel: 'Explore Live Class',
+    ctaHref: '/suites/classroom#classroom-walkthrough',
+    liveHref: '/classroom',
+    liveLabel: 'Open Live Class',
+    livePrefetch: false,
+    tabLabel: '03 · Live Class',
   },
 };
 
@@ -794,7 +795,7 @@ export const LandingHero: React.FC = () => {
                         ? 'cortex.dev/ide'
                         : activeBeat === 2
                           ? 'cortex.dev/classroom'
-                          : 'cortex.dev/lockdown'}
+                          : 'cortex.dev/classroom/live'}
                   </span>
                 </div>
                 <span className="hidden sm:inline font-mono text-[10px] text-[#8BC79A] whitespace-nowrap shrink-0">
@@ -804,7 +805,7 @@ export const LandingHero: React.FC = () => {
                       ? 'Monaco Cloud'
                       : activeBeat === 2
                         ? 'CS 201 Sync'
-                        : 'Kiosk Guard'}
+                        : 'CS-322 Live'}
                 </span>
               </div>
 
@@ -871,8 +872,8 @@ export const LandingHero: React.FC = () => {
                   style={{ transform: `translate3d(0, ${screenY3.toFixed(2)}%, 0)` }}
                 >
                   <img
-                    src="/screenshots/lockdown-kiosk.png"
-                    alt="Cortex Lockdown candidate exam readiness and restricted assessment console"
+                    src="/screenshots/classroom-live-studio.jpg"
+                    alt="Cortex Live Classroom Code Studio showing CS-322 TypeScript AVL Tree, Broadcast Code, Teaching/Observe/Split modes, and WebRTC stage"
                     className="h-full w-full object-cover object-top"
                   />
                 </div>
