@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PracticeResultSkeleton } from '@/components/ui/Skeleton';
 import {
   AlignLeft,
   ArrowLeft,
@@ -1034,14 +1035,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                     {bottomTab === 'result' && (
                       <>
                         {isRunning ? (
-                          <div className="h-full min-h-[120px] flex items-center justify-center gap-2 text-[12.5px] text-zinc-500">
-                            <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-400 border-t-transparent animate-spin" />
-                            <span>
-                              {runningMode === 'submit'
-                                ? 'Evaluating submission...'
-                                : 'Running test cases...'}
-                            </span>
-                          </div>
+                          <PracticeResultSkeleton />
                         ) : !lastResult ? (
                           <div className="h-full min-h-[120px] flex items-center justify-center text-[12.5px] text-zinc-500">
                             You must run your code first

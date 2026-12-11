@@ -11,6 +11,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { ExecutionResult } from '@/lib/execution/types';
+import { OutputPanelSkeleton } from '@/components/ui/Skeleton';
 
 export interface OutputPanelProps {
   result: ExecutionResult | null;
@@ -115,10 +116,7 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
 
         <div className="flex-1 overflow-y-auto p-3 space-y-3 leading-relaxed">
           {isRunning ? (
-            <div className="h-full flex items-center justify-center gap-2 text-zinc-500">
-              <span className="w-3.5 h-3.5 border-2 border-zinc-400 border-t-transparent rounded-full animate-spin" />
-              <span>Running program...</span>
-            </div>
+            <OutputPanelSkeleton />
           ) : !result ? (
             <div className="h-full flex items-center justify-center text-zinc-500">
               <span>

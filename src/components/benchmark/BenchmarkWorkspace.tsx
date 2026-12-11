@@ -34,6 +34,7 @@ import { modelCoordinator } from '@/lib/ai/model-coordinator';
 import { CHAT_DEFAULT_MODEL_ID } from '@/lib/ai/model-registry';
 import { getLanguageConfig } from '@/config/languages';
 import { executeInCloudSandbox } from '@/lib/execution/engine';
+import { EditorSkeleton } from '@/components/ui/Skeleton';
 
 export interface BenchmarkWorkspaceProps {
   initialCode: string;
@@ -111,6 +112,7 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
         language={language}
         theme={theme}
         defaultValue={value}
+        loading={<EditorSkeleton isDarkMode={theme === 'vs-dark'} />}
         onMount={(editor) => {
           editorRef.current = editor;
         }}
@@ -876,29 +878,33 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                     Waiting for Participants (1 / {MAX_BENCHMARK_PARTICIPANTS})
                   </span>
                 </div>
-                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
-                  <Users
-                    className={`w-10 h-10 ${
-                      isDarkMode ? 'text-[#06B6D4]/50' : 'text-cyan-600/50'
-                    }`}
-                  />
-                  <p
-                    className={`text-xs font-mono max-w-xs ${
-                      isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
-                    }`}
-                  >
-                    {isJoiningRoom
-                      ? 'Connecting to collaboration room...'
-                      : 'Share your room invite link so up to 4 developers can code and benchmark side by side.'}
-                  </p>
-                  <button
-                    onClick={() => setIsCollabModalOpen(true)}
-                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded bg-[#06B6D4] hover:bg-[#0891B2] text-black text-xs font-mono font-bold transition"
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    <span>Invite Collaborators</span>
-                  </button>
-                </div>
+                {isJoiningRoom ? (
+                  <div className="flex-1 min-h-0">
+                    <EditorSkeleton isDarkMode={isDarkMode} />
+                  </div>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
+                    <Users
+                      className={`w-10 h-10 ${
+                        isDarkMode ? 'text-[#06B6D4]/50' : 'text-cyan-600/50'
+                      }`}
+                    />
+                    <p
+                      className={`text-xs font-mono max-w-xs ${
+                        isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
+                      }`}
+                    >
+                      Share your room invite link so up to 4 developers can code and benchmark side by side.
+                    </p>
+                    <button
+                      onClick={() => setIsCollabModalOpen(true)}
+                      className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded bg-[#06B6D4] hover:bg-[#0891B2] text-black text-xs font-mono font-bold transition"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      <span>Invite Collaborators</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </>
@@ -951,6 +957,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                   language={toMonacoLang(leftPane.language)}
                   theme={isDarkMode ? 'vs-dark' : 'light'}
                   value={leftPane.code}
+                  loading={<EditorSkeleton isDarkMode={isDarkMode} />}
                   onChange={(val) => handleLocalCodeChange(val ?? '')}
                   options={{
                     minimap: { enabled: false },

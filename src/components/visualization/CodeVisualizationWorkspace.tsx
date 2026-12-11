@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { VisualizationSkeleton } from '@/components/ui/Skeleton';
 import { 
   Play, 
   Layers, 
@@ -603,21 +604,7 @@ export const CodeVisualizationWorkspace: React.FC<CodeVisualizationWorkspaceProp
 
   // Loading state
   if (isLoading) {
-    return (
-      <div
-        className={`h-full flex flex-col items-center justify-center p-6 text-center ${
-          isDarkMode ? 'bg-[#0E0F12] text-[#A1A1AA]' : 'bg-zinc-50 text-zinc-600'
-        }`}
-      >
-        <RefreshCw className="w-8 h-8 mb-3 text-[#06B6D4] animate-spin" />
-        <p className={`text-xs font-mono font-semibold ${isDarkMode ? 'text-white' : 'text-zinc-900'}`}>
-          Executing in Sandbox &amp; Recording Runtime Events...
-        </p>
-        <p className={`text-[11px] mt-1 font-mono ${isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}`}>
-          {activeFileName ? `Tracing ${activeFileName}` : 'Introspecting frames, call stacks, and memory mutations'}
-        </p>
-      </div>
-    );
+    return <VisualizationSkeleton isDarkMode={isDarkMode} activeFileName={activeFileName} />;
   }
 
   // Empty state before trace execution

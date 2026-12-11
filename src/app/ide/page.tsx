@@ -97,6 +97,7 @@ import {
   patchUserPrivateData,
 } from '@/lib/auth/user-private-store';
 import { Badge } from '@/components/ui/Badge';
+import { IdeWorkspaceSkeleton } from '@/components/ui/Skeleton';
 
 const getMonacoLangForFile = (filename: string, defaultMonacoLang: string): string => {
   const detected = getMonacoLanguage(filename);
@@ -2845,7 +2846,7 @@ function CloudIDEPageInner() {
   ]);
 
   if (isProjectLoading) {
-    return <div className="min-h-screen bg-[#0A0A0C] flex items-center justify-center text-zinc-300 text-xs font-mono">Loading workspace...</div>;
+    return <IdeWorkspaceSkeleton isDarkMode={isDarkMode} />;
   }
 
   const activeRailHighlightTab =
