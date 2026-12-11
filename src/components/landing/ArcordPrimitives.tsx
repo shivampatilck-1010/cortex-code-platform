@@ -434,41 +434,6 @@ export const ArcordStringRule: React.FC<{
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rippled = false;
 
-    const triggerEntranceRipple = () => {
-      if (rippled || reduced || isChordStrum) return;
-      rippled = true;
-      const s = stateRef.current;
-      if (Math.abs(s.amp) > 0.1 || Math.abs(s.vel) > 0.1) return;
-      s.pluckX = 0.34 + ((noteIndex % 3) * 0.16);
-      s.amp = (noteIndex % 2 === 0 ? 1 : -1) * 7.2;
-      s.vel = (noteIndex % 2 === 0 ? -1 : 1) * 1.4;
-      if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
-    };
-
-    const targetEl = el.parentElement ?? el;
-    const rectInit = targetEl.getBoundingClientRect();
-    if (rectInit.top <= window.innerHeight * 1.1 && rectInit.bottom >= -40) {
-      setWipedIn(true);
-      triggerEntranceRipple();
-    }
-
-    let io: IntersectionObserver | null = null;
-    if ('IntersectionObserver' in window) {
-      io = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((e) => e.isIntersecting)) {
-            setWipedIn(true);
-            triggerEntranceRipple();
-            io?.disconnect();
-          }
-        },
-        { threshold: 0.01, rootMargin: '120px 0px 120px 0px' }
-      );
-      io.observe(targetEl);
-    } else {
-      setWipedIn(true);
-    }
-
     const renderPolyline = () => {
       const poly = polylineRef.current;
       if (!poly) return;
@@ -518,6 +483,41 @@ export const ArcordStringRule: React.FC<{
         rafRef.current = null;
       }
     };
+
+    const triggerEntranceRipple = () => {
+      if (rippled || reduced || isChordStrum) return;
+      rippled = true;
+      const s = stateRef.current;
+      if (Math.abs(s.amp) > 0.1 || Math.abs(s.vel) > 0.1) return;
+      s.pluckX = 0.34 + ((noteIndex % 3) * 0.16);
+      s.amp = (noteIndex % 2 === 0 ? 1 : -1) * 7.2;
+      s.vel = (noteIndex % 2 === 0 ? -1 : 1) * 1.4;
+      if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
+    };
+
+    const targetEl = el.parentElement ?? el;
+    const rectInit = targetEl.getBoundingClientRect();
+    if (rectInit.top <= window.innerHeight * 1.1 && rectInit.bottom >= -40) {
+      setWipedIn(true);
+      triggerEntranceRipple();
+    }
+
+    let io: IntersectionObserver | null = null;
+    if ('IntersectionObserver' in window) {
+      io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            setWipedIn(true);
+            triggerEntranceRipple();
+            io?.disconnect();
+          }
+        },
+        { threshold: 0.01, rootMargin: '120px 0px 120px 0px' }
+      );
+      io.observe(targetEl);
+    } else {
+      setWipedIn(true);
+    }
 
     const triggerSound = (relX: number, speedNorm: number) => {
       if (!soundEnabledRef.current) return;
