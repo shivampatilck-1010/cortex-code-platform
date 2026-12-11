@@ -318,10 +318,10 @@
   animation: arcordHeroUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
 }
 
-/* Header Arcord Stroke Redraw + Smooth Right Track (.nocta) */
+/* Header Cortex Sketch Stroke Redraw + Smooth Right Track (.nocta) */
 @keyframes arcordLogoRedraw {
   0% {
-    stroke-dashoffset: 44;
+    stroke-dashoffset: 1;
   }
   100% {
     stroke-dashoffset: 0;
@@ -329,7 +329,7 @@
 }
 
 .arcord-logo-arc {
-  stroke-dasharray: 44 88;
+  stroke-dasharray: 1 2;
   stroke-dashoffset: 0;
 }
 

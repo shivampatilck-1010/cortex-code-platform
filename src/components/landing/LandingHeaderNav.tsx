@@ -173,7 +173,7 @@ export const LandingHeaderNav: React.FC = () => {
             className="arcord-hd-logo inline-flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current rounded-sm shrink-0"
             aria-label="Cortex Home"
           >
-            <CortexArcMark className="h-6 w-7 md:h-7 md:w-8 shrink-0" />
+            <CortexArcMark className="h-6 w-8 md:h-7 md:w-9 shrink-0" />
             <span className="font-medium text-[26px] md:text-[32px] tracking-[-0.045em] leading-none">
               cortex
             </span>

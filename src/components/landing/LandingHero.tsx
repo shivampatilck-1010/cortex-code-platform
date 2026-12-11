@@ -853,7 +853,7 @@ export const LandingHero: React.FC = () => {
                   style={{ opacity: screenOffOp }}
                   aria-hidden="true"
                 >
-                  <CortexArcMark className="h-14 w-16" />
+                  <CortexArcMark className="h-14 w-[72px]" />
                 </div>
               </div>
             </ArcordBevelFrame>

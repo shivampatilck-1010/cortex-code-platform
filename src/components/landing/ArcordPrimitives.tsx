@@ -6,51 +6,91 @@ import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import { arcordAudio } from './ArcordAudioEngine';
 import { useTheme } from './ThemeContext';
 
-/* Original Cortex geometric arc monogram (supports animated stroke-dashoffset reveal) */
+/* Original Cortex C1 + </> monoline sketch monogram (fits surface currentColor, supports stroke-dashoffset reveal) */
 export const CortexArcMark: React.FC<{
   className?: string;
   strokeDashoffset?: number;
-}> = ({ className = 'h-7 w-7', strokeDashoffset }) => (
-  <svg
-    viewBox="0 0 36 28"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <path
-      d="M4 22C4 11.5066 10.7157 4 19 4C27.2843 4 32 10.2 32 18.5"
-      stroke="currentColor"
-      strokeWidth="3.6"
-      strokeLinecap="round"
-      pathLength={strokeDashoffset !== undefined ? 1 : undefined}
-      className={strokeDashoffset === undefined ? 'arcord-logo-arc' : undefined}
-      style={
-        strokeDashoffset !== undefined
-          ? {
-              strokeDasharray: '1 2',
-              strokeDashoffset,
-              transition: 'stroke-dashoffset 0.9s cubic-bezier(0.65, 0, 0.2, 1)',
-            }
-          : undefined
+}> = ({ className = 'h-7 w-9', strokeDashoffset }) => {
+  const animated = strokeDashoffset !== undefined;
+  const hiddenDash = animated && strokeDashoffset > 0.5 ? 1.08 : (strokeDashoffset ?? 0);
+  const drawStyle: React.CSSProperties | undefined = animated
+    ? {
+        strokeDasharray: '1 2',
+        strokeDashoffset: hiddenDash,
+        transition: 'stroke-dashoffset 0.9s cubic-bezier(0.65, 0, 0.2, 1)',
       }
-    />
-    <circle
-      cx="19"
-      cy="18"
-      r="2.8"
-      fill="currentColor"
-      style={
-        strokeDashoffset !== undefined
-          ? {
-              opacity: strokeDashoffset > 0.5 ? 0 : 1,
-              transition: 'opacity 0.45s ease 0.55s',
-            }
-          : undefined
+    : undefined;
+  const innerStyle: React.CSSProperties | undefined = animated
+    ? {
+        strokeDasharray: '1 2',
+        strokeDashoffset: hiddenDash,
+        opacity: strokeDashoffset > 0.5 ? 0 : 1,
+        transition:
+          'stroke-dashoffset 0.65s cubic-bezier(0.65, 0, 0.2, 1) 0.25s, opacity 0.35s ease 0.25s',
       }
-    />
-  </svg>
-);
+    : undefined;
+
+  return (
+    <svg
+      viewBox="0 0 44 34"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <path
+        d="M24.2 7.2C21.4 4.8 18.2 4.0 14.5 4.0C8.2 4.0 4.4 9.5 4.4 17.0C4.4 24.5 8.2 30.0 14.5 30.0C18.2 30.0 21.4 29.0 24.2 26.8"
+        stroke="currentColor"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        className={!animated ? 'arcord-logo-arc' : undefined}
+        style={drawStyle}
+      />
+      <path
+        d="M28.6 11.6L37.2 4.6V29.4"
+        stroke="currentColor"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        className={!animated ? 'arcord-logo-arc' : undefined}
+        style={drawStyle}
+      />
+      <path
+        d="M14.2 14.1L11.2 17.0L14.2 19.9"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        className={!animated ? 'arcord-logo-arc' : undefined}
+        style={innerStyle}
+      />
+      <path
+        d="M19.1 13.0L16.9 21.0"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        className={!animated ? 'arcord-logo-arc' : undefined}
+        style={innerStyle}
+      />
+      <path
+        d="M21.8 14.1L24.8 17.0L21.8 19.9"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        className={!animated ? 'arcord-logo-arc' : undefined}
+        style={innerStyle}
+      />
+    </svg>
+  );
+};
 
 export const SoundTogglePill: React.FC<{
   tone?: 'light' | 'dark' | 'stone' | 'cord';

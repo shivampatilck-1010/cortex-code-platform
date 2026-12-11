@@ -175,7 +175,7 @@ export const LandingFooter: React.FC = () => {
           <div className="flex items-center justify-center gap-3 sm:gap-6 text-[#0B0B0B]">
             <CortexArcMark
               strokeDashoffset={revealed ? 0 : 1}
-              className="h-12 w-14 sm:h-24 sm:w-28 lg:h-32 lg:w-36 shrink-0"
+              className="h-12 w-[62px] sm:h-24 sm:w-[124px] lg:h-32 lg:w-[166px] shrink-0"
             />
             <span className="overflow-hidden inline-block pt-2">
               <span
