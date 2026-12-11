@@ -386,12 +386,11 @@ export const ArcordStringRule: React.FC<{
       return;
     }
 
-    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let rippled = false;
 
     const triggerEntranceRipple = () => {
-      if (rippled || !finePointer || reduced || isChordStrum) return;
+      if (rippled || reduced || isChordStrum) return;
       rippled = true;
       const s = stateRef.current;
       if (Math.abs(s.amp) > 0.1 || Math.abs(s.vel) > 0.1) return;
@@ -499,8 +498,7 @@ export const ArcordStringRule: React.FC<{
       }
     };
 
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType && e.pointerType !== 'mouse') return;
+    const handleMoveCoord = (clientX: number, clientY: number, timeStamp: number) => {
       if (reduced) return;
       const container = containerRef.current;
       if (!container) return;
@@ -509,10 +507,10 @@ export const ArcordStringRule: React.FC<{
       if (rect.width <= 0 || rect.bottom < -40 || rect.top > window.innerHeight + 40) return;
 
       const midY = rect.top + rect.height / 2;
-      const relY = e.clientY - midY;
-      const inX = e.clientX >= rect.left && e.clientX <= rect.right;
+      const relY = clientY - midY;
+      const inX = clientX >= rect.left && clientX <= rect.right;
       const s = stateRef.current;
-      const now = e.timeStamp || performance.now();
+      const now = timeStamp || performance.now();
 
       if (!inX) {
         if (Math.abs(s.bend) > 1.5) {
@@ -526,7 +524,7 @@ export const ArcordStringRule: React.FC<{
         return;
       }
 
-      const relX = Math.max(0.05, Math.min(0.95, (e.clientX - rect.left) / rect.width));
+      const relX = Math.max(0.05, Math.min(0.95, (clientX - rect.left) / rect.width));
       const dt = Math.max(1, now - s.lastTime);
       const dy = s.lastRelY === null ? 0 : relY - s.lastRelY;
       const speedPxPerMs = Math.abs(dy) / dt;
@@ -561,6 +559,11 @@ export const ArcordStringRule: React.FC<{
       }
     };
 
+    const onPointerMove = (e: PointerEvent) => handleMoveCoord(e.clientX, e.clientY, e.timeStamp);
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 0) handleMoveCoord(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp);
+    };
+
     const onPointerLeaveDoc = () => {
       const s = stateRef.current;
       s.bend = 0;
@@ -568,10 +571,12 @@ export const ArcordStringRule: React.FC<{
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('mouseleave', onPointerLeaveDoc);
     return () => {
       io?.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('mouseleave', onPointerLeaveDoc);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };

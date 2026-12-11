@@ -134,7 +134,7 @@ export const LandingHero: React.FC = () => {
 
     const tick = () => {
       const el = sectionRef.current;
-      if (el && window.innerWidth >= 1024 && performance.now() >= manualPinUntilRef.current) {
+      if (el && performance.now() >= manualPinUntilRef.current) {
         const rect = el.getBoundingClientRect();
         const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
         targetURef.current = clamp(-rect.top / scrollable, 0, 1);
@@ -303,18 +303,17 @@ export const LandingHero: React.FC = () => {
       arcordAudio.playPluck(130.81, Math.max(0.32, speedNorm), 0, 0.72, relT);
     };
 
-    const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType && e.pointerType !== 'mouse') return;
+    const handleCoordMove = (clientX: number, clientY: number, timeStamp: number) => {
       if (smoothURef.current > 0.025 || window.scrollY > 18) return;
       const m = getMeetMetrics();
       if (!m) return;
 
-      const svgX = (e.clientX - m.offsetX) / m.scale;
-      const svgY = (e.clientY - m.offsetY) / m.scale;
+      const svgX = (clientX - m.offsetX) / m.scale;
+      const svgY = (clientY - m.offsetY) / m.scale;
       const relY = svgY - CORD_TAIL_Y;
-      const inCordX = svgX >= CORD_TAIL_X0 + 10 && e.clientX <= window.innerWidth + 10;
+      const inCordX = svgX >= CORD_TAIL_X0 + 10 && clientX <= window.innerWidth + 10;
 
-      const now = e.timeStamp || performance.now();
+      const now = timeStamp || performance.now();
       const dt = Math.max(1, now - state.lastTime);
 
       if (!inCordX) {
@@ -359,6 +358,11 @@ export const LandingHero: React.FC = () => {
       }
     };
 
+    const onPointerMove = (e: PointerEvent) => handleCoordMove(e.clientX, e.clientY, e.timeStamp);
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 0) handleCoordMove(e.touches[0].clientX, e.touches[0].clientY, e.timeStamp);
+    };
+
     const syncSoundRiderPosition = () => {
       const rider = soundRiderRef.current;
       const stage = stageRef.current;
@@ -374,9 +378,11 @@ export const LandingHero: React.FC = () => {
     syncSoundRiderPosition();
     window.addEventListener('resize', syncSoundRiderPosition, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
     return () => {
       window.removeEventListener('resize', syncSoundRiderPosition);
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchmove', onTouchMove);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, []);
@@ -452,7 +458,7 @@ export const LandingHero: React.FC = () => {
     const targets: Record<HeroBeat, number> = { 0: 0, 1: 0.28, 2: 0.58, 3: 0.86 };
     const nextU = targets[beat];
 
-    if (typeof window !== 'undefined' && window.innerWidth >= 1024 && sectionRef.current) {
+    if (typeof window !== 'undefined' && sectionRef.current) {
       manualPinUntilRef.current = performance.now() + 750;
       targetURef.current = nextU;
       setU(nextU);
@@ -478,7 +484,7 @@ export const LandingHero: React.FC = () => {
   const rotX = lerp(5, 0, openUnTilt);
   const rotY = lerp(-18, 0, openUnTilt) + beatSwayY;
   const rotZ = lerp(1.5, 0, openUnTilt);
-  const phScale = lerp(1.0, 1.38, openUnTilt);
+  const phScale = lerp(1.0, 1.24, openUnTilt);
   const phTranslateY = lerp(2, -10, openUnTilt);
 
   // 4. Giant Sliding Background Display Titles Behind Centered Monitor (Exact Arcord .vt-name opacity & palette)
@@ -517,12 +523,12 @@ export const LandingHero: React.FC = () => {
       id="top"
       ref={sectionRef}
       data-active-beat={activeBeat}
-      className="relative lg:h-[493svh] bg-[#E2D4BE]"
+      className="relative h-[440svh] md:h-[470svh] lg:h-[493svh] bg-[#E2D4BE]"
       style={{ color: fgColor }}
     >
       <div
         ref={stageRef}
-        className="lg:sticky lg:top-0 lg:h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-20 pb-5 sm:pt-24 sm:pb-6 lg:pt-[88px] lg:pb-5"
+        className="sticky top-0 h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-14 pb-3 sm:pt-24 sm:pb-6 lg:pt-[88px] lg:pb-5"
       >
         {/* Continuous Stacked Surface Layers (.vt-bgs i) */}
         <div className="pointer-events-none absolute inset-0 bg-[#E2D4BE]" aria-hidden="true">
@@ -616,52 +622,6 @@ export const LandingHero: React.FC = () => {
           </div>
         )}
 
-        {/* Giant Sliding Background Typography Behind Centered 3D Hardware (Arcord .vt-name) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden select-none"
-        >
-          <span
-            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E2D4BE]"
-            style={{
-              fontSize: 'clamp(112px, 19.5vw, 370px)',
-              lineHeight: 0.84,
-              letterSpacing: '-0.055em',
-              fontVariationSettings: '"wdth" 85',
-              opacity: word1Op,
-              transform: `translate3d(${word1X.toFixed(2)}vw, -50%, 0)`,
-            }}
-          >
-            Cloud IDE
-          </span>
-          <span
-            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#161514]"
-            style={{
-              fontSize: 'clamp(112px, 19.5vw, 370px)',
-              lineHeight: 0.84,
-              letterSpacing: '-0.055em',
-              fontVariationSettings: '"wdth" 85',
-              opacity: word2Op,
-              transform: `translate3d(${word2X.toFixed(2)}vw, -50%, 0)`,
-            }}
-          >
-            Classroom
-          </span>
-          <span
-            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E8855A]"
-            style={{
-              fontSize: 'clamp(112px, 19.5vw, 370px)',
-              lineHeight: 0.84,
-              letterSpacing: '-0.055em',
-              fontVariationSettings: '"wdth" 85',
-              opacity: word3Op,
-              transform: `translate3d(${word3X.toFixed(2)}vw, -50%, 0)`,
-            }}
-          >
-            Lockdown
-          </span>
-        </div>
-
         {/* Top Bar Inside Stage: "Suites" Kicker Left (Beats 1-3) + Sound Toggle */}
         <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-between pt-2">
           <span
@@ -680,11 +640,56 @@ export const LandingHero: React.FC = () => {
           </div>
         </div>
 
-        {/* Centerpiece: Extruded 3D Obsidian Desktop Hardware Frame in Central Motion */}
-        <div className="relative z-20 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
+        {/* Centerpiece: Giant Sliding Beat Typography + Extruded 3D Obsidian Frame Sharing Stage Vertical Center */}
+        <div className="relative z-10 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-screen z-0 flex items-center justify-center overflow-hidden select-none"
+          >
+            <span
+              className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E2D4BE]"
+              style={{
+                fontSize: 'clamp(112px, 21vw, 370px)',
+                lineHeight: 0.84,
+                letterSpacing: '-0.055em',
+                fontVariationSettings: '"wdth" 85',
+                opacity: word1Op,
+                transform: `translate3d(${word1X.toFixed(2)}vw, -50%, 0)`,
+              }}
+            >
+              Cloud IDE
+            </span>
+            <span
+              className="arcord-display absolute top-1/2 whitespace-nowrap text-[#161514]"
+              style={{
+                fontSize: 'clamp(112px, 21vw, 370px)',
+                lineHeight: 0.84,
+                letterSpacing: '-0.055em',
+                fontVariationSettings: '"wdth" 85',
+                opacity: word2Op,
+                transform: `translate3d(${word2X.toFixed(2)}vw, -50%, 0)`,
+              }}
+            >
+              Classroom
+            </span>
+            <span
+              className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E8855A]"
+              style={{
+                fontSize: 'clamp(112px, 21vw, 370px)',
+                lineHeight: 0.84,
+                letterSpacing: '-0.055em',
+                fontVariationSettings: '"wdth" 85',
+                opacity: word3Op,
+                transform: `translate3d(${word3X.toFixed(2)}vw, -50%, 0)`,
+              }}
+            >
+              Lockdown
+            </span>
+          </div>
+
           <div
             ref={bezelWrapRef}
-            className="w-[min(250px,38vh)] sm:w-[min(350px,46vh)] lg:w-[min(420px,50vh)] xl:w-[min(450px,50vh)]"
+            className="relative z-10 w-[min(212px,29vh)] sm:w-[min(340px,44vh)] lg:w-[min(420px,50vh)] xl:w-[min(450px,50vh)]"
             style={{
               transform: `translate3d(0px, ${phTranslateY.toFixed(1)}px, 0) scale(${phScale.toFixed(3)})`,
             }}
@@ -910,7 +915,7 @@ export const LandingHero: React.FC = () => {
               <div
                 role="tablist"
                 aria-label="Hero showcase stages"
-                className="flex flex-wrap items-center gap-1.5"
+                className="flex flex-nowrap items-center gap-0.5 sm:gap-1.5 overflow-x-auto max-w-full"
               >
                 {([0, 1, 2, 3] as HeroBeat[]).map((beat) => {
                   const selected = activeBeat === beat;
@@ -921,7 +926,7 @@ export const LandingHero: React.FC = () => {
                       role="tab"
                       aria-selected={selected}
                       onClick={() => handleSelectBeat(beat)}
-                      className={`rounded-full px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                      className={`whitespace-nowrap shrink-0 rounded-full px-2 sm:px-3 py-1 text-[10.5px] sm:text-[12px] font-medium transition-colors cursor-pointer ${
                         selected
                           ? isLightInkSurface
                             ? 'bg-[#0B0B0B] text-white'

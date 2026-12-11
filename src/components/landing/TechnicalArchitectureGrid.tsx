@@ -89,7 +89,7 @@ export const TechnicalArchitectureGrid: React.FC = () => {
 
     const tick = () => {
       const el = stageRef.current;
-      if (el && window.innerWidth >= 1024 && performance.now() >= manualPinUntilRef.current) {
+      if (el && performance.now() >= manualPinUntilRef.current) {
         const rect = el.getBoundingClientRect();
         const scrollable = Math.max(1, el.offsetHeight - window.innerHeight);
         const progress = clamp(-rect.top / scrollable, 0, 1);
@@ -137,7 +137,7 @@ export const TechnicalArchitectureGrid: React.FC = () => {
 
   const handleSelectStep = (idx: number) => {
     const step = METHOD_STEPS[idx] ?? METHOD_STEPS[0];
-    if (typeof window !== 'undefined' && window.innerWidth >= 1024 && stageRef.current) {
+    if (typeof window !== 'undefined' && stageRef.current) {
       manualPinUntilRef.current = performance.now() + 750;
       targetSRef.current = step.sTarget;
       setS(step.sTarget);
@@ -229,11 +229,11 @@ export const TechnicalArchitectureGrid: React.FC = () => {
         </ArcordRevealBlock>
       </div>
 
-      {/* Arcord #metodo 4-Step Continuous Sticky Morph Showcase */}
-      <div id="metodo" ref={stageRef} className="relative lg:h-[460svh]">
-        <div className="lg:sticky lg:top-0 lg:h-[100svh] w-full flex items-center py-12 lg:py-20">
+      {/* Arcord #metodo 4-Step Continuous Sticky Morph Showcase (all viewports) */}
+      <div id="metodo" ref={stageRef} className="relative h-[400svh] lg:h-[460svh]">
+        <div className="sticky top-0 h-[100svh] w-full flex items-center pt-16 pb-4 sm:py-12 lg:py-20 overflow-hidden">
           <div className="mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 lg:gap-12 items-center">
               {/* Left Narrative + Clickable 4-Step Selector */}
               <div className="min-w-0 lg:col-span-5 space-y-6">
                 <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Workflow Steps">
@@ -317,7 +317,7 @@ export const TechnicalArchitectureGrid: React.FC = () => {
               {/* Right 3D Tilted-to-Upright Wireframe -> Live Staggered Build -> Launch Hardware */}
               <div className="min-w-0 lg:col-span-7 flex justify-center">
                 <div
-                  className="w-full max-w-[660px] will-change-transform"
+                  className="w-full max-w-[min(660px,46vh)] sm:max-w-[min(660px,56vh)] lg:max-w-[660px]"
                   style={{ transform: `scale(${phScale.toFixed(3)})` }}
                 >
                   <ArcordBevelFrame rotX={rotX} rotY={rotY} rotZ={rotZ}>
