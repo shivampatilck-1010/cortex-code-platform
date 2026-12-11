@@ -315,7 +315,7 @@
 }
 
 .arcord-sound-cord-enter {
-  animation: arcordHeroUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
+  animation: arcordHeroUp 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
 }
 
 /* Header Arcord Stroke Redraw + Smooth Right Track (.nocta) */
@@ -340,7 +340,6 @@
 
 .arcord-hd-lang {
   transition: transform 0.42s cubic-bezier(0.2, 0.7, 0.2, 1);
-  will-change: transform;
 }
 
 .arcord-hd-cta {
@@ -472,7 +471,7 @@
   --pill-border: transparent;
 }
 
-/* Signature Arcord Hardware Extruded 3D Plates (.ph-k) & Rim Edge Glow (.ph-rim) */
+/* Signature Arcord Hardware Extruded 3D Frame (lightweight GPU layers) */
 .arcord-stage-perspective {
   perspective: 1800px;
 }
@@ -480,7 +479,6 @@
 .arcord-rot-frame {
   position: relative;
   transform-style: preserve-3d;
-  will-change: transform;
 }
 
 .arcord-ph-plates {
@@ -495,14 +493,13 @@
   inset: 0;
   border-radius: 22px;
   background: #0C0B0A;
-  transform: translateZ(calc(-1.1px * var(--k)));
+  transform: translateZ(calc(-5px * var(--k)));
 }
 
 .arcord-ph-rim {
   position: absolute;
   inset: 0;
   transform: translateZ(0.6px);
-  transform-style: preserve-3d;
   pointer-events: none;
 }
 
@@ -511,15 +508,7 @@
   inset: 0;
   border-radius: 22px;
   border: 1.5px solid #FFC58C;
-  opacity: 0.16;
-}
-
-.arcord-ph-rim i.dir {
-  position: absolute;
-  inset: 0;
-  border-radius: 22px;
-  border: 1.5px solid #FFC58C;
-  transition: opacity 0.25s ease;
+  opacity: 0.22;
 }
 
 /* Diagonal Glass Glare Sweep (.vt-scr::after) */
@@ -550,13 +539,15 @@
   z-index: 25;
 }
 
-/* Opening Sand Cord Stroke Draw & Vertical Scroll Pulse */
-@keyframes arcordCordDraw {
+/* Opening Sand Cord Stage Entrance & Vertical Scroll Pulse */
+@keyframes arcordCordStageIn {
   from {
-    stroke-dashoffset: 1180;
+    opacity: 0;
+    transform: scale(0.95);
   }
   to {
-    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -569,23 +560,8 @@
   }
 }
 
-.arcord-cord-draw {
-  stroke-dasharray: 1180 2400;
-  stroke-dashoffset: 1180;
-  animation: arcordCordDraw 0.56s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
-}
-
-@keyframes arcordCordTailSweep {
-  from {
-    clip-path: inset(-200px 100% -200px 0);
-  }
-  to {
-    clip-path: inset(-200px 0% -200px 0);
-  }
-}
-
-.arcord-cord-tail-in {
-  animation: arcordCordTailSweep 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+.arcord-cord-stage-in {
+  animation: arcordCordStageIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0s both;
 }
 
 .arcord-cord-skip .arcord-cord-draw,
@@ -656,8 +632,7 @@
   .arcord-beacon,
   .arcord-scroll-line,
   .arcord-screen-glare::after,
-  .arcord-cord-draw,
-  .arcord-cord-tail-in,
+  .arcord-cord-stage-in,
   .arcord-sound-cord-enter,
   .arcord-hero-ln > span,
   .arcord-beat-ln > span,

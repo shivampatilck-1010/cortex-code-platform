@@ -139,7 +139,7 @@ export const LandingHeaderNav: React.FC = () => {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-50 h-14 md:h-[88px] border-b transition-[transform,background-color,color,border-color] duration-300 ${surfaceClasses} ${
+        className={`fixed top-0 left-0 right-0 z-50 isolate h-14 md:h-[88px] border-b transition-[transform,background-color,color,border-color] duration-300 ${surfaceClasses} ${
           headerHidden ? '-translate-y-full focus-within:translate-y-0' : 'translate-y-0'
         }`}
       >

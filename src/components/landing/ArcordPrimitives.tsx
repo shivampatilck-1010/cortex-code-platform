@@ -606,7 +606,7 @@ export const ArcordStringRule: React.FC<{
   );
 };
 
-/* 12-plate 3D Extruded Hardware Mockup Container with Directional Bronze Rim Lights */
+/* Extruded 3D Obsidian Hardware Frame with Bronze Rim Edge Highlights */
 export const ArcordBevelFrame: React.FC<{
   rotX: number;
   rotY: number;
@@ -615,10 +615,7 @@ export const ArcordBevelFrame: React.FC<{
   className?: string;
   children: React.ReactNode;
 }> = ({ rotX, rotY, rotZ, rimScale = 1, className = '', children }) => {
-  const topRim = Math.min(0.65, Math.max(0.08, (rotX > 0 ? rotX * 0.025 : 0.08) * rimScale));
-  const rightRim = Math.min(0.65, Math.max(0.08, (rotY < 0 ? -rotY * 0.025 : rotZ < 0 ? -rotZ * 0.015 : 0.08) * rimScale));
-  const leftRim = Math.min(0.65, Math.max(0.08, (rotY > 0 ? rotY * 0.025 : 0.08) * rimScale));
-  const bottomRim = Math.min(0.55, Math.max(0.08, (rotX < 0 ? -rotX * 0.025 : 0.08) * rimScale));
+  const rimHighlight = Math.min(0.45, Math.max(0.14, (Math.abs(rotY) + Math.abs(rotX)) * 0.015 * rimScale));
 
   return (
     <div className={`arcord-stage-perspective ${className}`}>
@@ -629,45 +626,12 @@ export const ArcordBevelFrame: React.FC<{
         }}
       >
         <div className="arcord-ph-plates" aria-hidden="true">
-          {Array.from({ length: 12 }, (_, idx) => (
-            <i key={idx} style={{ '--k': idx + 1 } as React.CSSProperties} />
-          ))}
+          <i style={{ '--k': 1 } as React.CSSProperties} />
+          <i style={{ '--k': 2 } as React.CSSProperties} />
         </div>
 
         <div className="arcord-ph-rim" aria-hidden="true">
-          <i className="base" />
-          <i
-            className="dir"
-            style={{
-              opacity: topRim,
-              maskImage: 'linear-gradient(180deg, #000, transparent 42%)',
-              WebkitMaskImage: 'linear-gradient(180deg, #000, transparent 42%)',
-            }}
-          />
-          <i
-            className="dir"
-            style={{
-              opacity: rightRim,
-              maskImage: 'linear-gradient(270deg, #000, transparent 42%)',
-              WebkitMaskImage: 'linear-gradient(270deg, #000, transparent 42%)',
-            }}
-          />
-          <i
-            className="dir"
-            style={{
-              opacity: bottomRim,
-              maskImage: 'linear-gradient(0deg, #000, transparent 42%)',
-              WebkitMaskImage: 'linear-gradient(0deg, #000, transparent 42%)',
-            }}
-          />
-          <i
-            className="dir"
-            style={{
-              opacity: leftRim,
-              maskImage: 'linear-gradient(90deg, #000, transparent 42%)',
-              WebkitMaskImage: 'linear-gradient(90deg, #000, transparent 42%)',
-            }}
-          />
+          <i className="base" style={{ opacity: rimHighlight }} />
         </div>
 
         <div className="arcord-screen-glare relative overflow-hidden rounded-[22px] border border-[rgba(255,197,140,0.22)] bg-[#101010] text-[#F4F2EE] shadow-[0_38px_90px_-20px_rgba(11,11,11,0.58)]">
