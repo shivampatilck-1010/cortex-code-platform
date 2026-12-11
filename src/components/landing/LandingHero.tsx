@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowUpRight } from 'lucide-react';
 import {
   ArcordBevelFrame,
   ArcordPillLink,
@@ -48,6 +51,9 @@ const SUITE_BEAT_COPY: Record<
     ctaLabel: string;
     ctaHref: string;
     ctaPrefetch?: boolean;
+    liveHref?: string;
+    liveLabel?: string;
+    livePrefetch?: boolean;
     tabLabel: string;
   }
 > = {
@@ -66,17 +72,21 @@ const SUITE_BEAT_COPY: Record<
     subtitle:
       'Sandboxed execution, Monaco IntelliSense, step debugger, SQL table view, and interactive shell with sub-50ms startup.',
     ctaLabel: 'See Cloud IDE',
-    ctaHref: '/ide',
+    ctaHref: '/suites/ide',
+    liveHref: '/ide',
+    liveLabel: 'Open IDE',
     tabLabel: '01 · Cloud IDE',
   },
   2: {
     kicker: 'Virtual Classroom · Live Synchronized Labs',
     title: 'Classroom',
     subtitle:
-      'Shared instructor code buffers, WebRTC video stage, collaborative whiteboard, and automated rubric test grading.',
+      'Shared instructor code buffers, WebRTC video stage, collaborative whiteboard, project teams, and automated rubric test grading.',
     ctaLabel: 'See Classroom',
-    ctaHref: '/classroom',
-    ctaPrefetch: false,
+    ctaHref: '/suites/classroom',
+    liveHref: '/classroom',
+    liveLabel: 'Open Classroom',
+    livePrefetch: false,
     tabLabel: '02 · Classroom',
   },
   3: {
@@ -85,12 +95,15 @@ const SUITE_BEAT_COPY: Record<
     subtitle:
       'Display capture exclusion, low-level key interception, 10s offline recovery buffers, and signed integrity trails.',
     ctaLabel: 'See Lockdown',
-    ctaHref: '/lockdown',
+    ctaHref: '/suites/lockdown',
+    liveHref: '/lockdown',
+    liveLabel: 'Open Lockdown',
     tabLabel: '03 · Lockdown',
   },
 };
 
 export const LandingHero: React.FC = () => {
+  const router = useRouter();
   const { soundEnabled } = useTheme();
   const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => {
@@ -172,7 +185,7 @@ export const LandingHero: React.FC = () => {
       if (!wrap) return;
       const zoomT = easeInOut(clamp(curU / HERO_S, 0, 1));
       const ptrWeight = 1 - zoomT;
-      const phScale = lerp(1.0, 1.28, zoomT);
+      const phScale = lerp(0.78, 1.0, zoomT);
       const tx = smoothPtrRef.current.x * 26 * ptrWeight;
       const ty = lerp(2, -10, zoomT) + smoothPtrRef.current.y * 18 * ptrWeight;
       const rz = ptrWeight * smoothPtrRef.current.x * 2.4;
@@ -555,7 +568,7 @@ export const LandingHero: React.FC = () => {
   const rotX = lerp(5, 0, a);
   const rotY = lerp(-18, 0, a) + beatSwayY;
   const rotZ = lerp(1.5, 0, a);
-  const phScale = lerp(1.0, 1.28, a);
+  const phScale = lerp(0.78, 1.0, a);
   const phTranslateY = lerp(2, -10, a);
 
   // 3. Giant Sliding Background Display Titles (.vt-name: left: 0, width-measured x0..x1 parallax)
@@ -746,7 +759,21 @@ export const LandingHero: React.FC = () => {
 
           <div
             ref={bezelWrapRef}
-            className="relative z-10 w-[min(212px,29vh)] sm:w-[min(340px,44vh)] lg:w-[min(420px,50vh)] xl:w-[min(450px,50vh)]"
+            role={activeBeat > 0 ? 'link' : undefined}
+            tabIndex={activeBeat > 0 ? 0 : undefined}
+            aria-label={activeBeat > 0 ? `Open ${SUITE_BEAT_COPY[activeBeat].title} showcase page` : undefined}
+            onClick={() => {
+              if (activeBeat > 0) router.push(SUITE_BEAT_COPY[activeBeat].ctaHref);
+            }}
+            onKeyDown={(evt) => {
+              if (activeBeat > 0 && (evt.key === 'Enter' || evt.key === ' ')) {
+                evt.preventDefault();
+                router.push(SUITE_BEAT_COPY[activeBeat].ctaHref);
+              }
+            }}
+            className={`relative z-10 w-[min(272px,37vh)] sm:w-[min(435px,56vh)] lg:w-[min(520px,61vh)] xl:w-[min(576px,62vh)] ${
+              activeBeat > 0 ? 'cursor-pointer' : ''
+            }`}
             style={{
               transform: `translate3d(0px, ${phTranslateY.toFixed(1)}px, 0) scale(${phScale.toFixed(3)})`,
             }}
@@ -773,7 +800,7 @@ export const LandingHero: React.FC = () => {
                     : activeBeat === 1
                       ? 'Monaco Cloud'
                       : activeBeat === 2
-                        ? 'CS-322 Sync'
+                        ? 'CS 201 Sync'
                         : 'Kiosk Guard'}
                 </span>
               </div>
@@ -826,7 +853,7 @@ export const LandingHero: React.FC = () => {
                 >
                   <img
                     src="/screenshots/classroom-labs.jpg"
-                    alt="Cortex Virtual Classroom with CS-322 AVL rotation assignment and solution editor"
+                    alt="Cortex Virtual Classroom CS 201 Data Structures and Algorithms Project Teams workspace"
                     className="h-full w-full object-cover object-top"
                   />
                   <div
@@ -938,8 +965,23 @@ export const LandingHero: React.FC = () => {
                   }}
                 >
                   <div className="max-w-2xl space-y-1.5">
-                    <div className="text-[13px] font-medium" style={{ color: beatMuted }}>
-                      {beatCopy.kicker}
+                    <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium" style={{ color: beatMuted }}>
+                      <span>{beatCopy.kicker}</span>
+                      {beatCopy.liveHref && beatCopy.liveLabel && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <Link
+                            href={beatCopy.liveHref}
+                            prefetch={beatCopy.livePrefetch}
+                            tabIndex={hidden ? -1 : undefined}
+                            style={{ color: beatFg }}
+                            className="arcord-u inline-flex items-center gap-1"
+                          >
+                            <span>{beatCopy.liveLabel}</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+                        </>
+                      )}
                     </div>
                     <h2 className="arcord-display-m">{beatCopy.title}</h2>
                     <p className="arcord-body max-w-xl" style={{ color: beatMuted }}>
@@ -951,6 +993,7 @@ export const LandingHero: React.FC = () => {
                     <ArcordPillLink
                       href={beatCopy.ctaHref}
                       prefetch={beatCopy.ctaPrefetch}
+                      tabIndex={hidden ? -1 : undefined}
                       variant={beatLightInk ? 'dark-outline' : 'light-outline'}
                     >
                       {beatCopy.ctaLabel}

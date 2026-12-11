@@ -155,13 +155,16 @@ export const IdeProductShowcase: React.FC = () => {
                 lines={['Cloud IDE from', 'zero setup']}
                 className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2"
               />
-              <div className="max-w-[360px] overflow-hidden rounded-[12px] border border-[#D9D6D0] bg-[#121010] shadow-sm">
+              <Link
+                href="/suites/ide"
+                className="block max-w-[360px] overflow-hidden rounded-[12px] border border-[#D9D6D0] bg-[#121010] shadow-sm"
+              >
                 <img
                   src="/screenshots/ide-workspace.png"
                   alt="Cortex Cloud IDE screen capture"
                   className="aspect-[16/10] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                 />
-              </div>
+              </Link>
             </div>
 
             <div className="min-w-0 lg:col-span-6 space-y-5 lg:pt-6">
@@ -172,7 +175,10 @@ export const IdeProductShowcase: React.FC = () => {
               />
 
               <div className="flex flex-wrap items-center gap-6 text-[15px] font-medium">
-                <Link href="/ide" className="arcord-u arcord-u-static text-[#0B0B0B]">
+                <Link href="/suites/ide" className="arcord-u arcord-u-static text-[#0B0B0B]">
+                  Explore IDE features
+                </Link>
+                <Link href="/ide" className="arcord-u arcord-u-static text-[#45413C]">
                   Open Cloud IDE
                 </Link>
                 <Link href={activeSnippet.route} className="arcord-u arcord-u-static text-[#45413C]">

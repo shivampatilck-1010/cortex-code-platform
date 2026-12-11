@@ -1,3 +1,7 @@
+@view-transition {
+  navigation: auto;
+}
+
 /* Scoped Arcord Studio Architectural Design System for Cortex Root (/) */
 
 @font-face {
@@ -361,7 +365,10 @@
 /* Animated Link Underline */
 .arcord-u {
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  white-space: nowrap;
   text-decoration: none;
   background-image: linear-gradient(currentColor, currentColor);
   background-repeat: no-repeat;
@@ -525,16 +532,16 @@
   content: '';
   position: absolute;
   inset: -10%;
-  width: 55%;
+  width: 48%;
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 197, 140, 0.08) 45%,
-    rgba(255, 255, 255, 0.15) 50%,
+    rgba(255, 197, 140, 0.035) 45%,
+    rgba(255, 255, 255, 0.06) 50%,
     rgba(255, 255, 255, 0) 100%
   );
   transform: translate3d(-90%, 0, 0) skewX(-18deg);
-  animation: arcordGlareSweep 6.5s ease-in-out 1.4s infinite;
+  animation: arcordGlareSweep 7.2s ease-in-out 1.8s infinite;
   pointer-events: none;
   z-index: 25;
 }

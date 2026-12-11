@@ -40,13 +40,12 @@ const ECOSYSTEM_ROWS: EcosystemRow[] = [
   },
   {
     id: 'classroom-rooms',
-    name: 'Live Coursework & Labs',
-    category: 'Shared Repos · Rubric Queues',
-    href: '/classroom',
-    prefetch: false,
+    name: 'Classroom Suite Deep-Dive',
+    category: 'Shared Code · Project Teams · WebRTC Stage',
+    href: '/suites/classroom',
     screenshot: '/screenshots/classroom-labs.jpg',
-    screenshotAlt: 'Cortex CS-322 live lab assignment specification and C++17 editor',
-    metric: 'Teacher & Student Views',
+    screenshotAlt: 'Cortex Classroom CS 201 Project Teams and coursework workspace',
+    metric: 'Explore Features & Labs',
     freq: 220.0,
   },
   {
