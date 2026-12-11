@@ -406,11 +406,16 @@ export const LandingHero: React.FC = () => {
   }, [activeBeat, bgEspressoOp, cordCoversScreen, navLight, u]);
 
   const inEspressoZoom = (cordCoversScreen || bgEspressoOp >= 0.45) && bgGreigeOp < 0.45;
+  const inTealBeat = bgTealOp > 0.45 && bgPaperOp <= 0.45;
   const isLightInkSurface =
     bgPaperOp > 0.45 ||
     (!inEspressoZoom && ((bgGreigeOp > 0.45 && bgTealOp < 0.45) || (!cordCoversScreen && bgEspressoOp < 0.45)));
-  const fgColor = isLightInkSurface ? '#0B0B0B' : '#F4F2EE';
-  const mutedColor = isLightInkSurface ? '#45413C' : '#C8C3BC';
+  const fgColor = isLightInkSurface ? '#0B0B0B' : inTealBeat ? '#FBF1E4' : '#F4F2EE';
+  const mutedColor = isLightInkSurface
+    ? '#45413C'
+    : inTealBeat
+      ? 'rgba(251, 241, 228, 0.8)'
+      : '#A49F98';
   const effectivePillVariant: 'ink' | 'light-outline' | 'dark-outline' = isLightInkSurface
     ? activeBeat === 0
       ? 'ink'
@@ -451,15 +456,15 @@ export const LandingHero: React.FC = () => {
   const phTranslateX = ptrDepth.x * 26 * ptr;
   const phTranslateY = lerp(2, -10, openUnTilt) + ptrDepth.y * 18 * ptr;
 
-  // 4. Giant Sliding Background Display Titles Behind Centered Monitor
-  const word1Op = rise(u, 0.12, 0.19) * (1 - rise(u, 0.37, 0.44));
-  const word1X = lerp(36, -30, rise(u, 0.12, 0.44));
+  // 4. Giant Sliding Background Display Titles Behind Centered Monitor (Exact Arcord .vt-name opacity & palette)
+  const word1Op = rise(u, 0.12, 0.2) * (1 - rise(u, 0.37, 0.44));
+  const word1X = lerp(24, -22, rise(u, 0.12, 0.44));
 
-  const word2Op = rise(u, 0.41, 0.48) * (1 - rise(u, 0.67, 0.74));
-  const word2X = lerp(36, -30, rise(u, 0.41, 0.74));
+  const word2Op = rise(u, 0.41, 0.49) * (1 - rise(u, 0.67, 0.74));
+  const word2X = lerp(24, -22, rise(u, 0.41, 0.74));
 
-  const word3Op = rise(u, 0.71, 0.78) * (1 - rise(u, 0.92, 0.98));
-  const word3X = lerp(36, -30, rise(u, 0.71, 0.98));
+  const word3Op = rise(u, 0.71, 0.79) * (1 - rise(u, 0.92, 0.98));
+  const word3X = lerp(24, -22, rise(u, 0.71, 0.98));
 
   // 5. Real Vertical Slide Screen Carousel (.vt-s + .vt-dim) + Night End Screen (.vt-off)
   const scIn1 = easeInOut(rise(u, 0.12, 0.2));
@@ -586,46 +591,49 @@ export const LandingHero: React.FC = () => {
           </div>
         )}
 
-        {/* Giant Sliding Background Typography Behind Centered 3D Hardware */}
+        {/* Giant Sliding Background Typography Behind Centered 3D Hardware (Arcord .vt-name) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden select-none"
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden select-none"
         >
           <span
             className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E2D4BE] will-change-transform"
             style={{
-              fontSize: 'clamp(96px, 16.5vw, 340px)',
-              lineHeight: 0.8,
+              fontSize: 'clamp(112px, 19.5vw, 370px)',
+              lineHeight: 0.84,
               letterSpacing: '-0.055em',
-              opacity: word1Op * 0.25,
+              fontVariationSettings: '"wdth" 85',
+              opacity: word1Op,
               transform: `translate3d(${word1X.toFixed(2)}vw, -50%, 0)`,
             }}
           >
-            CLOUD IDE
+            Cloud IDE
           </span>
           <span
-            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#0B0B0B] will-change-transform"
+            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#161514] will-change-transform"
             style={{
-              fontSize: 'clamp(96px, 16.5vw, 340px)',
-              lineHeight: 0.8,
+              fontSize: 'clamp(112px, 19.5vw, 370px)',
+              lineHeight: 0.84,
               letterSpacing: '-0.055em',
-              opacity: word2Op * 0.14,
+              fontVariationSettings: '"wdth" 85',
+              opacity: word2Op,
               transform: `translate3d(${word2X.toFixed(2)}vw, -50%, 0)`,
             }}
           >
-            CLASSROOM
+            Classroom
           </span>
           <span
-            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#FFC58C] will-change-transform"
+            className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E8855A] will-change-transform"
             style={{
-              fontSize: 'clamp(96px, 16.5vw, 340px)',
-              lineHeight: 0.8,
+              fontSize: 'clamp(112px, 19.5vw, 370px)',
+              lineHeight: 0.84,
               letterSpacing: '-0.055em',
-              opacity: word3Op * 0.25,
+              fontVariationSettings: '"wdth" 85',
+              opacity: word3Op,
               transform: `translate3d(${word3X.toFixed(2)}vw, -50%, 0)`,
             }}
           >
-            LOCKDOWN
+            Lockdown
           </span>
         </div>
 

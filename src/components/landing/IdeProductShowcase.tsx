@@ -142,7 +142,7 @@ export const IdeProductShowcase: React.FC = () => {
           <SoundTogglePill tone="stone" />
         </ArcordRevealBlock>
 
-        <ArcordStringRule baseFreq={329.63} tone="stone" />
+        <ArcordStringRule noteIndex={0} baseFreq={329.63} tone="stone" />
 
         <div id="cortex-ide" className="group scroll-mt-40 py-10 sm:py-14">
           <ArcordRevealBlock className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start">
@@ -313,7 +313,7 @@ export const IdeProductShowcase: React.FC = () => {
           </ArcordRevealBlock>
         </div>
 
-        <ArcordStringRule baseFreq={261.63} tone="stone" />
+        <ArcordStringRule noteIndex={1} baseFreq={261.63} tone="stone" />
       </div>
     </section>
   );

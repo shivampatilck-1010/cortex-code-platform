@@ -1,5 +1,14 @@
 /* Scoped Arcord Studio Architectural Design System for Cortex Root (/) */
 
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 85% 100%;
+  font-display: swap;
+  src: url('/fonts/instrument-sans.woff2') format('woff2');
+}
+
 .arcord-root {
   --ac-ink: #0B0B0B;
   --ac-paper: #FFFFFF;
@@ -60,12 +69,14 @@
 .arcord-display {
   font-family: 'Instrument Sans', 'Inter', sans-serif;
   font-stretch: 88%;
+  font-variation-settings: 'wdth' 88;
   font-weight: 500;
 }
 
 .arcord-display-xl {
   font-family: 'Instrument Sans', 'Inter', sans-serif;
   font-stretch: 88%;
+  font-variation-settings: 'wdth' 88;
   font-weight: 500;
   font-size: var(--ac-fs-xl);
   line-height: 0.98;
@@ -75,6 +86,7 @@
 .arcord-display-l {
   font-family: 'Instrument Sans', 'Inter', sans-serif;
   font-stretch: 88%;
+  font-variation-settings: 'wdth' 88;
   font-weight: 500;
   font-size: var(--ac-fs-l);
   line-height: 1.05;
@@ -84,10 +96,59 @@
 .arcord-display-m {
   font-family: 'Instrument Sans', 'Inter', sans-serif;
   font-stretch: 88%;
+  font-variation-settings: 'wdth' 88;
   font-weight: 500;
   font-size: var(--ac-fs-m);
   line-height: 1.02;
   letter-spacing: -0.035em;
+}
+
+.arcord-m-wide {
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-stretch: 100%;
+  font-variation-settings: 'wdth' 100;
+  font-weight: 500;
+  font-size: var(--ac-fs-m);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+/* Dark Launcher Option Row with Animated Hover Preview & Checked Underline (.opt) */
+.arcord-opt {
+  color: #A49F98;
+  transition: color 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.arcord-opt:hover,
+.arcord-opt:focus-visible,
+.arcord-opt[aria-checked='true'] {
+  color: #F4F2EE;
+}
+
+.arcord-opt-label {
+  display: inline-block;
+  padding: 4px 0 6px;
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-stretch: 100%;
+  font-variation-settings: 'wdth' 100;
+  font-size: var(--ac-fs-m);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 2px;
+  transition: background-size 0.55s cubic-bezier(0.65, 0, 0.2, 1);
+}
+
+.arcord-opt:hover .arcord-opt-label,
+.arcord-opt:focus-visible .arcord-opt-label {
+  background-size: 48px 2px;
+}
+
+.arcord-opt[aria-checked='true'] .arcord-opt-label {
+  background-size: 100% 2px;
 }
 
 .arcord-lead {

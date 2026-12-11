@@ -149,7 +149,7 @@ export const ClassroomProductShowcase: React.FC = () => {
           </ArcordRevealBlock>
         </div>
 
-        <ArcordStringRule baseFreq={220.0} tone="stone" />
+        <ArcordStringRule noteIndex={2} baseFreq={220.0} tone="stone" />
       </div>
     </section>
   );

@@ -123,7 +123,7 @@ export const PlatformEcosystemSection: React.FC = () => {
         </ArcordRevealBlock>
 
         <div>
-          <ArcordStringRule baseFreq={392.0} tone="light" />
+          <ArcordStringRule noteIndex={0} baseFreq={392.0} tone="light" />
           {ECOSYSTEM_ROWS.map((row, idx) => (
             <React.Fragment key={row.id}>
               <ArcordRevealBlock delayMs={idx * 65}>
@@ -133,16 +133,16 @@ export const PlatformEcosystemSection: React.FC = () => {
                   onMouseEnter={() => setHoveredRow(row)}
                   onFocus={() => setHoveredRow(row)}
                   onBlur={() => setHoveredRow(null)}
-                  className="group grid grid-cols-1 md:grid-cols-12 items-baseline gap-2 md:gap-6 py-5 sm:py-6 transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B0B0B]"
+                  className="group grid grid-cols-1 md:grid-cols-12 items-baseline gap-2 md:gap-6 py-6 sm:py-7 transition-opacity hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B0B0B]"
                 >
                   <div className="md:col-span-5 flex items-baseline justify-between gap-4">
-                    <span className="arcord-display-m text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
+                    <span className="text-[20px] sm:text-[22px] font-medium tracking-[-0.025em] text-[#0B0B0B] transition-transform duration-300 group-hover:translate-x-2">
                       {row.name}
                     </span>
                   </div>
-                  <div className="md:col-span-5 text-[16px] text-[#45413C]">{row.category}</div>
-                  <div className="md:col-span-2 flex items-center md:justify-end gap-2 text-[14.5px] font-medium text-[#0B0B0B]">
-                    <span className="arcord-u">{row.metric}</span>
+                  <div className="md:col-span-5 text-[17px] text-[#45413C]">{row.category}</div>
+                  <div className="md:col-span-2 flex items-center md:justify-end gap-2 text-[14.5px] font-medium text-[#6F6A64] group-hover:text-[#0B0B0B] transition-colors">
+                    <span>{row.metric}</span>
                     <ArrowUpRight
                       className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                       aria-hidden="true"
@@ -150,7 +150,7 @@ export const PlatformEcosystemSection: React.FC = () => {
                   </div>
                 </Link>
               </ArcordRevealBlock>
-              <ArcordStringRule baseFreq={row.freq} tone="light" />
+              <ArcordStringRule noteIndex={idx + 1} baseFreq={row.freq} tone="light" />
             </React.Fragment>
           ))}
         </div>

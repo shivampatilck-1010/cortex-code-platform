@@ -101,13 +101,13 @@ export const WorkspaceLauncherSection: React.FC = () => {
   const handleSelectRole = (role: RoleChoice, idx: number) => {
     playChordNote(idx, 0.52, 0.45, -0.2);
     setSelectedRole(role);
-    setStep(2);
+    window.setTimeout(() => setStep(2), 260);
   };
 
   const handleSelectSuite = (suite: SuiteChoice) => {
     playChordStrum(1, 0.48, 1);
     setSelectedSuite(suite);
-    setStep(3);
+    window.setTimeout(() => setStep(3), 260);
   };
 
   const handleReset = () => {
@@ -221,30 +221,65 @@ export const WorkspaceLauncherSection: React.FC = () => {
           )}
         </div>
 
-        <ArcordStringRule baseFreq={261.63} tone="dark" />
+        <ArcordStringRule noteIndex={0} baseFreq={261.63} tone="dark" />
 
         {step === 1 && (
           <div key="step-1" className="arcord-hero-enter">
-            {ROLE_OPTIONS.map((opt, idx) => (
-              <React.Fragment key={opt.id}>
-                <button
-                  type="button"
-                  onClick={() => handleSelectRole(opt.id, idx)}
-                  className="group w-full py-5 sm:py-6 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
-                >
-                  <div className="space-y-1">
-                    <div className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
-                      {opt.title}
+            {ROLE_OPTIONS.map((opt, idx) => {
+              const checked = selectedRole === opt.id;
+              return (
+                <React.Fragment key={opt.id}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    onClick={() => handleSelectRole(opt.id, idx)}
+                    className="arcord-opt group w-full min-h-[88px] py-5 sm:py-6 text-left flex flex-wrap items-center justify-between gap-4 cursor-pointer bg-transparent"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <span className="arcord-opt-label">{opt.title}</span>
+                      <div className="text-[14.5px] text-[#8E8983] transition-colors group-hover:text-[#A49F98]">
+                        {opt.subtitle}
+                      </div>
                     </div>
-                    <div className="text-[15px] text-[#A49F98]">{opt.subtitle}</div>
-                  </div>
-                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] group-hover:scale-105 transition-all">
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                </button>
-                <ArcordStringRule baseFreq={220 - idx * 25} tone="dark" />
-              </React.Fragment>
-            ))}
+                    <svg
+                      viewBox="0 0 28 28"
+                      className={`h-7 w-7 shrink-0 transition-opacity duration-200 ${
+                        checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-45'
+                      }`}
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M5 14.5L11 20.5L23 8"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        pathLength={1}
+                        className={checked ? 'arcord-check-draw' : undefined}
+                      />
+                    </svg>
+                  </button>
+                  <ArcordStringRule noteIndex={idx + 1} baseFreq={220 - idx * 25} tone="dark" />
+                </React.Fragment>
+              );
+            })}
+
+            <div className="pt-8">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectedRole) setSelectedRole('student');
+                  playChordNote(0, 0.5, 0.5, 0);
+                  setStep(2);
+                }}
+                className="arcord-pill arcord-pill-inverted cursor-pointer"
+              >
+                <span>Next</span>
+                <ArrowUpRight className="arcord-arrow h-4 w-4 shrink-0" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -252,34 +287,67 @@ export const WorkspaceLauncherSection: React.FC = () => {
           <div key="step-2" className="arcord-hero-enter">
             {SUITE_OPTIONS.map((suite, idx) => {
               const isRec = selectedRole ? suite.recommendedFor.includes(selectedRole) : false;
+              const checked = selectedSuite === suite.id;
               return (
                 <React.Fragment key={suite.id}>
                   <button
                     type="button"
+                    role="radio"
+                    aria-checked={checked}
                     onClick={() => handleSelectSuite(suite.id)}
-                    className="group w-full py-5 sm:py-6 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:bg-white/[0.03] px-2 -mx-2 rounded-lg cursor-pointer"
+                    className="arcord-opt group w-full min-h-[88px] py-5 sm:py-6 text-left flex flex-wrap items-center justify-between gap-4 cursor-pointer bg-transparent"
                   >
-                    <div className="space-y-1">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-3">
-                        <span className="arcord-display-m text-[#F4F2EE] group-hover:translate-x-2 transition-transform duration-300">
-                          {suite.title}
-                        </span>
+                        <span className="arcord-opt-label">{suite.title}</span>
                         {isRec && (
                           <span className="rounded-full bg-[#8BC79A]/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#8BC79A]">
                             Recommended
                           </span>
                         )}
                       </div>
-                      <div className="text-[15px] text-[#A49F98]">{suite.subtitle}</div>
+                      <div className="text-[14.5px] text-[#8E8983] transition-colors group-hover:text-[#A49F98]">
+                        {suite.subtitle}
+                      </div>
                     </div>
-                    <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[rgba(244,242,238,0.25)] text-[#F4F2EE] group-hover:bg-[#F4F2EE] group-hover:text-[#0B0B0B] group-hover:scale-105 transition-all">
-                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                    </span>
+                    <svg
+                      viewBox="0 0 28 28"
+                      className={`h-7 w-7 shrink-0 transition-opacity duration-200 ${
+                        checked ? 'opacity-100' : 'opacity-0 group-hover:opacity-45'
+                      }`}
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M5 14.5L11 20.5L23 8"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        pathLength={1}
+                        className={checked ? 'arcord-check-draw' : undefined}
+                      />
+                    </svg>
                   </button>
-                  <ArcordStringRule baseFreq={293.66 - idx * 30} tone="dark" />
+                  <ArcordStringRule noteIndex={idx + 1} baseFreq={293.66 - idx * 30} tone="dark" />
                 </React.Fragment>
               );
             })}
+
+            <div className="pt-8">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectedSuite) setSelectedSuite('ide');
+                  playChordStrum(1, 0.48, 1);
+                  setStep(3);
+                }}
+                className="arcord-pill arcord-pill-inverted cursor-pointer"
+              >
+                <span>Next</span>
+                <ArrowUpRight className="arcord-arrow h-4 w-4 shrink-0" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
 

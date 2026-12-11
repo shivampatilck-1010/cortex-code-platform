@@ -167,7 +167,7 @@ export const LockdownProductShowcase: React.FC = () => {
           </ArcordRevealBlock>
         </div>
 
-        <ArcordStringRule baseFreq={164.81} tone="stone" />
+        <ArcordStringRule noteIndex={3} baseFreq={164.81} tone="stone" />
       </div>
     </section>
   );

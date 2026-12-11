@@ -330,13 +330,21 @@ export const ArcordStringRule: React.FC<{
   noteIndex?: number;
   isChordStrum?: boolean;
   tone?: 'light' | 'stone' | 'dark';
+  animateWipe?: boolean;
   className?: string;
-}> = ({ baseFreq, noteIndex = 0, isChordStrum = false, tone = 'light', className = '' }) => {
+}> = ({
+  baseFreq,
+  noteIndex = 0,
+  isChordStrum = false,
+  tone = 'light',
+  animateWipe = false,
+  className = '',
+}) => {
   const { soundEnabled, playChordNote, playChordStrum } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const polylineRef = useRef<SVGPolylineElement>(null);
   const rafRef = useRef<number | null>(null);
-  const [wipedIn, setWipedIn] = useState(false);
+  const [wipedIn, setWipedIn] = useState(!animateWipe);
   const soundEnabledRef = useRef(soundEnabled);
   const playChordNoteRef = useRef(playChordNote);
   const playChordStrumRef = useRef(playChordStrum);
@@ -365,10 +373,10 @@ export const ArcordStringRule: React.FC<{
   const strokeRest = isChordStrum
     ? '#0B0B0B'
     : tone === 'dark'
-      ? 'rgba(244, 242, 238, 0.24)'
+      ? 'rgba(244, 242, 238, 0.28)'
       : tone === 'stone'
-        ? '#B9B4AA'
-        : '#CBC6BD';
+        ? 'rgba(11, 11, 11, 0.85)'
+        : 'rgba(11, 11, 11, 0.34)';
   const strokeActive = tone === 'dark' ? '#F4F2EE' : '#0B0B0B';
 
   useEffect(() => {
@@ -378,17 +386,41 @@ export const ArcordStringRule: React.FC<{
       return;
     }
 
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let rippled = false;
+
+    const triggerEntranceRipple = () => {
+      if (rippled || !finePointer || reduced || isChordStrum) return;
+      rippled = true;
+      const s = stateRef.current;
+      if (Math.abs(s.amp) > 0.1 || Math.abs(s.vel) > 0.1) return;
+      s.pluckX = 0.34 + ((noteIndex % 3) * 0.16);
+      s.amp = (noteIndex % 2 === 0 ? 1 : -1) * 7.2;
+      s.vel = (noteIndex % 2 === 0 ? -1 : 1) * 1.4;
+      if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
+    };
+
+    const targetEl = el.parentElement ?? el;
+    const rectInit = targetEl.getBoundingClientRect();
+    if (rectInit.top <= window.innerHeight * 1.1 && rectInit.bottom >= -40) {
+      setWipedIn(true);
+      triggerEntranceRipple();
+    }
+
+    let io: IntersectionObserver | null = null;
     if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver(
+      io = new IntersectionObserver(
         (entries) => {
           if (entries.some((e) => e.isIntersecting)) {
             setWipedIn(true);
-            io.disconnect();
+            triggerEntranceRipple();
+            io?.disconnect();
           }
         },
-        { threshold: 0.1 }
+        { threshold: 0.01, rootMargin: '120px 0px 120px 0px' }
       );
-      io.observe(el);
+      io.observe(targetEl);
     } else {
       setWipedIn(true);
     }
@@ -424,12 +456,12 @@ export const ArcordStringRule: React.FC<{
 
     const stepPhysics = () => {
       const s = stateRef.current;
-      const k = -0.28 * s.amp;
-      s.vel = (s.vel + k) * 0.88;
+      const k = -0.26 * s.amp;
+      s.vel = (s.vel + k) * 0.905;
       s.amp += s.vel;
       renderPolyline();
 
-      if (Math.abs(s.amp) > 0.08 || Math.abs(s.vel) > 0.08 || Math.abs(s.bend) > 0.05) {
+      if (Math.abs(s.amp) > 0.06 || Math.abs(s.vel) > 0.06 || Math.abs(s.bend) > 0.05) {
         rafRef.current = requestAnimationFrame(stepPhysics);
       } else {
         s.amp = 0;
@@ -469,7 +501,7 @@ export const ArcordStringRule: React.FC<{
 
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType && e.pointerType !== 'mouse') return;
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (reduced) return;
       const container = containerRef.current;
       if (!container) return;
 
@@ -509,12 +541,12 @@ export const ArcordStringRule: React.FC<{
         if (polylineRef.current) {
           polylineRef.current.setAttribute('stroke', strokeActive);
         }
-        const vNorm = Math.max(0.24, Math.min(1, speedPxPerMs / 1.8));
-        s.vel = (dy >= 0 ? 1 : -1) * Math.max(5.0, vNorm * 12.0);
+        const vNorm = Math.max(0.28, Math.min(1, speedPxPerMs / 1.6));
+        s.vel = (dy >= 0 ? 1 : -1) * Math.max(5.5, vNorm * 13.5);
         s.bend = 0;
         triggerSound(relX, vNorm);
         if (rafRef.current === null) rafRef.current = requestAnimationFrame(stepPhysics);
-      } else if (Math.abs(relY) <= 18) {
+      } else if (Math.abs(relY) <= 24) {
         if (polylineRef.current) {
           polylineRef.current.setAttribute('stroke', strokeActive);
         }
@@ -538,6 +570,7 @@ export const ArcordStringRule: React.FC<{
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     document.addEventListener('mouseleave', onPointerLeaveDoc);
     return () => {
+      io?.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('mouseleave', onPointerLeaveDoc);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -547,10 +580,10 @@ export const ArcordStringRule: React.FC<{
   return (
     <div
       ref={containerRef}
-      className={`pointer-events-none relative h-10 w-full select-none overflow-visible ${className}`}
+      className={`pointer-events-none relative z-10 h-10 -my-5 w-full select-none overflow-visible transition-transform duration-700 origin-left ${className}`}
       style={{
-        clipPath: wipedIn ? 'inset(0 0% 0 0)' : 'inset(0 100% 0 0)',
-        transition: 'clip-path 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s',
+        transform: wipedIn ? 'scaleX(1)' : 'scaleX(0)',
+        transitionTimingFunction: 'cubic-bezier(0.65, 0, 0.2, 1)',
       }}
       aria-hidden="true"
     >
@@ -564,7 +597,7 @@ export const ArcordStringRule: React.FC<{
           points={restPoints}
           fill="none"
           stroke={strokeRest}
-          strokeWidth={isChordStrum ? 2.2 : 1.35}
+          strokeWidth={isChordStrum ? 2.4 : 1.45}
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         />
@@ -732,7 +765,7 @@ export const ScrollFillStatement: React.FC<{
                     transitionTimingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
                   }}
                 >
-                  <ArcordStringRule isChordStrum tone="light" className="!h-6" />
+                  <ArcordStringRule isChordStrum tone="light" className="!h-6 !-my-3" />
                 </span>
               </span>
             </h2>
