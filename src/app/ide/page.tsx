@@ -962,6 +962,86 @@ function CloudIDEPageInner() {
     setActiveFileId(newF.id);
   };
 
+  const handleConvertActiveFile = async (toLang: string) => {
+    if (!activeFile) return;
+
+    const targetLangConfig = getLanguageConfig(toLang);
+    if (!targetLangConfig) return;
+
+    const dotIdx = activeFile.name.lastIndexOf('.');
+    const baseName = dotIdx > 0 ? activeFile.name.slice(0, dotIdx) : activeFile.name;
+    const newFileName = `${baseName}${targetLangConfig.fileExtension}`;
+    const slashIdx = activeFile.path.lastIndexOf('/');
+    const dir = slashIdx > 0 ? activeFile.path.slice(0, slashIdx) : '';
+    const newFilePath = `${dir}/${newFileName}`;
+
+    const conv = await convertCode(activeFile.content, currentLang.id, toLang);
+    const normalizedTargetPath = newFilePath.replace(/^\/+/, '').toLowerCase();
+    const existingFile = files.find(
+      (f) => !f.isFolder && f.path.replace(/^\/+/, '').toLowerCase() === normalizedTargetPath
+    );
+
+    if (existingFile) {
+      if (projectId) {
+        try {
+          await fetch(`/api/v1/projects/${projectId}/files/${existingFile.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: conv.convertedCode }),
+          });
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      setFiles((prev) =>
+        prev.map((f) => (f.id === existingFile.id ? { ...f, content: conv.convertedCode } : f))
+      );
+      setOpenFileIds((prev) =>
+        prev.includes(existingFile.id) ? prev : [...prev, existingFile.id]
+      );
+      setActiveFileId(existingFile.id);
+      setCurrentLang(targetLangConfig);
+    } else {
+      if (projectId) {
+        try {
+          const res = await fetch(`/api/v1/projects/${projectId}/files`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: newFileName,
+              path: newFilePath,
+              content: conv.convertedCode,
+              isFolder: false,
+            }),
+          });
+          if (res.ok) {
+            const { file: created } = await res.json();
+            if (created.updatedAt) {
+              lastFetchTimestampRef.current[created.id] = created.updatedAt;
+            }
+            setFiles((prev) => [...prev, created]);
+            setOpenFileIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
+            setActiveFileId(created.id);
+            setCurrentLang(targetLangConfig);
+            return;
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      const localFile: ProjectFile = {
+        id: `f_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        name: newFileName,
+        path: newFilePath,
+        content: conv.convertedCode,
+      };
+      setFiles((prev) => [...prev, localFile]);
+      setOpenFileIds((prev) => (prev.includes(localFile.id) ? prev : [...prev, localFile.id]));
+      setActiveFileId(localFile.id);
+      setCurrentLang(targetLangConfig);
+    }
+  };
+
   const handleContentChange = (newContent: string) => {
     const targetFileId = activeFileId;
     setFiles((prev) =>
@@ -3073,13 +3153,7 @@ function CloudIDEPageInner() {
                 }
                 settings={aiSettings}
                 onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
-                onTriggerConvert={async (toLang) => {
-                  if (!activeFile) return;
-                  const res = await convertCode(activeFile.content, currentLang.id, toLang);
-                  const targetLangConfig = getLanguageConfig(toLang);
-                  setCurrentLang(targetLangConfig);
-                  handleContentChange(res.convertedCode);
-                }}
+                onTriggerConvert={handleConvertActiveFile}
                 onTriggerAutoFix={() => {
                   if (!activeFile) return;
                   processAutoFix(
@@ -3877,13 +3951,7 @@ function CloudIDEPageInner() {
                   }
                   settings={aiSettings}
                   onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
-                  onTriggerConvert={async (toLang) => {
-                    if (!activeFile) return;
-                    const res = await convertCode(activeFile.content, currentLang.id, toLang);
-                    const targetLangConfig = getLanguageConfig(toLang);
-                    setCurrentLang(targetLangConfig);
-                    handleContentChange(res.convertedCode);
-                  }}
+                  onTriggerConvert={handleConvertActiveFile}
                   onTriggerAutoFix={() => {
                     if (!activeFile) return;
                     setEditorLayoutMode('code');
