@@ -20,6 +20,9 @@ const HERO_S = 0.182;
 const HERO_D = 0.236;
 const HERO_E0 = 0.93;
 const HERO_E1 = 1.0;
+const HERO_MIN_SCALE = 0.9;
+const HERO_TY_START = 0;
+const HERO_TY_END = -4;
 
 const GIANT_BEAT_NAMES: readonly [string, string, string] = [
   'Cortex IDE',
@@ -185,9 +188,9 @@ export const LandingHero: React.FC = () => {
       if (!wrap) return;
       const zoomT = easeInOut(clamp(curU / HERO_S, 0, 1));
       const ptrWeight = 1 - zoomT;
-      const phScale = lerp(0.78, 1.0, zoomT);
+      const phScale = lerp(HERO_MIN_SCALE, 1.0, zoomT);
       const tx = smoothPtrRef.current.x * 26 * ptrWeight;
-      const ty = lerp(2, -10, zoomT) + smoothPtrRef.current.y * 18 * ptrWeight;
+      const ty = lerp(HERO_TY_START, HERO_TY_END, zoomT) + smoothPtrRef.current.y * 18 * ptrWeight;
       const rz = ptrWeight * smoothPtrRef.current.x * 2.4;
       wrap.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${phScale.toFixed(3)}) rotateZ(${rz.toFixed(2)}deg)`;
     };
@@ -568,8 +571,8 @@ export const LandingHero: React.FC = () => {
   const rotX = lerp(5, 0, a);
   const rotY = lerp(-18, 0, a) + beatSwayY;
   const rotZ = lerp(1.5, 0, a);
-  const phScale = lerp(0.78, 1.0, a);
-  const phTranslateY = lerp(2, -10, a);
+  const phScale = lerp(HERO_MIN_SCALE, 1.0, a);
+  const phTranslateY = lerp(HERO_TY_START, HERO_TY_END, a);
 
   // 3. Giant Sliding Background Display Titles (.vt-name: left: 0, width-measured x0..x1 parallax)
   const desk = nameMetrics.vw > 960;
@@ -610,7 +613,7 @@ export const LandingHero: React.FC = () => {
     >
       <div
         ref={stageRef}
-        className="sticky top-0 h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-14 pb-3 sm:pt-24 sm:pb-6 lg:pt-[88px] lg:pb-5"
+        className="sticky top-0 h-[100svh] min-h-[100svh] w-full overflow-hidden flex flex-col justify-between pt-14 pb-3 sm:pt-24 sm:pb-6 lg:pt-[84px] lg:pb-4"
       >
         {/* Continuous Stacked Surface Layers (.vt-bgs i) */}
         <div className="pointer-events-none absolute inset-0 bg-[#E2D4BE]" aria-hidden="true">
@@ -724,7 +727,7 @@ export const LandingHero: React.FC = () => {
         </div>
 
         {/* Centerpiece: Exact Arcord .vt-names (left:0, width-measured x0..x1 parallax) + 3D Obsidian Frame */}
-        <div className="relative z-10 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
+        <div className="relative z-10 mx-auto my-1 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-screen z-0 overflow-hidden select-none"
@@ -771,7 +774,7 @@ export const LandingHero: React.FC = () => {
                 router.push(SUITE_BEAT_COPY[activeBeat].ctaHref);
               }
             }}
-            className={`relative z-10 w-[min(272px,37vh)] sm:w-[min(435px,56vh)] lg:w-[min(520px,61vh)] xl:w-[min(576px,62vh)] ${
+            className={`relative z-10 arcord-hero-bezel ${
               activeBeat > 0 ? 'cursor-pointer' : ''
             }`}
             style={{

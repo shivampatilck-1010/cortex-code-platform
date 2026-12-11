@@ -621,6 +621,35 @@
   animation: arcordRedrawCheck 0.45s cubic-bezier(0.65, 0, 0.2, 1) forwards;
 }
 
+/* Responsive hero centerpiece bezel sizing — large presence without overlapping editorial copy */
+.arcord-hero-bezel {
+  width: min(86vw, 350px, max(240px, calc((100svh - 385px) * 1.52)));
+}
+
+@media (min-width: 640px) {
+  .arcord-hero-bezel {
+    width: min(80vw, 600px, max(340px, calc((100svh - 385px) * 1.54)));
+  }
+}
+
+@media (min-width: 1024px) {
+  .arcord-hero-bezel {
+    width: min(66vw, 690px, max(440px, calc((100svh - 355px) * 1.56)));
+  }
+}
+
+@media (min-width: 1280px) {
+  .arcord-hero-bezel {
+    width: min(64vw, 760px, max(480px, calc((100svh - 348px) * 1.56)));
+  }
+}
+
+@media (min-width: 1536px) {
+  .arcord-hero-bezel {
+    width: min(60vw, 820px, max(520px, calc((100svh - 348px) * 1.56)));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .arcord-pill::before,
   .arcord-pill,
