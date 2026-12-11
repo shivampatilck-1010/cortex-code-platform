@@ -11,6 +11,10 @@ export const BENCHMARK_PARTICIPANT_TTL_MS = 5 * 60 * 1000;
 export interface BenchmarkPaneMetrics {
   executionTimeMs?: number;
   memoryKb?: number;
+  timeComplexity?: string;
+  spaceComplexity?: string;
+  timeScore?: number;
+  spaceScore?: number;
   status?: 'idle' | 'running' | 'success' | 'error';
   stdout?: string;
   stderr?: string;

@@ -35,6 +35,11 @@ import { CHAT_DEFAULT_MODEL_ID } from '@/lib/ai/model-registry';
 import { getLanguageConfig } from '@/config/languages';
 import { executeInCloudSandbox } from '@/lib/execution/engine';
 import { EditorSkeleton } from '@/components/ui/Skeleton';
+import {
+  analyzeCodeComplexity,
+  findLowestComplexityPanels,
+  ComplexityCandidate,
+} from '@/lib/benchmark/complexity-analyzer';
 
 export interface BenchmarkWorkspaceProps {
   initialCode: string;
@@ -387,6 +392,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     fileName: string
   ): Promise<BenchmarkPaneMetrics> => {
     const start = performance.now();
+    const complexity = analyzeCodeComplexity(code, language);
     try {
       const res = await executeInCloudSandbox({
         language,
@@ -406,6 +412,10 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       const isSuccess = res.status === 'success';
       return {
         executionTimeMs: typeof res.executionTimeMs === 'number' ? res.executionTimeMs : elapsedMs,
+        timeComplexity: complexity.timeComplexity,
+        spaceComplexity: complexity.spaceComplexity,
+        timeScore: complexity.timeScore,
+        spaceScore: complexity.spaceScore,
         status: isSuccess ? 'success' : 'error',
         stdout: res.stdout || '',
         stderr: isSuccess ? res.stderr || '' : res.stderr || res.compileOutput || 'Execution failed',
@@ -413,6 +423,10 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     } catch (err) {
       return {
         executionTimeMs: Math.round(performance.now() - start),
+        timeComplexity: complexity.timeComplexity,
+        spaceComplexity: complexity.spaceComplexity,
+        timeScore: complexity.timeScore,
+        spaceScore: complexity.spaceScore,
         status: 'error',
         stdout: '',
         stderr: err instanceof Error ? err.message : 'Execution error',
@@ -557,11 +571,62 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     return candidates[0].key;
   }, [isCollabActive, participants, leftPane.metrics, rightPane.metrics]);
 
+  const complexitySummary = useMemo(() => {
+    const candidates: ComplexityCandidate[] = [];
+    if (isCollabActive) {
+      for (const p of participants) {
+        const isLocal = p.clientId === clientIdRef.current;
+        const m = isLocal ? leftPane.metrics || p.metrics : p.metrics;
+        candidates.push({
+          key: p.clientId,
+          label: isLocal ? `${p.name} (You)` : p.name,
+          timeComplexity: m?.timeComplexity,
+          spaceComplexity: m?.spaceComplexity,
+          timeScore: m?.timeScore,
+          spaceScore: m?.spaceScore,
+          executionTimeMs: m?.executionTimeMs,
+          status: m?.status,
+        });
+      }
+    } else {
+      if (leftPane.metrics) {
+        candidates.push({
+          key: 'left',
+          label: 'Your Code',
+          timeComplexity: leftPane.metrics.timeComplexity,
+          spaceComplexity: leftPane.metrics.spaceComplexity,
+          timeScore: leftPane.metrics.timeScore,
+          spaceScore: leftPane.metrics.spaceScore,
+          executionTimeMs: leftPane.metrics.executionTimeMs,
+          status: leftPane.metrics.status,
+        });
+      }
+      if (rightPane.metrics) {
+        candidates.push({
+          key: 'right',
+          label: 'Comparison / AI Optimized',
+          timeComplexity: rightPane.metrics.timeComplexity,
+          spaceComplexity: rightPane.metrics.spaceComplexity,
+          timeScore: rightPane.metrics.timeScore,
+          spaceScore: rightPane.metrics.spaceScore,
+          executionTimeMs: rightPane.metrics.executionTimeMs,
+          status: rightPane.metrics.status,
+        });
+      }
+    }
+    return findLowestComplexityPanels(candidates);
+  }, [isCollabActive, participants, leftPane.metrics, rightPane.metrics]);
+
   const gridClass = isCollabActive
     ? getBenchmarkGridClass(Math.max(2, participants.length))
     : getBenchmarkGridClass(2);
 
-  const renderMetricsBar = (metrics: BenchmarkPaneMetrics | undefined, isFastest: boolean) => {
+  const renderMetricsBar = (
+    metrics: BenchmarkPaneMetrics | undefined,
+    isFastest: boolean,
+    isLeastTime = false,
+    isLeastSpace = false
+  ) => {
     if (!metrics) return null;
     return (
       <div
@@ -570,7 +635,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                 metrics.status === 'success'
@@ -598,19 +663,65 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                 <span>{metrics.executionTimeMs} ms</span>
               </span>
             )}
+            {metrics.timeComplexity && (
+              <span
+                className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                  isDarkMode
+                    ? 'bg-[#14161D] text-violet-300 border-violet-500/30'
+                    : 'bg-violet-50 text-violet-700 border-violet-200'
+                }`}
+              >
+                Time: {metrics.timeComplexity}
+              </span>
+            )}
+            {metrics.spaceComplexity && (
+              <span
+                className={`px-1.5 py-0.5 rounded border text-[10px] ${
+                  isDarkMode
+                    ? 'bg-[#14161D] text-sky-300 border-sky-500/30'
+                    : 'bg-sky-50 text-sky-700 border-sky-200'
+                }`}
+              >
+                Space: {metrics.spaceComplexity}
+              </span>
+            )}
           </div>
-          {isFastest && (
-            <span
-              className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                isDarkMode
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                  : 'bg-amber-50 text-amber-700 border-amber-300'
-              }`}
-            >
-              <Trophy className="w-3 h-3" />
-              <span>Fastest</span>
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {isFastest && (
+              <span
+                className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                  isDarkMode
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : 'bg-amber-50 text-amber-700 border-amber-300'
+                }`}
+              >
+                <Trophy className="w-3 h-3" />
+                <span>Fastest</span>
+              </span>
+            )}
+            {isLeastTime && (
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                  isDarkMode
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                }`}
+              >
+                Least Time
+              </span>
+            )}
+            {isLeastSpace && (
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                  isDarkMode
+                    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
+                    : 'bg-cyan-50 text-cyan-700 border-cyan-300'
+                }`}
+              >
+                Least Space
+              </span>
+            )}
+          </div>
         </div>
         {(metrics.stdout || metrics.stderr) && (
           <div
@@ -767,6 +878,41 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         </div>
       )}
 
+      {/* Complexity Winner Summary Banner */}
+      {(complexitySummary.leastTimeKey || complexitySummary.leastSpaceKey) && (
+        <div
+          data-testid="benchmark-complexity-summary"
+          className={`px-4 py-1.5 border-b flex flex-wrap items-center gap-x-6 gap-y-1 text-[11px] font-mono shrink-0 ${
+            isDarkMode
+              ? 'bg-[#101218] border-[#1F2028] text-zinc-300'
+              : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+          }`}
+        >
+          {complexitySummary.leastTimeKey && (
+            <div className="flex items-center space-x-1.5">
+              <Trophy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className={isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-500'}>
+                Least Time Complexity:
+              </span>
+              <span className="font-bold text-emerald-400">
+                {complexitySummary.leastTimeLabel} ({complexitySummary.leastTimeComplexity})
+              </span>
+            </div>
+          )}
+          {complexitySummary.leastSpaceKey && (
+            <div className="flex items-center space-x-1.5">
+              <Trophy className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className={isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-500'}>
+                Least Space Complexity:
+              </span>
+              <span className="font-bold text-cyan-400">
+                {complexitySummary.leastSpaceLabel} ({complexitySummary.leastSpaceComplexity})
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Main Split Grid */}
       <div
         className={`flex-1 min-h-0 grid ${gridClass} gap-px overflow-hidden ${
@@ -851,7 +997,12 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                       onChange={isLocal ? handleLocalCodeChange : undefined}
                     />
                   </div>
-                  {renderMetricsBar(paneMetrics, fastestKey === p.clientId)}
+                  {renderMetricsBar(
+                    paneMetrics,
+                    fastestKey === p.clientId,
+                    complexitySummary.leastTimeKey === p.clientId,
+                    complexitySummary.leastSpaceKey === p.clientId
+                  )}
                 </div>
               );
             })}
@@ -968,7 +1119,12 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                   }}
                 />
               </div>
-              {renderMetricsBar(leftPane.metrics, fastestKey === 'left')}
+              {renderMetricsBar(
+                leftPane.metrics,
+                fastestKey === 'left',
+                complexitySummary.leastTimeKey === 'left',
+                complexitySummary.leastSpaceKey === 'left'
+              )}
             </div>
 
             {/* Solo Pane 2: Empty / AI Optimized */}
@@ -1100,7 +1256,12 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                   />
                 )}
               </div>
-              {renderMetricsBar(rightPane.metrics, fastestKey === 'right')}
+              {renderMetricsBar(
+                rightPane.metrics,
+                fastestKey === 'right',
+                complexitySummary.leastTimeKey === 'right',
+                complexitySummary.leastSpaceKey === 'right'
+              )}
             </div>
           </>
         )}
