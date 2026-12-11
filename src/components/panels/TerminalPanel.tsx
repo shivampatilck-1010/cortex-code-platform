@@ -8,6 +8,12 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { ProjectFile } from '@/lib/execution/types';
+import {
+  POWERSHELL_COMMANDS,
+  TerminalSessionState,
+  createInitialSessionState,
+  executePowerShellCommand,
+} from '@/lib/terminal/powershell-engine';
 
 export interface TerminalPanelProps {
   files: ProjectFile[];
@@ -34,6 +40,7 @@ interface TerminalTab {
   name: string;
   shell: string;
   lines: TerminalLine[];
+  sessionState: TerminalSessionState;
 }
 
 function codeRequiresStdin(content: string, filename: string): boolean {
@@ -73,12 +80,12 @@ const DEFAULT_WELCOME_LINES: TerminalLine[] = [
   {
     id: 'sys-1',
     type: 'system',
-    content: 'Cortex Terminal (bash)',
+    content: 'Cortex PowerShell 7.4 (Workspace + Pyodide pip Runtime)',
   },
   {
     id: 'sys-2',
     type: 'stdout',
-    content: "Type 'help' for available commands. Stdin input is supported via prompt or pipes (e.g. echo 'text' | run).",
+    content: "Type 'help' for PowerShell cmdlets & pip commands (e.g. 'pip install numpy', 'dir', 'Invoke-WebRequest').",
   },
 ];
 
@@ -99,13 +106,15 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
   const [tabs, setTabs] = useState<TerminalTab[]>([
     {
       id: 'tab-1',
-      name: '1: bash',
-      shell: 'bash',
+      name: '1: pwsh',
+      shell: 'pwsh',
       lines: [...DEFAULT_WELCOME_LINES],
+      sessionState: createInitialSessionState(),
     },
   ]);
   const [activeTabId, setActiveTabId] = useState('tab-1');
   const [inputVal, setInputVal] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   const [pendingStdinCommand, setPendingStdinCommand] = useState<{
@@ -140,15 +149,16 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
     const newId = `tab-${Date.now()}`;
     const newTab: TerminalTab = {
       id: newId,
-      name: `${nextNum}: bash`,
-      shell: 'bash',
+      name: `${nextNum}: pwsh`,
+      shell: 'pwsh',
       lines: [
         {
           id: `sys-${Date.now()}`,
           type: 'system',
-          content: 'Cortex Terminal (bash)',
+          content: 'Cortex PowerShell 7.4 (Workspace + Pyodide pip Runtime)',
         },
       ],
+      sessionState: createInitialSessionState(),
     };
     setTabs((prev) => [...prev, newTab]);
     setActiveTabId(newId);
@@ -199,23 +209,55 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
       e.preventDefault();
       // Tab Autocomplete
       const trimmed = inputVal.trim();
-      const commands = [
-        'run',
-        'python',
-        'node',
-        'gcc',
-        'g++',
-        'clear',
-      ];
-      const match = commands.find((c) => c.startsWith(trimmed) && c !== trimmed);
-      if (match) {
-        setInputVal(match);
+      const parts = trimmed.split(/\s+/);
+      if (parts.length <= 1) {
+        const lower = trimmed.toLowerCase();
+        const match = POWERSHELL_COMMANDS.find(
+          (c) => c.toLowerCase().startsWith(lower) && c.toLowerCase() !== lower
+        );
+        if (match) {
+          setInputVal(match + ' ');
+        }
       } else {
-        // Match file names
-        const fileNames = files.map((f) => f.name);
-        const parts = trimmed.split(' ');
+        const headLower = parts[0].toLowerCase();
         const lastPart = parts[parts.length - 1];
-        const matchedFile = fileNames.find((f) => f.startsWith(lastPart) && f !== lastPart);
+        const lastLower = lastPart.toLowerCase();
+
+        if ((headLower === 'pip' || headLower === 'pip3') && parts.length === 2) {
+          const pipSubs = ['install', 'uninstall', 'list', 'freeze', 'show', 'help'];
+          const subMatch = pipSubs.find((s) => s.startsWith(lastLower) && s !== lastLower);
+          if (subMatch) {
+            parts[1] = subMatch;
+            setInputVal(parts.join(' ') + ' ');
+            return;
+          }
+        }
+
+        if ((headLower === 'pip' || headLower === 'pip3') && parts[1]?.toLowerCase() === 'install') {
+          const commonPkgs = [
+            'numpy',
+            'pandas',
+            'sympy',
+            'scipy',
+            'matplotlib',
+            'requests',
+            'pydantic',
+            'beautifulsoup4',
+            'rich',
+            'colorama',
+          ];
+          const pkgMatch = commonPkgs.find((p) => p.startsWith(lastLower) && p !== lastLower);
+          if (pkgMatch) {
+            parts[parts.length - 1] = pkgMatch;
+            setInputVal(parts.join(' '));
+            return;
+          }
+        }
+
+        const fileNames = files.map((f) => f.name);
+        const matchedFile = fileNames.find(
+          (f) => f.toLowerCase().startsWith(lastLower) && f !== lastPart
+        );
         if (matchedFile) {
           parts[parts.length - 1] = matchedFile;
           setInputVal(parts.join(' '));
@@ -331,43 +373,20 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
     const cmd = rawVal.trim();
     if (!cmd) return;
 
-    setHistory((prev) => [...prev, cmd]);
+    const currentHistory = [...history, cmd];
+    setHistory(currentHistory);
     setHistoryIndex(-1);
 
+    const currentCwd = activeTab.sessionState?.cwd || 'C:\\Users\\sandbox\\workspace';
     const promptLine: TerminalLine = {
       id: `prompt-${Date.now()}`,
       type: 'prompt',
       content: cmd,
-      rawCommand: cmd,
+      rawCommand: currentCwd,
     };
 
-    if (cmd === 'clear') {
+    if (cmd.toLowerCase() === 'clear' || cmd.toLowerCase() === 'cls' || cmd.toLowerCase() === 'clear-host') {
       clearActiveTab();
-      return;
-    }
-
-    if (cmd === 'help') {
-      addLinesToActiveTab([
-        promptLine,
-        {
-          id: `out-${Date.now()}-1`,
-          type: 'info',
-          content: 'Cortex Interactive Workspace Terminal (Execution Only):',
-        },
-        {
-          id: `out-${Date.now()}-2`,
-          type: 'stdout',
-          content: `  run [file]            Compile and execute active program (interactive stdin supported)
-  python [file] [args]  Execute Python script (e.g. python main.py)
-  node [file] [args]    Execute JavaScript script (e.g. node index.js)
-  g++ [files...]        Compile C++ files with G++
-  gcc [files...]        Compile C files with GCC
-  echo 'data' | run     Pass piped stdin to program execution
-  clear                 Clear terminal output
-  
-  Note: Programs reading user input (cin, input, scanf) will prompt for stdin interactively or accept piped input.`,
-        },
-      ]);
       return;
     }
 
@@ -461,7 +480,59 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
       }
     }
 
-    // Execute directly
+    // Try PowerShell + Pyodide pip engine first
+    setIsBusy(true);
+    try {
+      const psResult = await executePowerShellCommand(
+        cmd,
+        files,
+        activeTab.sessionState || createInitialSessionState(),
+        {
+          stdin: effectiveStdin || '',
+          activeFilePath: activeFile ? activeFile.path.replace(/^\/+/, '') || activeFile.name : undefined,
+          history: currentHistory,
+        }
+      );
+
+      if (psResult.handled) {
+        if (psResult.clear) {
+          clearActiveTab();
+          return;
+        }
+        if (psResult.nextState) {
+          const nextState = psResult.nextState;
+          setTabs((prevTabs) =>
+            prevTabs.map((t) => (t.id === activeTab.id ? { ...t, sessionState: nextState } : t))
+          );
+        }
+        if (psResult.updatedFiles && onSyncFiles) {
+          onSyncFiles(psResult.updatedFiles);
+        }
+        const outLines: TerminalLine[] = [];
+        if (psResult.stdout && psResult.stdout.trimEnd()) {
+          outLines.push({
+            id: `out-${Date.now()}`,
+            type: 'stdout',
+            content: psResult.stdout.trimEnd(),
+          });
+        }
+        if (psResult.stderr && psResult.stderr.trimEnd()) {
+          outLines.push({
+            id: `err-${Date.now()}`,
+            type: 'stderr',
+            content: psResult.stderr.trimEnd(),
+          });
+        }
+        if (outLines.length > 0) {
+          addLinesToActiveTab(outLines);
+        }
+        return;
+      }
+    } finally {
+      setIsBusy(false);
+    }
+
+    // Fallback to server-side compiler/runner for C, C++, Java, Go, Rust, etc.
     await executeTerminalCommand(
       cmd,
       effectiveStdin || '',
@@ -475,8 +546,10 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
       case 'prompt':
         return (
           <div className="flex items-start font-mono leading-[22px] text-[13.5px]">
-            <span className={isDarkMode ? 'text-[#ff9100] font-semibold' : 'text-[#d97706] font-semibold'}>sandbox</span>
-            <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}>:~/workspace $ </span>
+            <span className={isDarkMode ? 'text-[#38bdf8] font-semibold' : 'text-[#0284c7] font-semibold'}>
+              PS {item.rawCommand || 'C:\\Users\\sandbox\\workspace'}
+            </span>
+            <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}>&gt; </span>
             <span className={isDarkMode ? 'text-[#ffffff] font-medium' : 'text-slate-900 font-medium'}>{item.content}</span>
           </div>
         );
@@ -583,7 +656,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
               e.stopPropagation();
               handleNewTerminal();
             }}
-            title="New Terminal (bash)"
+            title="New Terminal (PowerShell)"
             className={`p-1 rounded transition ${
               isDarkMode ? 'text-[#969696] hover:text-white hover:bg-[#2a2d2e]' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'
             }`}
@@ -635,8 +708,10 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
             </>
           ) : (
             <>
-              <span className={isDarkMode ? 'text-[#ff9100] font-semibold' : 'text-[#d97706] font-semibold'}>sandbox</span>
-              <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}>:~/workspace $ </span>
+              <span className={isDarkMode ? 'text-[#38bdf8] font-semibold' : 'text-[#0284c7] font-semibold'}>
+                PS {activeTab.sessionState?.cwd || 'C:\\Users\\sandbox\\workspace'}
+              </span>
+              <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}>&gt; </span>
             </>
           )}
           <input
@@ -645,7 +720,14 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={pendingStdinCommand ? 'Type input and press Enter (or Esc to cancel)...' : undefined}
+            disabled={isBusy}
+            placeholder={
+              pendingStdinCommand
+                ? 'Type input and press Enter (or Esc to cancel)...'
+                : isBusy
+                  ? 'Executing command...'
+                  : undefined
+            }
             autoFocus
             spellCheck={false}
             autoComplete="off"
