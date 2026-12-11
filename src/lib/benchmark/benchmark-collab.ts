@@ -505,4 +505,52 @@ export class BenchmarkCollabClient {
     this.snapshot = null;
     this.lastServerSeq = 0;
   }
+
+  leaveBeacon(): void {
+    const prevRoomId = this.roomId;
+    const prevClientId = this.localParticipant?.clientId;
+    const prevJoinedAt = this.localParticipant?.joinedAt;
+    if (!prevRoomId || !prevClientId) {
+      return;
+    }
+
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    this.pendingPatch = null;
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+
+    this.roomId = null;
+    this.localParticipant = null;
+
+    const payload = JSON.stringify({
+      action: 'leave',
+      clientId: prevClientId,
+      ...(typeof prevJoinedAt === 'number' ? { joinedAt: prevJoinedAt } : {}),
+    });
+
+    this.postToBroadcastChannel({ type: 'leave', clientId: prevClientId });
+
+    const url = `/api/v1/benchmark/collab/${encodeURIComponent(prevRoomId)}`;
+    const sent =
+      typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function'
+        ? navigator.sendBeacon(url, new Blob([payload], { type: 'application/json' }))
+        : false;
+    if (!sent && typeof fetch !== 'undefined') {
+      try {
+        void fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true,
+        }).catch(() => {});
+      } catch {
+        // Ignore unload network errors
+      }
+    }
+  }
 }

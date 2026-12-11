@@ -70,6 +70,23 @@ function generateClientId(): string {
   return `client-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function getOrCreateTabClientId(): string {
+  if (typeof window === 'undefined') return generateClientId();
+  try {
+    const existing = window.sessionStorage.getItem('cortex_benchmark_client_id');
+    if (existing) return existing;
+  } catch {
+    // Ignore storage read errors in restricted contexts
+  }
+  const created = generateClientId();
+  try {
+    window.sessionStorage.setItem('cortex_benchmark_client_id', created);
+  } catch {
+    // Ignore storage write errors in restricted contexts
+  }
+  return created;
+}
+
 function toMonacoLang(langId: string): string {
   const cfg = getLanguageConfig(langId);
   return cfg?.monacoLang || langId || 'plaintext';
@@ -245,7 +262,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   const [collabError, setCollabError] = useState<string | null>(null);
   const [isJoiningRoom, setIsJoiningRoom] = useState(false);
 
-  const clientIdRef = useRef<string>(generateClientId());
+  const clientIdRef = useRef<string>(getOrCreateTabClientId());
   const colorRef = useRef<string>(
     PARTICIPANT_COLORS[Math.floor(Math.random() * PARTICIPANT_COLORS.length)]
   );
@@ -257,6 +274,18 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       if (propRoomId) setJoinRoomInput(propRoomId);
     }
   }, [propRoomId]);
+
+  useEffect(() => {
+    const handleUnload = () => {
+      collabClientRef.current?.leaveBeacon();
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, []);
 
   // Join / leave collab room when activeRoomId changes
   useEffect(() => {
@@ -271,7 +300,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     }
 
     let cancelled = false;
-    const client = new BenchmarkCollabClient(450);
+    const client = new BenchmarkCollabClient();
     collabClientRef.current = client;
     setIsJoiningRoom(true);
     setCollabError(null);
