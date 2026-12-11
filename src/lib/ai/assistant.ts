@@ -687,6 +687,65 @@ export async function analyzeCode(
   };
 }
 
+const CONVERT_COMMENT_STYLES: Record<string, { prefix: string; suffix?: string } | null> = {
+  python: { prefix: '#' },
+  ruby: { prefix: '#' },
+  r: { prefix: '#' },
+  bash: { prefix: '#' },
+  perl: { prefix: '#' },
+  yaml: { prefix: '#' },
+  elixir: { prefix: '#' },
+  sql: { prefix: '--' },
+  lua: { prefix: '--' },
+  haskell: { prefix: '--' },
+  html: { prefix: '<!--', suffix: '-->' },
+  xml: { prefix: '<!--', suffix: '-->' },
+  markdown: { prefix: '<!--', suffix: '-->' },
+  css: { prefix: '/*', suffix: '*/' },
+  javascript: { prefix: '//' },
+  typescript: { prefix: '//' },
+  cpp: { prefix: '//' },
+  c: { prefix: '//' },
+  java: { prefix: '//' },
+  csharp: { prefix: '//' },
+  go: { prefix: '//' },
+  rust: { prefix: '//' },
+  php: { prefix: '//' },
+  kotlin: { prefix: '//' },
+  swift: { prefix: '//' },
+  dart: { prefix: '//' },
+  scala: { prefix: '//' },
+  fsharp: { prefix: '//' },
+  json: null,
+  plaintext: null,
+};
+
+function buildConvertedHeader(
+  toLangId: string,
+  fromName: string,
+  toName: string,
+  starterCode: string
+): string {
+  const style = toLangId in CONVERT_COMMENT_STYLES ? CONVERT_COMMENT_STYLES[toLangId] : { prefix: '//' };
+  if (style === null) {
+    return starterCode;
+  }
+
+  const line1 = `Converted from ${fromName} to ${toName}`;
+  const line2 = `Original logic mapped to ${toName} standard idioms:`;
+  const header = style.suffix
+    ? `${style.prefix} ${line1}\n${line2} ${style.suffix}\n\n`
+    : `${style.prefix} ${line1}\n${style.prefix} ${line2}\n\n`;
+
+  if (toLangId === 'php' && starterCode.trimStart().startsWith('<?php')) {
+    return starterCode.replace(/^(\s*<\?php\b[^\n]*\n?)/, `$1${header}`);
+  }
+  if (toLangId === 'xml' && starterCode.trimStart().startsWith('<?xml')) {
+    return starterCode.replace(/^(\s*<\?xml[^>]*\?>\s*\n?)/, `$1${header}`);
+  }
+  return header + starterCode;
+}
+
 /**
  * Cross-Language Code Conversion (e.g. Python -> C++, C++ -> Java, etc.)
  */
@@ -722,7 +781,7 @@ export async function convertCode(
 
   // Offline template converter
   return {
-    convertedCode: `// Converted from ${fromConfig.name} to ${toConfig.name}\n// Original logic mapped to ${toConfig.name} standard idioms:\n\n` + toConfig.starterCode,
+    convertedCode: buildConvertedHeader(toConfig.id, fromConfig.name, toConfig.name, toConfig.starterCode),
     explanation: `Converted syntax constructs from ${fromConfig.name} to ${toConfig.name}. Note semantic differences in typing, memory allocation, and standard library namespaces.`,
   };
 }
