@@ -272,7 +272,7 @@ interface AIAssistantPanelProps {
   onTriggerExplain?: () => void;
   onTriggerOptimize?: () => void;
   onTriggerRefactor?: () => void;
-  onTriggerConvert: (toLang: string) => void;
+  onTriggerConvert: (toLang: string) => Promise<void> | void;
   onTriggerAutoFix: () => void;
   analysisResult?: AIAnalysisResult | null;
   isAnalyzing?: boolean;
@@ -298,6 +298,26 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'assistant' | 'convert' | 'settings'>('assistant');
   const [targetLang, setTargetLang] = useState('cpp');
+  const [isConverting, setIsConverting] = useState(false);
+
+  useEffect(() => {
+    if (targetLang === language || !SUPPORTED_LANGUAGES.some((l) => l.id === targetLang)) {
+      const fallback = SUPPORTED_LANGUAGES.find((l) => l.id !== language)?.id;
+      if (fallback && fallback !== language) {
+        setTargetLang(fallback);
+      }
+    }
+  }, [language, targetLang]);
+
+  const handleConvertClick = async () => {
+    if (isConverting) return;
+    setIsConverting(true);
+    try {
+      await onTriggerConvert(targetLang);
+    } finally {
+      setIsConverting(false);
+    }
+  };
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() => getChatStoreMessages());
 
   useEffect(() => {
@@ -1180,11 +1200,12 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
             <button
               type="button"
-              onClick={() => onTriggerConvert(targetLang)}
-              className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded shadow-sm transition text-xs flex items-center justify-center space-x-2"
+              disabled={isConverting}
+              onClick={() => void handleConvertClick()}
+              className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] disabled:opacity-60 disabled:cursor-not-allowed text-[#0b0c0e] font-heading font-bold rounded shadow-sm transition text-xs flex items-center justify-center space-x-2"
             >
               <LanguageIcon languageId={targetLang} size={16} />
-              <span>Convert to {targetLang.toUpperCase()}</span>
+              <span>{isConverting ? 'Converting...' : `Convert to ${targetLang.toUpperCase()}`}</span>
             </button>
           </div>
         )}

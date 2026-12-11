@@ -11,6 +11,7 @@ import { sliceFimContext } from '@/lib/ai/fim-helpers';
 import { registerMonacoSnippets } from '@/lib/editor/snippets';
 import { formatCodeForLanguage } from '@/lib/editor/code-formatter';
 import { InlineQuickFixWidget } from './InlineQuickFixWidget';
+import { EditorSkeleton } from '@/components/ui/Skeleton';
 
 export interface MonacoCodeEditorProps {
   files: ProjectFile[];
@@ -1126,6 +1127,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
             path={activeFile.id}
             defaultValue={activeFile.content || ''}
             theme={effectiveTheme}
+            loading={<EditorSkeleton isDarkMode={isDarkMode} />}
             onChange={(value) => {
               const nextVal = value || '';
               lastReportedValueRef.current = nextVal;

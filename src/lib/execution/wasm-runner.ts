@@ -2836,6 +2836,11 @@ export interface PyodideInstance {
   setStderr(opts: { batched: (text: string) => void }): void;
   setStdin(opts: { stdin: () => string }): void;
   runPythonAsync(code: string): Promise<unknown>;
+  loadPackage?(names: string | string[]): Promise<unknown>;
+  FS?: {
+    writeFile(path: string, data: string | Uint8Array): void;
+    mkdirTree?(path: string): void;
+  };
 }
 
 // Global Pyodide singleton promise to prevent parallel download/initialization
@@ -3037,6 +3042,322 @@ export async function executePythonInPyodide(
   };
 
   const queuedRun = pyodideRunQueue.then(runTask, runTask);
+  pyodideRunQueue = queuedRun.then(
+    () => undefined,
+    () => undefined
+  );
+  return queuedRun;
+}
+
+/**
+ * Executes `pip` / `pip3` / `python -m pip` commands inside the browser Pyodide runtime
+ * using `micropip` and PyPI metadata lookup.
+ */
+export async function runPipCommandInPyodide(
+  args: string[],
+  timeoutMs: number = 45000
+): Promise<WasmExecutionResult> {
+  const startTime = performance.now();
+
+  if (typeof window === 'undefined') {
+    return {
+      status: 'error',
+      stdout: '',
+      stderr: 'pip requires a browser environment with Pyodide WebAssembly.\n',
+      executionTimeMs: 0,
+      exitCode: 1,
+      engine: 'client-wasm',
+    };
+  }
+
+  const subcommand = (args[0] || '').toLowerCase();
+  const restArgs = args.slice(1);
+
+  if (!subcommand || subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
+    return {
+      status: 'success',
+      stdout: [
+        'Usage:',
+        '  pip <command> [options]',
+        '',
+        'Commands:',
+        '  install <pkg...>       Install Python packages from PyPI / Pyodide (e.g. pip install numpy)',
+        '  uninstall [-y] <pkg>   Uninstall a Python package',
+        '  list                   List installed packages',
+        '  freeze                 Output installed packages in requirements format',
+        '  show <pkg>             Show information about a package (installed or on PyPI)',
+        '  --version              Show pip and Python runtime version',
+        '',
+      ].join('\n'),
+      stderr: '',
+      executionTimeMs: Math.round(performance.now() - startTime),
+      exitCode: 0,
+      engine: 'client-wasm',
+    };
+  }
+
+  if (subcommand === '--version' || subcommand === '-V') {
+    return {
+      status: 'success',
+      stdout: 'pip 24.3.1 from /lib/python3.12/site-packages/pip (python 3.12 - Pyodide WASM)\n',
+      stderr: '',
+      executionTimeMs: Math.round(performance.now() - startTime),
+      exitCode: 0,
+      engine: 'client-wasm',
+    };
+  }
+
+  // `pip show <pkg>` can check PyPI JSON directly if needed, or local Pyodide metadata
+  if (subcommand === 'show') {
+    const pkgName = restArgs.find((a) => !a.startsWith('-'));
+    if (!pkgName) {
+      return {
+        status: 'error',
+        stdout: '',
+        stderr: 'ERROR: Please provide a package name for pip show.\n',
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 1,
+        engine: 'client-wasm',
+      };
+    }
+
+    try {
+      const res = await fetch(`https://pypi.org/pypi/${encodeURIComponent(pkgName)}/json`);
+      if (!res.ok) {
+        return {
+          status: 'error',
+          stdout: '',
+          stderr: `WARNING: Package(s) not found: ${pkgName}\n`,
+          executionTimeMs: Math.round(performance.now() - startTime),
+          exitCode: 1,
+          engine: 'client-wasm',
+        };
+      }
+      const data = await res.json();
+      const info = data?.info || {};
+      const lines = [
+        `Name: ${info.name || pkgName}`,
+        `Version: ${info.version || 'unknown'}`,
+        `Summary: ${info.summary || ''}`,
+        `Home-page: ${info.home_page || info.project_url || ''}`,
+        `Author: ${info.author || ''}`,
+        `License: ${info.license || ''}`,
+        `Requires: ${Array.isArray(info.requires_dist) ? info.requires_dist.slice(0, 8).join(', ') : ''}`,
+      ];
+      return {
+        status: 'success',
+        stdout: lines.join('\n') + '\n',
+        stderr: '',
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 0,
+        engine: 'client-wasm',
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        status: 'error',
+        stdout: '',
+        stderr: `ERROR: Failed to query PyPI for ${pkgName}: ${msg}\n`,
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 1,
+        engine: 'client-wasm',
+      };
+    }
+  }
+
+  const runPipTask = async (): Promise<WasmExecutionResult> => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('__PIP_TIMEOUT__')), timeoutMs);
+      });
+
+      const execPromise = (async (): Promise<WasmExecutionResult> => {
+        const pyodide = await loadPyodideInstance();
+        if (pyodide.loadPackage) {
+          await pyodide.loadPackage('micropip');
+        }
+
+        if (subcommand === 'list' || subcommand === 'freeze') {
+          const pyCode = `
+import json
+import micropip
+pkgs = micropip.list()
+items = []
+for name, meta in sorted(pkgs.items(), key=lambda x: x[0].lower()):
+    ver = getattr(meta, 'version', str(meta))
+    items.append({"name": name, "version": ver})
+json.dumps(items)
+`;
+          const raw = await pyodide.runPythonAsync(pyCode);
+          const parsed: Array<{ name: string; version: string }> = JSON.parse(String(raw || '[]'));
+          if (subcommand === 'freeze') {
+            const out = parsed.map((p) => `${p.name}==${p.version}`).join('\n');
+            return {
+              status: 'success',
+              stdout: out ? out + '\n' : '',
+              stderr: '',
+              executionTimeMs: Math.round(performance.now() - startTime),
+              exitCode: 0,
+              engine: 'client-wasm',
+            };
+          }
+          const nameWidth = Math.max(16, ...parsed.map((p) => p.name.length + 2));
+          const header = `${'Package'.padEnd(nameWidth)}Version\n${'-'.repeat(nameWidth - 1)} ${'-'.repeat(12)}`;
+          const rows = parsed.map((p) => `${p.name.padEnd(nameWidth)}${p.version}`).join('\n');
+          return {
+            status: 'success',
+            stdout: `${header}\n${rows}\n`,
+            stderr: '',
+            executionTimeMs: Math.round(performance.now() - startTime),
+            exitCode: 0,
+            engine: 'client-wasm',
+          };
+        }
+
+        if (subcommand === 'install') {
+          const targets = restArgs.filter((a) => !a.startsWith('-'));
+          if (targets.length === 0) {
+            return {
+              status: 'error',
+              stdout: '',
+              stderr: 'ERROR: You must give at least one requirement to install (e.g. pip install numpy)\n',
+              executionTimeMs: Math.round(performance.now() - startTime),
+              exitCode: 1,
+              engine: 'client-wasm',
+            };
+          }
+
+          const stdoutLines: string[] = [];
+          const stderrLines: string[] = [];
+          for (const pkg of targets) {
+            stdoutLines.push(`Collecting ${pkg}`);
+          }
+
+          const pyInstall = `
+import json
+import micropip
+targets = ${JSON.stringify(targets)}
+installed = []
+errors = []
+for pkg in targets:
+    try:
+        await micropip.install(pkg)
+        pkgs = micropip.list()
+        base = pkg.split('==')[0].split('>=')[0].split('<=')[0].split('[')[0].strip()
+        ver = None
+        for k, v in pkgs.items():
+            if k.lower() == base.lower():
+                ver = getattr(v, 'version', str(v))
+                break
+        installed.append(f"{base}-{ver}" if ver else pkg)
+    except Exception as e:
+        errors.append(f"ERROR: Could not install '{pkg}': {e}")
+json.dumps({"installed": installed, "errors": errors})
+`;
+          const raw = await pyodide.runPythonAsync(pyInstall);
+          const result: { installed: string[]; errors: string[] } = JSON.parse(String(raw || '{}'));
+          if (result.installed && result.installed.length > 0) {
+            stdoutLines.push(`Installing collected packages: ${result.installed.join(', ')}`);
+            stdoutLines.push(`Successfully installed ${result.installed.join(' ')}`);
+          }
+          if (result.errors && result.errors.length > 0) {
+            stderrLines.push(...result.errors);
+          }
+
+          const hasErrors = stderrLines.length > 0;
+          return {
+            status: hasErrors ? 'error' : 'success',
+            stdout: stdoutLines.length > 0 ? stdoutLines.join('\n') + '\n' : '',
+            stderr: stderrLines.length > 0 ? stderrLines.join('\n') + '\n' : '',
+            executionTimeMs: Math.round(performance.now() - startTime),
+            exitCode: hasErrors ? 1 : 0,
+            engine: 'client-wasm',
+          };
+        }
+
+        if (subcommand === 'uninstall') {
+          const targets = restArgs.filter((a) => !a.startsWith('-'));
+          if (targets.length === 0) {
+            return {
+              status: 'error',
+              stdout: '',
+              stderr: 'ERROR: You must give at least one requirement to uninstall.\n',
+              executionTimeMs: Math.round(performance.now() - startTime),
+              exitCode: 1,
+              engine: 'client-wasm',
+            };
+          }
+
+          const pyUninstall = `
+import json
+import micropip
+targets = ${JSON.stringify(targets)}
+removed = []
+errors = []
+for pkg in targets:
+    try:
+        micropip.uninstall(pkg)
+        removed.append(pkg)
+    except Exception as e:
+        errors.append(f"WARNING: Skipping {pkg} as it is not installed ({e}).")
+json.dumps({"removed": removed, "errors": errors})
+`;
+          const raw = await pyodide.runPythonAsync(pyUninstall);
+          const result: { removed: string[]; errors: string[] } = JSON.parse(String(raw || '{}'));
+          const out =
+            result.removed && result.removed.length > 0
+              ? `Successfully uninstalled ${result.removed.join(' ')}\n`
+              : '';
+          const err =
+            result.errors && result.errors.length > 0 ? result.errors.join('\n') + '\n' : '';
+          return {
+            status: result.removed && result.removed.length > 0 ? 'success' : 'error',
+            stdout: out,
+            stderr: err,
+            executionTimeMs: Math.round(performance.now() - startTime),
+            exitCode: result.removed && result.removed.length > 0 ? 0 : 1,
+            engine: 'client-wasm',
+          };
+        }
+
+        return {
+          status: 'error',
+          stdout: '',
+          stderr: `ERROR: unknown pip command "${subcommand}". Run "pip help" for usage.\n`,
+          executionTimeMs: Math.round(performance.now() - startTime),
+          exitCode: 1,
+          engine: 'client-wasm',
+        };
+      })();
+
+      return await Promise.race([execPromise, timeoutPromise]);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === '__PIP_TIMEOUT__') {
+        return {
+          status: 'error',
+          stdout: '',
+          stderr: `ERROR: pip operation timed out after ${timeoutMs}ms.\n`,
+          executionTimeMs: Math.round(performance.now() - startTime),
+          exitCode: 124,
+          engine: 'client-wasm',
+        };
+      }
+      return {
+        status: 'error',
+        stdout: '',
+        stderr: `ERROR: ${msg}\n`,
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 1,
+        engine: 'client-wasm',
+      };
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  };
+
+  const queuedRun = pyodideRunQueue.then(runPipTask, runPipTask);
   pyodideRunQueue = queuedRun.then(
     () => undefined,
     () => undefined
