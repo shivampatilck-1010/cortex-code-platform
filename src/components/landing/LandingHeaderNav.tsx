@@ -170,6 +170,9 @@ export const LandingHeaderNav: React.FC = () => {
         <div className="relative mx-auto flex h-full max-w-[1440px] items-center justify-between px-6 sm:px-8 lg:px-12">
           <Link
             href="/"
+            onClick={(e) => {
+              if (e.detail > 0) e.currentTarget.blur();
+            }}
             className="arcord-hd-logo inline-flex items-center gap-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current rounded-sm shrink-0"
             aria-label="Cortex Home"
           >

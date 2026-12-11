@@ -17,7 +17,10 @@ export const CortexArcMark: React.FC<{
     ? {
         strokeDasharray: '1 2',
         strokeDashoffset: hiddenDash,
-        transition: 'stroke-dashoffset 0.9s cubic-bezier(0.65, 0, 0.2, 1)',
+        transition:
+          strokeDashoffset > 0.5
+            ? 'none'
+            : 'stroke-dashoffset 0.9s cubic-bezier(0.65, 0, 0.2, 1)',
       }
     : undefined;
   const innerStyle: React.CSSProperties | undefined = animated
@@ -26,7 +29,9 @@ export const CortexArcMark: React.FC<{
         strokeDashoffset: hiddenDash,
         opacity: strokeDashoffset > 0.5 ? 0 : 1,
         transition:
-          'stroke-dashoffset 0.65s cubic-bezier(0.65, 0, 0.2, 1) 0.25s, opacity 0.35s ease 0.25s',
+          strokeDashoffset > 0.5
+            ? 'none'
+            : 'stroke-dashoffset 0.65s cubic-bezier(0.65, 0, 0.2, 1) 0.25s, opacity 0.35s ease 0.25s',
       }
     : undefined;
 

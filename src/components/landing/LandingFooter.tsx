@@ -8,6 +8,9 @@ import { ArcordSplitHeading, CortexArcMark } from './ArcordPrimitives';
 export const LandingFooter: React.FC = () => {
   const footerRef = useRef<HTMLElement>(null);
   const curtainRef = useRef<HTMLDivElement>(null);
+  const replayBusyRef = useRef(false);
+  const lastReplayMsRef = useRef(0);
+  const replayTimersRef = useRef<number[]>([]);
   const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
@@ -26,8 +29,12 @@ export const LandingFooter: React.FC = () => {
       const vh = window.innerHeight || 900;
 
       const visiblePx = Math.max(0, Math.min(fh, vh - rect.top));
-      if (visiblePx >= fh * 0.45 || reduced) {
-        setRevealed(true);
+      if (!replayBusyRef.current) {
+        if (visiblePx >= fh * 0.35 || reduced) {
+          setRevealed(true);
+        } else if (visiblePx <= 12) {
+          setRevealed(false);
+        }
       }
 
       if (!reduced) {
@@ -49,8 +56,30 @@ export const LandingFooter: React.FC = () => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       if (rafId !== null) cancelAnimationFrame(rafId);
+      replayTimersRef.current.forEach((id) => window.cancelAnimationFrame(id));
     };
   }, []);
+
+  const replayLockup = () => {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now = performance.now();
+    if (replayBusyRef.current || now - lastReplayMsRef.current < 1200) return;
+    replayBusyRef.current = true;
+    lastReplayMsRef.current = now;
+    replayTimersRef.current.forEach((id) => window.cancelAnimationFrame(id));
+    replayTimersRef.current = [];
+    setRevealed(false);
+    const id1 = window.requestAnimationFrame(() => {
+      void curtainRef.current?.offsetHeight;
+      const id2 = window.requestAnimationFrame(() => {
+        setRevealed(true);
+        replayBusyRef.current = false;
+      });
+      replayTimersRef.current.push(id2);
+    });
+    replayTimersRef.current.push(id1);
+  };
 
   const scrollToTop = () => {
     if (typeof window !== 'undefined') {
@@ -167,9 +196,11 @@ export const LandingFooter: React.FC = () => {
           </div>
         </div>
 
-        {/* Edge-to-Edge Signature Stroke-Draw Arc + Masked Wordmark Upward Slide (.fbig) */}
+        {/* Edge-to-Edge Signature Stroke-Draw C1 + Masked Wordmark Upward Slide (.fbig, Replays on Re-Entry & Hover/Tap) */}
         <div
-          className="border-y border-[#D9D6D0] py-6 sm:py-10 overflow-hidden select-none"
+          onMouseEnter={replayLockup}
+          onClick={replayLockup}
+          className="border-y border-[#D9D6D0] py-6 sm:py-10 overflow-hidden select-none cursor-pointer"
           aria-hidden="true"
         >
           <div className="flex items-center justify-center gap-3 sm:gap-6 text-[#0B0B0B]">
@@ -183,8 +214,9 @@ export const LandingFooter: React.FC = () => {
                 style={{
                   fontSize: 'clamp(56px, 16vw, 232px)',
                   transform: revealed ? 'translateY(0%)' : 'translateY(112%)',
-                  transition:
-                    'transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s',
+                  transition: revealed
+                    ? 'transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) 0.35s'
+                    : 'none',
                 }}
               >
                 cortex
