@@ -5,7 +5,6 @@ import {
   ArcordBevelFrame,
   ArcordPillLink,
   ArcordSplitHeading,
-  ArcordWordReveal,
   CortexArcMark,
   SoundTogglePill,
 } from './ArcordPrimitives';
@@ -13,6 +12,17 @@ import { arcordAudio } from './ArcordAudioEngine';
 import { useTheme } from './ThemeContext';
 
 type HeroBeat = 0 | 1 | 2 | 3;
+
+const HERO_S = 0.182;
+const HERO_D = 0.236;
+const HERO_E0 = 0.93;
+const HERO_E1 = 1.0;
+
+const GIANT_BEAT_NAMES: readonly [string, string, string] = [
+  'Cortex IDE',
+  'Virtual Classroom',
+  'Exam Lockdown',
+];
 
 const clamp = (v: number, min = 0, max = 1) => Math.max(min, Math.min(max, v));
 const rise = (v: number, a: number, b: number) => clamp((v - a) / Math.max(0.0001, b - a));
@@ -94,6 +104,44 @@ export const LandingHero: React.FC = () => {
   const soundRiderRef = useRef<HTMLDivElement>(null);
   const bezelWrapRef = useRef<HTMLDivElement>(null);
   const heroVideoRef = useRef<HTMLVideoElement>(null);
+  const nameRefs = useRef<[HTMLSpanElement | null, HTMLSpanElement | null, HTMLSpanElement | null]>([
+    null,
+    null,
+    null,
+  ]);
+  const [nameMetrics, setNameMetrics] = useState<{ vw: number; widths: [number, number, number] }>({
+    vw: 1440,
+    widths: [1040, 1680, 1420],
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const measureNames = () => {
+      const vw = document.documentElement.clientWidth || window.innerWidth || 1440;
+      const widths: [number, number, number] = [
+        nameRefs.current[0]?.offsetWidth || Math.round(vw * 0.72),
+        nameRefs.current[1]?.offsetWidth || Math.round(vw * 1.15),
+        nameRefs.current[2]?.offsetWidth || Math.round(vw * 0.96),
+      ];
+      setNameMetrics({ vw, widths });
+    };
+    measureNames();
+    let ro: ResizeObserver | null = null;
+    if ('ResizeObserver' in window) {
+      ro = new ResizeObserver(measureNames);
+      nameRefs.current.forEach((el) => {
+        if (el) ro?.observe(el);
+      });
+    }
+    window.addEventListener('resize', measureNames, { passive: true });
+    if (document.fonts && 'ready' in document.fonts) {
+      document.fonts.ready.then(measureNames).catch(() => {});
+    }
+    return () => {
+      window.removeEventListener('resize', measureNames);
+      ro?.disconnect();
+    };
+  }, []);
 
   const manualPinUntilRef = useRef(0);
   const targetURef = useRef(0);
@@ -122,12 +170,11 @@ export const LandingHero: React.FC = () => {
     const applyBezelDepth = (curU: number) => {
       const wrap = bezelWrapRef.current;
       if (!wrap) return;
-      const openUnTilt = easeInOut(rise(curU, 0, 0.16));
-      const zoomT = easeInOut(rise(curU, 0, 0.16));
+      const zoomT = easeInOut(clamp(curU / HERO_S, 0, 1));
       const ptrWeight = 1 - zoomT;
-      const phScale = lerp(1.0, 1.38, openUnTilt);
+      const phScale = lerp(1.0, 1.28, zoomT);
       const tx = smoothPtrRef.current.x * 26 * ptrWeight;
-      const ty = lerp(2, -10, openUnTilt) + smoothPtrRef.current.y * 18 * ptrWeight;
+      const ty = lerp(2, -10, zoomT) + smoothPtrRef.current.y * 18 * ptrWeight;
       const rz = ptrWeight * smoothPtrRef.current.x * 2.4;
       wrap.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${phScale.toFixed(3)}) rotateZ(${rz.toFixed(2)}deg)`;
     };
@@ -387,31 +434,48 @@ export const LandingHero: React.FC = () => {
     };
   }, []);
 
-  const activeBeat: HeroBeat = u < 0.14 ? 0 : u < 0.45 ? 1 : u < 0.74 ? 2 : 3;
+  // 1. Arcord Window Timing Constants: S=0.182 (Opening Zoom), D=0.236 (Each Suite), E0..E1=0.93..1.0 (Paper Fade)
+  const a = easeInOut(clamp(u / HERO_S, 0, 1));
+  const inT = (i: number) =>
+    i === 0 ? 1 : easeInOut(clamp((u - HERO_S - i * HERO_D) / (HERO_D * 0.3), 0, 1));
+  const e = easeInOut(clamp((u - HERO_E0) / (HERO_E1 - HERO_E0), 0, 1));
+  const endK = clamp(1 - e / 0.25, 0, 1);
 
-  // 1. Signature Arcord Central Growth from Top Apex Stroke Center (695, 175) = (48.26% 19.44%)
-  const zoomT = easeInOut(rise(u, 0, 0.16));
-  const cordScale = Math.pow(15, clamp(zoomT / 0.56, 0, 1));
+  const bgEspressoOp = a;
+  const bgGreigeOp = inT(1);
+  const bgTealOp = inT(2);
+  const bgPaperOp = e;
 
-  // Arch stroke bounds in 0..900 SVG height: top edge moves up from (175 - 56 = 119) as cordScale expands
+  const activeBeat: HeroBeat =
+    a < 0.55 ? 0 : bgTealOp >= 0.5 ? 3 : bgGreigeOp >= 0.5 ? 2 : 1;
+
+  // Signature Arcord Central Zoom from Apex Center (695, 175) = (48.26% 19.44%)
+  const cordScale = Math.pow(15, clamp(a / 0.6, 0, 1));
+  const cordOpacity = clamp((1 - a) / 0.25, 0, 1);
+
+  // Arch top edge relative to viewport height for desktop header light inversion during opening zoom
   const archTopScreenYNorm = (175 - 56 * cordScale) / 900;
-  const navLight = u < 0.16 && archTopScreenYNorm <= 0.055;
-  const cordCoversScreen = cordScale >= 7.5;
+  const navLight = u < HERO_S && archTopScreenYNorm <= 0.055;
+  const cordCoversScreen = cordScale >= 7.5 || a >= 0.55;
 
-  // Opening text & sound fade out quickly before zooming arch crosses bottom copy
-  const openCopyOp = 1 - rise(u, 0.005, 0.042);
-  const openCopyLiftY = -rise(u, 0, 0.06) * 32;
+  // Opening Beat 00 copy exits smoothly upward (Arcord track(vhero): op = 1-a*1.9, y = -a*70)
+  const openCopyOp = clamp(1 - a * 1.9, 0, 1);
+  const openCopyLiftY = -a * 70;
+  const openGone = openCopyOp <= 0.01;
 
-  // 2. Layered Background Crossfades (.vt-bgs i) taking over after black arch covers viewport
-  const bgEspressoOp = rise(u, 0.095, 0.16);
-  const bgGreigeOp = rise(u, 0.39, 0.49);
-  const bgTealOp = rise(u, 0.69, 0.79);
-  const bgPaperOp = rise(u, 0.96, 1.0);
+  // Exact Arcord capOf(j): outgoing fades completely to 0 in first 50% BEFORE incoming enters in second 50%
+  const capOp = ([0, 1, 2] as const).map((j) => {
+    const vin = j === 0 ? clamp((a - 0.55) / 0.45, 0, 1) : u < HERO_S ? 0 : inT(j);
+    const vout = j < 2 && u >= HERO_S ? inT(j + 1) : 0;
+    return clamp(j === 0 ? vin : vin * 2 - 1, 0, 1) * clamp(1 - vout * 2, 0, 1) * endK;
+  }) as [number, number, number];
+
+  const uiChromeOp = clamp((a - 0.55) / 0.45, 0, 1) * endK;
 
   useEffect(() => {
     const vid = heroVideoRef.current;
     if (!vid) return;
-    if (u > 0.16) {
+    if (u > HERO_S) {
       if (!vid.paused) vid.pause();
     } else if (vid.paused) {
       vid.play().catch(() => {});
@@ -423,39 +487,47 @@ export const LandingHero: React.FC = () => {
     const tone =
       !cordCoversScreen && bgEspressoOp < 0.5
         ? 'sand'
-        : activeBeat === 1 || activeBeat === 3 || cordCoversScreen
-          ? 'dark'
-          : u > 0.96
-            ? 'light'
-            : activeBeat === 2
+        : bgPaperOp >= 0.5
+          ? 'light'
+          : bgTealOp >= 0.5
+            ? 'dark'
+            : bgGreigeOp >= 0.5
               ? 'stone'
               : 'dark';
+    const bandColor =
+      bgPaperOp >= 0.5
+        ? 'rgba(255, 255, 255, 0.92)'
+        : bgTealOp >= 0.5
+          ? 'rgba(23, 60, 70, 0.90)'
+          : bgGreigeOp >= 0.5
+            ? 'rgba(203, 197, 187, 0.90)'
+            : 'rgba(22, 19, 17, 0.90)';
     window.dispatchEvent(
       new CustomEvent('cortex-hero-beat-change', {
-        detail: { beat: activeBeat, tone, navLight },
+        detail: { beat: activeBeat, tone, navLight, bandColor, inOpening: u < HERO_S * 0.45 },
       })
     );
-  }, [activeBeat, bgEspressoOp, cordCoversScreen, navLight, u]);
+  }, [activeBeat, bgEspressoOp, bgGreigeOp, bgPaperOp, bgTealOp, cordCoversScreen, navLight, u]);
 
-  const inEspressoZoom = (cordCoversScreen || bgEspressoOp >= 0.45) && bgGreigeOp < 0.45;
-  const inTealBeat = bgTealOp > 0.45 && bgPaperOp <= 0.45;
+  const inEspressoZoom = (cordCoversScreen || bgEspressoOp >= 0.5) && bgGreigeOp < 0.5;
+  const inTealBeat = bgTealOp >= 0.5 && bgPaperOp < 0.5;
   const isLightInkSurface =
-    bgPaperOp > 0.45 ||
-    (!inEspressoZoom && ((bgGreigeOp > 0.45 && bgTealOp < 0.45) || (!cordCoversScreen && bgEspressoOp < 0.45)));
+    bgPaperOp >= 0.5 ||
+    (!inEspressoZoom && ((bgGreigeOp >= 0.5 && bgTealOp < 0.5) || (!cordCoversScreen && bgEspressoOp < 0.5)));
   const fgColor = isLightInkSurface ? '#0B0B0B' : inTealBeat ? '#FBF1E4' : '#F4F2EE';
   const mutedColor = isLightInkSurface
     ? '#45413C'
     : inTealBeat
       ? 'rgba(251, 241, 228, 0.8)'
       : '#A49F98';
-  const effectivePillVariant: 'ink' | 'light-outline' | 'dark-outline' = isLightInkSurface
-    ? activeBeat === 0
-      ? 'ink'
-      : 'dark-outline'
-    : 'light-outline';
 
   const handleSelectBeat = (beat: HeroBeat) => {
-    const targets: Record<HeroBeat, number> = { 0: 0, 1: 0.28, 2: 0.58, 3: 0.86 };
+    const targets: Record<HeroBeat, number> = {
+      0: 0,
+      1: HERO_S + HERO_D * 0.48,
+      2: HERO_S + HERO_D * 1.48,
+      3: HERO_S + HERO_D * 2.48,
+    };
     const nextU = targets[beat];
 
     if (typeof window !== 'undefined' && sectionRef.current) {
@@ -472,35 +544,34 @@ export const LandingHero: React.FC = () => {
     }
   };
 
-  // 3. Continuous Central 3D Hardware Kinematics + Pointer Parallax (hx, hy) + Smooth Beat Sway
-  const openUnTilt = easeInOut(rise(u, 0, 0.16));
-  const swayWindow = clamp((u - 0.16) / 0.27, 0, 3);
+  // 2. Continuous Central 3D Hardware Kinematics (Exact Arcord sway + openUnTilt)
+  const swayWindow = clamp((u - HERO_S) / HERO_D, 0, 3);
   const swayEnv =
     swayWindow <= 0 || swayWindow >= 3
       ? 0
       : easeInOut(clamp(swayWindow / 0.5, 0, 1)) * easeInOut(clamp((3 - swayWindow) / 0.5, 0, 1));
   const beatSwayY = -7 * Math.cos(Math.PI * swayWindow) * swayEnv;
 
-  const rotX = lerp(5, 0, openUnTilt);
-  const rotY = lerp(-18, 0, openUnTilt) + beatSwayY;
-  const rotZ = lerp(1.5, 0, openUnTilt);
-  const phScale = lerp(1.0, 1.24, openUnTilt);
-  const phTranslateY = lerp(2, -10, openUnTilt);
+  const rotX = lerp(5, 0, a);
+  const rotY = lerp(-18, 0, a) + beatSwayY;
+  const rotZ = lerp(1.5, 0, a);
+  const phScale = lerp(1.0, 1.28, a);
+  const phTranslateY = lerp(2, -10, a);
 
-  // 4. Giant Sliding Background Display Titles Behind Centered Monitor (Exact Arcord .vt-name opacity & palette)
-  const word1Op = rise(u, 0.12, 0.2) * (1 - rise(u, 0.37, 0.44));
-  const word1X = lerp(24, -22, rise(u, 0.12, 0.44));
+  // 3. Giant Sliding Background Display Titles (.vt-name: left: 0, width-measured x0..x1 parallax)
+  const desk = nameMetrics.vw > 960;
+  const nameX = ([0, 1, 2] as const).map((j) => {
+    const lj = clamp((u - HERO_S - j * HERO_D) / HERO_D, -0.35, 1.25);
+    const pr = (lj + 0.35) / 1.6;
+    const x0 = nameMetrics.vw * (desk ? 0.42 : 0.18);
+    const x1 = nameMetrics.vw * (desk ? 0.58 : 0.9) - nameMetrics.widths[j];
+    return x0 + (x1 - x0) * pr;
+  }) as [number, number, number];
 
-  const word2Op = rise(u, 0.41, 0.49) * (1 - rise(u, 0.67, 0.74));
-  const word2X = lerp(24, -22, rise(u, 0.41, 0.74));
-
-  const word3Op = rise(u, 0.71, 0.79) * (1 - rise(u, 0.92, 0.98));
-  const word3X = lerp(24, -22, rise(u, 0.71, 0.98));
-
-  // 5. Real Vertical Slide Screen Carousel (.vt-s + .vt-dim) + Night End Screen (.vt-off)
-  const scIn1 = easeInOut(rise(u, 0.12, 0.2));
-  const scIn2 = easeInOut(rise(u, 0.42, 0.5));
-  const scIn3 = easeInOut(rise(u, 0.72, 0.8));
+  // 4. Real Vertical Slide Screen Carousel (.vt-s + .vt-dim) + Night End Screen (.vt-off)
+  const scIn1 = easeInOut(rise(u, HERO_S * 0.44, HERO_S));
+  const scIn2 = inT(1);
+  const scIn3 = inT(2);
 
   const screenY0 = -scIn1 * 22;
   const dim0 = scIn1 * 0.55;
@@ -512,11 +583,9 @@ export const LandingHero: React.FC = () => {
   const dim2 = scIn3 * 0.55;
 
   const screenY3 = (1 - scIn3) * 102;
-  const screenOffOp = easeInOut(rise(u, 0.94, 0.995));
+  const screenOffOp = easeInOut(rise(u, HERO_E0 + 0.02, HERO_E1));
 
-  const showcaseCopyOp = rise(u, 0.14, 0.21);
-  const copy = SUITE_BEAT_COPY[activeBeat];
-  const progressNorm = clamp(rise(u, 0.14, 0.95), 0, 1);
+  const progressNorm = clamp((u - HERO_S) / (3 * HERO_D), 0, 1);
 
   return (
     <section
@@ -571,10 +640,11 @@ export const LandingHero: React.FC = () => {
             <div
               className="relative w-[700px] sm:w-[920px] md:w-[min(100vw,calc(100svh*1.6))] aspect-[16/10] max-w-none shrink-0"
               style={
-                cordScale > 1.001
+                cordScale > 1.001 || cordOpacity < 0.999
                   ? {
                       transformOrigin: '48.26% 19.44%',
-                      transform: `scale(${cordScale.toFixed(4)})`,
+                      transform: cordScale > 1.001 ? `scale(${cordScale.toFixed(4)})` : undefined,
+                      opacity: cordOpacity,
                     }
                   : undefined
               }
@@ -625,9 +695,9 @@ export const LandingHero: React.FC = () => {
         {/* Top Bar Inside Stage: "Suites" Kicker Left (Beats 1-3) + Sound Toggle */}
         <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex items-center justify-between pt-2">
           <span
-            className="arcord-label transition-opacity duration-200"
+            className="arcord-label"
             style={{
-              opacity: activeBeat > 0 ? showcaseCopyOp : 0,
+              opacity: uiChromeOp,
               color: mutedColor,
             }}
           >
@@ -640,51 +710,38 @@ export const LandingHero: React.FC = () => {
           </div>
         </div>
 
-        {/* Centerpiece: Giant Sliding Beat Typography + Extruded 3D Obsidian Frame Sharing Stage Vertical Center */}
+        {/* Centerpiece: Exact Arcord .vt-names (left:0, width-measured x0..x1 parallax) + 3D Obsidian Frame */}
         <div className="relative z-10 mx-auto my-2 w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 flex-1 flex items-center justify-center min-h-0">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-screen z-0 flex items-center justify-center overflow-hidden select-none"
+            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-screen z-0 overflow-hidden select-none"
           >
-            <span
-              className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E2D4BE]"
-              style={{
-                fontSize: 'clamp(112px, 21vw, 370px)',
-                lineHeight: 0.84,
-                letterSpacing: '-0.055em',
-                fontVariationSettings: '"wdth" 85',
-                opacity: word1Op,
-                transform: `translate3d(${word1X.toFixed(2)}vw, -50%, 0)`,
-              }}
-            >
-              Cloud IDE
-            </span>
-            <span
-              className="arcord-display absolute top-1/2 whitespace-nowrap text-[#161514]"
-              style={{
-                fontSize: 'clamp(112px, 21vw, 370px)',
-                lineHeight: 0.84,
-                letterSpacing: '-0.055em',
-                fontVariationSettings: '"wdth" 85',
-                opacity: word2Op,
-                transform: `translate3d(${word2X.toFixed(2)}vw, -50%, 0)`,
-              }}
-            >
-              Classroom
-            </span>
-            <span
-              className="arcord-display absolute top-1/2 whitespace-nowrap text-[#E8855A]"
-              style={{
-                fontSize: 'clamp(112px, 21vw, 370px)',
-                lineHeight: 0.84,
-                letterSpacing: '-0.055em',
-                fontVariationSettings: '"wdth" 85',
-                opacity: word3Op,
-                transform: `translate3d(${word3X.toFixed(2)}vw, -50%, 0)`,
-              }}
-            >
-              Lockdown
-            </span>
+            {GIANT_BEAT_NAMES.map((name, j) => {
+              const colors = ['#E2D4BE', '#161514', '#E8855A'] as const;
+              return (
+                <span
+                  key={name}
+                  ref={(el) => {
+                    nameRefs.current[j] = el;
+                  }}
+                  className="font-medium whitespace-nowrap will-change-transform block"
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: desk ? '50%' : '18%',
+                    fontFamily: "'Instrument Sans', 'Inter', sans-serif",
+                    fontSize: desk ? 'clamp(120px, 17vw, 380px)' : 'clamp(86px, 28vw, 220px)',
+                    lineHeight: 0.8,
+                    letterSpacing: '-0.055em',
+                    color: colors[j],
+                    opacity: capOp[j],
+                    transform: `translate3d(${nameX[j].toFixed(1)}px, ${desk ? '-50%' : '0'}, 0)`,
+                  }}
+                >
+                  {name}
+                </span>
+              );
+            })}
           </div>
 
           <div
@@ -803,64 +860,36 @@ export const LandingHero: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Editorial Lockup (Masked Line Entrance) + Arc Progress Line (.gp) */}
+        {/* Bottom Editorial Lockup: Arcord vhero (Beat 0) + Stacked caps[j] Fade & 16px Drift (Beats 1-3) */}
         <div className="relative z-20 mx-auto w-full max-w-[1440px] px-6 sm:px-8 lg:px-12 space-y-3">
-          <div
-            className="flex flex-col lg:flex-row lg:items-end justify-between gap-5"
-            style={{
-              opacity: activeBeat === 0 ? openCopyOp : showcaseCopyOp,
-              transform: activeBeat === 0 ? `translate3d(0, ${openCopyLiftY.toFixed(1)}px, 0)` : undefined,
-            }}
-          >
-            <div className="max-w-2xl space-y-1.5">
-              {activeBeat > 0 && (
-                <div
-                  key={`beat-kicker-${activeBeat}`}
-                  className="arcord-beat-ln text-[13px] font-medium"
-                  style={{ color: mutedColor }}
-                >
-                  <span>{copy.kicker}</span>
-                </div>
-              )}
-              {activeBeat === 0 ? (
+          <div className="relative grid">
+            {/* Beat 00 Opening Lockup (Fades and drifts up -70px once arch zoom begins) */}
+            <div
+              aria-hidden={openGone || undefined}
+              className="col-start-1 row-start-1 flex flex-col lg:flex-row lg:items-end justify-between gap-5 will-change-transform"
+              style={{
+                opacity: openCopyOp,
+                transform: openGone
+                  ? 'translate3d(-300vw, -70px, 0)'
+                  : `translate3d(0, ${openCopyLiftY.toFixed(1)}px, 0)`,
+              }}
+            >
+              <div className="max-w-2xl space-y-1.5">
                 <ArcordSplitHeading
                   as="h1"
                   immediate
                   lines={['Write, teach,', 'and assess code.']}
                   className="arcord-display-m"
                 />
-              ) : (
-                <div
-                  key={`beat-title-${activeBeat}`}
-                  className="arcord-display-m arcord-beat-ln"
-                  role="heading"
-                  aria-level={2}
-                >
-                  <span>{copy.title}</span>
-                </div>
-              )}
-              {activeBeat === 0 ? (
-                <p className="arcord-body max-w-xl arcord-hero-enter" style={{ color: mutedColor }}>
-                  {copy.subtitle}
+                <p className="arcord-body max-w-xl arcord-hero-enter" style={{ color: '#45413C' }}>
+                  {SUITE_BEAT_COPY[0].subtitle}
                 </p>
-              ) : (
-                <ArcordWordReveal
-                  key={`beat-sub-${activeBeat}`}
-                  as="p"
-                  immediate
-                  text={copy.subtitle}
-                  className="arcord-body max-w-xl"
-                />
-              )}
-            </div>
+              </div>
 
-            <div
-              className={`flex items-center gap-5 shrink-0 ${activeBeat === 0 ? 'arcord-hero-enter-late' : ''}`}
-            >
-              {activeBeat === 0 && (
+              <div className="flex items-center gap-5 shrink-0 arcord-hero-enter-late">
                 <div
                   className="hidden sm:flex items-center gap-3 pr-1 text-[13px]"
-                  style={{ color: mutedColor }}
+                  style={{ color: '#45413C' }}
                 >
                   <div
                     className="relative h-9 w-[2px] overflow-hidden rounded-full bg-[#0B0B0B]/20"
@@ -870,16 +899,66 @@ export const LandingHero: React.FC = () => {
                   </div>
                   <span>Scroll</span>
                 </div>
-              )}
 
-              <ArcordPillLink
-                href={copy.ctaHref}
-                prefetch={copy.ctaPrefetch}
-                variant={effectivePillVariant}
-              >
-                {copy.ctaLabel}
-              </ArcordPillLink>
+                <ArcordPillLink
+                  href={SUITE_BEAT_COPY[0].ctaHref}
+                  prefetch={SUITE_BEAT_COPY[0].ctaPrefetch}
+                  variant="ink"
+                >
+                  {SUITE_BEAT_COPY[0].ctaLabel}
+                </ArcordPillLink>
+              </div>
             </div>
+
+            {/* Beats 01-03 Suite Captions: Zero Overlap Fade + 16px Vertical Drift Matching .vt-cap */}
+            {([1, 2, 3] as const).map((b, idx) => {
+              const v = capOp[idx];
+              const beatCopy = SUITE_BEAT_COPY[b];
+              const hidden = v <= 0.005;
+              const beatLightInk = b === 2;
+              const beatFg = b === 2 ? '#161514' : b === 3 ? '#FBF1E4' : '#F4F2EE';
+              const beatMuted =
+                b === 2
+                  ? 'rgba(22, 21, 20, 0.72)'
+                  : b === 3
+                    ? 'rgba(251, 241, 228, 0.78)'
+                    : 'rgba(244, 242, 238, 0.72)';
+
+              return (
+                <div
+                  key={b}
+                  aria-hidden={hidden || undefined}
+                  className="col-start-1 row-start-1 flex flex-col lg:flex-row lg:items-end justify-between gap-5 will-change-transform"
+                  style={{
+                    color: beatFg,
+                    opacity: v,
+                    transform: hidden
+                      ? 'translate3d(-300vw, 16px, 0)'
+                      : `translate3d(0, ${((1 - v) * 16).toFixed(1)}px, 0)`,
+                  }}
+                >
+                  <div className="max-w-2xl space-y-1.5">
+                    <div className="text-[13px] font-medium" style={{ color: beatMuted }}>
+                      {beatCopy.kicker}
+                    </div>
+                    <h2 className="arcord-display-m">{beatCopy.title}</h2>
+                    <p className="arcord-body max-w-xl" style={{ color: beatMuted }}>
+                      {beatCopy.subtitle}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-5 shrink-0">
+                    <ArcordPillLink
+                      href={beatCopy.ctaHref}
+                      prefetch={beatCopy.ctaPrefetch}
+                      variant={beatLightInk ? 'dark-outline' : 'light-outline'}
+                    >
+                      {beatCopy.ctaLabel}
+                    </ArcordPillLink>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Signature Frame 5 Arch-Bump Bottom Progress Line (.gp / .gp-m) */}

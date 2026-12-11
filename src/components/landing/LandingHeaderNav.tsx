@@ -21,6 +21,8 @@ export const LandingHeaderNav: React.FC = () => {
   const [activeNav, setActiveNav] = useState<string>('top');
   const [tone, setTone] = useState<HeaderTone>('sand');
   const [heroTone, setHeroTone] = useState<HeaderTone>('sand');
+  const [heroBandColor, setHeroBandColor] = useState<string>('');
+  const [heroOpening, setHeroOpening] = useState<boolean>(true);
   const [navInverted, setNavInverted] = useState(false);
   const ctaWrapRef = useRef<HTMLDivElement>(null);
   const [ctaOffsetPx, setCtaOffsetPx] = useState<number>(172);
@@ -82,13 +84,14 @@ export const LandingHeaderNav: React.FC = () => {
       }
 
       const heroDone = !topRect || topRect.bottom <= 180;
-      setScrolledPastHero(y > 520 && heroDone);
+      setScrolledPastHero(!heroOpening || (y > 520 && heroDone));
 
-      const goingDown = y > lastScrollY + 10;
-      const inHeroStage = y > 240 && topRect && topRect.bottom > 220;
-      if (goingDown && inHeroStage && !mobileMenuOpen) {
+      const desk = window.innerWidth > 960;
+      const goingDown = y > lastScrollY + 3;
+      const inHeroStage = y > 320 && !!topRect && topRect.bottom > 220;
+      if (desk && goingDown && inHeroStage && !mobileMenuOpen) {
         setHeaderHidden(true);
-      } else if (y < lastScrollY - 4 || y <= 140 || !inHeroStage) {
+      } else if (!desk || y < lastScrollY - 3 || y <= 320 || !inHeroStage) {
         setHeaderHidden(false);
       }
       lastScrollY = y;
@@ -99,8 +102,17 @@ export const LandingHeaderNav: React.FC = () => {
     };
 
     const onHeroChange = (e: Event) => {
-      const detail = (e as CustomEvent<{ tone?: HeaderTone; navLight?: boolean }>).detail;
+      const detail = (
+        e as CustomEvent<{
+          tone?: HeaderTone;
+          navLight?: boolean;
+          bandColor?: string;
+          inOpening?: boolean;
+        }>
+      ).detail;
       if (detail?.tone) setHeroTone(detail.tone);
+      if (typeof detail?.bandColor === 'string') setHeroBandColor(detail.bandColor);
+      if (typeof detail?.inOpening === 'boolean') setHeroOpening(detail.inOpening);
       if (typeof detail?.navLight === 'boolean') setNavInverted(detail.navLight);
       if (rafId === null) rafId = requestAnimationFrame(evaluateHeader);
     };
@@ -113,7 +125,7 @@ export const LandingHeaderNav: React.FC = () => {
       window.removeEventListener('cortex-hero-beat-change', onHeroChange);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
-  }, [heroTone, mobileMenuOpen]);
+  }, [heroOpening, heroTone, mobileMenuOpen]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -142,6 +154,11 @@ export const LandingHeaderNav: React.FC = () => {
         className={`fixed top-0 left-0 right-0 z-50 isolate h-14 md:h-[88px] border-b transition-[transform,background-color,color,border-color] duration-300 ${surfaceClasses} ${
           headerHidden ? '-translate-y-full focus-within:translate-y-0' : 'translate-y-0'
         }`}
+        style={
+          !heroOpening && activeNav === 'top' && heroBandColor
+            ? { backgroundColor: heroBandColor }
+            : undefined
+        }
       >
         <a
           href="#main-content"
@@ -186,7 +203,7 @@ export const LandingHeaderNav: React.FC = () => {
 
           <nav
             aria-label="Primary sections"
-            className={`hidden md:flex md:absolute md:left-1/2 md:-translate-x-1/2 items-center gap-7 lg:gap-9 text-[15px] font-normal transition-colors duration-200 ${
+            className={`hidden md:flex md:static md:translate-x-0 lg:absolute lg:left-1/2 lg:-translate-x-1/2 items-center gap-6 lg:gap-9 text-[15px] font-normal transition-colors duration-200 ${
               tone === 'sand' && navInverted ? 'text-[#F4F2EE]' : ''
             }`}
           >
@@ -205,7 +222,7 @@ export const LandingHeaderNav: React.FC = () => {
 
           <div className="hidden md:flex items-center gap-5 shrink-0">
             <div
-              className="arcord-hd-lang inline-flex items-center gap-2 text-[14.5px]"
+              className="arcord-hd-lang hidden lg:inline-flex items-center gap-2 text-[14.5px]"
               style={{
                 transform: scrolledPastHero
                   ? 'translate3d(0, 0, 0)'
