@@ -6,7 +6,7 @@
  */
 
 export const MAX_BENCHMARK_PARTICIPANTS = 4;
-export const BENCHMARK_PARTICIPANT_TTL_MS = 5 * 60 * 1000;
+export const BENCHMARK_PARTICIPANT_TTL_MS = 60 * 60 * 1000;
 
 export interface BenchmarkPaneMetrics {
   executionTimeMs?: number;
@@ -85,8 +85,10 @@ export class BenchmarkCollabClient {
   private listeners: Set<(snapshot: BenchmarkRoomSnapshot) => void> = new Set();
   private channel: BroadcastChannel | null = null;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private isPolling = false;
   private pollIntervalMs: number;
+  private heartbeatIntervalMs = 25000;
   private pendingPatch: BenchmarkPaneUpdate | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private isFlushing = false;
@@ -351,8 +353,30 @@ export class BenchmarkCollabClient {
         void this.pollOnce();
       }, this.pollIntervalMs);
     }
+    if (typeof setInterval !== 'undefined') {
+      this.heartbeatTimer = setInterval(() => {
+        void this.sendHeartbeat();
+      }, this.heartbeatIntervalMs);
+    }
 
     return initialSnapshot;
+  }
+
+  private async sendHeartbeat(): Promise<void> {
+    if (!this.roomId || !this.localParticipant) return;
+    this.localParticipant = {
+      ...this.localParticipant,
+      updatedAt: Date.now(),
+    };
+    try {
+      await this.postApi({
+        action: 'heartbeat',
+        clientId: this.localParticipant.clientId,
+        participant: this.localParticipant,
+      });
+    } catch {
+      // Ignore transient heartbeat errors
+    }
   }
 
   private async flushPendingUpdates(): Promise<void> {
@@ -478,6 +502,10 @@ export class BenchmarkCollabClient {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
     }
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
 
     if (prevRoomId && prevClientId) {
       this.postToBroadcastChannel({ type: 'leave', clientId: prevClientId });
@@ -522,6 +550,10 @@ export class BenchmarkCollabClient {
     if (this.pollTimer) {
       clearInterval(this.pollTimer);
       this.pollTimer = null;
+    }
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
     }
 
     this.roomId = null;

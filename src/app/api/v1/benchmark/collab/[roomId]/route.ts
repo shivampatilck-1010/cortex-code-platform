@@ -135,7 +135,7 @@ export async function GET(
 }
 
 interface CollabPostBody {
-  action?: 'join' | 'update' | 'leave';
+  action?: 'join' | 'update' | 'heartbeat' | 'leave';
   participant?: Partial<BenchmarkParticipant>;
   clientId?: string;
   joinedAt?: number;
@@ -244,6 +244,54 @@ export async function POST(
 
     room.seq += 1;
     await saveRoomState(roomId, room, now);
+    return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
+  }
+
+  if (action === 'heartbeat') {
+    const clientId = body.clientId || body.participant?.clientId;
+    if (!clientId) {
+      return NextResponse.json(
+        { error: 'clientId is required for heartbeat.' },
+        { status: 400 }
+      );
+    }
+
+    const existing = room.participants.get(clientId);
+    if (existing) {
+      room.participants.set(clientId, { ...existing, updatedAt: now });
+      if (pruned) {
+        room.seq += 1;
+      }
+      await saveRoomState(roomId, room, now);
+      return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
+    }
+
+    if (room.participants.size >= MAX_BENCHMARK_PARTICIPANTS) {
+      if (pruned) await saveRoomState(roomId, room, now);
+      return NextResponse.json(
+        { error: 'Room is full (4/4 participants).' },
+        { status: 409 }
+      );
+    }
+
+    if (body.participant) {
+      room.participants.set(clientId, {
+        clientId,
+        name: body.participant.name || 'Collaborator',
+        color: body.participant.color || '#38bdf8',
+        code: body.participant.code ?? '',
+        language: body.participant.language ?? 'python',
+        fileName: body.participant.fileName ?? 'main.py',
+        metrics: body.participant.metrics,
+        joinedAt: body.participant.joinedAt ?? now,
+        updatedAt: now,
+      });
+      room.seq += 1;
+      await saveRoomState(roomId, room, now);
+      return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
+    }
+
+    if (pruned) await saveRoomState(roomId, room, now);
     return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
   }
 

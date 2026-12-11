@@ -576,6 +576,11 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   // Compute panes to render
   const isCollabActive = Boolean(activeRoomId);
   const participants: BenchmarkParticipant[] = roomSnapshot?.participants || [];
+  const orderedParticipants = useMemo(() => {
+    const localParticipant = participants.find((p) => p.clientId === clientIdRef.current);
+    const remoteParticipants = participants.filter((p) => p.clientId !== clientIdRef.current);
+    return localParticipant ? [localParticipant, ...remoteParticipants] : participants;
+  }, [participants]);
   const connectedCount = participants.length;
 
   // Determine fastest successful pane key
@@ -950,8 +955,8 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       >
         {isCollabActive ? (
           <>
-            {(participants.length > 0
-              ? participants
+            {(orderedParticipants.length > 0
+              ? orderedParticipants
               : [
                   {
                     clientId: clientIdRef.current,
