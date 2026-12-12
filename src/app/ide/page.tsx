@@ -62,7 +62,6 @@ import {
 import { DebuggerPanel } from '@/components/panels/DebuggerPanel';
 import { WebPreviewPanel } from '@/components/panels/WebPreviewPanel';
 import { DiffModal } from '@/components/modals/DiffModal';
-import { SettingsModal } from '@/components/modals/SettingsModal';
 import { ShareModal } from '@/components/modals/ShareModal';
 import { FeedbackModal } from '@/components/modals/FeedbackModal';
 import { SUPPORTED_LANGUAGES, LanguageConfig, getLanguageConfig } from '@/config/languages';
@@ -600,8 +599,7 @@ function CloudIDEPageInner() {
     }
   };
 
-  // 6. Settings & Share Modals
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  // 6. Share & Feedback Modals
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [fontSize, setFontSize] = useState(13);
@@ -2887,12 +2885,6 @@ function CloudIDEPageInner() {
         action: () => handleToggleMinimap(!showMinimap),
       },
       {
-        id: 'cmd-settings',
-        label: 'Open IDE Settings',
-        category: 'Command',
-        action: () => setIsSettingsOpen(true),
-      },
-      {
         id: 'cmd-feedback',
         label: 'Send Feedback or Report Issue',
         category: 'Command',
@@ -2941,7 +2933,6 @@ function CloudIDEPageInner() {
   return (
     <AppShell
       isDarkMode={isDarkMode}
-      onOpenSettings={() => setIsSettingsOpen(true)}
       hideSidebar={isFlagshipIdeMode}
       highlightTab={activeRailHighlightTab}
       hasPracticeSession={Boolean(activePracticeChallenge)}
@@ -3251,7 +3242,6 @@ function CloudIDEPageInner() {
               onToggleAutoFix={() =>
                 setAiSettings((s) => ({ ...s, autoFixErrors: !s.autoFixErrors }))
               }
-              onOpenSettings={() => setIsSettingsOpen(true)}
               onOpenShare={() => setIsShareOpen(true)}
             />
             <CortexIdeShell
@@ -3334,7 +3324,6 @@ function CloudIDEPageInner() {
               renderRail={() => (
                 <GlobalSidebar
                   isDarkMode={isDarkMode}
-                  onOpenSettings={() => setIsSettingsOpen(true)}
                   highlightTab={activeRailHighlightTab}
                   hasPracticeSession={Boolean(activePracticeChallenge)}
                 />
@@ -4010,35 +3999,6 @@ function CloudIDEPageInner() {
           onUndo={handleUndoFix}
           canUndo={previousCodeSnapshot !== null}
           isDarkMode={isDarkMode}
-        />
-
-        <SettingsModal
-          isOpen={isSettingsOpen}
-          onClose={() => setIsSettingsOpen(false)}
-          aiSettings={aiSettings}
-          onUpdateAISettings={(s) => {
-            setAiSettings((prev) => ({ ...prev, ...s }));
-            if (s.enableInlineSuggestions !== undefined) {
-              setEnableInlineSuggestions(s.enableInlineSuggestions);
-              if (s.enableInlineSuggestions) {
-                void modelCoordinator.activateInline();
-              } else {
-                modelCoordinator.pauseInline();
-              }
-            }
-          }}
-          fontSize={fontSize}
-          onChangeFontSize={(sz) => {
-            setFontSize(sz);
-            if (getCachedPrivateDataSnapshot()?.authenticated) {
-              void patchUserPrivateData({ preferences: { fontSize: sz } });
-            }
-          }}
-          theme={theme}
-          onChangeTheme={handleThemeChange}
-          isDarkMode={isDarkMode}
-          showMinimap={showMinimap}
-          onToggleMinimap={handleToggleMinimap}
         />
 
         <ShareModal

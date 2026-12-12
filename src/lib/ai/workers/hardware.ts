@@ -2,6 +2,8 @@
  * Shared hardware detection & download progress normalization for Transformers.js Web Workers.
  */
 
+import { isResumableWeightUrl, resumableHfFetch } from './resumable-hf-fetch';
+
 export type InferenceDevice = 'webgpu' | 'wasm';
 export type InferenceDtype = 'q4' | 'q4f16';
 
@@ -14,6 +16,8 @@ export const DEFAULT_ORT_WEB_VERSION = '1.31.0-dev.20260914-8d85527a0';
 
 export interface OnnxWasmEnvLike {
   fetch?: typeof fetch;
+  allowLocalModels?: boolean;
+  useBrowserCache?: boolean;
   backends?: {
     onnx?: {
       versions?: {
@@ -22,6 +26,8 @@ export interface OnnxWasmEnvLike {
       wasm?: {
         wasmPaths?: unknown;
         proxy?: boolean;
+        numThreads?: number;
+        simd?: boolean | 'fixed' | 'relaxed';
       };
     };
   };
@@ -72,6 +78,17 @@ export function createNoReferrerHfFetch(
   const wrapped: typeof fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (isHuggingFaceUrl(input)) {
       const externalSignal = signalSlot.getAbortSignal?.();
+      const rawUrl =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
+
+      if (isResumableWeightUrl(rawUrl, init)) {
+        return resumableHfFetch(input, baseFetch, init, externalSignal);
+      }
+
       if (typeof Request !== 'undefined' && input instanceof Request) {
         if (externalSignal && !init?.signal) {
           return baseFetch(
@@ -175,6 +192,14 @@ export function configureOnnxWasmCdn(
     wasm: `${cdnPrefix}ort-wasm-simd-threaded.asyncify.wasm`,
   };
   targetEnv.backends.onnx.wasm.proxy = false;
+  // Avoid Safari/WebKit pthread stall when SharedArrayBuffer is unavailable
+  if (typeof crossOriginIsolated === 'boolean' && !crossOriginIsolated) {
+    targetEnv.backends.onnx.wasm.numThreads = 1;
+    targetEnv.backends.onnx.wasm.simd = true;
+  }
+  // Skip local /models/... 404 probes on origin and ensure Cache API is enabled
+  targetEnv.allowLocalModels = false;
+  targetEnv.useBrowserCache = true;
   return cdnPrefix;
 }
 
@@ -318,7 +343,9 @@ export interface WebGpuAdapterLike {
 
 export interface NavigatorWithGpu {
   gpu?: {
-    requestAdapter: () => Promise<WebGpuAdapterLike | unknown | null>;
+    requestAdapter: (options?: {
+      powerPreference?: 'low-power' | 'high-performance';
+    }) => Promise<WebGpuAdapterLike | unknown | null>;
   };
 }
 
@@ -359,7 +386,11 @@ export async function checkWebGpuCapability(
 
   let adapter: WebGpuAdapterLike | unknown | null;
   try {
-    adapter = await nav.gpu.requestAdapter();
+    try {
+      adapter = await nav.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    } catch {
+      adapter = await nav.gpu.requestAdapter();
+    }
   } catch (err) {
     return {
       available: false,
@@ -424,7 +455,12 @@ export async function detectInferenceBackend(
     const nav = resolveNavigator(navOverride);
 
     if (nav?.gpu && typeof nav.gpu.requestAdapter === 'function') {
-      const adapter = await nav.gpu.requestAdapter();
+      let adapter: WebGpuAdapterLike | unknown | null = null;
+      try {
+        adapter = await nav.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      } catch {
+        adapter = await nav.gpu.requestAdapter();
+      }
       if (adapter) {
         return { device: 'webgpu', dtype: 'q4f16' };
       }

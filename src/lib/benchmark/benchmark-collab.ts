@@ -92,9 +92,9 @@ export class BenchmarkCollabClient {
   private pendingPatch: BenchmarkPaneUpdate | null = null;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private isFlushing = false;
-  private syncThrottleMs = 80;
+  private syncThrottleMs = 16;
 
-  constructor(pollIntervalMs = 250) {
+  constructor(pollIntervalMs = 100) {
     this.pollIntervalMs = pollIntervalMs;
   }
 
@@ -238,10 +238,10 @@ export class BenchmarkCollabClient {
     this.isPolling = true;
     try {
       const res = await fetch(
-        `/api/v1/benchmark/collab/${encodeURIComponent(this.roomId)}`,
+        `/api/v1/benchmark/collab/${encodeURIComponent(this.roomId)}?sinceSeq=${this.lastServerSeq}`,
         { cache: 'no-store' }
       );
-      if (!res.ok) return;
+      if (res.status === 204 || !res.ok) return;
       const data = (await res.json()) as BenchmarkRoomSnapshot;
       if (data && Array.isArray(data.participants)) {
         if (!this.snapshot || data.seq > this.lastServerSeq) {

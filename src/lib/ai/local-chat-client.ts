@@ -30,6 +30,7 @@ export interface ChatClientSnapshot {
   tokensPerSec: number | null;
   error: string | null;
   errorCategory: LocalAiErrorCategory | null;
+  downloadCancelled: boolean;
 }
 
 export interface ChatWorkerLike {
@@ -70,6 +71,7 @@ export class LocalChatClient {
   private tokensPerSec: number | null = null;
   private error: string | null = null;
   private errorCategory: LocalAiErrorCategory | null = null;
+  private downloadCancelled = false;
 
   private nextRequestId = 0;
   private operationEpoch = 0;
@@ -96,6 +98,7 @@ export class LocalChatClient {
       tokensPerSec: this.tokensPerSec,
       error: this.error,
       errorCategory: this.errorCategory,
+      downloadCancelled: this.downloadCancelled,
     };
   }
 
@@ -153,6 +156,7 @@ export class LocalChatClient {
         }
         if (this.status !== 'ready') {
           this.status = 'loading';
+          this.downloadCancelled = false;
         }
         this.emit();
         return;
@@ -161,6 +165,7 @@ export class LocalChatClient {
       if (msg.type === 'ready') {
         this.status = 'ready';
         this.progress = 100;
+        this.downloadCancelled = false;
         this.backend = msg.backend;
         this.modelId = msg.modelId ?? this.selectedModelId;
         if (isSupportedQwen35ModelId(this.modelId)) {
@@ -211,7 +216,7 @@ export class LocalChatClient {
         }
         if (this.status === 'loading') {
           this.status = 'idle';
-          this.progress = 0;
+          this.downloadCancelled = true;
           this.modelId = null;
           this.backend = null;
           this.isGenerating = false;
@@ -383,7 +388,10 @@ export class LocalChatClient {
     this.error = null;
     this.errorCategory = null;
     this.status = 'loading';
-    this.progress = 0;
+    if (!this.downloadCancelled) {
+      this.progress = 0;
+    }
+    this.downloadCancelled = false;
     this.modelId = null;
     this.backend = null;
     this.emit();
@@ -443,7 +451,10 @@ export class LocalChatClient {
       (this.modelId && this.modelId !== this.selectedModelId)
     ) {
       this.status = 'loading';
-      this.progress = 0;
+      if (!this.downloadCancelled) {
+        this.progress = 0;
+      }
+      this.downloadCancelled = false;
       this.error = null;
       this.errorCategory = null;
       this.modelId = null;

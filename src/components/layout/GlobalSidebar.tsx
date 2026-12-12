@@ -497,30 +497,8 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           </nav>
         </div>
 
-        {/* Bottom Section: Hairline Divider + Settings & Elevated Account Tile */}
+        {/* Bottom Section: Hairline Divider + Elevated Account Tile */}
         <div className="border-t border-black/[0.08] dark:border-white/[0.07] p-2 space-y-2 flex flex-col items-center overflow-visible">
-          <div
-            className="relative"
-            onMouseEnter={() => scheduleTooltip('settings')}
-            onMouseLeave={() => handleRailItemLeave('settings')}
-          >
-            <button
-              type="button"
-              data-testid="rail-settings-btn"
-              aria-label="Settings"
-              onMouseDown={() => dismissTooltip('settings')}
-              onClick={handleSettingsClick}
-              onBlur={() => dismissTooltip()}
-              className="w-10 h-10 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-[#F4F4F5] hover:bg-zinc-200/60 dark:hover:bg-white/[0.04] transition-colors"
-            >
-              <Settings className="w-5 h-5 shrink-0" />
-            </button>
-            {hoveredId === 'settings' && (
-              <div role="tooltip" className="pointer-events-none absolute left-[62px] top-1/2 -translate-y-1/2 z-50 px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-[#222227] border border-white/[0.1] shadow-xl text-[11px] font-medium text-zinc-100 whitespace-nowrap">
-                Settings
-              </div>
-            )}
-          </div>
 
           <div
             ref={accountRef}
@@ -623,28 +601,6 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           </div>
         </div>
       </aside>
-
-      {!onOpenSettings && (
-        <SettingsModal
-          isOpen={localSettingsOpen}
-          onClose={() => setLocalSettingsOpen(false)}
-          aiSettings={localAiSettings}
-          onUpdateAISettings={(s) => setLocalAiSettings((prev) => ({ ...prev, ...s }))}
-          fontSize={localFontSize}
-          onChangeFontSize={(size) => {
-            setLocalFontSize(size);
-            try {
-              localStorage.setItem('cortex_editor_font_size', String(size));
-            } catch {}
-            if (user) {
-              void patchUserPrivateData({ preferences: { fontSize: size } });
-            }
-          }}
-          theme={cortexTheme}
-          onChangeTheme={(nextTheme) => setThemeMode(nextTheme === 'cortex-light' ? 'light' : 'dark')}
-          isDarkMode={isDarkMode}
-        />
-      )}
     </>
   );
 };

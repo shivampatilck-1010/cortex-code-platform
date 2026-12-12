@@ -296,7 +296,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isAnalyzing = false,
   isDarkMode = true,
 }) => {
-  const [activeSubTab, setActiveSubTab] = useState<'assistant' | 'convert' | 'settings'>('assistant');
+  const [activeSubTab, setActiveSubTab] = useState<'assistant' | 'convert'>('assistant');
   const [targetLang, setTargetLang] = useState('cpp');
   const [isConverting, setIsConverting] = useState(false);
 
@@ -795,7 +795,6 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
           {[
             { id: 'assistant', label: 'Assistant', Icon: Sparkles },
             { id: 'convert', label: 'Convert', Icon: ArrowRightLeft },
-            { id: 'settings', label: 'Settings', Icon: null },
           ].map(({ id, label, Icon }) => (
             <button
               key={id}
@@ -1010,6 +1009,36 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 </div>
               )}
 
+              {/* Cancelled / Interrupted Download Resume Banner */}
+              {chatState.downloadCancelled &&
+                chatState.status !== 'loading' &&
+                chatState.status !== 'ready' && (
+                  <div
+                    data-testid="assistant-resume-banner"
+                    className={`px-3 py-2 rounded border text-[11px] flex items-center justify-between gap-2 ${
+                      isDarkMode
+                        ? 'border-amber-800/50 bg-amber-950/30 text-amber-200'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                    }`}
+                  >
+                    <span>
+                      {chatState.progress > 0
+                        ? `Download paused at ${chatState.progress}%. Resume where you left off.`
+                        : 'Model download was cancelled.'}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="assistant-retry-btn"
+                      onClick={() => void modelCoordinator.loadModel(CHAT_DEFAULT_MODEL_ID, 'chat')}
+                      className="px-2.5 py-1 rounded bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-semibold shrink-0 transition"
+                    >
+                      {chatState.progress > 0
+                        ? `Resume Download (${chatState.progress}%)`
+                        : 'Retry Download'}
+                    </button>
+                  </div>
+                )}
+
               {/* Idle Disposal Notice */}
               {chatState.status === 'disposed' && (
                 <div
@@ -1059,7 +1088,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                     onClick={() => void modelCoordinator.loadModel(CHAT_DEFAULT_MODEL_ID, 'chat')}
                     className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 font-semibold shrink-0"
                   >
-                    Retry
+                    {chatState.progress > 0 ? `Resume (${chatState.progress}%)` : 'Retry'}
                   </button>
                 </div>
               )}
@@ -1207,74 +1236,6 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               <LanguageIcon languageId={targetLang} size={16} />
               <span>{isConverting ? 'Converting...' : `Convert to ${targetLang.toUpperCase()}`}</span>
             </button>
-          </div>
-        )}
-
-        {/* SUBTAB 3: Settings */}
-        {activeSubTab === 'settings' && (
-          <div className="flex-1 min-h-0 p-3.5 space-y-4 overflow-y-auto">
-            <h4 className={`font-heading font-bold text-sm ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
-              Assistant Settings
-            </h4>
-
-            <div className="space-y-2">
-              <span className={`text-xs block font-heading font-semibold ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
-                Operational Mode:
-              </span>
-              <div className="space-y-2">
-                {[
-                  { id: 'manual', label: 'Manual', desc: 'Only analyze and suggest; do not generate automatic diffs.' },
-                  { id: 'confirm', label: 'Confirm Before Applying', desc: 'Show side-by-side diff modal; apply upon approval.' },
-                  { id: 'automatic', label: 'Automatic', desc: 'Apply fix directly and recompile.' },
-                ].map((mode) => (
-                  <label
-                    key={mode.id}
-                    className={`flex items-start space-x-2.5 p-2.5 rounded border cursor-pointer transition ${
-                      settings.operationalMode === mode.id
-                        ? 'bg-[#ff9100]/10 border-[#ff9100]'
-                        : isDarkMode
-                          ? 'bg-[#18191d] border-[#282a33] hover:border-[#ff9100]/40'
-                          : 'bg-slate-50 border-slate-200 hover:border-[#ff9100]/40 shadow-sm'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="operationalMode"
-                      checked={settings.operationalMode === mode.id}
-                      onChange={() => onUpdateSettings({ operationalMode: mode.id as 'manual' | 'confirm' | 'automatic' })}
-                      className="mt-0.5 accent-[#ff9100]"
-                    />
-                    <div>
-                      <span className={`font-heading font-bold block text-xs ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
-                        {mode.label}
-                      </span>
-                      <span className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-500'}`}>{mode.desc}</span>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className={`space-y-2 pt-2 border-t ${isDarkMode ? 'border-[#262832]' : 'border-slate-200'}`}>
-              {[
-                { key: 'autoFixErrors', label: 'Auto Fix Errors' },
-                { key: 'explainErrors', label: 'Explain Errors with Comments' },
-                { key: 'suggestImprovements', label: 'Suggest Optimizations' },
-                { key: 'generateTestCases', label: 'Generate Test Cases' },
-              ].map((item) => (
-                <div key={item.key} className="flex items-center justify-between py-1.5">
-                  <span className={`text-xs font-heading font-semibold ${isDarkMode ? 'text-gray-200' : 'text-slate-800'}`}>
-                    {item.label}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={(settings as unknown as Record<string, boolean>)[item.key]}
-                    onChange={(e) => onUpdateSettings({ [item.key]: e.target.checked })}
-                    className="rounded border-gray-700 accent-[#ff9100] w-4 h-4 cursor-pointer"
-                  />
-                </div>
-              ))}
-            </div>
           </div>
         )}
       </div>

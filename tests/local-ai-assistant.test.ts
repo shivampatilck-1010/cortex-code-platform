@@ -1477,7 +1477,10 @@ export async function runLocalAiAssistantSuite(
     harness.assertIncludes(panelSrc, 'canEditActiveFile && onInsertCode', 'Insert button guarded by activeFileName');
     harness.assertIncludes(panelSrc, 'canEditActiveFile && onApplyCode', 'Apply button guarded by activeFileName');
     harness.assertIncludes(panelSrc, "id: 'convert'", 'Convert sub-tab preserved');
-    harness.assertIncludes(panelSrc, "id: 'settings'", 'Settings sub-tab preserved');
+    harness.assert(
+      !panelSrc.includes("id: 'settings'"),
+      'Settings sub-tab removed from Assistant panel'
+    );
     harness.assert(
       !panelSrc.includes('assistant-model-selector'),
       'Assistant panel must not render assistant-model-selector'

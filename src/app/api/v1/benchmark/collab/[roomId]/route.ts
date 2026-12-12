@@ -122,14 +122,22 @@ function toSnapshot(roomId: string, room: RoomState): BenchmarkRoomSnapshot {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> }
 ) {
   const { roomId } = await params;
   const now = Date.now();
   const room = await loadRoomState(roomId);
-  if (pruneStaleParticipants(room, now)) {
+  const pruned = pruneStaleParticipants(room, now);
+  if (pruned) {
     await saveRoomState(roomId, room, now);
+  }
+  const sinceSeqParam = req.nextUrl.searchParams.get('sinceSeq');
+  if (sinceSeqParam !== null) {
+    const sinceSeq = Number(sinceSeqParam);
+    if (Number.isFinite(sinceSeq) && room.seq <= sinceSeq && !pruned) {
+      return new NextResponse(null, { status: 204 });
+    }
   }
   return NextResponse.json(toSnapshot(roomId, room), { status: 200 });
 }
