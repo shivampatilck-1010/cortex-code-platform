@@ -1,29 +1,54 @@
 /**
- * Resumable Hugging Face weight fetcher using IndexedDB chunk persistence
- * and HTTP Range requests (`206 Partial Content`) so cancelled or dropped
- * model downloads resume from the last saved byte instead of restarting at 0%.
+ * Streaming O(N) resumable Hugging Face weight fetcher using IndexedDB append-only
+ * chunk parts and HTTP Range requests (`206 Partial Content`).
+ *
+ * Returns a streaming `Response` immediately so `@huggingface/transformers` receives
+ * real-time byte progress and avoids holding multi-hundred-MB weights twice in RAM.
  */
 
-const RESUME_DB_NAME = 'cortex_hf_resume_v1';
-const RESUME_STORE_NAME = 'chunks';
-const FLUSH_INTERVAL_BYTES = 1024 * 1024; // Flush partial chunks every 1 MB
+const RESUME_DB_NAME = 'cortex_hf_resume_v2';
+const LEGACY_DB_NAME = 'cortex_hf_resume_v1';
+const META_STORE = 'meta';
+const PARTS_STORE = 'parts';
+const FLUSH_INTERVAL_BYTES = 4 * 1024 * 1024; // Append a single 4 MB part per flush (O(N) total I/O)
 const WEIGHT_URL_RE = /\.(?:onnx|onnx_data|bin|safetensors)(?:\?|$)/i;
 
-interface ResumeRecord {
+interface ResumeMeta {
   url: string;
-  chunks: Uint8Array[];
+  downloadedBytes: number;
   totalBytes: number | null;
   etag: string | null;
   contentType: string;
+  nextSeq: number;
+}
+
+interface ResumePart {
+  key: string;
+  url: string;
+  seq: number;
+  data: Uint8Array;
 }
 
 function openResumeDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    try {
+      // Best-effort cleanup of legacy v1 single-blob DB
+      if (typeof indexedDB.deleteDatabase === 'function') {
+        indexedDB.deleteDatabase(LEGACY_DB_NAME);
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+
     const request = indexedDB.open(RESUME_DB_NAME, 1);
     request.onupgradeneeded = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains(RESUME_STORE_NAME)) {
-        db.createObjectStore(RESUME_STORE_NAME, { keyPath: 'url' });
+      if (!db.objectStoreNames.contains(META_STORE)) {
+        db.createObjectStore(META_STORE, { keyPath: 'url' });
+      }
+      if (!db.objectStoreNames.contains(PARTS_STORE)) {
+        const parts = db.createObjectStore(PARTS_STORE, { keyPath: 'key' });
+        parts.createIndex('by_url', 'url', { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -31,34 +56,69 @@ function openResumeDb(): Promise<IDBDatabase> {
   });
 }
 
-function getResumeRecord(db: IDBDatabase, url: string): Promise<ResumeRecord | null> {
+function getResumeMeta(db: IDBDatabase, url: string): Promise<ResumeMeta | null> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([RESUME_STORE_NAME], 'readonly');
-    const store = tx.objectStore(RESUME_STORE_NAME);
-    const req = store.get(url);
-    req.onsuccess = () => resolve((req.result as ResumeRecord | undefined) ?? null);
-    req.onerror = () => reject(req.error ?? new Error('Failed to read resume record'));
+    const tx = db.transaction([META_STORE], 'readonly');
+    const req = tx.objectStore(META_STORE).get(url);
+    req.onsuccess = () => resolve((req.result as ResumeMeta | undefined) ?? null);
+    req.onerror = () => reject(req.error ?? new Error('Failed to read resume meta'));
   });
 }
 
-function putResumeRecord(db: IDBDatabase, record: ResumeRecord): Promise<void> {
+function getPartsForUrl(db: IDBDatabase, url: string): Promise<ResumePart[]> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([RESUME_STORE_NAME], 'readwrite');
-    const store = tx.objectStore(RESUME_STORE_NAME);
-    const req = store.put(record);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error ?? new Error('Failed to write resume record'));
+    const tx = db.transaction([PARTS_STORE], 'readonly');
+    const index = tx.objectStore(PARTS_STORE).index('by_url');
+    const req = index.getAll(IDBKeyRange.only(url));
+    req.onsuccess = () => {
+      const rows = (req.result as ResumePart[] | undefined) ?? [];
+      rows.sort((a, b) => a.seq - b.seq);
+      resolve(rows);
+    };
+    req.onerror = () => reject(req.error ?? new Error('Failed to read resume parts'));
   });
 }
 
-function deleteResumeRecord(db: IDBDatabase, url: string): Promise<void> {
+function appendPartAndUpdateMeta(
+  db: IDBDatabase,
+  part: ResumePart,
+  meta: ResumeMeta
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([RESUME_STORE_NAME], 'readwrite');
-    const store = tx.objectStore(RESUME_STORE_NAME);
-    const req = store.delete(url);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error ?? new Error('Failed to delete resume record'));
+    const tx = db.transaction([PARTS_STORE, META_STORE], 'readwrite');
+    tx.objectStore(PARTS_STORE).put(part);
+    tx.objectStore(META_STORE).put(meta);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to persist resume part'));
   });
+}
+
+function deleteResumeForUrl(db: IDBDatabase, url: string): Promise<void> {
+  return new Promise((resolve) => {
+    const tx = db.transaction([PARTS_STORE, META_STORE], 'readwrite');
+    tx.objectStore(META_STORE).delete(url);
+    const index = tx.objectStore(PARTS_STORE).index('by_url');
+    const cursorReq = index.openKeyCursor(IDBKeyRange.only(url));
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result;
+      if (cursor) {
+        tx.objectStore(PARTS_STORE).delete(cursor.primaryKey);
+        cursor.continue();
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+function mergePendingChunks(chunks: Uint8Array[], totalLen: number): Uint8Array {
+  const merged = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return merged;
 }
 
 export async function hasResumableModelCache(): Promise<boolean> {
@@ -68,9 +128,8 @@ export async function hasResumableModelCache(): Promise<boolean> {
     db = await openResumeDb();
     return await new Promise<boolean>((resolve) => {
       if (!db) return resolve(false);
-      const tx = db.transaction([RESUME_STORE_NAME], 'readonly');
-      const store = tx.objectStore(RESUME_STORE_NAME);
-      const req = store.count();
+      const tx = db.transaction([META_STORE], 'readonly');
+      const req = tx.objectStore(META_STORE).count();
       req.onsuccess = () => resolve((req.result || 0) > 0);
       req.onerror = () => resolve(false);
     });
@@ -118,23 +177,17 @@ export async function resumableHfFetch(
     return baseFetch(input, mergedInit);
   }
 
-  let existing: ResumeRecord | null = null;
+  let meta: ResumeMeta | null = null;
   try {
-    existing = await getResumeRecord(db, url);
+    meta = await getResumeMeta(db, url);
   } catch {
-    existing = null;
+    meta = null;
   }
 
-  let chunks: Uint8Array[] = existing?.chunks ? [...existing.chunks] : [];
-  let downloadedBytes = chunks.reduce((sum, c) => sum + c.byteLength, 0);
-  let totalBytes: number | null = existing?.totalBytes ?? null;
-  let etag: string | null = existing?.etag ?? null;
-  let contentType = existing?.contentType || 'application/octet-stream';
-
   const headers = new Headers(mergedInit.headers);
-  const usedRange = downloadedBytes > 0 && !headers.has('Range');
-  if (usedRange) {
-    headers.set('Range', `bytes=${downloadedBytes}-`);
+  const usedRange = Boolean(meta && meta.downloadedBytes > 0 && !headers.has('Range'));
+  if (usedRange && meta) {
+    headers.set('Range', `bytes=${meta.downloadedBytes}-`);
   }
 
   let response: Response;
@@ -144,16 +197,14 @@ export async function resumableHfFetch(
       headers,
     });
     if (usedRange && response.status >= 400 && response.status !== 416) {
-      await deleteResumeRecord(db, url).catch(() => {});
-      chunks = [];
-      downloadedBytes = 0;
+      await deleteResumeForUrl(db, url);
+      meta = null;
       response = await baseFetch(url, mergedInit);
     }
   } catch (err) {
     if (usedRange && !signal?.aborted) {
-      await deleteResumeRecord(db, url).catch(() => {});
-      chunks = [];
-      downloadedBytes = 0;
+      await deleteResumeForUrl(db, url);
+      meta = null;
       response = await baseFetch(url, mergedInit);
     } else {
       db.close();
@@ -161,10 +212,18 @@ export async function resumableHfFetch(
     }
   }
 
-  // If server already had full file or Range wasn't supported, reset chunks on 200
+  let totalBytes: number | null = meta?.totalBytes ?? null;
+  let etag: string | null = meta?.etag ?? null;
+  let contentType = meta?.contentType || 'application/octet-stream';
+  let downloadedBytes = meta?.downloadedBytes ?? 0;
+  let nextSeq = meta?.nextSeq ?? 0;
+
   if (response.status === 200) {
-    chunks = [];
+    if (meta) {
+      await deleteResumeForUrl(db, url);
+    }
     downloadedBytes = 0;
+    nextSeq = 0;
     const lenHeader = response.headers.get('Content-Length');
     totalBytes = lenHeader ? parseInt(lenHeader, 10) || null : null;
     etag = response.headers.get('ETag');
@@ -177,16 +236,22 @@ export async function resumableHfFetch(
     }
     etag = response.headers.get('ETag') || etag;
     contentType = response.headers.get('Content-Type') || contentType;
-  } else if (response.status === 416 && totalBytes !== null && downloadedBytes >= totalBytes && chunks.length > 0) {
-    // Already downloaded all bytes
+  } else if (
+    response.status === 416 &&
+    meta &&
+    meta.totalBytes !== null &&
+    meta.downloadedBytes >= meta.totalBytes
+  ) {
+    const savedParts = await getPartsForUrl(db, url).catch(() => []);
+    await deleteResumeForUrl(db, url);
+    db.close();
     const outHeaders = new Headers(response.headers);
     outHeaders.set('Content-Type', contentType);
-    outHeaders.set('Content-Length', String(downloadedBytes));
-    await deleteResumeRecord(db, url).catch(() => {});
-    db.close();
-    const blobParts: BlobPart[] = chunks.map((c) => new Uint8Array(c).buffer);
+    outHeaders.set('Content-Length', String(meta.downloadedBytes));
+    const blobParts: BlobPart[] = savedParts.map((p) => new Uint8Array(p.data).buffer);
     return new Response(new Blob(blobParts, { type: contentType }), {
       status: 200,
+      statusText: 'OK',
       headers: outHeaders,
     });
   } else {
@@ -194,59 +259,86 @@ export async function resumableHfFetch(
     return response;
   }
 
-  const reader = response.body?.getReader();
-  if (!reader) {
+  if (!response.body) {
     db.close();
     return response;
   }
 
-  let bytesSinceFlush = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value && value.byteLength > 0) {
-        chunks.push(value);
-        downloadedBytes += value.byteLength;
-        bytesSinceFlush += value.byteLength;
-
-        if (bytesSinceFlush >= FLUSH_INTERVAL_BYTES) {
-          bytesSinceFlush = 0;
-          await putResumeRecord(db, {
-            url,
-            chunks,
-            totalBytes,
-            etag,
-            contentType,
-          }).catch(() => {});
-        }
-      }
-    }
-  } catch (err) {
-    // Preserve partial progress on abort or network interruption
-    if (downloadedBytes > 0) {
-      await putResumeRecord(db, {
-        url,
-        chunks,
-        totalBytes,
-        etag,
-        contentType,
-      }).catch(() => {});
-    }
-    db.close();
-    throw err;
-  }
-
-  await deleteResumeRecord(db, url).catch(() => {});
-  db.close();
-
   const outHeaders = new Headers(response.headers);
   outHeaders.delete('Content-Range');
   outHeaders.set('Content-Type', contentType);
-  outHeaders.set('Content-Length', String(downloadedBytes));
+  if (totalBytes !== null) {
+    outHeaders.set('Content-Length', String(totalBytes));
+  }
 
-  const blobParts: BlobPart[] = chunks.map((c) => new Uint8Array(c).buffer);
-  return new Response(new Blob(blobParts, { type: contentType }), {
+  const isPartial = response.status === 206;
+  const reader = response.body.getReader();
+  const activeDb = db;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let pendingChunks: Uint8Array[] = [];
+      let pendingBytes = 0;
+
+      try {
+        if (isPartial && nextSeq > 0) {
+          const savedParts = await getPartsForUrl(activeDb, url);
+          for (const part of savedParts) {
+            controller.enqueue(part.data);
+          }
+        }
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            controller.enqueue(value);
+            pendingChunks.push(value);
+            pendingBytes += value.byteLength;
+            downloadedBytes += value.byteLength;
+
+            if (pendingBytes >= FLUSH_INTERVAL_BYTES) {
+              const merged = mergePendingChunks(pendingChunks, pendingBytes);
+              const seq = nextSeq++;
+              pendingChunks = [];
+              pendingBytes = 0;
+              await appendPartAndUpdateMeta(
+                activeDb,
+                { key: `${url}#${seq}`, url, seq, data: merged },
+                { url, downloadedBytes, totalBytes, etag, contentType, nextSeq }
+              ).catch(() => {});
+            }
+          }
+        }
+
+        await deleteResumeForUrl(activeDb, url);
+        activeDb.close();
+        controller.close();
+      } catch (err) {
+        if (pendingBytes > 0) {
+          const merged = mergePendingChunks(pendingChunks, pendingBytes);
+          const seq = nextSeq++;
+          await appendPartAndUpdateMeta(
+            activeDb,
+            { key: `${url}#${seq}`, url, seq, data: merged },
+            { url, downloadedBytes, totalBytes, etag, contentType, nextSeq }
+          ).catch(() => {});
+        }
+        activeDb.close();
+        controller.error(err);
+      }
+    },
+    async cancel() {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore cancel errors
+      }
+      activeDb.close();
+    },
+  });
+
+  return new Response(stream, {
     status: 200,
     statusText: 'OK',
     headers: outHeaders,
