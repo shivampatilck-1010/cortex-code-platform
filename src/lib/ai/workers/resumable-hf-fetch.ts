@@ -6,7 +6,7 @@
 
 const RESUME_DB_NAME = 'cortex_hf_resume_v1';
 const RESUME_STORE_NAME = 'chunks';
-const FLUSH_INTERVAL_BYTES = 2 * 1024 * 1024; // Flush partial chunks every 2 MB
+const FLUSH_INTERVAL_BYTES = 1024 * 1024; // Flush partial chunks every 1 MB
 const WEIGHT_URL_RE = /\.(?:onnx|onnx_data|bin|safetensors)(?:\?|$)/i;
 
 interface ResumeRecord {
@@ -132,17 +132,34 @@ export async function resumableHfFetch(
   let contentType = existing?.contentType || 'application/octet-stream';
 
   const headers = new Headers(mergedInit.headers);
-  if (downloadedBytes > 0 && !headers.has('Range')) {
+  const usedRange = downloadedBytes > 0 && !headers.has('Range');
+  if (usedRange) {
     headers.set('Range', `bytes=${downloadedBytes}-`);
-    if (etag) {
-      headers.set('If-Range', etag);
-    }
   }
 
-  const response = await baseFetch(url, {
-    ...mergedInit,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await baseFetch(url, {
+      ...mergedInit,
+      headers,
+    });
+    if (usedRange && response.status >= 400 && response.status !== 416) {
+      await deleteResumeRecord(db, url).catch(() => {});
+      chunks = [];
+      downloadedBytes = 0;
+      response = await baseFetch(url, mergedInit);
+    }
+  } catch (err) {
+    if (usedRange && !signal?.aborted) {
+      await deleteResumeRecord(db, url).catch(() => {});
+      chunks = [];
+      downloadedBytes = 0;
+      response = await baseFetch(url, mergedInit);
+    } else {
+      db.close();
+      throw err;
+    }
+  }
 
   // If server already had full file or Range wasn't supported, reset chunks on 200
   if (response.status === 200) {

@@ -618,7 +618,7 @@ export class LocalChatClient {
     }
 
     this.status = 'idle';
-    this.progress = 0;
+    this.downloadCancelled = true;
     this.modelId = null;
     this.backend = null;
     this.isGenerating = false;
