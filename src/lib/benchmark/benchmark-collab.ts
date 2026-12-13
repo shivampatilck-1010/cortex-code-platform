@@ -487,6 +487,7 @@ export class BenchmarkCollabClient {
   private cursorSendTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingCursor: BenchmarkCursor | null = null;
   private lastCursorSendAt = 0;
+  private lastSentCursor: BenchmarkCursor | null = null;
 
   constructor(pollIntervalMs = 200) {
     this.pollIntervalMs = pollIntervalMs;
@@ -1257,6 +1258,14 @@ export class BenchmarkCollabClient {
 
   sendCursorPosition(cursor: BenchmarkCursor, typing = true): void {
     if (!this.roomId || !this.localParticipant) return;
+    if (
+      !typing &&
+      this.lastSentCursor &&
+      this.lastSentCursor.lineNumber === cursor.lineNumber &&
+      this.lastSentCursor.column === cursor.column
+    ) {
+      return;
+    }
     this.localParticipant = {
       ...this.localParticipant,
       cursor,
@@ -1269,6 +1278,7 @@ export class BenchmarkCollabClient {
       const cur = this.pendingCursor;
       this.pendingCursor = null;
       this.lastCursorSendAt = Date.now();
+      this.lastSentCursor = cur;
       this.postToBroadcastChannel({
         type: 'bench_cursor',
         roomId: this.roomId,
@@ -1323,6 +1333,10 @@ export class BenchmarkCollabClient {
       updatedAt: Date.now(),
     };
     this.localParticipant = updated;
+    if (patch.cursor) {
+      this.lastSentCursor = patch.cursor;
+      this.lastCursorSendAt = updated.updatedAt;
+    }
 
     // Update internal snapshot synchronously; only emit to React listeners when
     // non-code fields (metrics/language) changed so local typing stays 120fps.
