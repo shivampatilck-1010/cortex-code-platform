@@ -22,10 +22,13 @@ import {
 } from 'lucide-react';
 import {
   MAX_BENCHMARK_PARTICIPANTS,
+  BenchmarkCursor,
   BenchmarkPaneMetrics,
   BenchmarkParticipant,
   BenchmarkRoomSnapshot,
+  BenchmarkTextDelta,
   buildBenchmarkInviteUrl,
+  computeMinimalTextDelta,
   getBenchmarkGridClass,
   extractOptimizedCodeFromStream,
   BenchmarkCollabClient,
@@ -92,20 +95,133 @@ function toMonacoLang(langId: string): string {
   return cfg?.monacoLang || langId || 'plaintext';
 }
 
+const COLOR_CLASS_BY_HEX: Record<string, string> = {
+  '#06B6D4': 'bench-caret-cyan',
+  '#F59E0B': 'bench-caret-amber',
+  '#10B981': 'bench-caret-emerald',
+  '#A855F7': 'bench-caret-purple',
+  '#38bdf8': 'bench-caret-sky',
+};
+
+function applyMinimalModelEdit(model: any, nextValue: string): BenchmarkTextDelta | null {
+  const current = model.getValue?.() ?? '';
+  if (current === nextValue) return null;
+  const delta = computeMinimalTextDelta(current, nextValue);
+  if (!delta) return null;
+  const startPos = model.getPositionAt(delta.rangeOffset);
+  const endPos = model.getPositionAt(delta.rangeOffset + delta.rangeLength);
+  model.applyEdits([
+    {
+      range: {
+        startLineNumber: startPos.lineNumber,
+        startColumn: startPos.column,
+        endLineNumber: endPos.lineNumber,
+        endColumn: endPos.column,
+      },
+      text: delta.text,
+      forceMoveMarkers: true,
+    },
+  ]);
+  return delta;
+}
+
+const RemoteTypingIndicator = React.memo<{
+  collabClient: BenchmarkCollabClient | null;
+  participantId: string;
+  color: string;
+}>(({ collabClient, participantId, color }) => {
+  const [isTyping, setIsTyping] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!collabClient) return;
+    const unsub = collabClient.subscribeRemotePatch((ev) => {
+      if (ev.clientId !== participantId || ev.typing === false) return;
+      setIsTyping(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setIsTyping(false);
+      }, 900);
+    });
+    return () => {
+      unsub();
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [collabClient, participantId]);
+
+  if (!isTyping) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-mono animate-pulse"
+      style={{ backgroundColor: `${color}22`, color }}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
+      <span>typing</span>
+    </span>
+  );
+});
+RemoteTypingIndicator.displayName = 'RemoteTypingIndicator';
+
 interface BenchmarkPaneEditorProps {
   value: string;
   language: string;
   theme: 'vs-dark' | 'light';
   readOnly: boolean;
-  onChange?: (val: string) => void;
+  participantId?: string;
+  participantColor?: string;
+  collabClient?: BenchmarkCollabClient | null;
+  onChange?: (val: string, delta?: BenchmarkTextDelta, cursor?: BenchmarkCursor) => void;
+  onCursorChange?: (cursor: BenchmarkCursor) => void;
 }
 
 const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
-  ({ value, language, theme, readOnly, onChange }) => {
+  ({
+    value,
+    language,
+    theme,
+    readOnly,
+    participantId,
+    participantColor = '#06B6D4',
+    collabClient,
+    onChange,
+    onCursorChange,
+  }) => {
     const editorRef = useRef<any>(null);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
+    const onCursorRef = useRef(onCursorChange);
+    onCursorRef.current = onCursorChange;
+    const isApplyingRemoteRef = useRef(false);
+    const decorationsRef = useRef<string[]>([]);
 
+    const renderRemoteCaret = useCallback(
+      (editor: any, cursor: BenchmarkCursor | undefined) => {
+        if (!editor || !cursor) return;
+        const caretClass = COLOR_CLASS_BY_HEX[participantColor] || 'bench-caret-sky';
+        try {
+          decorationsRef.current = editor.deltaDecorations(decorationsRef.current, [
+            {
+              range: {
+                startLineNumber: cursor.lineNumber,
+                startColumn: cursor.column,
+                endLineNumber: cursor.lineNumber,
+                endColumn: cursor.column,
+              },
+              options: {
+                stickiness: 1,
+                beforeContentClassName: `bench-remote-caret ${caretClass}`,
+              },
+            },
+          ]);
+        } catch {
+          // Ignore decoration errors on disposed editors
+        }
+      },
+      [participantColor]
+    );
+
+    // Synchronize external value updates incrementally (never resetting full model/scroll)
     useEffect(() => {
       const editor = editorRef.current;
       if (!editor) return;
@@ -114,19 +230,47 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
       const current = model.getValue();
       if (current === value) return;
 
-      const scrollTop = editor.getScrollTop?.() ?? 0;
-      const scrollLeft = editor.getScrollLeft?.() ?? 0;
-      if (readOnly) {
-        // Apply as a single model edit to avoid resetting view/scroll state
-        model.setValue(value);
-      } else {
-        const pos = editor.getPosition?.();
-        model.setValue(value);
-        if (pos) editor.setPosition?.(pos);
+      isApplyingRemoteRef.current = true;
+      try {
+        const applied = applyMinimalModelEdit(model, value);
+        if (readOnly && applied) {
+          const endPos = model.getPositionAt(applied.rangeOffset + applied.text.length);
+          renderRemoteCaret(editor, endPos);
+        }
+      } finally {
+        isApplyingRemoteRef.current = false;
       }
-      editor.setScrollTop?.(scrollTop);
-      editor.setScrollLeft?.(scrollLeft);
-    }, [value, readOnly]);
+    }, [value, readOnly, renderRemoteCaret]);
+
+    // Imperative zero-React-lag remote patch listener for peer panes
+    useEffect(() => {
+      if (!readOnly || !collabClient || !participantId) return;
+      const unsub = collabClient.subscribeRemotePatch((ev) => {
+        if (ev.clientId !== participantId) return;
+        const editor = editorRef.current;
+        if (!editor) return;
+        const model = editor.getModel?.();
+        if (!model) return;
+
+        let caretPos = ev.cursor;
+        if (ev.code !== undefined) {
+          isApplyingRemoteRef.current = true;
+          try {
+            const applied = applyMinimalModelEdit(model, ev.code);
+            if (!caretPos && applied) {
+              caretPos = model.getPositionAt(applied.rangeOffset + applied.text.length);
+            }
+          } finally {
+            isApplyingRemoteRef.current = false;
+          }
+        }
+        if (caretPos) {
+          renderRemoteCaret(editor, caretPos);
+          editor.revealPositionInCenterIfOutsideViewport?.(caretPos, 0);
+        }
+      });
+      return unsub;
+    }, [readOnly, collabClient, participantId, renderRemoteCaret]);
 
     return (
       <Editor
@@ -137,20 +281,53 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
         loading={<EditorSkeleton isDarkMode={theme === 'vs-dark'} />}
         onMount={(editor) => {
           editorRef.current = editor;
+          if (!readOnly) {
+            editor.onDidChangeModelContent?.((ev: any) => {
+              if (isApplyingRemoteRef.current) return;
+              const model = editor.getModel?.();
+              if (!model) return;
+              const nextVal = model.getValue();
+              const pos = editor.getPosition?.();
+              const firstChange =
+                Array.isArray(ev?.changes) && ev.changes.length === 1 ? ev.changes[0] : null;
+              const delta: BenchmarkTextDelta | undefined = firstChange
+                ? {
+                    rangeOffset: firstChange.rangeOffset,
+                    rangeLength: firstChange.rangeLength,
+                    text: firstChange.text,
+                  }
+                : undefined;
+              onChangeRef.current?.(
+                nextVal,
+                delta,
+                pos ? { lineNumber: pos.lineNumber, column: pos.column } : undefined
+              );
+            });
+
+            editor.onDidChangeCursorPosition?.((ev: any) => {
+              if (isApplyingRemoteRef.current || !ev?.position) return;
+              onCursorRef.current?.({
+                lineNumber: ev.position.lineNumber,
+                column: ev.position.column,
+              });
+            });
+          }
         }}
-        onChange={
-          readOnly
-            ? undefined
-            : (val) => {
-                onChangeRef.current?.(val ?? '');
-              }
-        }
         options={{
           readOnly,
+          domReadOnly: readOnly,
           minimap: { enabled: false },
+          fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+          fontLigatures: true,
           fontSize: 13,
           wordWrap: 'on',
           scrollBeyondLastLine: false,
+          smoothScrolling: true,
+          cursorSmoothCaretAnimation: 'on',
+          cursorBlinking: 'smooth',
+          fastScrollSensitivity: 7,
+          renderLineHighlight: readOnly ? 'none' : 'line',
+          renderValidationDecorations: readOnly ? 'off' : 'editable',
           automaticLayout: true,
         }}
       />
@@ -160,7 +337,10 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
     prev.value === next.value &&
     prev.language === next.language &&
     prev.theme === next.theme &&
-    prev.readOnly === next.readOnly
+    prev.readOnly === next.readOnly &&
+    prev.participantId === next.participantId &&
+    prev.participantColor === next.participantColor &&
+    prev.collabClient === next.collabClient
 );
 BenchmarkPaneEditor.displayName = 'BenchmarkPaneEditor';
 
@@ -216,6 +396,10 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
       return;
     }
 
+    if (isExternalCodeChange) {
+      localCodeRef.current = initialCode;
+    }
+
     setLeftPane((prevPane) => ({
       ...prevPane,
       ...(isExternalCodeChange || languageChanged || fileNameChanged ? { code: initialCode } : {}),
@@ -261,12 +445,46 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   const [roomSnapshot, setRoomSnapshot] = useState<BenchmarkRoomSnapshot | null>(null);
   const [collabError, setCollabError] = useState<string | null>(null);
   const [isJoiningRoom, setIsJoiningRoom] = useState(false);
+  const [activeCollabClient, setActiveCollabClient] = useState<BenchmarkCollabClient | null>(null);
+  const [isRealtimeConnected, setIsRealtimeConnected] = useState(false);
 
   const clientIdRef = useRef<string>(getOrCreateTabClientId());
   const colorRef = useRef<string>(
     PARTICIPANT_COLORS[Math.floor(Math.random() * PARTICIPANT_COLORS.length)]
   );
   const collabClientRef = useRef<BenchmarkCollabClient | null>(null);
+  const localCodeRef = useRef<string>(leftPane.code);
+  const leftLangRef = useRef<string>(leftPane.language);
+  const leftFileNameRef = useRef<string>(leftPane.fileName);
+  const onCodeChangeRef = useRef(onCodeChange);
+  onCodeChangeRef.current = onCodeChange;
+  const uiMirrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  leftLangRef.current = leftPane.language;
+  leftFileNameRef.current = leftPane.fileName;
+
+  const flushLocalMirror = useCallback(() => {
+    if (uiMirrorTimerRef.current) {
+      clearTimeout(uiMirrorTimerRef.current);
+      uiMirrorTimerRef.current = null;
+    }
+    const latest = localCodeRef.current;
+    setLeftPane((prev) => (prev.code === latest ? prev : { ...prev, code: latest }));
+    if (onCodeChangeRef.current && lastEmittedCodeRef.current === latest) {
+      onCodeChangeRef.current(latest);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (uiMirrorTimerRef.current) {
+        clearTimeout(uiMirrorTimerRef.current);
+        uiMirrorTimerRef.current = null;
+        if (onCodeChangeRef.current) {
+          onCodeChangeRef.current(localCodeRef.current);
+        }
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (propRoomId !== undefined && propRoomId !== activeRoomId) {
@@ -294,6 +512,8 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         void collabClientRef.current.leave();
         collabClientRef.current = null;
       }
+      setActiveCollabClient(null);
+      setIsRealtimeConnected(false);
       setRoomSnapshot(null);
       setCollabError(null);
       return;
@@ -302,12 +522,18 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     let cancelled = false;
     const client = new BenchmarkCollabClient();
     collabClientRef.current = client;
+    setActiveCollabClient(client);
     setIsJoiningRoom(true);
     setCollabError(null);
 
     const unsubscribe = client.subscribe((snap) => {
       if (!cancelled) {
         setRoomSnapshot(snap);
+      }
+    });
+    const unsubscribeTransport = client.subscribeTransport((connected) => {
+      if (!cancelled) {
+        setIsRealtimeConnected(connected);
       }
     });
 
@@ -317,7 +543,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         clientId: clientIdRef.current,
         name: displayName.trim() || 'Developer',
         color: colorRef.current,
-        code: leftPane.code,
+        code: localCodeRef.current,
         language: leftPane.language,
         fileName: leftPane.fileName,
         metrics: leftPane.metrics,
@@ -340,34 +566,55 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubscribeTransport();
       void client.leave();
       if (collabClientRef.current === client) {
         collabClientRef.current = null;
       }
+      setActiveCollabClient((prev) => (prev === client ? null : prev));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRoomId]);
 
   const handleLocalCodeChange = useCallback(
-    (newCode: string) => {
+    (newCode: string, delta?: BenchmarkTextDelta, cursor?: BenchmarkCursor) => {
+      localCodeRef.current = newCode;
       lastEmittedCodeRef.current = newCode;
-      setLeftPane((prev) => ({ ...prev, code: newCode }));
-      if (onCodeChange) {
-        onCodeChange(newCode);
-      }
-      if (activeRoomId && collabClientRef.current) {
+
+      if (collabClientRef.current) {
         void collabClientRef.current.updateLocalPane({
           code: newCode,
-          language: leftPane.language,
-          fileName: leftPane.fileName,
+          delta,
+          cursor,
+          language: leftLangRef.current,
+          fileName: leftFileNameRef.current,
         });
       }
+
+      if (!uiMirrorTimerRef.current) {
+        uiMirrorTimerRef.current = setTimeout(() => {
+          uiMirrorTimerRef.current = null;
+          const latest = localCodeRef.current;
+          setLeftPane((prev) => (prev.code === latest ? prev : { ...prev, code: latest }));
+          if (onCodeChangeRef.current) {
+            onCodeChangeRef.current(latest);
+          }
+        }, 90);
+      }
     },
-    [onCodeChange, activeRoomId, leftPane.language, leftPane.fileName]
+    []
   );
 
+  const handleLocalCursorChange = useCallback((cursor: BenchmarkCursor) => {
+    if (collabClientRef.current) {
+      collabClientRef.current.sendCursorPosition(cursor, false);
+    }
+  }, []);
+
   const handleOptimizeWithAi = async () => {
-    if (isOptimizing || !leftPane.code.trim()) return;
+    flushLocalMirror();
+    const currentCode = localCodeRef.current;
+    if (isOptimizing || !currentCode.trim()) return;
     setIsOptimizing(true);
     setAiError(null);
     let accumulated = '';
@@ -376,7 +623,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
     const prompt = [
       `Optimize the following ${safeLang} code for time and space complexity while preserving exact behavior and output.`,
       `Return ONLY the optimized ${safeLang} code inside a single fenced \`\`\`${safeLang} code block.`,
-      `\`\`\`${safeLang}\n${leftPane.code}\n\`\`\``,
+      `\`\`\`${safeLang}\n${currentCode}\n\`\`\``,
     ].join('\n\n');
 
     try {
@@ -465,6 +712,8 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
 
   const handleRunCompareAll = async () => {
     if (isRunningAll) return;
+    flushLocalMirror();
+    const latestLocalCode = localCodeRef.current;
     setIsRunningAll(true);
 
     try {
@@ -473,7 +722,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         await Promise.all(
           roomSnapshot.participants.map(async (p) => {
             const isLocal = p.clientId === clientIdRef.current;
-            const codeToRun = isLocal ? leftPane.code : p.code;
+            const codeToRun = isLocal ? latestLocalCode : p.code;
             const langToRun = isLocal ? leftPane.language : p.language;
             const fileNameToRun = isLocal ? leftPane.fileName : p.fileName;
             if (!codeToRun.trim()) return;
@@ -486,7 +735,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
               setLeftPane((prev) => ({ ...prev, metrics }));
               if (collabClientRef.current) {
                 await collabClientRef.current.updateLocalPane({
-                  code: leftPane.code,
+                  code: latestLocalCode,
                   language: leftPane.language,
                   fileName: leftPane.fileName,
                   metrics,
@@ -506,7 +755,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                         ...p,
                         ...(isLocal
                           ? {
-                              code: leftPane.code,
+                              code: latestLocalCode,
                               language: leftPane.language,
                               fileName: leftPane.fileName,
                             }
@@ -520,10 +769,10 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         );
       } else {
         const tasks: Array<Promise<void>> = [];
-        if (leftPane.code.trim()) {
+        if (latestLocalCode.trim()) {
           setLeftPane((prev) => ({ ...prev, metrics: { ...prev.metrics, status: 'running' } }));
           tasks.push(
-            executeSinglePane(leftPane.code, leftPane.language, leftPane.fileName).then((m) => {
+            executeSinglePane(latestLocalCode, leftPane.language, leftPane.fileName).then((m) => {
               setLeftPane((prev) => ({ ...prev, metrics: m }));
             })
           );
@@ -782,6 +1031,27 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
         isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'
       }`}
     >
+      <style>{`
+        @keyframes benchCaretPulse {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.45; }
+        }
+        .bench-remote-caret {
+          display: inline-block;
+          width: 2px;
+          height: 1.25em;
+          margin-left: -1px;
+          margin-right: -1px;
+          vertical-align: text-bottom;
+          pointer-events: none;
+          animation: benchCaretPulse 1s ease-in-out infinite;
+        }
+        .bench-caret-cyan { background-color: #06B6D4; box-shadow: 0 0 6px rgba(6, 182, 212, 0.7); }
+        .bench-caret-amber { background-color: #F59E0B; box-shadow: 0 0 6px rgba(245, 158, 11, 0.7); }
+        .bench-caret-emerald { background-color: #10B981; box-shadow: 0 0 6px rgba(16, 185, 129, 0.7); }
+        .bench-caret-purple { background-color: #A855F7; box-shadow: 0 0 6px rgba(168, 85, 247, 0.7); }
+        .bench-caret-sky { background-color: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.7); }
+      `}</style>
       {/* Top Toolbar */}
       <div
         className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b shrink-0 ${
@@ -804,6 +1074,12 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                   : 'bg-cyan-50 text-cyan-700 border-cyan-200'
               }`}
             >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isRealtimeConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                }`}
+                title={isRealtimeConnected ? 'Live Edge WebSocket connected' : 'Sync active'}
+              />
               <Users className="w-3 h-3" />
               <span>
                 Room: {activeRoomId} ({connectedCount} / {MAX_BENCHMARK_PARTICIPANTS} Connected)
@@ -1013,13 +1289,20 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                       </span>
                     </div>
                     {!isLocal && (
-                      <span
-                        className={`text-[10px] ${
-                          isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
-                        }`}
-                      >
-                        Read-Only
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <RemoteTypingIndicator
+                          collabClient={activeCollabClient}
+                          participantId={p.clientId}
+                          color={p.color || '#06B6D4'}
+                        />
+                        <span
+                          className={`text-[10px] ${
+                            isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'
+                          }`}
+                        >
+                          Read-Only
+                        </span>
+                      </div>
                     )}
                   </div>
                   <div className="flex-1 min-h-0">
@@ -1028,7 +1311,11 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                       theme={isDarkMode ? 'vs-dark' : 'light'}
                       value={paneCode}
                       readOnly={!isLocal}
+                      participantId={p.clientId}
+                      participantColor={p.color || '#06B6D4'}
+                      collabClient={activeCollabClient}
                       onChange={isLocal ? handleLocalCodeChange : undefined}
+                      onCursorChange={isLocal ? handleLocalCursorChange : undefined}
                     />
                   </div>
                   {renderMetricsBar(
@@ -1137,20 +1424,12 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                 </div>
               </div>
               <div className="flex-1 min-h-0">
-                <Editor
-                  height="100%"
+                <BenchmarkPaneEditor
                   language={toMonacoLang(leftPane.language)}
                   theme={isDarkMode ? 'vs-dark' : 'light'}
                   value={leftPane.code}
-                  loading={<EditorSkeleton isDarkMode={isDarkMode} />}
-                  onChange={(val) => handleLocalCodeChange(val ?? '')}
-                  options={{
-                    minimap: { enabled: false },
-                    fontSize: 13,
-                    wordWrap: 'on',
-                    scrollBeyondLastLine: false,
-                    automaticLayout: true,
-                  }}
+                  readOnly={false}
+                  onChange={handleLocalCodeChange}
                 />
               </div>
               {renderMetricsBar(

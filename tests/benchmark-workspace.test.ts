@@ -9,7 +9,15 @@ import {
   buildBenchmarkInviteUrl,
   getBenchmarkGridClass,
   extractOptimizedCodeFromStream,
+  computeMinimalTextDelta,
+  applyBenchmarkTextDelta,
+  mergeContiguousDeltas,
+  computeTextChecksum,
 } from '../src/lib/benchmark/benchmark-collab';
+import {
+  BenchmarkRoomDoHandler,
+  parseBenchmarkCollabPath,
+} from '../src/lib/benchmark/benchmark-do-handler';
 import {
   GET as collabGet,
   POST as collabPost,
@@ -199,16 +207,141 @@ export async function runBenchmarkWorkspaceSuite(
 
     const checkedFiles = [
       'src/lib/benchmark/benchmark-collab.ts',
+      'src/lib/benchmark/benchmark-do-handler.ts',
       'src/app/api/v1/benchmark/collab/[roomId]/route.ts',
       'src/components/benchmark/BenchmarkWorkspace.tsx',
+      'src/components/editor/MonacoCodeEditor.tsx',
       'src/components/layout/CortexIdeShell.tsx',
       'src/app/ide/page.tsx',
+      'src/worker.ts',
       'tests/benchmark-workspace.test.ts',
     ];
     for (const rel of checkedFiles) {
       const violations = detectEmojisInText(fs.readFileSync(path.join(projectRoot, rel), 'utf8'), rel);
       harness.assertEquals(violations.length, 0, `${rel} must contain zero emojis (TC4.1)`);
     }
+    harness.endTest('passed');
+  } catch {
+    harness.endTest('failed');
+  }
+
+  // BW.4 - Incremental Delta Convergence, Smooth Typing & Edge DO WebSocket Relay
+  harness.startTest('BW.4 - Incremental Delta Convergence, Smooth Typing & Edge DO WebSocket Relay');
+  try {
+    let text = 'def solve():\n    pass\n';
+    const nextWord = 'def solve():\n    return 42\n';
+    const delta = computeMinimalTextDelta(text, nextWord);
+    harness.assert(delta !== null, 'computeMinimalTextDelta computes compact diff');
+    harness.assertEquals(delta?.text, 'return 42', 'Minimal diff captures only edited word');
+    const applied = delta ? applyBenchmarkTextDelta(text, delta) : null;
+    harness.assertEquals(applied, nextWord, 'applyBenchmarkTextDelta reconstructs exact string');
+    harness.assertEquals(
+      computeTextChecksum(applied || ''),
+      computeTextChecksum(nextWord),
+      'Checksums match after delta application'
+    );
+
+    const d1 = { rangeOffset: 5, rangeLength: 0, text: 'a' };
+    const d2 = { rangeOffset: 6, rangeLength: 0, text: 'b' };
+    const merged = mergeContiguousDeltas(d1, d2);
+    harness.assertEquals(merged?.text, 'ab', 'Contiguous typed characters coalesce cleanly');
+    const backspaceMerged = mergeContiguousDeltas(merged!, { rangeOffset: 6, rangeLength: 1, text: '' });
+    harness.assertEquals(backspaceMerged?.text, 'a', 'Tail backspace coalesces cleanly inside pending delta');
+
+    harness.assertEquals(
+      parseBenchmarkCollabPath('/api/v1/benchmark/collab/bench-abc/ws')?.isWebSocketPath,
+      true,
+      'Parses benchmark WebSocket upgrade route'
+    );
+    harness.assertEquals(
+      parseBenchmarkCollabPath('/api/v1/benchmark/collab/bench-abc')?.roomId,
+      'bench-abc',
+      'Parses benchmark HTTP room route'
+    );
+
+    // Simulate DO storage + 2 connected WebSocket peers
+    const storageMap = new Map<string, any>();
+    const sentPeerB: string[] = [];
+    const sentPeerA: string[] = [];
+    const peerASocket = { readyState: 1, send: (m: string) => sentPeerA.push(m) };
+    const peerBSocket = { readyState: 1, send: (m: string) => sentPeerB.push(m) };
+    const doState = {
+      storage: {
+        get: async (k: string) => storageMap.get(k),
+        put: async (k: string, v: any) => storageMap.set(k, v),
+      },
+      getWebSockets: (tag?: string) => (tag === 'bench' ? [peerASocket, peerBSocket] : []),
+    };
+    const handler = new BenchmarkRoomDoHandler(doState);
+
+    const joinARes = await handler.handleFetch(
+      new Request('https://example.com/api/v1/benchmark/collab/bench-live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'join',
+          participant: { clientId: 'peer-a', name: 'Alice', color: '#06B6D4', code: 'x = 1', language: 'python', fileName: 'main.py' },
+        }),
+      })
+    );
+    harness.assertEquals(joinARes.status, 200, 'DO HTTP join succeeds');
+
+    const charDelta = computeMinimalTextDelta('x = 1', 'x = 12');
+    await handler.handleWebSocketMessage(
+      peerASocket,
+      JSON.stringify({
+        type: 'bench_update',
+        clientId: 'peer-a',
+        delta: charDelta,
+        checksum: computeTextChecksum('x = 12'),
+        cursor: { lineNumber: 1, column: 7 },
+      }),
+      { kind: 'benchmark', roomId: 'bench-live', clientId: 'peer-a' }
+    );
+
+    const relayFrame = sentPeerB
+      .map((s) => JSON.parse(s))
+      .find((m) => m.type === 'bench_patch' && m.clientId === 'peer-a');
+    harness.assert(Boolean(relayFrame), 'Peer B receives live bench_patch immediately over WebSocket');
+    harness.assertEquals(relayFrame.delta?.text, '2', 'Relayed WS patch carries only typed character delta');
+    harness.assertEquals(relayFrame.cursor?.column, 7, 'Relayed WS patch includes live cursor coordinates');
+
+    await handler.handleWebSocketMessage(
+      peerASocket,
+      JSON.stringify({
+        type: 'bench_update',
+        clientId: 'peer-a',
+        delta: { rangeOffset: 99, rangeLength: 0, text: '!' },
+        checksum: 'bad',
+      }),
+      { kind: 'benchmark', roomId: 'bench-live', clientId: 'peer-a' }
+    );
+    const resyncFrame = sentPeerA.map((s) => JSON.parse(s)).find((m) => m.type === 'bench_resync_req');
+    harness.assert(Boolean(resyncFrame), 'Out-of-order checksum mismatch triggers automatic bench_resync_req');
+
+    const benchSrc = fs.readFileSync(
+      path.join(projectRoot, 'src/components/benchmark/BenchmarkWorkspace.tsx'),
+      'utf8'
+    );
+    const monacoSrc = fs.readFileSync(
+      path.join(projectRoot, 'src/components/editor/MonacoCodeEditor.tsx'),
+      'utf8'
+    );
+    const workerSrc = fs.readFileSync(path.join(projectRoot, 'src/worker.ts'), 'utf8');
+    harness.assert(
+      benchSrc.includes("cursorSmoothCaretAnimation: 'on'") &&
+        monacoSrc.includes("cursorSmoothCaretAnimation: 'on'"),
+      'Smooth caret animation enabled in Benchmark and main IDE editors'
+    );
+    harness.assert(
+      benchSrc.includes('applyMinimalModelEdit') && !benchSrc.includes('model.setValue('),
+      'BenchmarkPaneEditor applies minimal edits without resetting full Monaco model'
+    );
+    harness.assert(
+      workerSrc.includes('parseBenchmarkCollabPath') && workerSrc.includes('BENCHMARK:${benchRoute.roomId}'),
+      'Worker routes benchmark HTTP and WebSocket traffic directly to isolated Durable Object'
+    );
+
     harness.endTest('passed');
   } catch {
     harness.endTest('failed');

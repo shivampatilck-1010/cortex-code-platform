@@ -12,6 +12,10 @@ import {
   SessionHydrationSnapshotPayload,
 } from './protocol';
 import { AuthenticatedClassroomUser, ClassroomAuth } from './auth';
+import {
+  BenchmarkRoomDoHandler,
+  parseBenchmarkCollabPath,
+} from '../benchmark/benchmark-do-handler';
 
 export interface SessionAttachment {
   auth: AuthenticatedClassroomUser;
@@ -133,6 +137,14 @@ export class ClassroomRoomDO {
 
   private lastRoomId: string = '';
   private alarmScheduledAt: number = 0;
+  private benchmarkHandler: BenchmarkRoomDoHandler | null = null;
+
+  private getBenchmarkHandler(): BenchmarkRoomDoHandler {
+    if (!this.benchmarkHandler) {
+      this.benchmarkHandler = new BenchmarkRoomDoHandler(this.state);
+    }
+    return this.benchmarkHandler;
+  }
 
   private scheduleStorageFlush(delayMs: number = 750) {
     if (!this.state?.storage) return;
@@ -650,6 +662,10 @@ export class ClassroomRoomDO {
 
   async fetch(request: Request): Promise<Response> {
     if (this.env) { setEnv(this.env); }
+    const reqUrl = new URL(request.url);
+    if (parseBenchmarkCollabPath(reqUrl.pathname)) {
+      return this.getBenchmarkHandler().handleFetch(request);
+    }
     await this.ensureInitialized();
     const upgradeHeader = request.headers.get('Upgrade');
 
@@ -914,6 +930,13 @@ export class ClassroomRoomDO {
   async webSocketMessage(ws: any, message: string | ArrayBuffer): Promise<void> {
     try {
       if (this.env) { setEnv(this.env); }
+      const benchAtt =
+        typeof ws?.deserializeAttachment === 'function' ? ws.deserializeAttachment() : null;
+      if (benchAtt?.kind === 'benchmark' || this.benchmarkHandler?.ownsSocket(ws)) {
+        const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+        await this.getBenchmarkHandler().handleWebSocketMessage(ws, raw, benchAtt);
+        return;
+      }
       await this.ensureInitialized();
       const meta = this.getSessionMeta(ws);
       if (!meta) return;
@@ -1008,6 +1031,12 @@ export class ClassroomRoomDO {
 
   async webSocketClose(ws: any, code: number, reason: string, wasClean: boolean): Promise<void> {
     if (this.env) { setEnv(this.env); }
+    const benchAtt =
+      typeof ws?.deserializeAttachment === 'function' ? ws.deserializeAttachment() : null;
+    if (benchAtt?.kind === 'benchmark' || this.benchmarkHandler?.ownsSocket(ws)) {
+      this.getBenchmarkHandler().handleWebSocketClose(ws);
+      return;
+    }
     await this.ensureInitialized();
     const meta = this.getSessionMeta(ws);
     this.sessions.delete(ws);
@@ -1089,11 +1118,21 @@ export class ClassroomRoomDO {
 
   async webSocketError(ws: any, error: unknown): Promise<void> {
     console.warn('[ClassroomRoomDO] WebSocket error:', error);
+    const benchAtt =
+      typeof ws?.deserializeAttachment === 'function' ? ws.deserializeAttachment() : null;
+    if (benchAtt?.kind === 'benchmark' || this.benchmarkHandler?.ownsSocket(ws)) {
+      this.getBenchmarkHandler().handleWebSocketClose(ws);
+      return;
+    }
     this.sessions.delete(ws);
   }
 
   async alarm(): Promise<void> {
     this.alarmScheduledAt = 0;
+    if (this.benchmarkHandler?.hasActivity()) {
+      await this.benchmarkHandler.flushStorage();
+      return;
+    }
     await this.ensureInitialized();
     await this.flushDirtyStorage();
     const allSockets = this.getActiveSockets();

@@ -5,6 +5,7 @@ import { ClassroomAuth, AuthenticatedClassroomUser } from './lib/classroom/auth'
 import { executeInCloudRunner } from './lib/execution/cloud-runner';
 import { arenaDb } from './lib/arena/db';
 import { projectDb } from './lib/project/db';
+import { parseBenchmarkCollabPath } from './lib/benchmark/benchmark-do-handler';
 import vinextHandler from 'vinext/server/fetch-handler';
 
 export { ClassroomRoomDO };
@@ -164,6 +165,15 @@ export default {
       const res = new Response(assetRes.body, assetRes);
       res.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
       return res;
+    }
+
+    // Benchmark Split Workspace Edge Collaboration (WebSocket Hibernation + DO State)
+    // Intercepted before Classroom WebSocket routing so `/api/v1/benchmark/collab/:roomId/ws`
+    // gets zero-D1 <20ms WebSocket relay without hitting Classroom membership checks.
+    const benchRoute = parseBenchmarkCollabPath(url.pathname);
+    if (benchRoute && env.CLASSROOM_ROOM_DO) {
+      const doId = env.CLASSROOM_ROOM_DO.idFromName(`BENCHMARK:${benchRoute.roomId}`);
+      return env.CLASSROOM_ROOM_DO.get(doId).fetch(request);
     }
 
     // Production Cloudflare WebSocket Path:

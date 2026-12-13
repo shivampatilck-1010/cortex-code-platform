@@ -1150,6 +1150,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
               scrollBeyondLastLine: false,
               padding: { top: 10, bottom: 10 },
               smoothScrolling: true,
+              cursorSmoothCaretAnimation: 'on',
               automaticLayout: true,
               formatOnPaste: false,
               formatOnType: false,
