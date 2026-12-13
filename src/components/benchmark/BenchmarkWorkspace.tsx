@@ -193,6 +193,7 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
     const onCursorRef = useRef(onCursorChange);
     onCursorRef.current = onCursorChange;
     const isApplyingRemoteRef = useRef(false);
+    const pendingLocalValuesRef = useRef<Set<string>>(new Set());
     const decorationsRef = useRef<string[]>([]);
 
     const renderRemoteCaret = useCallback(
@@ -221,8 +222,12 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
       [participantColor]
     );
 
-    // Synchronize external value updates incrementally (never resetting full model/scroll)
+    // Synchronize external value updates incrementally (never rolling back newer local keystrokes)
     useEffect(() => {
+      if (!readOnly && pendingLocalValuesRef.current.has(value)) {
+        pendingLocalValuesRef.current.delete(value);
+        return;
+      }
       const editor = editorRef.current;
       if (!editor) return;
       const model = editor.getModel?.();
@@ -230,6 +235,7 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
       const current = model.getValue();
       if (current === value) return;
 
+      pendingLocalValuesRef.current.clear();
       isApplyingRemoteRef.current = true;
       try {
         const applied = applyMinimalModelEdit(model, value);
@@ -287,6 +293,11 @@ const BenchmarkPaneEditor = React.memo<BenchmarkPaneEditorProps>(
               const model = editor.getModel?.();
               if (!model) return;
               const nextVal = model.getValue();
+              pendingLocalValuesRef.current.add(nextVal);
+              if (pendingLocalValuesRef.current.size > 200) {
+                const oldest = pendingLocalValuesRef.current.values().next().value;
+                if (oldest !== undefined) pendingLocalValuesRef.current.delete(oldest);
+              }
               const pos = editor.getPosition?.();
               const firstChange =
                 Array.isArray(ev?.changes) && ev.changes.length === 1 ? ev.changes[0] : null;
