@@ -200,8 +200,24 @@ export function buildCodeActionPrompt(
   };
 }
 
-export function buildAssistantSystemPrompt(fileLabel: string, language: string): string {
+export interface AssistantQuestionContext {
+  id: string;
+  title: string;
+  difficulty: string;
+  description: string;
+  constraints?: string[];
+}
+
+export function buildAssistantSystemPrompt(
+  fileLabel: string,
+  language: string,
+  questionContext?: AssistantQuestionContext
+): string {
   const safeLang = (language || 'plaintext').trim() || 'plaintext';
+  if (questionContext) {
+    const summary = questionContext.description.replace(/\s+/g, ' ').trim().slice(0, 500);
+    return `You are Cortex AI. Answer questions ONLY about the active practice problem "${questionContext.title}" (${questionContext.difficulty}). Problem summary: ${summary}. Active file: "${fileLabel}" (${safeLang}). If asked about unrelated topics, politely redirect to this problem. Write ${safeLang} code in \`\`\`${safeLang} blocks when helpful. Be concise.`;
+  }
   return `You are Cortex AI. Active file: "${fileLabel}" (${safeLang}). Write ${safeLang} code in \`\`\`${safeLang} blocks unless asked otherwise. Be concise.`;
 }
 
@@ -210,7 +226,8 @@ export function buildAssistantConversationMessages(
   currentUserPrompt: string,
   fileLabel: string,
   language: string,
-  maxHistoryChars = 2400
+  maxHistoryChars = 2400,
+  questionContext?: AssistantQuestionContext
 ): ChatWorkerMessageInput[] {
   const collected: ChatWorkerMessageInput[] = [];
   let charBudget = maxHistoryChars;
@@ -242,7 +259,7 @@ export function buildAssistantConversationMessages(
   return [
     {
       role: 'system',
-      content: buildAssistantSystemPrompt(fileLabel, language),
+      content: buildAssistantSystemPrompt(fileLabel, language, questionContext),
     },
     ...collected,
     {
@@ -278,6 +295,7 @@ interface AIAssistantPanelProps {
   isAnalyzing?: boolean;
   analysisMode?: 'explain' | 'optimize' | 'refactor' | null;
   isDarkMode?: boolean;
+  questionContext?: AssistantQuestionContext;
 }
 
 export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
@@ -295,6 +313,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   onTriggerConvert,
   isAnalyzing = false,
   isDarkMode = true,
+  questionContext,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'assistant' | 'convert'>('assistant');
   const [targetLang, setTargetLang] = useState('cpp');
@@ -338,6 +357,34 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   const isPendingGenerationRef = useRef(false);
   const activePromptRunIdRef = useRef(0);
   const isCancelledRef = useRef(false);
+  const questionChatCacheRef = useRef<Record<string, ChatMessage[]>>({});
+  const activeQuestionIdRef = useRef<string | null>(questionContext?.id ?? null);
+
+  useEffect(() => {
+    const nextId = questionContext?.id ?? null;
+    const prevId = activeQuestionIdRef.current;
+    if (prevId === nextId) return;
+
+    if (prevId) {
+      questionChatCacheRef.current[prevId] = getChatStoreMessages();
+    }
+    activeQuestionIdRef.current = nextId;
+
+    if (nextId && questionContext) {
+      const cached = questionChatCacheRef.current[nextId];
+      updateChatStore(() =>
+        cached && cached.length > 0
+          ? cached
+          : [
+              {
+                id: `welcome-${nextId}`,
+                sender: 'ai',
+                text: `Cortex Local Assistant is scoped to "${questionContext.title}" (${questionContext.difficulty}). Ask for hints, complexity analysis, or debugging help for this problem.`,
+              },
+            ]
+      );
+    }
+  }, [questionContext]);
 
   // Subscribe to local chat client and unified Qwen3.5 model coordinator
   useEffect(() => {
@@ -431,7 +478,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
       priorHistory,
       userPrompt,
       targetFileLabel,
-      targetLanguage
+      targetLanguage,
+      2400,
+      questionContext
     );
 
     try {

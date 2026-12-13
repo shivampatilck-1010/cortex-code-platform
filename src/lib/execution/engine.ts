@@ -6,6 +6,7 @@ import { traceCppProgram } from '../visualization/cpp-tracer';
 import { traceSqlProgramSync } from '../visualization/sql-visualizer';
 import { formatSqlResultsToAsciiTable } from '../sql/formatter';
 import { resolveMainFile } from './path-sanitizer';
+import { wrapPracticeSolutionForExecution } from '../challenges/solution-harness';
 import {
   executeJavaScriptInWorker,
   executeTypeScriptInWorker,
@@ -51,7 +52,11 @@ export async function executeLocallyInBrowser(
 ): Promise<ExecutionResult | null> {
   const langConfig = getLanguageConfig(req.language);
   const mainFile = resolveMainFile(req.files, req.entrypoint, langConfig);
-  const source = mainFile?.content ?? '';
+  const rawSource = mainFile?.content ?? '';
+  const source =
+    req.challengeId && rawSource.trim().length > 0
+      ? wrapPracticeSolutionForExecution(req.challengeId, langConfig.id, rawSource)
+      : rawSource;
   const stdin = req.stdin || '';
   const startTime = Date.now();
 
@@ -208,6 +213,7 @@ export async function executeInCloudSandbox(req: ExecutionRequest): Promise<Exec
   const startTime = Date.now();
 
   if (
+    !req.challengeId &&
     (langConfig.id === 'javascript' || langConfig.id === 'typescript') &&
     typeof window !== 'undefined' &&
     typeof Worker !== 'undefined'
@@ -233,6 +239,7 @@ export async function executeInCloudSandbox(req: ExecutionRequest): Promise<Exec
         },
         body: JSON.stringify({
           projectId: req.projectId,
+          challengeId: req.challengeId,
           language: req.language,
           version: req.version || langConfig.version,
           files: req.files,

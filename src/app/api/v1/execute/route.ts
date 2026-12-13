@@ -11,6 +11,7 @@ import { validateProjectFiles, resolveMainFile } from '@/lib/execution/path-sani
 import { executionRateLimiter } from '@/lib/execution/rate-limiter';
 import { getAdapter, hasTracingSupport } from '@/lib/visualization/registry';
 import '@/lib/visualization/adapters';
+import { wrapPracticeSolutionForExecution } from '@/lib/challenges/solution-harness';
 
 function getClientIdentifier(req: NextRequest): string {
   const forwarded = req.headers.get('x-forwarded-for');
@@ -65,7 +66,7 @@ export const POST = apiHandler(async (req: NextRequest) => {
       return NextResponse.json({ error: 'Malformed JSON payload' }, { status: 400 });
     }
 
-    const { projectId, language, stdin, args, version, entrypoint, files: bodyFiles, trace: shouldTrace } = body || {};
+    const { projectId, challengeId, language, stdin, args, version, entrypoint, files: bodyFiles, trace: shouldTrace } = body || {};
 
     let rawFiles: any[] = [];
 
@@ -140,6 +141,19 @@ export const POST = apiHandler(async (req: NextRequest) => {
     let filesToExec = validation.sanitizedFiles!;
     const resolvedMain = resolveMainFile(validation.sanitizedFiles!, entrypoint, langConfig);
     let entryToExec = resolvedMain?.name || (entrypoint ? entrypoint.replace(/^\/+/, '').trim() : '') || langConfig.defaultFileName;
+
+    if (typeof challengeId === 'string' && challengeId.trim() && resolvedMain && !shouldTrace) {
+      const wrappedContent = wrapPracticeSolutionForExecution(
+        challengeId.trim(),
+        normalizedLang,
+        resolvedMain.content
+      );
+      filesToExec = filesToExec.map((f) =>
+        f.id === resolvedMain.id || f.name === resolvedMain.name
+          ? { ...f, content: wrappedContent }
+          : f
+      );
+    }
 
     if (adapter) {
       const tracedSetup = adapter.prepareTracedExecution(

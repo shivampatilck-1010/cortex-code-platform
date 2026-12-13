@@ -33,6 +33,7 @@ import {
 import { getLanguageConfig } from '@/config/languages';
 import { Challenge } from '@/lib/challenges/challenges-data';
 import { TestCase } from '@/lib/execution/types';
+import { PracticeQuestionDrawer } from './PracticeQuestionDrawer';
 
 export type PracticeBottomTab = 'testcase' | 'result' | 'console' | 'assistant';
 
@@ -72,6 +73,10 @@ export interface PracticeWorkspaceProps {
   hideThemeToggle?: boolean;
   disableShortcuts?: boolean;
   overlaySlot?: React.ReactNode;
+  problems?: Challenge[];
+  problemStatuses?: Record<string, 'unsolved' | 'attempted' | 'solved' | undefined>;
+  onSelectProblem?: (challenge: Challenge) => void;
+  aiDrawerSlot?: React.ReactNode;
   onBackToHub: () => void;
   onExitToIde?: () => void;
   onPrevProblem: () => void;
@@ -144,6 +149,10 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   hideThemeToggle = false,
   disableShortcuts = false,
   overlaySlot,
+  problems,
+  problemStatuses,
+  onSelectProblem,
+  aiDrawerSlot,
   onBackToHub,
   onExitToIde,
   onPrevProblem,
@@ -185,11 +194,17 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isProblemDrawerOpen, setIsProblemDrawerOpen] = useState(false);
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
   const workspaceRef = useRef<HTMLDivElement>(null);
   const rightColRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
   const bottomScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setIsProblemDrawerOpen(false);
+  }, [problem.id]);
 
   useEffect(() => {
     if (bottomScrollRef.current) {
@@ -336,7 +351,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
       data-testid="practice-workspace"
       className={`${
         isDarkMode ? 'dark' : ''
-      } flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden flex flex-col bg-[#F0F0F2] dark:bg-[#0F0F10] text-zinc-900 dark:text-zinc-100 antialiased ${
+      } relative flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden flex flex-col bg-[#F0F0F2] dark:bg-[#0F0F10] text-zinc-900 dark:text-zinc-100 antialiased ${
         isDragging ? 'select-none' : ''
       }`}
     >
@@ -346,9 +361,20 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
-            onClick={onBackToHub}
+            onClick={() => {
+              if (problems && problems.length > 0 && onSelectProblem) {
+                setIsAiDrawerOpen(false);
+                setIsProblemDrawerOpen((prev) => !prev);
+              } else {
+                onBackToHub();
+              }
+            }}
             data-testid="practice-back-to-hub"
-            className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+            className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium transition-colors ${
+              isProblemDrawerOpen
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                : 'text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
+            }`}
           >
             <svg
               width="14"
@@ -488,11 +514,14 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
 
               <button
                 type="button"
-                onClick={onToggleAiAssist}
-                title="Toggle AI Assist Hints & Suggestions"
+                onClick={() => {
+                  setIsProblemDrawerOpen(false);
+                  setIsAiDrawerOpen((prev) => !prev);
+                }}
+                title="Open Question-Scoped Local AI Assistant"
                 data-testid="practice-ai-toggle"
                 className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium transition-colors ${
-                  aiAssistEnabled
+                  isAiDrawerOpen || aiAssistEnabled
                     ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10'
                     : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-[#323236]'
                 }`}
@@ -1150,6 +1179,59 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           </div>
         )}
       </main>
+      {problems && problems.length > 0 && onSelectProblem && (
+        <PracticeQuestionDrawer
+          isOpen={isProblemDrawerOpen}
+          onClose={() => setIsProblemDrawerOpen(false)}
+          onBackToHub={onBackToHub}
+          problems={problems}
+          activeProblemId={problem.id}
+          problemStatuses={problemStatuses}
+          onSelectProblem={onSelectProblem}
+        />
+      )}
+      {!hideAiToggle && (
+        <>
+          <div
+            aria-hidden={!isAiDrawerOpen}
+            onClick={() => setIsAiDrawerOpen(false)}
+            className={`absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px] transition-opacity duration-200 ease-out ${
+              isAiDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            }`}
+          />
+          <aside
+            data-testid="practice-ai-drawer"
+            aria-label="Local AI Question Assistant"
+            className={`absolute inset-y-0 right-0 z-50 w-[440px] max-w-[92vw] flex flex-col bg-white dark:bg-[#18181B] border-l border-black/[0.08] dark:border-white/[0.08] shadow-2xl transform transition-transform duration-200 ease-out ${
+              isAiDrawerOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
+            }`}
+          >
+            <div className="h-11 px-3.5 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#141417]">
+              <div className="flex items-center gap-2 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 shrink-0">
+                  Local AI
+                </span>
+                <span className="text-[11.5px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {problem.title}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAiDrawerOpen(false)}
+                title="Close AI Sidebar"
+                aria-label="Close AI Sidebar"
+                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+              {aiDrawerSlot ?? assistantSlot}
+            </div>
+          </aside>
+        </>
+      )}
       {overlaySlot}
     </div>
   );
