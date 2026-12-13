@@ -416,9 +416,16 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   useEffect(() => {
     if (!shouldAutoScrollRef.current) return;
-    chatEndRef.current?.scrollIntoView({
-      behavior: chatState.isGenerating ? 'auto' : 'smooth',
-    });
+    const el = chatScrollRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: chatState.isGenerating ? 'auto' : 'smooth',
+      });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [chatMessages, chatState.isGenerating]);
 
   const handleStopGeneration = () => {

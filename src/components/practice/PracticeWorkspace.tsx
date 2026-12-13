@@ -351,7 +351,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
       data-testid="practice-workspace"
       className={`${
         isDarkMode ? 'dark' : ''
-      } relative flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden flex flex-col bg-[#F0F0F2] dark:bg-[#0F0F10] text-zinc-900 dark:text-zinc-100 antialiased ${
+      } relative flex-1 min-h-0 min-w-0 h-full w-full overflow-clip flex flex-col bg-[#F0F0F2] dark:bg-[#0F0F10] text-zinc-900 dark:text-zinc-100 antialiased ${
         isDragging ? 'select-none' : ''
       }`}
     >
@@ -1203,7 +1203,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             data-testid="practice-ai-drawer"
             aria-label="Local AI Question Assistant"
             className={`absolute inset-y-0 right-0 z-50 w-[440px] max-w-[92vw] flex flex-col bg-white dark:bg-[#18181B] border-l border-black/[0.08] dark:border-white/[0.08] shadow-2xl transform transition-transform duration-200 ease-out ${
-              isAiDrawerOpen ? 'translate-x-0' : 'translate-x-full pointer-events-none'
+              isAiDrawerOpen ? 'translate-x-0 visible' : 'translate-x-full invisible pointer-events-none'
             }`}
           >
             <div className="h-11 px-3.5 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#141417]">

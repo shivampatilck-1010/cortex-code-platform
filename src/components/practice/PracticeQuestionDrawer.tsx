@@ -77,7 +77,7 @@ export const PracticeQuestionDrawer: React.FC<PracticeQuestionDrawerProps> = ({
         data-testid="practice-question-drawer"
         aria-label="Practice Hub Questions"
         className={`absolute inset-y-0 left-0 z-50 w-[360px] max-w-[88vw] flex flex-col bg-white dark:bg-[#18181B] border-r border-black/[0.08] dark:border-white/[0.08] shadow-2xl transform transition-transform duration-200 ease-out ${
-          isOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+          isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible pointer-events-none'
         }`}
       >
         <div className="h-11 px-3.5 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#141417]">

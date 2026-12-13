@@ -386,6 +386,9 @@ export function getPracticeSolutionStarter(challenge: Challenge, langId: string)
     }
   }
 
+  if (langId === 'c') {
+    return `int solve(const int* nums, int numsSize) {\n    \n}`;
+  }
   if (langId === 'java') {
     return `class Solution {\n    public void solve() {\n        \n    }\n}`;
   }
@@ -394,6 +397,30 @@ export function getPracticeSolutionStarter(challenge: Challenge, langId: string)
   }
   if (langId === 'csharp') {
     return `public class Solution {\n    public void Solve() {\n        \n    }\n}`;
+  }
+  if (langId === 'kotlin') {
+    return `class Solution {\n    fun solve() {\n        \n    }\n}`;
+  }
+  if (langId === 'swift') {
+    return `class Solution {\n    func solve() {\n        \n    }\n}`;
+  }
+  if (langId === 'php') {
+    return `<?php\n\nclass Solution {\n    function solve() {\n        \n    }\n}`;
+  }
+  if (langId === 'ruby') {
+    return `class Solution\n  def solve\n    \n  end\nend`;
+  }
+  if (langId === 'dart') {
+    return `class Solution {\n  void solve() {\n    \n  }\n}`;
+  }
+  if (langId === 'scala') {
+    return `object Solution {\n  def solve(): Unit = {\n    \n  }\n}`;
+  }
+  if (langId === 'go') {
+    return `type Solution struct{}\n\nfunc (s *Solution) Solve() {\n    \n}`;
+  }
+  if (langId === 'rust') {
+    return `impl Solution {\n    pub fn solve() {\n        \n    }\n}`;
   }
 
   return getChallengeStarterTemplate(challenge, langId);

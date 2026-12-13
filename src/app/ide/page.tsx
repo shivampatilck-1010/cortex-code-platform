@@ -2894,7 +2894,7 @@ function CloudIDEPageInner() {
       highlightTab={activeRailHighlightTab}
       hasPracticeSession={Boolean(activePracticeChallenge)}
     >
-      <div className={`flex flex-col h-full w-full ${isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'} overflow-hidden font-sans select-none`}>
+      <div className={`flex flex-col h-full w-full ${isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'} overflow-clip font-sans select-none`}>
         {isPracticeHubOpen ? (
           <PracticeHub
             isDarkMode={isDarkMode}
