@@ -13,6 +13,10 @@ import {
   ChevronUp,
   CloudUpload,
   Code2,
+  FileText,
+  FlaskConical,
+  History,
+  Lightbulb,
   List,
   Maximize2,
   Minimize2,
@@ -187,9 +191,10 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
 }) => {
   const [leftWidth, setLeftWidth] = useState(46);
   const [editorHeight, setEditorHeight] = useState(62);
+  const [aiWidth, setAiWidth] = useState(380);
   const [rightMaximized, setRightMaximized] = useState<'editor' | 'bottom' | null>(null);
   const [isBottomCollapsed, setIsBottomCollapsed] = useState(false);
-  const [isDragging, setIsDragging] = useState<'h' | 'v' | null>(null);
+  const [isDragging, setIsDragging] = useState<'h' | 'v' | 'ai' | null>(null);
 
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -267,6 +272,13 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         if (rect.height > 0) {
           const pct = ((e.clientY - rect.top) / rect.height) * 100;
           setEditorHeight(Math.min(82, Math.max(22, pct)));
+        }
+      } else if (isDragging === 'ai' && workspaceRef.current) {
+        const rect = workspaceRef.current.getBoundingClientRect();
+        if (rect.width > 0) {
+          const nextW = rect.right - e.clientX - 8;
+          const maxW = Math.max(320, Math.floor(rect.width * 0.55));
+          setAiWidth(Math.min(maxW, Math.max(280, nextW)));
         }
       }
     };
@@ -679,16 +691,42 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         {/* LEFT PANEL: Description / Hints / Solutions / Submissions */}
         {maximized !== 'editor' && maximized !== 'bottom' && (
           isLeftCollapsed && !leftMaximized ? (
-            <div className="w-9 h-full shrink-0 rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col items-center py-2.5 mr-2">
+            <div className="w-9 h-full shrink-0 rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col items-center py-2.5 mr-2 overflow-hidden">
               <button
                 type="button"
                 onClick={onExpandLeftPanel}
                 title="Expand Problem Panel"
                 aria-label="Expand Problem Panel"
                 data-testid="problem-reopen-panel"
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                className="flex-1 w-full flex flex-col items-center gap-3 py-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
               >
-                <PanelLeftOpen className="w-4 h-4 text-amber-500" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium text-zinc-800 dark:text-zinc-100">
+                    Description
+                  </span>
+                </span>
+                <span className="w-4 h-px bg-black/10 dark:bg-white/10" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium">
+                    Hints
+                  </span>
+                </span>
+                <span className="w-4 h-px bg-black/10 dark:bg-white/10" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <FlaskConical className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium">
+                    Solutions
+                  </span>
+                </span>
+                <span className="w-4 h-px bg-black/10 dark:bg-white/10" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium">
+                    Submissions
+                  </span>
+                </span>
               </button>
             </div>
           ) : (
@@ -1182,11 +1220,34 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         {/* RIGHT DOCKED PANEL: Question-Scoped Local AI */}
         {!hideAiToggle && maximized !== 'left' && maximized !== 'editor' && maximized !== 'bottom' && (
           isAiDrawerOpen ? (
-            <aside
-              data-testid="practice-ai-drawer"
-              aria-label="Local AI Question Assistant"
-              className="w-[340px] lg:w-[370px] xl:w-[400px] shrink-0 h-full ml-2 rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col overflow-hidden"
-            >
+            <>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize AI panel"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setIsDragging('ai');
+                }}
+                onDoubleClick={() => setAiWidth(380)}
+                title="Drag to resize AI panel (double-click to reset)"
+                data-testid="practice-ai-splitter"
+                className="w-2 shrink-0 cursor-col-resize group flex items-center justify-center"
+              >
+                <div
+                  className={`w-[3px] h-8 rounded-full transition-colors ${
+                    isDragging === 'ai'
+                      ? 'bg-amber-500'
+                      : 'bg-transparent group-hover:bg-zinc-400 dark:group-hover:bg-zinc-600'
+                  }`}
+                />
+              </div>
+              <aside
+                data-testid="practice-ai-drawer"
+                aria-label="Local AI Question Assistant"
+                style={{ width: `${aiWidth}px` }}
+                className="shrink-0 min-w-[280px] h-full rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col overflow-hidden"
+              >
               <div className="h-9 px-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#222225]">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -1211,6 +1272,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                 {aiDrawerSlot ?? assistantSlot}
               </div>
             </aside>
+            </>
           ) : (
             <div
               data-testid="practice-ai-collapsed-rail"
