@@ -6,6 +6,7 @@ import {
   AlignLeft,
   ArrowLeft,
   Bug,
+  Check,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -14,11 +15,14 @@ import {
   ChevronUp,
   CloudUpload,
   Code2,
+  Copy,
   FileText,
   FlaskConical,
   History,
+  LayoutGrid,
   Lightbulb,
   List,
+  LogOut,
   Maximize2,
   Minimize2,
   Moon,
@@ -33,6 +37,8 @@ import {
   Sun,
   Terminal,
   Timer,
+  User,
+  UserPlus,
   X,
   XCircle,
 } from 'lucide-react';
@@ -120,6 +126,11 @@ export interface PracticeWorkspaceProps {
   onChangeTabSize: (size: number) => void;
   bottomTab: PracticeBottomTab;
   onBottomTabChange: (tab: PracticeBottomTab) => void;
+  authUser?: { id: string; name: string; email: string; avatar?: string } | null;
+  onOpenAuthModal?: (reason?: string) => void;
+  onSignOut?: () => void;
+  collaboratorsCount?: number;
+  onOpenCollab?: () => void;
 }
 
 function formatTimerClock(totalSeconds: number): string {
@@ -202,6 +213,11 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   onChangeTabSize,
   bottomTab,
   onBottomTabChange,
+  authUser = null,
+  onOpenAuthModal,
+  onSignOut,
+  collaboratorsCount = 0,
+  onOpenCollab,
 }) => {
   const [leftWidth, setLeftWidth] = useState(46);
   const [editorHeight, setEditorHeight] = useState(62);
@@ -213,12 +229,19 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLayoutOpen, setIsLayoutOpen] = useState(false);
+  const [isCollabOpen, setIsCollabOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [collabCopied, setCollabCopied] = useState(false);
   const [isProblemDrawerOpen, setIsProblemDrawerOpen] = useState(false);
   const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
   const workspaceRef = useRef<HTMLDivElement>(null);
   const rightColRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const collabRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
   const bottomScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -251,16 +274,31 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
     return () => clearInterval(id);
   }, [isTimerRunning]);
 
-  // Close Editor Settings popover on outside click / Esc
+  // Close Editor Settings / Layout / Collab / Profile popovers on outside click / Esc
   useEffect(() => {
-    if (!isSettingsOpen) return;
+    if (!isSettingsOpen && !isLayoutOpen && !isCollabOpen && !isProfileMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (isSettingsOpen && settingsRef.current && !settingsRef.current.contains(target)) {
         setIsSettingsOpen(false);
+      }
+      if (isLayoutOpen && layoutRef.current && !layoutRef.current.contains(target)) {
+        setIsLayoutOpen(false);
+      }
+      if (isCollabOpen && collabRef.current && !collabRef.current.contains(target)) {
+        setIsCollabOpen(false);
+      }
+      if (isProfileMenuOpen && profileRef.current && !profileRef.current.contains(target)) {
+        setIsProfileMenuOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsSettingsOpen(false);
+      if (e.key === 'Escape') {
+        setIsSettingsOpen(false);
+        setIsLayoutOpen(false);
+        setIsCollabOpen(false);
+        setIsProfileMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -268,7 +306,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [isSettingsOpen]);
+  }, [isSettingsOpen, isLayoutOpen, isCollabOpen, isProfileMenuOpen]);
 
   // Smooth horizontal & vertical drag resizing
   useEffect(() => {
@@ -528,6 +566,10 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!authUser && onOpenAuthModal) {
+                onOpenAuthModal('Sign in to run your solution.');
+                return;
+              }
               setIsBottomCollapsed(false);
               onBottomTabChange('result');
               void onRun();
@@ -546,6 +588,10 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!authUser && onOpenAuthModal) {
+                onOpenAuthModal('Sign in to submit your solution.');
+                return;
+              }
               setIsBottomCollapsed(false);
               onBottomTabChange('result');
               void onSubmit();
@@ -604,9 +650,92 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Right: Extra Controls, Timer, Settings Popover, Theme Toggle, Optional IDE Link */}
+        {/* Right: Layout, Settings, Theme, Stopwatch, Collaboration, Profile */}
         <div className="flex items-center gap-1 shrink-0">
           {extraRightControls}
+
+          {/* Layout Option Popover */}
+          <div ref={layoutRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsLayoutOpen((prev) => !prev)}
+              title="Workspace Layout"
+              aria-label="Workspace Layout"
+              data-testid="practice-layout-btn"
+              className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors ${
+                isLayoutOpen
+                  ? 'text-zinc-900 dark:text-zinc-100 bg-black/[0.06] dark:bg-white/[0.08]'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+            {isLayoutOpen && (
+              <div
+                data-testid="practice-layout-popover"
+                className="absolute right-0 top-full mt-1.5 w-48 rounded-lg bg-white dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] shadow-lg p-1.5 z-50 text-[12px] space-y-0.5"
+              >
+                <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Layout Presets
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExpandLeftPanel();
+                    onRequestRestoreLeft?.();
+                    setRightMaximized(null);
+                    setIsBottomCollapsed(false);
+                    setLeftWidth(46);
+                    setEditorHeight(62);
+                    setAiWidth(380);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  Default Split
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExpandLeftPanel();
+                    onRequestRestoreLeft?.();
+                    setRightMaximized(null);
+                    setLeftWidth(30);
+                    setEditorHeight(76);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  Wide Code Editor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExpandLeftPanel();
+                    onRequestRestoreLeft?.();
+                    setRightMaximized(null);
+                    setLeftWidth(58);
+                    setEditorHeight(62);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  Focus Problem
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBottomCollapsed((prev) => !prev);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  {isBottomCollapsed ? 'Show Bottom Drawer' : 'Hide Bottom Drawer'}
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Stopwatch Toggle */}
           <div className="flex items-center">
             <button
@@ -730,6 +859,140 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
               {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
           )}
+
+          {/* Collaboration Option Popover */}
+          <div ref={collabRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsCollabOpen((prev) => !prev)}
+              title="Collaborate"
+              aria-label="Collaboration"
+              data-testid="practice-collab-btn"
+              className={`h-7 px-2 inline-flex items-center gap-1 rounded-md transition-colors ${
+                isCollabOpen || collaboratorsCount > 0
+                  ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              {collaboratorsCount > 0 && (
+                <span className="text-[11px] font-mono">{collaboratorsCount}</span>
+              )}
+            </button>
+            {isCollabOpen && (
+              <div
+                data-testid="practice-collab-popover"
+                className="absolute right-0 top-full mt-1.5 w-64 rounded-lg bg-white dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] shadow-lg p-3 z-50 text-[12px] space-y-2.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                    Practice Collaboration
+                  </span>
+                  <span className="text-[11px] text-zinc-500 font-mono">
+                    {collaboratorsCount} online
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                  Invite peers to solve {problem.title} together or open the live split workspace.
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && navigator.clipboard) {
+                        const url = `${window.location.origin}/ide?challenge=${encodeURIComponent(problem.slug)}`;
+                        navigator.clipboard.writeText(url).catch(() => {});
+                        setCollabCopied(true);
+                        setTimeout(() => setCollabCopied(false), 1800);
+                      }
+                    }}
+                    className="w-full h-8 px-2.5 rounded-md bg-zinc-100 dark:bg-[#1C1C1E] hover:bg-zinc-200 dark:hover:bg-[#323236] text-zinc-800 dark:text-zinc-200 font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {collabCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{collabCopied ? 'Invite Link Copied' : 'Copy Problem Link'}</span>
+                  </button>
+                  {onOpenCollab && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCollabOpen(false);
+                        onOpenCollab();
+                      }}
+                      className="w-full h-8 px-2.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Launch Split Collab</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Profile / Login Status (Always Last) */}
+          <div ref={profileRef} className="relative ml-0.5">
+            {authUser ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+                  title={`Signed in as ${authUser.name}`}
+                  aria-label="Account profile"
+                  data-testid="practice-profile-btn"
+                  className="h-7 w-7 rounded-full overflow-hidden border border-emerald-500/60 bg-zinc-800 inline-flex items-center justify-center text-[11px] font-semibold text-white hover:ring-2 hover:ring-amber-500/40 transition-all"
+                >
+                  {authUser.avatar ? (
+                    <img src={authUser.avatar} alt={authUser.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <span>{(authUser.name || authUser.email || 'U').charAt(0).toUpperCase()}</span>
+                  )}
+                </button>
+                {isProfileMenuOpen && (
+                  <div
+                    data-testid="practice-profile-menu"
+                    className="absolute right-0 top-full mt-1.5 w-56 rounded-lg bg-white dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] shadow-lg p-3 z-50 text-[12px] space-y-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          {authUser.name}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                        {authUser.email}
+                      </p>
+                    </div>
+                    {onSignOut && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          onSignOut();
+                        }}
+                        className="w-full h-7 px-2 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 inline-flex items-center gap-1.5 font-medium transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenAuthModal?.('Sign in to your Cortex account.')}
+                title="Sign In"
+                aria-label="Sign In"
+                data-testid="practice-profile-btn"
+                className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 text-[11.5px] font-medium transition-colors"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 

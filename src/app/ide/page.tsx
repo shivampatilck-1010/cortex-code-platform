@@ -52,6 +52,7 @@ import { usePracticeProgress } from '@/components/practice/usePracticeProgress';
 import { Challenge, CHALLENGES } from '@/lib/challenges/challenges-data';
 import { getChallengeLanguages, getChallengeStarterTemplate } from '@/lib/challenges/language-templates';
 import { getPracticeSolutionStarter } from '@/lib/challenges/solution-harness';
+import { PracticeAuthModal, type PracticeAuthUser } from '@/components/practice/PracticeAuthModal';
 import { OutputPanel } from '@/components/panels/OutputPanel';
 import { TerminalPanel } from '@/components/panels/TerminalPanel';
 import { TestCasesPanel } from '@/components/panels/TestCasesPanel';
@@ -409,6 +410,11 @@ function CloudIDEPageInner() {
   const [isPracticeNoteTabOpen, setIsPracticeNoteTabOpen] = useState(false);
   const [practiceNoteOpenNonce, setPracticeNoteOpenNonce] = useState(0);
   const [isPracticeDebugTabOpen, setIsPracticeDebugTabOpen] = useState(false);
+  const [practiceAuthUser, setPracticeAuthUser] = useState<PracticeAuthUser | null>(null);
+  const [isPracticeAuthModalOpen, setIsPracticeAuthModalOpen] = useState(false);
+  const [practiceAuthReason, setPracticeAuthReason] = useState<string>(
+    'Sign in to run and submit your solution.'
+  );
   const [practiceSubmissionsByChallenge, setPracticeSubmissionsByChallenge] = useState<
     Record<string, PracticeSubmissionRecord[]>
   >({});
@@ -732,11 +738,19 @@ function CloudIDEPageInner() {
     loadUserSessionAndPrivateData()
       .then((snapshot) => {
         if (!isCancelled && snapshot.authenticated && snapshot.user) {
+          setPracticeAuthUser({
+            id: snapshot.user.id,
+            name: snapshot.user.name,
+            email: snapshot.user.email,
+            avatar: snapshot.user.avatar,
+          });
           broker.updateUser({
             id: snapshot.user.id,
             name: snapshot.user.name,
             avatar: snapshot.user.avatar,
           });
+        } else if (!isCancelled) {
+          setPracticeAuthUser(null);
         }
       })
       .catch(() => {});
@@ -2663,6 +2677,15 @@ function CloudIDEPageInner() {
 
   const executePracticeTests = async (mode: 'run' | 'submit') => {
     if (!activePracticeChallenge) return;
+    if (!practiceAuthUser) {
+      setPracticeAuthReason(
+        mode === 'submit'
+          ? 'Sign in to submit your solution.'
+          : 'Sign in to run your solution.'
+      );
+      setIsPracticeAuthModalOpen(true);
+      return;
+    }
     const officialTests = activePracticeChallenge.testCases || [];
     const visibleTests = testCases.filter((tc) => !tc.isHidden);
     const fallbackVisibleOfficial = officialTests.filter((tc) => !tc.isHidden);
@@ -3200,6 +3223,41 @@ function CloudIDEPageInner() {
             }}
             bottomTab={practiceBottomTab}
             onBottomTabChange={setPracticeBottomTab}
+            authUser={practiceAuthUser}
+            onOpenAuthModal={(reason) => {
+              setPracticeAuthReason(reason || 'Sign in to your Cortex account.');
+              setIsPracticeAuthModalOpen(true);
+            }}
+            onSignOut={async () => {
+              try {
+                await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+              } catch {}
+              setPracticeAuthUser(null);
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('cortex-auth-changed'));
+              }
+            }}
+            collaboratorsCount={collaborators.length}
+            onOpenCollab={() => {
+              setActivePracticeChallenge(null);
+              setPracticeFile(null);
+              setIsProblemPanelOpen(false);
+              setActiveSidebarTab('benchmark');
+              setIsSidebarOpen(true);
+            }}
+            overlaySlot={
+              <PracticeAuthModal
+                isOpen={isPracticeAuthModalOpen}
+                onClose={() => setIsPracticeAuthModalOpen(false)}
+                onAuthSuccess={(user) => {
+                  setPracticeAuthUser(user);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('cortex-auth-changed'));
+                  }
+                }}
+                reason={practiceAuthReason}
+              />
+            }
           />
         ) : isBenchmarkModeOpen ? (
           <BenchmarkWorkspace
