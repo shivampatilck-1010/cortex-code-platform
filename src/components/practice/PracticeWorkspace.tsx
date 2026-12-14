@@ -924,10 +924,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                     {[
                       { id: 'testcase', label: 'Testcase', icon: CheckSquare },
                       { id: 'result', label: 'Test Result', icon: Terminal },
-                      { id: 'console', label: 'Console', icon: Code2 },
-                      ...(!hideAiToggle
-                        ? [{ id: 'assistant', label: 'Assistant', icon: Sparkles }]
-                        : []),
                     ].map(({ id, label, icon: Icon }) => {
                       const active = bottomTab === id && !isBottomCollapsed;
                       return (
@@ -947,11 +943,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                         >
                           <Icon
                             className={`w-3.5 h-3.5 ${
-                              active
-                                ? id === 'assistant'
-                                  ? 'text-amber-500'
-                                  : 'text-emerald-500'
-                                : 'opacity-70'
+                              active ? 'text-emerald-500' : 'opacity-70'
                             }`}
                           />
                           <span>{label}</span>
@@ -1008,7 +1000,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       bottomTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto p-3.5 space-y-3'
                     }`}
                   >
-                    {bottomTab === 'testcase' && (
+                    {(bottomTab === 'testcase' || bottomTab === 'console' || bottomTab === 'assistant') && (
                       <>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {testCases.map((tc, idx) => {
@@ -1200,16 +1192,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       </>
                     )}
 
-                    {bottomTab === 'console' && (
-                      <pre
-                        data-testid="practice-console-output"
-                        className="font-mono text-[12px] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words"
-                      >
-                        {consoleOutput || 'No stdout output.'}
-                      </pre>
-                    )}
-
-                    {bottomTab === 'assistant' && assistantSlot}
                   </div>
                 )}
               </section>
