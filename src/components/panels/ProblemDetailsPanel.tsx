@@ -17,11 +17,13 @@ import {
   Minimize2,
   PanelLeftClose,
   Sparkles,
+  StickyNote,
   Tag,
+  X,
 } from 'lucide-react';
 import { Challenge } from '@/lib/challenges/challenges-data';
 
-export type ProblemPanelTab = 'description' | 'hints' | 'solutions' | 'submissions';
+export type ProblemPanelTab = 'description' | 'hints' | 'solutions' | 'submissions' | 'note';
 
 export interface PracticeSubmissionRecord {
   id: string;
@@ -51,6 +53,9 @@ export interface ProblemDetailsPanelProps {
   onClosePanel?: () => void;
   titleRightAction?: React.ReactNode;
   extraDescriptionContent?: React.ReactNode;
+  isNoteTabOpen?: boolean;
+  noteOpenNonce?: number;
+  onCloseNoteTab?: () => void;
 }
 
 const DIFFICULTY_CLASS: Record<Challenge['difficulty'], string> = {
@@ -143,6 +148,9 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
   onClosePanel,
   titleRightAction,
   extraDescriptionContent,
+  isNoteTabOpen = false,
+  noteOpenNonce = 0,
+  onCloseNoteTab,
 }) => {
   const [leftTab, setLeftTab] = useState<ProblemPanelTab>('description');
   const [showTopics, setShowTopics] = useState(false);
@@ -150,6 +158,8 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
   const [revealedHintsCount, setRevealedHintsCount] = useState(0);
   const [copiedExampleIdx, setCopiedExampleIdx] = useState<number | null>(null);
   const [copiedConstraints, setCopiedConstraints] = useState(false);
+  const [noteText, setNoteText] = useState('');
+  const [isEditingNote, setIsEditingNote] = useState(false);
 
   useEffect(() => {
     setLeftTab('description');
@@ -158,7 +168,39 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
     setRevealedHintsCount(0);
     setCopiedExampleIdx(null);
     setCopiedConstraints(false);
+    setIsEditingNote(false);
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('cortex_practice_notes_v1');
+        const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+        setNoteText(typeof map[challenge.id] === 'string' ? map[challenge.id] : '');
+      } catch {
+        setNoteText('');
+      }
+    }
   }, [challenge.id]);
+
+  useEffect(() => {
+    if (noteOpenNonce > 0 && isNoteTabOpen) {
+      setLeftTab('note');
+    }
+  }, [noteOpenNonce, isNoteTabOpen]);
+
+  const handleNoteChange = (nextVal: string) => {
+    setNoteText(nextVal);
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('cortex_practice_notes_v1');
+        const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+        if (nextVal.trim()) {
+          map[challenge.id] = nextVal;
+        } else {
+          delete map[challenge.id];
+        }
+        window.localStorage.setItem('cortex_practice_notes_v1', JSON.stringify(map));
+      } catch {}
+    }
+  };
 
   const handleCopyText = (text: string, idx: number | 'constraints') => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -210,6 +252,38 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
               </button>
             );
           })}
+          {isNoteTabOpen && (
+            <div
+              className={`h-7 pl-2.5 pr-1 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium whitespace-nowrap transition-colors ${
+                leftTab === 'note'
+                  ? 'text-zinc-950 dark:text-zinc-100 bg-black/[0.05] dark:bg-white/[0.07]'
+                  : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setLeftTab('note')}
+                data-testid="problem-tab-note"
+                className="inline-flex items-center gap-1.5"
+              >
+                <StickyNote className="w-3.5 h-3.5 text-amber-500" />
+                <span>Note</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (leftTab === 'note') setLeftTab('description');
+                  onCloseNoteTab?.();
+                }}
+                title="Close Note Tab"
+                aria-label="Close Note Tab"
+                data-testid="problem-tab-note-close"
+                className="h-4 w-4 inline-flex items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
@@ -655,6 +729,56 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
               ))
             ) : (
               <p className="text-zinc-500 py-8 text-center">No submissions yet.</p>
+            )}
+          </div>
+        )}
+        {/* Note Tab */}
+        {leftTab === 'note' && (
+          <div className="h-full flex flex-col">
+            {!isEditingNote && !noteText.trim() ? (
+              <div
+                data-testid="problem-note-empty"
+                className="flex-1 min-h-[260px] flex flex-col items-center justify-center text-center gap-4"
+              >
+                <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-[#262629] border border-black/[0.07] dark:border-white/[0.08] flex items-center justify-center">
+                  <StickyNote className="w-6 h-6 text-zinc-400 dark:text-zinc-300" />
+                </div>
+                <p className="text-[13px] font-medium text-zinc-800 dark:text-zinc-200">
+                  Record More. Repeat Less.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingNote(true)}
+                  data-testid="problem-note-write-btn"
+                  className="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[12px] font-medium transition-colors"
+                >
+                  + Write your first note
+                </button>
+              </div>
+            ) : (
+              <div className="flex-1 flex flex-col gap-2.5 min-h-[260px]">
+                <div className="flex items-center justify-between text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                  <span>Notes for {challenge.title} (saved locally)</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleNoteChange('');
+                      setIsEditingNote(false);
+                    }}
+                    className="text-rose-500 hover:text-rose-400 font-medium"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <textarea
+                  value={noteText}
+                  onChange={(e) => handleNoteChange(e.target.value)}
+                  placeholder="Write your approach, edge cases, time/space complexity notes..."
+                  data-testid="problem-note-textarea"
+                  autoFocus
+                  className="flex-1 min-h-[240px] w-full rounded-lg bg-zinc-100 dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] p-3 text-[12.5px] leading-relaxed text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/60 resize-none"
+                />
+              </div>
             )}
           </div>
         )}

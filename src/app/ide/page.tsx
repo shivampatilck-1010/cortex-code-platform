@@ -406,6 +406,9 @@ function CloudIDEPageInner() {
     useState<PracticeWorkspaceResultSummary | null>(null);
   const [practiceConsoleOutput, setPracticeConsoleOutput] = useState<string>('');
   const [practiceRunningMode, setPracticeRunningMode] = useState<'run' | 'submit' | null>(null);
+  const [isPracticeNoteTabOpen, setIsPracticeNoteTabOpen] = useState(false);
+  const [practiceNoteOpenNonce, setPracticeNoteOpenNonce] = useState(0);
+  const [isPracticeDebugTabOpen, setIsPracticeDebugTabOpen] = useState(false);
   const [practiceSubmissionsByChallenge, setPracticeSubmissionsByChallenge] = useState<
     Record<string, PracticeSubmissionRecord[]>
   >({});
@@ -2890,7 +2893,7 @@ function CloudIDEPageInner() {
   return (
     <AppShell
       isDarkMode={isDarkMode}
-      hideSidebar={isFlagshipIdeMode}
+      hideSidebar={isFlagshipIdeMode || isPracticeProblemMode}
       highlightTab={activeRailHighlightTab}
       hasPracticeSession={Boolean(activePracticeChallenge)}
     >
@@ -2931,19 +2934,50 @@ function CloudIDEPageInner() {
             }}
             onRun={() => executePracticeTests('run')}
             onSubmit={() => executePracticeTests('submit')}
+            onDebug={() => {
+              setIsPracticeDebugTabOpen(true);
+              startDebug(() => {
+                setPracticeBottomTab('debug');
+              });
+            }}
+            isDebugging={isDebugging}
+            debugActive={isPracticeDebugTabOpen}
+            onCloseDebug={() => {
+              setIsPracticeDebugTabOpen(false);
+              stopDebug();
+            }}
+            debugSlot={
+              <DebuggerPanel
+                isDarkMode={isDarkMode}
+                isDebugging={isDebugging}
+                onStartDebug={() => startDebug(() => setPracticeBottomTab('debug'))}
+                onStopDebug={stopDebug}
+                onStepOver={stepOver}
+                onStepInto={stepInto}
+                onStepOut={stepOut}
+                onResume={resume}
+                breakpoints={breakpoints}
+                onToggleBreakpoint={toggleBreakpoint}
+                activeLine={activeDebugLine}
+                variables={parsedDebugInfo.variables}
+                callStack={parsedDebugInfo.callStack}
+              />
+            }
+            onOpenNotes={() => {
+              setIsProblemPanelOpen(true);
+              setIsPracticeNoteTabOpen(true);
+              setPracticeNoteOpenNonce((n) => n + 1);
+            }}
+            isNotesOpen={isPracticeNoteTabOpen}
             isRunning={isRunningTests}
             runningMode={practiceRunningMode}
             aiAssistEnabled={enableInlineSuggestions}
             onToggleAiAssist={handleToggleInlineSuggestions}
             onBackToHub={() => {
-              setActiveSidebarTab('practice');
-              setIsSidebarOpen(true);
-            }}
-            onExitToIde={() => {
               setActivePracticeChallenge(null);
               setPracticeFile(null);
               setIsProblemPanelOpen(false);
-              setActiveSidebarTab('files');
+              setActiveSidebarTab('practice');
               setIsSidebarOpen(true);
             }}
             onPrevProblem={() => handleNavigateChallenge('prev')}
@@ -3013,6 +3047,9 @@ function CloudIDEPageInner() {
                   setIsPracticeLeftMaximized(false);
                   setIsProblemPanelOpen(false);
                 }}
+                isNoteTabOpen={isPracticeNoteTabOpen}
+                noteOpenNonce={practiceNoteOpenNonce}
+                onCloseNoteTab={() => setIsPracticeNoteTabOpen(false)}
               />
             }
             editorSlot={

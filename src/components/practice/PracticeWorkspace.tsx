@@ -5,6 +5,7 @@ import { PracticeResultSkeleton } from '@/components/ui/Skeleton';
 import {
   AlignLeft,
   ArrowLeft,
+  Bug,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -28,6 +29,7 @@ import {
   Settings,
   Shuffle,
   Sparkles,
+  StickyNote,
   Sun,
   Terminal,
   Timer,
@@ -39,7 +41,7 @@ import { Challenge } from '@/lib/challenges/challenges-data';
 import { TestCase } from '@/lib/execution/types';
 import { PracticeQuestionDrawer } from './PracticeQuestionDrawer';
 
-export type PracticeBottomTab = 'testcase' | 'result' | 'console' | 'assistant';
+export type PracticeBottomTab = 'testcase' | 'result' | 'debug' | 'console' | 'assistant';
 
 export interface PracticeWorkspaceResultSummary {
   mode: 'run' | 'submit';
@@ -59,6 +61,13 @@ export interface PracticeWorkspaceProps {
   onResetCode: () => void;
   onRun: () => Promise<void> | void;
   onSubmit: () => Promise<void> | void;
+  onDebug?: () => Promise<void> | void;
+  isDebugging?: boolean;
+  debugActive?: boolean;
+  debugSlot?: React.ReactNode;
+  onCloseDebug?: () => void;
+  onOpenNotes?: () => void;
+  isNotesOpen?: boolean;
   isRunning: boolean;
   runningMode?: 'run' | 'submit' | null;
   aiAssistEnabled: boolean;
@@ -82,7 +91,6 @@ export interface PracticeWorkspaceProps {
   onSelectProblem?: (challenge: Challenge) => void;
   aiDrawerSlot?: React.ReactNode;
   onBackToHub: () => void;
-  onExitToIde?: () => void;
   onPrevProblem: () => void;
   onNextProblem: () => void;
   onShuffleProblem: () => void;
@@ -135,6 +143,13 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   onResetCode,
   onRun,
   onSubmit,
+  onDebug,
+  isDebugging = false,
+  debugActive = false,
+  debugSlot,
+  onCloseDebug,
+  onOpenNotes,
+  isNotesOpen = false,
   isRunning,
   runningMode = null,
   aiAssistEnabled,
@@ -158,7 +173,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   onSelectProblem,
   aiDrawerSlot,
   onBackToHub,
-  onExitToIde,
   onPrevProblem,
   onNextProblem,
   onShuffleProblem,
@@ -486,6 +500,31 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           data-testid="practice-execution-cluster"
           className="flex items-center rounded-lg bg-[#E4E4E7] dark:bg-[#262629] border border-black/[0.06] dark:border-white/[0.07] p-0.5 gap-0.5 shrink-0"
         >
+          {onDebug && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBottomCollapsed(false);
+                  onBottomTabChange('debug');
+                  void onDebug();
+                }}
+                disabled={isRunning || isDebugging}
+                title="Debug Step-by-Step"
+                aria-label="Debug Code"
+                data-testid="practice-debug-btn"
+                className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors disabled:opacity-50 ${
+                  debugActive || isDebugging
+                    ? 'text-amber-600 dark:text-amber-400 bg-amber-500/15'
+                    : 'text-amber-500 hover:bg-white dark:hover:bg-[#323236]'
+                }`}
+              >
+                <Bug className="w-3.5 h-3.5" />
+              </button>
+              <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -519,6 +558,26 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             <CloudUpload className="w-3.5 h-3.5" />
             <span>{isRunning && runningMode === 'submit' ? 'Submitting...' : 'Submit'}</span>
           </button>
+
+          {onOpenNotes && (
+            <>
+              <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
+              <button
+                type="button"
+                onClick={onOpenNotes}
+                title="Open Problem Notes"
+                aria-label="Open Problem Notes"
+                data-testid="practice-notes-btn"
+                className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors ${
+                  isNotesOpen
+                    ? 'text-amber-600 dark:text-amber-400 bg-amber-500/15'
+                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-[#323236]'
+                }`}
+              >
+                <StickyNote className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
 
           {!hideAiToggle && (
             <>
@@ -669,18 +728,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
               className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
             >
               {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
-          )}
-
-          {onExitToIde && (
-            <button
-              type="button"
-              onClick={onExitToIde}
-              title="Open Full IDE Workspace"
-              data-testid="practice-exit-to-ide"
-              className="hidden sm:inline-flex h-7 px-2 items-center rounded-md text-[11.5px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
-            >
-              IDE
             </button>
           )}
         </div>
@@ -950,6 +997,42 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                         </button>
                       );
                     })}
+                    {debugActive && (
+                      <div
+                        className={`h-7 pl-2.5 pr-1 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium whitespace-nowrap transition-colors ${
+                          bottomTab === 'debug' && !isBottomCollapsed
+                            ? 'text-zinc-950 dark:text-zinc-100 bg-black/[0.05] dark:bg-white/[0.07]'
+                            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBottomCollapsed(false);
+                            onBottomTabChange('debug');
+                          }}
+                          data-testid="practice-bottom-tab-debug"
+                          className="inline-flex items-center gap-1.5"
+                        >
+                          <Bug className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Debug</span>
+                        </button>
+                        {onCloseDebug && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (bottomTab === 'debug') onBottomTabChange('testcase');
+                              onCloseDebug();
+                            }}
+                            title="Close Debug Tab"
+                            aria-label="Close Debug Tab"
+                            className="h-4 w-4 inline-flex items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-0.5 shrink-0">
@@ -1192,6 +1275,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       </>
                     )}
 
+                    {bottomTab === 'debug' && debugSlot}
                   </div>
                 )}
               </section>
