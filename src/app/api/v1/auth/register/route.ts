@@ -7,6 +7,7 @@ import {
   validateRegistrationPayload,
   verifyEmailOtpHash,
 } from '@/lib/auth/email-otp';
+import { sendFirstLoginGreetingIfNeeded } from '@/lib/auth/welcome-email';
 
 export async function POST(req: NextRequest) {
   try {
@@ -108,6 +109,11 @@ export async function POST(req: NextRequest) {
     const sessionId = ClassroomAuth.generateSecureToken(32);
     const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 days
     await classroomDb.createSession(sessionId, user.id, expiresAt);
+    void sendFirstLoginGreetingIfNeeded({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    });
 
     const response = NextResponse.json({
       success: true,

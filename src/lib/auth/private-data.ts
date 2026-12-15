@@ -17,6 +17,8 @@ export interface UserPreferencesData {
   sidebarOpen?: boolean;
   sidebarWidth?: number;
   dockHeight?: number;
+  welcomeEmailSent?: boolean;
+  ideTourCompleted?: boolean;
 }
 
 export interface UserIdeStateData {

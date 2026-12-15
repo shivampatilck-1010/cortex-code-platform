@@ -6,6 +6,7 @@ import { User } from '@/lib/classroom/models';
 import { rateLimiter } from '@/lib/classroom/rate-limiter';
 import { createLogger } from '@/lib/classroom/logger';
 import { verifyTurnstileToken } from '@/lib/auth/turnstile';
+import { sendFirstLoginGreetingIfNeeded } from '@/lib/auth/welcome-email';
 
 export async function POST(req: NextRequest) {
   const logger = createLogger(req.headers.get('x-request-id') || undefined, {
@@ -120,6 +121,11 @@ export async function POST(req: NextRequest) {
     const sessionId = ClassroomAuth.generateSecureToken(32);
     const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 days
     await classroomDb.createSession(sessionId, user.id, expiresAt);
+    void sendFirstLoginGreetingIfNeeded({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    });
 
     logger.info('User successfully authenticated', { userId: user.id, role: user.role });
 

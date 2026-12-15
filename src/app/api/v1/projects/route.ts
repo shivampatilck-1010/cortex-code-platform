@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { name, description, language } = body;
+    const { name, description, language, empty = false } = body;
     if (!name || !language) {
       return NextResponse.json({ error: 'Missing name or language' }, { status: 400 });
     }
@@ -52,21 +52,23 @@ export async function POST(req: NextRequest) {
 
     await projectDb.createProject(newProject);
 
-    // Create a default file based on language
-    const langConfig = SUPPORTED_LANGUAGES.find(l => l.id === language);
-    if (langConfig) {
-      const mainFileId = `file_${crypto.randomUUID()}`;
-      const newFile: ProjectFile = {
-        id: mainFileId,
-        projectId,
-        name: langConfig.defaultFileName,
-        path: `/${langConfig.defaultFileName}`,
-        content: langConfig.starterCode || '',
-        isFolder: false,
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-      await projectDb.createFile(newFile);
+    // Create a default file based on language unless empty project requested
+    if (!empty) {
+      const langConfig = SUPPORTED_LANGUAGES.find(l => l.id === language);
+      if (langConfig) {
+        const mainFileId = `file_${crypto.randomUUID()}`;
+        const newFile: ProjectFile = {
+          id: mainFileId,
+          projectId,
+          name: langConfig.defaultFileName,
+          path: `/${langConfig.defaultFileName}`,
+          content: langConfig.starterCode || '',
+          isFolder: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        await projectDb.createFile(newFile);
+      }
     }
 
     return NextResponse.json({ project: newProject }, { status: 201 });

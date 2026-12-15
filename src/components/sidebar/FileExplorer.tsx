@@ -641,6 +641,64 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           </div>
         )}
 
+        {/* Empty Workspace State */}
+        {files.length === 0 && !isCreating && (
+          <div
+            data-testid="explorer-empty-state"
+            className="px-4 py-10 flex flex-col items-center text-center gap-3"
+          >
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
+                isDarkMode
+                  ? 'bg-[#181920] border-white/[0.08] text-amber-400'
+                  : 'bg-amber-50 border-amber-200 text-amber-600'
+              }`}
+            >
+              <FolderPlus className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <p
+                className={`text-[13px] font-semibold ${
+                  isDarkMode ? 'text-zinc-100' : 'text-zinc-900'
+                }`}
+              >
+                Let&apos;s create your first project
+              </p>
+              <p
+                className={`text-[11.5px] leading-relaxed ${
+                  isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                }`}
+              >
+                Create a file or folder to start coding in Cortex.
+              </p>
+            </div>
+            <div className="flex flex-col w-full gap-1.5 pt-1">
+              <button
+                type="button"
+                onClick={() => handleStartCreate('file')}
+                data-testid="explorer-empty-create-file"
+                className="w-full h-8 px-3 rounded-md bg-amber-500 hover:bg-amber-400 text-black text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <FilePlus className="w-3.5 h-3.5" />
+                <span>Create First File</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStartCreate('folder')}
+                data-testid="explorer-empty-create-folder"
+                className={`w-full h-8 px-3 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1.5 border transition-colors ${
+                  isDarkMode
+                    ? 'bg-[#181920] hover:bg-[#22242e] text-zinc-200 border-white/[0.08]'
+                    : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-black/[0.08]'
+                }`}
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+                <span>New Folder</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Root level items & nested children */}
         {rootFiles.map((file) => renderItem(file, 0))}
       </div>

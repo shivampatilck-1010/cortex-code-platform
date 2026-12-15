@@ -53,6 +53,7 @@ import { Challenge, CHALLENGES } from '@/lib/challenges/challenges-data';
 import { getChallengeLanguages, getChallengeStarterTemplate } from '@/lib/challenges/language-templates';
 import { getPracticeSolutionStarter } from '@/lib/challenges/solution-harness';
 import { PracticeAuthModal, type PracticeAuthUser } from '@/components/practice/PracticeAuthModal';
+import { IdeGuidedTour } from '@/components/ide/IdeGuidedTour';
 import { OutputPanel } from '@/components/panels/OutputPanel';
 import { TerminalPanel } from '@/components/panels/TerminalPanel';
 import { TestCasesPanel } from '@/components/panels/TestCasesPanel';
@@ -263,7 +264,7 @@ function CloudIDEPageInner() {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'include',
-              body: JSON.stringify({ name: 'Default Project', language: 'python' })
+              body: JSON.stringify({ name: 'Default Project', language: 'python', empty: true })
             });
             if (pRes.ok) {
               const pData = await pRes.json();
@@ -415,6 +416,8 @@ function CloudIDEPageInner() {
   const [practiceAuthReason, setPracticeAuthReason] = useState<string>(
     'Sign in to run and submit your solution.'
   );
+  const [isIdeTourOpen, setIsIdeTourOpen] = useState(false);
+  const hasCheckedIdeTourRef = useRef(false);
   const [practiceSubmissionsByChallenge, setPracticeSubmissionsByChallenge] = useState<
     Record<string, PracticeSubmissionRecord[]>
   >({});
@@ -2714,6 +2717,52 @@ function CloudIDEPageInner() {
     : 0;
 
   const isFlagshipIdeMode = !isPracticeHubOpen && !isPracticeProblemMode && !isBenchmarkModeOpen;
+
+  const handleCloseIdeTour = useCallback(() => {
+    setIsIdeTourOpen(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('cortex_ide_tour_completed_v1', '1');
+      } catch {}
+    }
+    const cached = getCachedPrivateDataSnapshot();
+    if (cached?.authenticated) {
+      void patchUserPrivateData({ preferences: { ideTourCompleted: true } });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasCheckedIdeTourRef.current || isProjectLoading || !isFlagshipIdeMode) return;
+    hasCheckedIdeTourRef.current = true;
+    if (typeof window === 'undefined') return;
+    try {
+      if (window.localStorage.getItem('cortex_ide_tour_completed_v1') === '1') {
+        return;
+      }
+    } catch {}
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (cancelled) return;
+        if (snapshot.authenticated && snapshot.data?.preferences?.ideTourCompleted) {
+          try {
+            window.localStorage.setItem('cortex_ide_tour_completed_v1', '1');
+          } catch {}
+          return;
+        }
+        timerId = setTimeout(() => {
+          if (!cancelled) setIsIdeTourOpen(true);
+        }, 450);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [isProjectLoading, isFlagshipIdeMode]);
   const openIdeTabs = useMemo(
     () => files.filter((f) => !f.isFolder && openFileIds.includes(f.id)),
     [files, openFileIds]
@@ -2854,6 +2903,14 @@ function CloudIDEPageInner() {
         label: isDarkMode ? 'Switch to Light Theme' : 'Switch to Dark Theme',
         category: 'Command',
         action: () => handleToggleDarkMode(),
+      },
+      {
+        id: 'cmd-ide-tour',
+        label: 'Start IDE Guided Tour',
+        category: 'Command',
+        action: () => {
+          setIsIdeTourOpen(true);
+        },
       },
       {
         id: 'cmd-ai-complete',
@@ -4039,6 +4096,12 @@ function CloudIDEPageInner() {
         )}
 
         {/* 3. Global Modals */}
+        <IdeGuidedTour
+          isOpen={isIdeTourOpen}
+          onClose={handleCloseIdeTour}
+          isDarkMode={isDarkMode}
+        />
+
         <DiffModal
           isOpen={isDiffModalOpen}
           onClose={() => setIsDiffModalOpen(false)}

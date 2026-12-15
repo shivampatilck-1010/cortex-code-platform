@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { classroomDb } from '@/lib/classroom/db';
 import { User } from '@/lib/classroom/models';
+import { sendFirstLoginGreetingIfNeeded } from '@/lib/auth/welcome-email';
 
 function createErrorRedirect(origin: string, error: string, message: string): NextResponse {
   const redirectUrl = `${origin}/login?error=${encodeURIComponent(error)}&message=${encodeURIComponent(message)}`;
@@ -198,6 +199,11 @@ export async function GET(req: NextRequest) {
     );
     const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7; // 7 days
     await classroomDb.createSession(sessionId, user.id, expiresAt);
+    void sendFirstLoginGreetingIfNeeded({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    });
 
     const response = NextResponse.redirect(`${origin}${redirectTarget}`, 307);
 

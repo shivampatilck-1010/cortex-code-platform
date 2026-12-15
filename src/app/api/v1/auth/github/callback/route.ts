@@ -12,6 +12,7 @@ import { classroomDb } from '@/lib/classroom/db';
 import { User } from '@/lib/classroom/models';
 import { projectDb } from '@/lib/project/db';
 import { githubRateLimiter } from '@/lib/execution/rate-limiter';
+import { sendFirstLoginGreetingIfNeeded } from '@/lib/auth/welcome-email';
 
 function createErrorRedirect(origin: string, error: string, message: string): NextResponse {
   const redirectUrl = `${origin}/login?error=${encodeURIComponent(error)}&message=${encodeURIComponent(message)}`;
@@ -227,6 +228,11 @@ export async function GET(req: NextRequest) {
     );
     const expiresAt = Date.now() + 1000 * 60 * 60 * 24 * 7;
     await classroomDb.createSession(sessionId, user.id, expiresAt);
+    void sendFirstLoginGreetingIfNeeded({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    });
 
     const isSecure = isSecureRequest(req);
     const response = NextResponse.redirect(`${origin}${redirectTarget}`, 307);
