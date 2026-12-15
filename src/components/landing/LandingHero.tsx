@@ -856,8 +856,11 @@ export const LandingHero: React.FC = () => {
                   style={{ transform: `translate3d(0, ${screenY2.toFixed(2)}%, 0)` }}
                 >
                   <img
-                    src="/screenshots/classroom-labs.jpg"
+                    src="/screenshots/classroom-labs.png"
                     alt="Cortex Virtual Classroom CS 201 Data Structures and Algorithms Project Teams workspace"
+                    width={2560}
+                    height={1600}
+                    decoding="sync"
                     className="h-full w-full object-cover object-top"
                   />
                   <div
@@ -872,8 +875,11 @@ export const LandingHero: React.FC = () => {
                   style={{ transform: `translate3d(0, ${screenY3.toFixed(2)}%, 0)` }}
                 >
                   <img
-                    src="/screenshots/classroom-live-studio.jpg"
+                    src="/screenshots/classroom-live-studio.png"
                     alt="Cortex Live Classroom Code Studio showing CS-322 TypeScript AVL Tree, Broadcast Code, Teaching/Observe/Split modes, and WebRTC stage"
+                    width={2560}
+                    height={1600}
+                    decoding="sync"
                     className="h-full w-full object-cover object-top"
                   />
                 </div>

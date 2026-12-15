@@ -78,7 +78,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'One-click Broadcast Code push to synchronized student editors',
       'Live Run & Trace controls plus persistent PiP instructor video stage',
     ],
-    screenshot: '/screenshots/classroom-live-studio.jpg',
+    screenshot: '/screenshots/classroom-live-studio.png',
     alt: 'CS-322 Live Classroom Code Studio running TypeScript AVL Tree with Broadcast Code and WebRTC controls',
     hostUrl: 'cortex.dev/classroom/cs-322/studio',
     statusTag: 'Teaching · Live',
@@ -122,7 +122,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'Live C++23, Python & multi-runtime editor with Testcase runner',
       'End-of-Lecture timer synchronization & instant instructor review',
     ],
-    screenshot: '/screenshots/classroom-live-labs.jpg',
+    screenshot: '/screenshots/classroom-live-labs.png',
     alt: 'CS-322 live split-pane Lab 04 AVL Left-Right Double Rotation with GCC 14 C++23 code editor and Testcase console',
     hostUrl: 'cortex.dev/classroom/cs-322/labs',
     statusTag: 'Labs 1/3 · Timed',
@@ -144,7 +144,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'Filterable status lifecycle (Forming, Active, Submitted, Completed)',
       'Custom project covers, member badges & activity counters',
     ],
-    screenshot: '/screenshots/classroom-labs.jpg',
+    screenshot: '/screenshots/classroom-labs.png',
     alt: 'CS 201 Data Structures and Algorithms Project Teams dashboard showing Active and Archived project cards',
     hostUrl: 'cortex.dev/classroom/cs-201/teams',
     statusTag: '5 Project Teams',
@@ -166,7 +166,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'Language badges, due status indicators & weighted points',
       'Isolated sandbox autograder with instant rubric pass/fail reports',
     ],
-    screenshot: '/screenshots/classroom-assignments.jpg',
+    screenshot: '/screenshots/classroom-assignments.png',
     alt: 'CS 276 Problem Sets & Challenges list displaying concurrency and consistent hashing assignments',
     hostUrl: 'cortex.dev/classroom/cs-276/assignments',
     statusTag: 'Autograder Ready',
@@ -188,7 +188,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'Direct in-browser View preview, Download & lifecycle actions',
       'Live presence activity toast notifications ("joined the class")',
     ],
-    screenshot: '/screenshots/classroom-resources.jpg',
+    screenshot: '/screenshots/classroom-resources.png',
     alt: 'CS 276 Course Materials & Handouts showing Syllabus, POSIX Threads card, Raft paper, and View/Download controls',
     hostUrl: 'cortex.dev/classroom/cs-276/resources',
     statusTag: 'Unit Repository',
@@ -210,7 +210,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'One-click instructor Message action per student row',
       'Instant Suspend toggle & safe enrollment cleanup controls',
     ],
-    screenshot: '/screenshots/classroom-roster.jpg',
+    screenshot: '/screenshots/classroom-roster.png',
     alt: 'CS 276 People directory showing enrolled student emails, join timestamps, Message, and Suspend buttons',
     hostUrl: 'cortex.dev/classroom/cs-276/people',
     statusTag: '12 Enrolled',
@@ -232,7 +232,7 @@ export const CLASSROOM_TOUR_STEPS: readonly ClassroomTourStep[] = [
       'One-click Active Join Code regeneration (39TX43)',
       'Toggleable self-joining & student communication governance',
     ],
-    screenshot: '/screenshots/classroom-settings.jpg',
+    screenshot: '/screenshots/classroom-settings.png',
     alt: 'CS 276 Classroom Settings & Governance showing general info, Active Join Code 39TX43, and self-joining controls',
     hostUrl: 'cortex.dev/classroom/cs-276/settings',
     statusTag: 'Governance',
@@ -352,11 +352,11 @@ export const ClassroomScrollShowcase: React.FC = () => {
     }
   };
 
-  // Dynamic tilt sway during slide transitions
+  // Subtle dynamic tilt sway during slide transitions (kept restrained so 2x UI text stays razor-sharp)
   const localFrac = progressPos - Math.floor(progressPos);
   const transitionArc = Math.sin(Math.PI * localFrac);
-  const frameRotX = 0.8 + transitionArc * 1.4;
-  const frameRotY = -2.2 + Math.cos(Math.PI * progressPos) * 2.4;
+  const frameRotX = transitionArc * 0.9;
+  const frameRotY = -0.6 + Math.cos(Math.PI * progressPos) * 0.9;
 
   const activeStep = CLASSROOM_TOUR_STEPS[activeIdx];
   const mobileStep = CLASSROOM_TOUR_STEPS[mobileIdx];
@@ -557,19 +557,25 @@ export const ClassroomScrollShowcase: React.FC = () => {
                         const dimOpacity = leave * 0.52;
                         const visible = enter > 0.002 && leave < 0.998;
 
+                        const isResting = Math.abs(yPct) < 0.02;
+
                         return (
                           <div
                             key={step.id}
-                            className="absolute inset-0 will-change-transform"
+                            className="absolute inset-0"
                             style={{
                               zIndex: i + 1,
                               visibility: visible ? 'visible' : 'hidden',
-                              transform: `translate3d(0, ${yPct.toFixed(2)}%, 0)`,
+                              transform: isResting ? undefined : `translate3d(0, ${yPct.toFixed(2)}%, 0)`,
                             }}
                           >
                             <img
                               src={step.screenshot}
                               alt={step.alt}
+                              width={2560}
+                              height={1600}
+                              decoding="sync"
+                              loading="eager"
                               className="h-full w-full object-cover object-top"
                             />
                             <div
@@ -655,6 +661,9 @@ export const ClassroomScrollShowcase: React.FC = () => {
               key={mobileStep.id}
               src={mobileStep.screenshot}
               alt={mobileStep.alt}
+              width={2560}
+              height={1600}
+              decoding="sync"
               className="h-full w-full object-cover object-top"
             />
           </div>
@@ -752,7 +761,10 @@ export const ClassroomScrollShowcase: React.FC = () => {
                     <img
                       src={mod.screenshot}
                       alt={mod.alt}
-                      className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                      width={2560}
+                      height={1600}
+                      decoding="sync"
+                      className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
                     />
                   </div>
                   <div className="flex flex-1 flex-col justify-between p-5 space-y-4">

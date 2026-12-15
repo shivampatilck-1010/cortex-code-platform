@@ -480,7 +480,7 @@
 
 /* Signature Arcord Hardware Extruded 3D Frame (lightweight GPU layers) */
 .arcord-stage-perspective {
-  perspective: 1800px;
+  perspective: 2200px;
 }
 
 .arcord-rot-frame {

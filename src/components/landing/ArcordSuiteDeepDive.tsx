@@ -105,7 +105,7 @@ export const SUITE_CONFIGS: Record<SuiteSlug, SuiteDeepDiveConfig> = {
     liveAppLabel: 'Enter Classroom Portal',
     liveAppHost: 'cortex.dev/classroom',
     liveAppPrefetch: false,
-    heroScreenSrc: '/screenshots/classroom-labs.jpg',
+    heroScreenSrc: '/screenshots/classroom-labs.png',
     heroScreenAlt: 'Cortex Classroom CS 201 Data Structures and Algorithms Project Teams workspace',
     heroScreenTag: 'CS 201 Sync',
     aboutHeading: 'One unified room where live code, video, whiteboard, teams, and grades stay together.',
@@ -125,7 +125,7 @@ export const SUITE_CONFIGS: Record<SuiteSlug, SuiteDeepDiveConfig> = {
           'Per-team activity & submission status tracking',
           'Course switcher across CS 201, CS 305 & lab cohorts',
         ],
-        screenshot: '/screenshots/classroom-labs.jpg',
+        screenshot: '/screenshots/classroom-labs.png',
         screenshotAlt: 'Cortex Classroom CS 201 Project Teams view with Team cards and filters',
         hostLabel: 'cortex.dev/classroom/teams',
         tagLabel: 'Cohort Grid',
@@ -567,7 +567,7 @@ export const ArcordSuiteDeepDive: React.FC<{ slug: SuiteSlug }> = ({ slug }) => 
                 </div>
 
                 <div className="lg:col-span-6">
-                  <ArcordBevelFrame rotX={2} rotY={-4} rotZ={0.5}>
+                  <ArcordBevelFrame rotX={1.0} rotY={-1.5} rotZ={0}>
                     <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.12)] bg-[#161412] px-4 py-2.5 text-[11px] font-mono">
                       <span className="text-[#A49F98]">{cfg.liveAppHost}</span>
                       <span className="text-[#8BC79A]">{cfg.heroScreenTag}</span>
@@ -576,6 +576,10 @@ export const ArcordSuiteDeepDive: React.FC<{ slug: SuiteSlug }> = ({ slug }) => 
                       <img
                         src={cfg.heroScreenSrc}
                         alt={cfg.heroScreenAlt}
+                        width={2560}
+                        height={1600}
+                        decoding="sync"
+                        loading="eager"
                         className="h-full w-full object-cover object-top"
                       />
                     </div>

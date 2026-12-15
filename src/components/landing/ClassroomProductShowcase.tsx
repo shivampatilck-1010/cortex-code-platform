@@ -40,9 +40,12 @@ export const ClassroomProductShowcase: React.FC = () => {
                 className="block max-w-[360px] overflow-hidden rounded-[12px] border border-[#D9D6D0] bg-[#121010] shadow-sm"
               >
                 <img
-                  src="/screenshots/classroom-labs.jpg"
+                  src="/screenshots/classroom-labs.png"
                   alt="Cortex Classroom CS 201 Project Teams workspace screen capture"
-                  className="aspect-[16/10] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                  width={2560}
+                  height={1600}
+                  decoding="sync"
+                  className="aspect-[16/10] w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
                 />
               </Link>
             </div>
@@ -119,8 +122,11 @@ export const ClassroomProductShowcase: React.FC = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs text-[#0B0B0B]">
                       <div className="sm:col-span-5 overflow-hidden rounded-lg border border-[#E3E1DD] bg-[#121010]">
                         <img
-                          src="/screenshots/classroom-live-studio.jpg"
+                          src="/screenshots/classroom-live-studio.png"
                           alt="Live Class Code Studio preview"
+                          width={2560}
+                          height={1600}
+                          decoding="sync"
                           className="aspect-[16/10] w-full object-cover object-top"
                         />
                       </div>
@@ -162,8 +168,11 @@ export const ClassroomProductShowcase: React.FC = () => {
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center text-xs">
                       <div className="sm:col-span-5 overflow-hidden rounded-lg border border-[#E3E1DD] bg-[#121010]">
                         <img
-                          src="/screenshots/classroom-assignments.jpg"
+                          src="/screenshots/classroom-assignments.png"
                           alt="Course problem sets and autograder view"
+                          width={2560}
+                          height={1600}
+                          decoding="sync"
                           className="aspect-[16/10] w-full object-cover object-top"
                         />
                       </div>

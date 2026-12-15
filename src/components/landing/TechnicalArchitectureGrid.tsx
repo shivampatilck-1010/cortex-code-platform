@@ -483,9 +483,12 @@ export const TechnicalArchitectureGrid: React.FC = () => {
                               <span>&lt;15ms D1 Snapshot</span>
                             </div>
                             <img
-                              src="/screenshots/classroom-labs.jpg"
+                              src="/screenshots/classroom-labs.png"
                               alt="Cortex Classroom synchronous lab view"
-                              className="w-full rounded-lg border border-[rgba(244,242,238,0.14)] object-cover object-top"
+                              width={2560}
+                              height={1600}
+                              decoding="sync"
+                              className="w-full aspect-[16/10] rounded-lg border border-[rgba(244,242,238,0.14)] object-cover object-top"
                             />
                           </div>
                         </div>

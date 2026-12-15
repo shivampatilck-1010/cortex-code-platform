@@ -43,7 +43,7 @@ const ECOSYSTEM_ROWS: EcosystemRow[] = [
     name: 'Classroom Suite Deep-Dive',
     category: 'Shared Code · Project Teams · WebRTC Stage',
     href: '/suites/classroom',
-    screenshot: '/screenshots/classroom-labs.jpg',
+    screenshot: '/screenshots/classroom-labs.png',
     screenshotAlt: 'Cortex Classroom CS 201 Project Teams and coursework workspace',
     metric: 'Explore Features & Labs',
     freq: 220.0,
