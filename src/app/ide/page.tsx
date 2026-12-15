@@ -304,22 +304,9 @@ function CloudIDEPageInner() {
 
   // 1. Language & Files State
   const [currentLang, setCurrentLang] = useState<LanguageConfig>(SUPPORTED_LANGUAGES[0]); // Python default
-  const [files, setFiles] = useState<ProjectFile[]>([
-    {
-      id: 'main',
-      name: SUPPORTED_LANGUAGES[0].defaultFileName,
-      path: `/${SUPPORTED_LANGUAGES[0].defaultFileName}`,
-      content: SUPPORTED_LANGUAGES[0].starterCode,
-    },
-    {
-      id: 'readme',
-      name: 'README.md',
-      path: '/README.md',
-      content: `# Cortex — Code Beyond Limits\n**COMPILE | CREATE | COLLABORATE | DEPLOY**\n\nFast multi-language cloud development & sandbox environment across 16+ runtimes with autonomous AI Auto-Fix.\n\nPress **Ctrl+Enter** to compile & execute code.`,
-    },
-  ]);
-  const [openFileIds, setOpenFileIds] = useState<string[]>(['main', 'readme']);
-  const [activeFileId, setActiveFileId] = useState('main');
+  const [files, setFiles] = useState<ProjectFile[]>([]);
+  const [openFileIds, setOpenFileIds] = useState<string[]>([]);
+  const [activeFileId, setActiveFileId] = useState('');
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error' | 'conflict'>('saved');
   const [fileLanguageOverrides, setFileLanguageOverrides] = useState<Record<string, string>>({});
   const lastFetchTimestampRef = useRef<Record<string, number>>({});

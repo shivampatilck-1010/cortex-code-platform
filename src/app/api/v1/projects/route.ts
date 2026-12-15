@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { name, description, language, empty = false } = body;
+    const { name, description, language, empty = true } = body;
     if (!name || !language) {
       return NextResponse.json({ error: 'Missing name or language' }, { status: 400 });
     }
