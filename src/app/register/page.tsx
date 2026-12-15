@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { sanitizeRedirectPath } from '@/lib/env';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
+import { GitHubAuthButton } from '@/components/auth/GitHubAuthButton';
 import { clearAllLocalUserStorage, resetCachedPrivateData } from '@/lib/auth/user-private-store';
 
 export default function RegisterPage() {
@@ -86,14 +87,24 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <GoogleAuthButton
-          href={
-            redirectParam
-              ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
-              : '/api/v1/auth/google/login'
-          }
-          label="Continue with Google"
-        />
+        <div className="space-y-2.5">
+          <GoogleAuthButton
+            href={
+              redirectParam
+                ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
+                : '/api/v1/auth/google/login'
+            }
+            label="Continue with Google"
+          />
+          <GitHubAuthButton
+            href={
+              redirectParam
+                ? `/api/v1/auth/github/login?redirect=${encodeURIComponent(redirectParam)}`
+                : '/api/v1/auth/github/login'
+            }
+            label="Continue with GitHub"
+          />
+        </div>
 
         <div className="flex items-center gap-3">
           <div className="h-px flex-1 bg-[#2d3142]" />

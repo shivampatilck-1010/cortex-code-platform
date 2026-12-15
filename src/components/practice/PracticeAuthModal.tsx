@@ -6,6 +6,7 @@ import { Eye, EyeOff, Loader2, X } from 'lucide-react';
 import { CortexLogo } from '@/components/brand/CortexLogo';
 import { CloudflareTurnstile, CloudflareTurnstileRef } from '@/components/auth/CloudflareTurnstile';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
+import { GitHubAuthButton } from '@/components/auth/GitHubAuthButton';
 import { clearAllLocalUserStorage, resetCachedPrivateData } from '@/lib/auth/user-private-store';
 
 export interface PracticeAuthUser {
@@ -192,12 +193,10 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
               href={`/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectTarget)}`}
               label="Continue with Google"
             />
-            <a
+            <GitHubAuthButton
               href={`/api/v1/auth/github/login?redirect=${encodeURIComponent(redirectTarget)}`}
-              className="w-full h-10 px-4 rounded-xl bg-[#1C1C1E] hover:bg-[#323236] border border-white/[0.1] text-zinc-200 text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>Continue with GitHub</span>
-            </a>
+              label="Continue with GitHub"
+            />
           </div>
         </div>
       </div>

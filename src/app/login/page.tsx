@@ -8,6 +8,7 @@ import { sanitizeRedirectPath } from '@/lib/env';
 import { CortexLogo } from '@/components/brand/CortexLogo';
 import { CloudflareTurnstile, CloudflareTurnstileRef } from '@/components/auth/CloudflareTurnstile';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
+import { GitHubAuthButton } from '@/components/auth/GitHubAuthButton';
 import { clearAllLocalUserStorage, resetCachedPrivateData } from '@/lib/auth/user-private-store';
 import { Eye, EyeOff, ArrowRight, Loader2 } from 'lucide-react';
 
@@ -174,6 +175,9 @@ export default function LoginPage() {
   const googleHref = activeRedirect
     ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(activeRedirect)}`
     : '/api/v1/auth/google/login';
+  const githubHref = activeRedirect
+    ? `/api/v1/auth/github/login?redirect=${encodeURIComponent(activeRedirect)}`
+    : '/api/v1/auth/github/login';
 
   return (
     <div
@@ -288,7 +292,10 @@ export default function LoginPage() {
 
             {activeTab === 'signin' ? (
               <div className="space-y-3.5">
-                <GoogleAuthButton href={googleHref} />
+                <div className="space-y-2.5">
+                  <GoogleAuthButton href={googleHref} />
+                  <GitHubAuthButton href={githubHref} />
+                </div>
 
                 <div className="flex items-center gap-3 py-0.5">
                   <div className="h-px flex-1 bg-white/[0.08]" />
