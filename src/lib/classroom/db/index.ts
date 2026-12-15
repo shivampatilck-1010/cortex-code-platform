@@ -266,6 +266,15 @@ class ClassroomDatabase {
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         );
 
+        CREATE TABLE IF NOT EXISTS email_verification_otps (
+          email TEXT PRIMARY KEY,
+          otp_hash TEXT NOT NULL,
+          salt TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+
       CREATE TABLE IF NOT EXISTS classrooms (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -1280,6 +1289,73 @@ class ClassroomDatabase {
   async markResetTokenUsed(tokenHash: string): Promise<void> {
     if (!(await this.getDb())) return;
     await (await this.getDb()).prepare('UPDATE password_reset_tokens SET used = 1 WHERE token_hash = ?').run(tokenHash);
+  }
+
+  private async ensureEmailVerificationTable(db: DBInstance): Promise<void> {
+    await db.prepare(
+      `CREATE TABLE IF NOT EXISTS email_verification_otps (
+        email TEXT PRIMARY KEY,
+        otp_hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )`
+    ).run();
+  }
+
+  async upsertEmailVerificationOtp(params: {
+    email: string;
+    otpHash: string;
+    salt: string;
+    expiresAt: number;
+    createdAt: number;
+  }): Promise<void> {
+    const db = await this.getDb();
+    if (!db) return;
+    await this.ensureEmailVerificationTable(db);
+    await db.prepare(
+      `INSERT INTO email_verification_otps (email, otp_hash, salt, attempts, expires_at, created_at)
+       VALUES (?, ?, ?, 0, ?, ?)
+       ON CONFLICT(email) DO UPDATE SET
+         otp_hash = excluded.otp_hash,
+         salt = excluded.salt,
+         attempts = 0,
+         expires_at = excluded.expires_at,
+         created_at = excluded.created_at`
+    ).run(params.email, params.otpHash, params.salt, params.expiresAt, params.createdAt);
+  }
+
+  async getEmailVerificationOtp(email: string): Promise<{
+    email: string;
+    otp_hash: string;
+    salt: string;
+    attempts: number;
+    expires_at: number;
+    created_at: number;
+  } | null> {
+    const db = await this.getDb();
+    if (!db) return null;
+    await this.ensureEmailVerificationTable(db);
+    return (await db
+      .prepare('SELECT * FROM email_verification_otps WHERE email = ?')
+      .get(email)) as any;
+  }
+
+  async incrementEmailVerificationAttempts(email: string): Promise<void> {
+    const db = await this.getDb();
+    if (!db) return;
+    await this.ensureEmailVerificationTable(db);
+    await db
+      .prepare('UPDATE email_verification_otps SET attempts = attempts + 1 WHERE email = ?')
+      .run(email);
+  }
+
+  async deleteEmailVerificationOtp(email: string): Promise<void> {
+    const db = await this.getDb();
+    if (!db) return;
+    await this.ensureEmailVerificationTable(db);
+    await db.prepare('DELETE FROM email_verification_otps WHERE email = ?').run(email);
   }
 
   async updateUserPassword(userId: string, passwordHash: string): Promise<void> {

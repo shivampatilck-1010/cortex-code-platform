@@ -2,39 +2,34 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { isSecureRequest } from '@/lib/env';
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const CORTEX_ID_REGEX = /^[a-zA-Z0-9_]{3,20}$/; // Alphanumeric and underscore, 3-20 chars
+import {
+  EMAIL_OTP_MAX_ATTEMPTS,
+  validateRegistrationPayload,
+  verifyEmailOtpHash,
+} from '@/lib/auth/email-otp';
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { name, email, cortexId, password, confirmPassword, role, inviteCode } = body;
-
-    if (!name || !email || !cortexId || !password || !confirmPassword) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
     }
 
-    if (password !== confirmPassword) {
-      return NextResponse.json({ error: 'Passwords do not match' }, { status: 400 });
+    const validation = validateRegistrationPayload(body);
+    if (!validation.ok) {
+      return NextResponse.json({ error: validation.error }, { status: validation.status });
     }
 
-    if (password.length < 10) {
-      return NextResponse.json({ error: 'Password must be at least 10 characters long' }, { status: 400 });
+    const { name, normalizedEmail, normalizedCortexId, password, userRole } = validation.data;
+    const rawOtp = typeof body.otp === 'string' ? body.otp.trim() : '';
+    if (!/^\d{6}$/.test(rawOtp)) {
+      return NextResponse.json(
+        { error: 'Please enter the 6-digit verification OTP sent to your email.' },
+        { status: 400 }
+      );
     }
 
-    if (!EMAIL_REGEX.test(email)) {
-      return NextResponse.json({ error: 'Invalid email format' }, { status: 400 });
-    }
-
-    if (!CORTEX_ID_REGEX.test(cortexId)) {
-      return NextResponse.json({ error: 'Invalid Cortex ID format (alphanumeric and underscores only, 3-20 characters)' }, { status: 400 });
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
-    const normalizedCortexId = cortexId.toUpperCase().trim();
-
-    // Check existing
+    // Check existing account conflicts first
     const existingEmail = await classroomDb.getUserByEmail(normalizedEmail);
     if (existingEmail) {
       return NextResponse.json({ error: 'Email already in use' }, { status: 409 });
@@ -45,20 +40,52 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Cortex ID already in use' }, { status: 409 });
     }
 
-    // Role provisioning
-    let userRole: 'student' | 'teacher' | 'admin' = 'student';
-    
-    if (role === 'teacher') {
-      // Secure teacher provisioning check (accepts demo & official invite codes)
-      const normalizedInvite = (inviteCode || '').toLowerCase().trim();
-      const validCodes = ['cortex-prof-2026', 'cortex-teacher-2026', 'cortex2026', 'prof2026', 'teacher2026'];
-      if (!validCodes.includes(normalizedInvite)) {
-        return NextResponse.json({ error: 'Invalid or missing teacher invite code. Please enter: cortex-prof-2026' }, { status: 403 });
-      }
-      userRole = 'teacher';
-    } else if (role === 'admin') {
-      return NextResponse.json({ error: 'Admin registration is not allowed via this endpoint' }, { status: 403 });
+    // Verify Email OTP
+    const otpRecord = await classroomDb.getEmailVerificationOtp(normalizedEmail);
+    if (!otpRecord) {
+      return NextResponse.json(
+        { error: 'Please request an email verification OTP before registering.' },
+        { status: 400 }
+      );
     }
+
+    if (Date.now() > otpRecord.expires_at) {
+      return NextResponse.json(
+        { error: 'Verification OTP has expired. Please request a new code.' },
+        { status: 400 }
+      );
+    }
+
+    if (otpRecord.attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+      return NextResponse.json(
+        { error: 'Too many invalid OTP attempts. Please request a new verification code.' },
+        { status: 429 }
+      );
+    }
+
+    const isOtpValid = verifyEmailOtpHash(
+      otpRecord.salt,
+      normalizedEmail,
+      rawOtp,
+      otpRecord.otp_hash
+    );
+
+    if (!isOtpValid) {
+      await classroomDb.incrementEmailVerificationAttempts(normalizedEmail);
+      const remaining = Math.max(0, EMAIL_OTP_MAX_ATTEMPTS - (otpRecord.attempts + 1));
+      return NextResponse.json(
+        {
+          error:
+            remaining > 0
+              ? `Invalid verification OTP. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`
+              : 'Too many invalid OTP attempts. Please request a new verification code.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Consume OTP so it cannot be replayed
+    await classroomDb.deleteEmailVerificationOtp(normalizedEmail);
 
     const passwordHash = await ClassroomAuth.hashPassword(password);
     const userId = 'usr_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 7);
@@ -67,7 +94,7 @@ export async function POST(req: NextRequest) {
       id: userId,
       cortex_id: normalizedCortexId,
       password_hash: passwordHash,
-      name: name.trim(),
+      name,
       email: normalizedEmail,
       role: userRole,
       status: 'active' as const,
@@ -90,15 +117,21 @@ export async function POST(req: NextRequest) {
         email: user.email,
         role: user.role,
         cortexId: user.cortex_id,
-        professionalEmail: (createdUser as any)?.professional_email || (createdUser as any)?.professionalEmail || (user as any).professional_email,
+        professionalEmail:
+          (createdUser as any)?.professional_email ||
+          (createdUser as any)?.professionalEmail ||
+          (user as any).professional_email,
       },
       sessionId,
     });
-    
+
     const cookieFlags = isSecureRequest(req)
       ? '; HttpOnly; Secure; SameSite=Lax; Path=/; Expires='
       : '; HttpOnly; SameSite=Lax; Path=/; Expires=';
-    response.headers.append('Set-Cookie', 'cortex_session=' + sessionId + cookieFlags + new Date(expiresAt).toUTCString());
+    response.headers.append(
+      'Set-Cookie',
+      'cortex_session=' + sessionId + cookieFlags + new Date(expiresAt).toUTCString()
+    );
 
     return response;
   } catch (err: any) {
@@ -106,5 +139,3 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
-
-

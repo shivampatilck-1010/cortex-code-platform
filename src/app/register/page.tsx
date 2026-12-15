@@ -17,6 +17,11 @@ export default function RegisterPage() {
   const [role, setRole] = useState<'student' | 'teacher'>('student');
   const [inviteCode, setInviteCode] = useState('');
   const [redirectParam, setRedirectParam] = useState('');
+  const [step, setStep] = useState<'details' | 'otp'>('details');
+  const [otp, setOtp] = useState('');
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [infoMessage, setInfoMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -29,7 +34,51 @@ export default function RegisterPage() {
     }
   }, []);
 
-  const handleRegister = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = setInterval(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [resendCooldown]);
+
+  const requestVerificationOtp = async () => {
+    setLoading(true);
+    setError('');
+    setInfoMessage('');
+
+    try {
+      const res = await fetch('/api/v1/auth/send-verification-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, cortexId, password, confirmPassword, role, inviteCode }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (typeof data.retryAfterSeconds === 'number') {
+          setResendCooldown(data.retryAfterSeconds);
+        }
+        throw new Error(data.error || 'Failed to send verification email');
+      }
+
+      setDevOtpHint(typeof data.devOtp === 'string' ? data.devOtp : null);
+      setResendCooldown(typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 45);
+      setInfoMessage(`Verification OTP sent to ${email.trim().toLowerCase()}. Please check your inbox.`);
+      setStep('otp');
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendOtpSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await requestVerificationOtp();
+  };
+
+  const handleVerifyAndRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
@@ -38,12 +87,21 @@ export default function RegisterPage() {
       const res = await fetch('/api/v1/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, cortexId, password, confirmPassword, role, inviteCode }),
+        body: JSON.stringify({
+          name,
+          email,
+          cortexId,
+          password,
+          confirmPassword,
+          role,
+          inviteCode,
+          otp: otp.trim(),
+        }),
       });
       const data = await res.json();
-      
+
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to register');
+        throw new Error(data.error || 'Failed to verify OTP and register');
       }
 
       if (typeof window !== 'undefined' && data?.user) {
@@ -87,32 +145,40 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <div className="space-y-2.5">
-          <GoogleAuthButton
-            href={
-              redirectParam
-                ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
-                : '/api/v1/auth/google/login'
-            }
-            label="Continue with Google"
-          />
-          <GitHubAuthButton
-            href={
-              redirectParam
-                ? `/api/v1/auth/github/login?redirect=${encodeURIComponent(redirectParam)}`
-                : '/api/v1/auth/github/login'
-            }
-            label="Continue with GitHub"
-          />
-        </div>
+        {infoMessage && (
+          <div className="p-3 rounded-lg bg-emerald-900/30 border border-emerald-800/50 text-emerald-300 text-xs">
+            {infoMessage}
+          </div>
+        )}
 
-        <div className="flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#2d3142]" />
-          <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">or</span>
-          <div className="h-px flex-1 bg-[#2d3142]" />
-        </div>
+        {step === 'details' ? (
+          <>
+            <div className="space-y-2.5">
+              <GoogleAuthButton
+                href={
+                  redirectParam
+                    ? `/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectParam)}`
+                    : '/api/v1/auth/google/login'
+                }
+                label="Continue with Google"
+              />
+              <GitHubAuthButton
+                href={
+                  redirectParam
+                    ? `/api/v1/auth/github/login?redirect=${encodeURIComponent(redirectParam)}`
+                    : '/api/v1/auth/github/login'
+                }
+                label="Continue with GitHub"
+              />
+            </div>
 
-        <form onSubmit={handleRegister} className="space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="h-px flex-1 bg-[#2d3142]" />
+              <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">or</span>
+              <div className="h-px flex-1 bg-[#2d3142]" />
+            </div>
+
+            <form onSubmit={handleSendOtpSubmit} className="space-y-4">
           
           <div className="flex bg-[#1a1c26] p-1 rounded-lg border border-[#2d3142]">
             <button
@@ -213,9 +279,69 @@ export default function RegisterPage() {
             disabled={loading}
             className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] text-black font-bold rounded-lg transition disabled:opacity-50 mt-4"
           >
-            {loading ? 'Creating Account...' : 'Register'}
+            {loading ? 'Sending Verification Code...' : 'Continue & Verify Email'}
           </button>
         </form>
+          </>
+        ) : (
+          <form onSubmit={handleVerifyAndRegister} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                6-Digit Verification OTP
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                required
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full bg-[#1a1c26] border border-[#2d3142] rounded-lg px-4 py-3 text-center font-mono text-xl tracking-[0.5em] text-white focus:outline-none focus:border-[#ff9100] transition"
+              />
+              <p className="text-[11px] text-gray-400">
+                Enter the code sent to <span className="text-white font-medium">{email.trim().toLowerCase()}</span>. Valid for 10 minutes.
+              </p>
+              {devOtpHint && (
+                <p className="text-[11px] text-amber-400 bg-amber-950/30 border border-amber-800/40 rounded px-2.5 py-1.5 font-mono">
+                  Dev fallback OTP (no email provider configured): {devOtpHint}
+                </p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading || otp.trim().length !== 6}
+              className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] text-black font-bold rounded-lg transition disabled:opacity-50"
+            >
+              {loading ? 'Verifying & Creating Account...' : 'Verify & Create Account'}
+            </button>
+
+            <div className="flex items-center justify-between text-xs text-gray-400 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('details');
+                  setOtp('');
+                  setError('');
+                  setInfoMessage('');
+                }}
+                className="hover:text-white underline underline-offset-2"
+              >
+                Edit Email / Details
+              </button>
+              <button
+                type="button"
+                disabled={loading || resendCooldown > 0}
+                onClick={() => void requestVerificationOtp()}
+                className="text-[#ff9100] hover:underline disabled:text-gray-500 disabled:no-underline"
+              >
+                {resendCooldown > 0 ? `Resend OTP (${resendCooldown}s)` : 'Resend OTP'}
+              </button>
+            </div>
+          </form>
+        )}
         
         <div className="text-center text-sm text-gray-400">
           Already have an account?{' '}
