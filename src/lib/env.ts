@@ -58,7 +58,7 @@ export function isConfiguredOAuthCredential(value: string): boolean {
   const trimmed = (value || '').trim();
   const lower = trimmed.toLowerCase();
   return (
-    trimmed.length > 20 &&
+    trimmed.length >= 16 &&
     !lower.includes('mock_') &&
     !lower.includes('demo') &&
     !lower.includes('placeholder')

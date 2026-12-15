@@ -1595,8 +1595,8 @@ export async function runLocalAiAssistantSuite(
     );
     harness.assertMatch(
       idePageSrc,
-      /activeFile\s*\?\s*\(code\)\s*=>\s*practiceEditorActionsRef/,
-      'Practice AIAssistantPanel guards onInsertCode on activeFile'
+      /(?:activeFile|practiceFile)\s*\?\s*\(code\)\s*=>\s*practiceEditorActionsRef/,
+      'Practice AIAssistantPanel guards onInsertCode on activeFile or practiceFile'
     );
     harness.assertMatch(
       idePageSrc,

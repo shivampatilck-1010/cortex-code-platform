@@ -5,6 +5,8 @@ import { PracticeResultSkeleton } from '@/components/ui/Skeleton';
 import {
   AlignLeft,
   ArrowLeft,
+  Bug,
+  Check,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -13,7 +15,14 @@ import {
   ChevronUp,
   CloudUpload,
   Code2,
+  Copy,
+  FileText,
+  FlaskConical,
+  History,
+  LayoutGrid,
+  Lightbulb,
   List,
+  LogOut,
   Maximize2,
   Minimize2,
   Moon,
@@ -24,17 +33,21 @@ import {
   Settings,
   Shuffle,
   Sparkles,
+  StickyNote,
   Sun,
   Terminal,
   Timer,
+  User,
+  UserPlus,
   X,
   XCircle,
 } from 'lucide-react';
 import { getLanguageConfig } from '@/config/languages';
 import { Challenge } from '@/lib/challenges/challenges-data';
 import { TestCase } from '@/lib/execution/types';
+import { PracticeQuestionDrawer } from './PracticeQuestionDrawer';
 
-export type PracticeBottomTab = 'testcase' | 'result' | 'console' | 'assistant';
+export type PracticeBottomTab = 'testcase' | 'result' | 'debug' | 'console' | 'assistant';
 
 export interface PracticeWorkspaceResultSummary {
   mode: 'run' | 'submit';
@@ -54,6 +67,13 @@ export interface PracticeWorkspaceProps {
   onResetCode: () => void;
   onRun: () => Promise<void> | void;
   onSubmit: () => Promise<void> | void;
+  onDebug?: () => Promise<void> | void;
+  isDebugging?: boolean;
+  debugActive?: boolean;
+  debugSlot?: React.ReactNode;
+  onCloseDebug?: () => void;
+  onOpenNotes?: () => void;
+  isNotesOpen?: boolean;
   isRunning: boolean;
   runningMode?: 'run' | 'submit' | null;
   aiAssistEnabled: boolean;
@@ -72,8 +92,11 @@ export interface PracticeWorkspaceProps {
   hideThemeToggle?: boolean;
   disableShortcuts?: boolean;
   overlaySlot?: React.ReactNode;
+  problems?: Challenge[];
+  problemStatuses?: Record<string, 'unsolved' | 'attempted' | 'solved' | undefined>;
+  onSelectProblem?: (challenge: Challenge) => void;
+  aiDrawerSlot?: React.ReactNode;
   onBackToHub: () => void;
-  onExitToIde?: () => void;
   onPrevProblem: () => void;
   onNextProblem: () => void;
   onShuffleProblem: () => void;
@@ -103,6 +126,11 @@ export interface PracticeWorkspaceProps {
   onChangeTabSize: (size: number) => void;
   bottomTab: PracticeBottomTab;
   onBottomTabChange: (tab: PracticeBottomTab) => void;
+  authUser?: { id: string; name: string; email: string; avatar?: string } | null;
+  onOpenAuthModal?: (reason?: string) => void;
+  onSignOut?: () => void;
+  collaboratorsCount?: number;
+  onOpenCollab?: () => void;
 }
 
 function formatTimerClock(totalSeconds: number): string {
@@ -126,6 +154,13 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   onResetCode,
   onRun,
   onSubmit,
+  onDebug,
+  isDebugging = false,
+  debugActive = false,
+  debugSlot,
+  onCloseDebug,
+  onOpenNotes,
+  isNotesOpen = false,
   isRunning,
   runningMode = null,
   aiAssistEnabled,
@@ -144,8 +179,11 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   hideThemeToggle = false,
   disableShortcuts = false,
   overlaySlot,
+  problems,
+  problemStatuses,
+  onSelectProblem,
+  aiDrawerSlot,
   onBackToHub,
-  onExitToIde,
   onPrevProblem,
   onNextProblem,
   onShuffleProblem,
@@ -175,21 +213,40 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   onChangeTabSize,
   bottomTab,
   onBottomTabChange,
+  authUser = null,
+  onOpenAuthModal,
+  onSignOut,
+  collaboratorsCount = 0,
+  onOpenCollab,
 }) => {
   const [leftWidth, setLeftWidth] = useState(46);
   const [editorHeight, setEditorHeight] = useState(62);
+  const [aiWidth, setAiWidth] = useState(380);
   const [rightMaximized, setRightMaximized] = useState<'editor' | 'bottom' | null>(null);
   const [isBottomCollapsed, setIsBottomCollapsed] = useState(false);
-  const [isDragging, setIsDragging] = useState<'h' | 'v' | null>(null);
+  const [isDragging, setIsDragging] = useState<'h' | 'v' | 'ai' | null>(null);
 
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isLayoutOpen, setIsLayoutOpen] = useState(false);
+  const [isCollabOpen, setIsCollabOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [collabCopied, setCollabCopied] = useState(false);
+  const [isProblemDrawerOpen, setIsProblemDrawerOpen] = useState(false);
+  const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
   const workspaceRef = useRef<HTMLDivElement>(null);
   const rightColRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const collabRef = useRef<HTMLDivElement>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
   const bottomScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setIsProblemDrawerOpen(false);
+  }, [problem.id]);
 
   useEffect(() => {
     if (bottomScrollRef.current) {
@@ -217,16 +274,31 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
     return () => clearInterval(id);
   }, [isTimerRunning]);
 
-  // Close Editor Settings popover on outside click / Esc
+  // Close Editor Settings / Layout / Collab / Profile popovers on outside click / Esc
   useEffect(() => {
-    if (!isSettingsOpen) return;
+    if (!isSettingsOpen && !isLayoutOpen && !isCollabOpen && !isProfileMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (isSettingsOpen && settingsRef.current && !settingsRef.current.contains(target)) {
         setIsSettingsOpen(false);
+      }
+      if (isLayoutOpen && layoutRef.current && !layoutRef.current.contains(target)) {
+        setIsLayoutOpen(false);
+      }
+      if (isCollabOpen && collabRef.current && !collabRef.current.contains(target)) {
+        setIsCollabOpen(false);
+      }
+      if (isProfileMenuOpen && profileRef.current && !profileRef.current.contains(target)) {
+        setIsProfileMenuOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsSettingsOpen(false);
+      if (e.key === 'Escape') {
+        setIsSettingsOpen(false);
+        setIsLayoutOpen(false);
+        setIsCollabOpen(false);
+        setIsProfileMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -234,7 +306,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [isSettingsOpen]);
+  }, [isSettingsOpen, isLayoutOpen, isCollabOpen, isProfileMenuOpen]);
 
   // Smooth horizontal & vertical drag resizing
   useEffect(() => {
@@ -252,6 +324,13 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         if (rect.height > 0) {
           const pct = ((e.clientY - rect.top) / rect.height) * 100;
           setEditorHeight(Math.min(82, Math.max(22, pct)));
+        }
+      } else if (isDragging === 'ai' && workspaceRef.current) {
+        const rect = workspaceRef.current.getBoundingClientRect();
+        if (rect.width > 0) {
+          const nextW = rect.right - e.clientX - 8;
+          const maxW = Math.max(320, Math.floor(rect.width * 0.55));
+          setAiWidth(Math.min(maxW, Math.max(280, nextW)));
         }
       }
     };
@@ -336,7 +415,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
       data-testid="practice-workspace"
       className={`${
         isDarkMode ? 'dark' : ''
-      } flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden flex flex-col bg-[#F0F0F2] dark:bg-[#0F0F10] text-zinc-900 dark:text-zinc-100 antialiased ${
+      } relative flex-1 min-h-0 min-w-0 h-full w-full overflow-clip flex flex-col bg-[#F0F0F2] dark:bg-[#0F0F10] text-zinc-900 dark:text-zinc-100 antialiased ${
         isDragging ? 'select-none' : ''
       }`}
     >
@@ -346,9 +425,20 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
-            onClick={onBackToHub}
+            onClick={() => {
+              if (problems && problems.length > 0 && onSelectProblem) {
+                setIsAiDrawerOpen(false);
+                setIsProblemDrawerOpen((prev) => !prev);
+              } else {
+                onBackToHub();
+              }
+            }}
             data-testid="practice-back-to-hub"
-            className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+            className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium transition-colors ${
+              isProblemDrawerOpen
+                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                : 'text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
+            }`}
           >
             <svg
               width="14"
@@ -448,9 +538,38 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           data-testid="practice-execution-cluster"
           className="flex items-center rounded-lg bg-[#E4E4E7] dark:bg-[#262629] border border-black/[0.06] dark:border-white/[0.07] p-0.5 gap-0.5 shrink-0"
         >
+          {onDebug && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBottomCollapsed(false);
+                  onBottomTabChange('debug');
+                  void onDebug();
+                }}
+                disabled={isRunning || isDebugging}
+                title="Debug Step-by-Step"
+                aria-label="Debug Code"
+                data-testid="practice-debug-btn"
+                className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors disabled:opacity-50 ${
+                  debugActive || isDebugging
+                    ? 'text-amber-600 dark:text-amber-400 bg-amber-500/15'
+                    : 'text-amber-500 hover:bg-white dark:hover:bg-[#323236]'
+                }`}
+              >
+                <Bug className="w-3.5 h-3.5" />
+              </button>
+              <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => {
+              if (!authUser && onOpenAuthModal) {
+                onOpenAuthModal('Sign in to run your solution.');
+                return;
+              }
               setIsBottomCollapsed(false);
               onBottomTabChange('result');
               void onRun();
@@ -469,6 +588,10 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!authUser && onOpenAuthModal) {
+                onOpenAuthModal('Sign in to submit your solution.');
+                return;
+              }
               setIsBottomCollapsed(false);
               onBottomTabChange('result');
               void onSubmit();
@@ -482,17 +605,40 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             <span>{isRunning && runningMode === 'submit' ? 'Submitting...' : 'Submit'}</span>
           </button>
 
+          {onOpenNotes && (
+            <>
+              <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
+              <button
+                type="button"
+                onClick={onOpenNotes}
+                title="Open Problem Notes"
+                aria-label="Open Problem Notes"
+                data-testid="practice-notes-btn"
+                className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors ${
+                  isNotesOpen
+                    ? 'text-amber-600 dark:text-amber-400 bg-amber-500/15'
+                    : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-[#323236]'
+                }`}
+              >
+                <StickyNote className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+
           {!hideAiToggle && (
             <>
               <div className="h-4 w-px bg-black/10 dark:bg-white/[0.08]" />
 
               <button
                 type="button"
-                onClick={onToggleAiAssist}
-                title="Toggle AI Assist Hints & Suggestions"
+                onClick={() => {
+                  setIsProblemDrawerOpen(false);
+                  setIsAiDrawerOpen((prev) => !prev);
+                }}
+                title="Open Question-Scoped Local AI Assistant"
                 data-testid="practice-ai-toggle"
                 className={`h-7 px-2.5 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium transition-colors ${
-                  aiAssistEnabled
+                  isAiDrawerOpen || aiAssistEnabled
                     ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10'
                     : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-white/60 dark:hover:bg-[#323236]'
                 }`}
@@ -504,9 +650,92 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Right: Extra Controls, Timer, Settings Popover, Theme Toggle, Optional IDE Link */}
+        {/* Right: Layout, Settings, Theme, Stopwatch, Collaboration, Profile */}
         <div className="flex items-center gap-1 shrink-0">
           {extraRightControls}
+
+          {/* Layout Option Popover */}
+          <div ref={layoutRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setIsLayoutOpen((prev) => !prev)}
+              title="Workspace Layout"
+              aria-label="Workspace Layout"
+              data-testid="practice-layout-btn"
+              className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition-colors ${
+                isLayoutOpen
+                  ? 'text-zinc-900 dark:text-zinc-100 bg-black/[0.06] dark:bg-white/[0.08]'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+            </button>
+            {isLayoutOpen && (
+              <div
+                data-testid="practice-layout-popover"
+                className="absolute right-0 top-full mt-1.5 w-48 rounded-lg bg-white dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] shadow-lg p-1.5 z-50 text-[12px] space-y-0.5"
+              >
+                <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  Layout Presets
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExpandLeftPanel();
+                    onRequestRestoreLeft?.();
+                    setRightMaximized(null);
+                    setIsBottomCollapsed(false);
+                    setLeftWidth(46);
+                    setEditorHeight(62);
+                    setAiWidth(380);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  Default Split
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExpandLeftPanel();
+                    onRequestRestoreLeft?.();
+                    setRightMaximized(null);
+                    setLeftWidth(30);
+                    setEditorHeight(76);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  Wide Code Editor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExpandLeftPanel();
+                    onRequestRestoreLeft?.();
+                    setRightMaximized(null);
+                    setLeftWidth(58);
+                    setEditorHeight(62);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  Focus Problem
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsBottomCollapsed((prev) => !prev);
+                    setIsLayoutOpen(false);
+                  }}
+                  className="w-full px-2 py-1.5 rounded-md text-left hover:bg-black/[0.05] dark:hover:bg-white/[0.07] text-zinc-800 dark:text-zinc-200"
+                >
+                  {isBottomCollapsed ? 'Show Bottom Drawer' : 'Hide Bottom Drawer'}
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Stopwatch Toggle */}
           <div className="flex items-center">
             <button
@@ -631,17 +860,139 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             </button>
           )}
 
-          {onExitToIde && (
+          {/* Collaboration Option Popover */}
+          <div ref={collabRef} className="relative">
             <button
               type="button"
-              onClick={onExitToIde}
-              title="Open Full IDE Workspace"
-              data-testid="practice-exit-to-ide"
-              className="hidden sm:inline-flex h-7 px-2 items-center rounded-md text-[11.5px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+              onClick={() => setIsCollabOpen((prev) => !prev)}
+              title="Collaborate"
+              aria-label="Collaboration"
+              data-testid="practice-collab-btn"
+              className={`h-7 px-2 inline-flex items-center gap-1 rounded-md transition-colors ${
+                isCollabOpen || collaboratorsCount > 0
+                  ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10'
+                  : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]'
+              }`}
             >
-              IDE
+              <UserPlus className="w-3.5 h-3.5" />
+              {collaboratorsCount > 0 && (
+                <span className="text-[11px] font-mono">{collaboratorsCount}</span>
+              )}
             </button>
-          )}
+            {isCollabOpen && (
+              <div
+                data-testid="practice-collab-popover"
+                className="absolute right-0 top-full mt-1.5 w-64 rounded-lg bg-white dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] shadow-lg p-3 z-50 text-[12px] space-y-2.5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                    Practice Collaboration
+                  </span>
+                  <span className="text-[11px] text-zinc-500 font-mono">
+                    {collaboratorsCount} online
+                  </span>
+                </div>
+                <p className="text-[11.5px] text-zinc-500 dark:text-zinc-400">
+                  Invite peers to solve {problem.title} together or open the live split workspace.
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && navigator.clipboard) {
+                        const url = `${window.location.origin}/ide?challenge=${encodeURIComponent(problem.slug)}`;
+                        navigator.clipboard.writeText(url).catch(() => {});
+                        setCollabCopied(true);
+                        setTimeout(() => setCollabCopied(false), 1800);
+                      }
+                    }}
+                    className="w-full h-8 px-2.5 rounded-md bg-zinc-100 dark:bg-[#1C1C1E] hover:bg-zinc-200 dark:hover:bg-[#323236] text-zinc-800 dark:text-zinc-200 font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {collabCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{collabCopied ? 'Invite Link Copied' : 'Copy Problem Link'}</span>
+                  </button>
+                  {onOpenCollab && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCollabOpen(false);
+                        onOpenCollab();
+                      }}
+                      className="w-full h-8 px-2.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Launch Split Collab</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Profile / Login Status (Always Last) */}
+          <div ref={profileRef} className="relative ml-0.5">
+            {authUser ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+                  title={`Signed in as ${authUser.name}`}
+                  aria-label="Account profile"
+                  data-testid="practice-profile-btn"
+                  className="h-7 w-7 rounded-full overflow-hidden border border-emerald-500/60 bg-zinc-800 inline-flex items-center justify-center text-[11px] font-semibold text-white hover:ring-2 hover:ring-amber-500/40 transition-all"
+                >
+                  {authUser.avatar ? (
+                    <img src={authUser.avatar} alt={authUser.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <span>{(authUser.name || authUser.email || 'U').charAt(0).toUpperCase()}</span>
+                  )}
+                </button>
+                {isProfileMenuOpen && (
+                  <div
+                    data-testid="practice-profile-menu"
+                    className="absolute right-0 top-full mt-1.5 w-56 rounded-lg bg-white dark:bg-[#262629] border border-black/[0.08] dark:border-white/[0.08] shadow-lg p-3 z-50 text-[12px] space-y-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          {authUser.name}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                        {authUser.email}
+                      </p>
+                    </div>
+                    {onSignOut && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsProfileMenuOpen(false);
+                          onSignOut();
+                        }}
+                        className="w-full h-7 px-2 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 inline-flex items-center gap-1.5 font-medium transition-colors"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenAuthModal?.('Sign in to your Cortex account.')}
+                title="Sign In"
+                aria-label="Sign In"
+                data-testid="practice-profile-btn"
+                className="h-7 px-2.5 inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 text-[11.5px] font-medium transition-colors"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Sign In</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -650,16 +1001,42 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         {/* LEFT PANEL: Description / Hints / Solutions / Submissions */}
         {maximized !== 'editor' && maximized !== 'bottom' && (
           isLeftCollapsed && !leftMaximized ? (
-            <div className="w-9 h-full shrink-0 rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col items-center py-2.5 mr-2">
+            <div className="w-9 h-full shrink-0 rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col items-center py-2.5 mr-2 overflow-hidden">
               <button
                 type="button"
                 onClick={onExpandLeftPanel}
                 title="Expand Problem Panel"
                 aria-label="Expand Problem Panel"
                 data-testid="problem-reopen-panel"
-                className="h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06] transition-colors"
+                className="flex-1 w-full flex flex-col items-center gap-3 py-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
               >
-                <PanelLeftOpen className="w-4 h-4 text-amber-500" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium text-zinc-800 dark:text-zinc-100">
+                    Description
+                  </span>
+                </span>
+                <span className="w-4 h-px bg-black/10 dark:bg-white/10" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium">
+                    Hints
+                  </span>
+                </span>
+                <span className="w-4 h-px bg-black/10 dark:bg-white/10" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <FlaskConical className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium">
+                    Solutions
+                  </span>
+                </span>
+                <span className="w-4 h-px bg-black/10 dark:bg-white/10" />
+                <span className="flex flex-col items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span style={{ writingMode: 'vertical-rl' }} className="text-[11.5px] font-medium">
+                    Submissions
+                  </span>
+                </span>
               </button>
             </div>
           ) : (
@@ -857,10 +1234,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                     {[
                       { id: 'testcase', label: 'Testcase', icon: CheckSquare },
                       { id: 'result', label: 'Test Result', icon: Terminal },
-                      { id: 'console', label: 'Console', icon: Code2 },
-                      ...(!hideAiToggle
-                        ? [{ id: 'assistant', label: 'Assistant', icon: Sparkles }]
-                        : []),
                     ].map(({ id, label, icon: Icon }) => {
                       const active = bottomTab === id && !isBottomCollapsed;
                       return (
@@ -880,17 +1253,49 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                         >
                           <Icon
                             className={`w-3.5 h-3.5 ${
-                              active
-                                ? id === 'assistant'
-                                  ? 'text-amber-500'
-                                  : 'text-emerald-500'
-                                : 'opacity-70'
+                              active ? 'text-emerald-500' : 'opacity-70'
                             }`}
                           />
                           <span>{label}</span>
                         </button>
                       );
                     })}
+                    {debugActive && (
+                      <div
+                        className={`h-7 pl-2.5 pr-1 inline-flex items-center gap-1.5 rounded-md text-[12px] font-medium whitespace-nowrap transition-colors ${
+                          bottomTab === 'debug' && !isBottomCollapsed
+                            ? 'text-zinc-950 dark:text-zinc-100 bg-black/[0.05] dark:bg-white/[0.07]'
+                            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBottomCollapsed(false);
+                            onBottomTabChange('debug');
+                          }}
+                          data-testid="practice-bottom-tab-debug"
+                          className="inline-flex items-center gap-1.5"
+                        >
+                          <Bug className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Debug</span>
+                        </button>
+                        {onCloseDebug && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (bottomTab === 'debug') onBottomTabChange('testcase');
+                              onCloseDebug();
+                            }}
+                            title="Close Debug Tab"
+                            aria-label="Close Debug Tab"
+                            className="h-4 w-4 inline-flex items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-0.5 shrink-0">
@@ -941,7 +1346,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       bottomTab === 'assistant' ? 'overflow-hidden' : 'overflow-y-auto p-3.5 space-y-3'
                     }`}
                   >
-                    {bottomTab === 'testcase' && (
+                    {(bottomTab === 'testcase' || bottomTab === 'console' || bottomTab === 'assistant') && (
                       <>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {testCases.map((tc, idx) => {
@@ -1133,23 +1538,108 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
                       </>
                     )}
 
-                    {bottomTab === 'console' && (
-                      <pre
-                        data-testid="practice-console-output"
-                        className="font-mono text-[12px] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap break-words"
-                      >
-                        {consoleOutput || 'No stdout output.'}
-                      </pre>
-                    )}
-
-                    {bottomTab === 'assistant' && assistantSlot}
+                    {bottomTab === 'debug' && debugSlot}
                   </div>
                 )}
               </section>
             )}
           </div>
         )}
+
+        {/* RIGHT DOCKED PANEL: Question-Scoped Local AI */}
+        {!hideAiToggle && maximized !== 'left' && maximized !== 'editor' && maximized !== 'bottom' && (
+          isAiDrawerOpen ? (
+            <>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize AI panel"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setIsDragging('ai');
+                }}
+                onDoubleClick={() => setAiWidth(380)}
+                title="Drag to resize AI panel (double-click to reset)"
+                data-testid="practice-ai-splitter"
+                className="w-2 shrink-0 cursor-col-resize group flex items-center justify-center"
+              >
+                <div
+                  className={`w-[3px] h-8 rounded-full transition-colors ${
+                    isDragging === 'ai'
+                      ? 'bg-amber-500'
+                      : 'bg-transparent group-hover:bg-zinc-400 dark:group-hover:bg-zinc-600'
+                  }`}
+                />
+              </div>
+              <aside
+                data-testid="practice-ai-drawer"
+                aria-label="Local AI Question Assistant"
+                style={{ width: `${aiWidth}px` }}
+                className="shrink-0 min-w-[280px] h-full rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col overflow-hidden"
+              >
+              <div className="h-9 px-3 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#222225]">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span className="text-[12px] font-semibold text-zinc-900 dark:text-zinc-100 shrink-0">
+                    Local AI
+                  </span>
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                    {problem.title}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsAiDrawerOpen(false)}
+                  title="Collapse AI Panel"
+                  aria-label="Collapse AI Panel"
+                  className="h-6 w-6 inline-flex items-center justify-center rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+                {aiDrawerSlot ?? assistantSlot}
+              </div>
+            </aside>
+            </>
+          ) : (
+            <div
+              data-testid="practice-ai-collapsed-rail"
+              className="w-9 h-full shrink-0 ml-2 rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] flex flex-col items-center py-2.5"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setIsProblemDrawerOpen(false);
+                  setIsAiDrawerOpen(true);
+                }}
+                title="Expand Local AI Assistant"
+                aria-label="Expand Local AI Assistant"
+                className="flex flex-col items-center gap-2 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span
+                  style={{ writingMode: 'vertical-rl' }}
+                  className="text-[11.5px] font-medium tracking-wide"
+                >
+                  Local AI
+                </span>
+              </button>
+            </div>
+          )
+        )}
       </main>
+      {problems && problems.length > 0 && onSelectProblem && (
+        <PracticeQuestionDrawer
+          isOpen={isProblemDrawerOpen}
+          onClose={() => setIsProblemDrawerOpen(false)}
+          onBackToHub={onBackToHub}
+          problems={problems}
+          activeProblemId={problem.id}
+          problemStatuses={problemStatuses}
+          onSelectProblem={onSelectProblem}
+        />
+      )}
       {overlaySlot}
     </div>
   );

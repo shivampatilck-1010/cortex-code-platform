@@ -51,6 +51,9 @@ import {
 import { usePracticeProgress } from '@/components/practice/usePracticeProgress';
 import { Challenge, CHALLENGES } from '@/lib/challenges/challenges-data';
 import { getChallengeLanguages, getChallengeStarterTemplate } from '@/lib/challenges/language-templates';
+import { getPracticeSolutionStarter } from '@/lib/challenges/solution-harness';
+import { PracticeAuthModal, type PracticeAuthUser } from '@/components/practice/PracticeAuthModal';
+import { IdeGuidedTour } from '@/components/ide/IdeGuidedTour';
 import { OutputPanel } from '@/components/panels/OutputPanel';
 import { TerminalPanel } from '@/components/panels/TerminalPanel';
 import { TestCasesPanel } from '@/components/panels/TestCasesPanel';
@@ -261,7 +264,7 @@ function CloudIDEPageInner() {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'include',
-              body: JSON.stringify({ name: 'Default Project', language: 'python' })
+              body: JSON.stringify({ name: 'Default Project', language: 'python', empty: true })
             });
             if (pRes.ok) {
               const pData = await pRes.json();
@@ -301,22 +304,9 @@ function CloudIDEPageInner() {
 
   // 1. Language & Files State
   const [currentLang, setCurrentLang] = useState<LanguageConfig>(SUPPORTED_LANGUAGES[0]); // Python default
-  const [files, setFiles] = useState<ProjectFile[]>([
-    {
-      id: 'main',
-      name: SUPPORTED_LANGUAGES[0].defaultFileName,
-      path: `/${SUPPORTED_LANGUAGES[0].defaultFileName}`,
-      content: SUPPORTED_LANGUAGES[0].starterCode,
-    },
-    {
-      id: 'readme',
-      name: 'README.md',
-      path: '/README.md',
-      content: `# Cortex — Code Beyond Limits\n**COMPILE | CREATE | COLLABORATE | DEPLOY**\n\nFast multi-language cloud development & sandbox environment across 16+ runtimes with autonomous AI Auto-Fix.\n\nPress **Ctrl+Enter** to compile & execute code.`,
-    },
-  ]);
-  const [openFileIds, setOpenFileIds] = useState<string[]>(['main', 'readme']);
-  const [activeFileId, setActiveFileId] = useState('main');
+  const [files, setFiles] = useState<ProjectFile[]>([]);
+  const [openFileIds, setOpenFileIds] = useState<string[]>([]);
+  const [activeFileId, setActiveFileId] = useState('');
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error' | 'conflict'>('saved');
   const [fileLanguageOverrides, setFileLanguageOverrides] = useState<Record<string, string>>({});
   const lastFetchTimestampRef = useRef<Record<string, number>>({});
@@ -389,6 +379,8 @@ function CloudIDEPageInner() {
     filesRef.current = files;
   }, [files]);
   const [activePracticeChallenge, setActivePracticeChallenge] = useState<Challenge | null>(null);
+  const [practiceFile, setPracticeFile] = useState<ProjectFile | null>(null);
+  const practiceDraftsRef = useRef<Record<string, string>>({});
   const [isProblemPanelOpen, setIsProblemPanelOpen] = useState<boolean>(false);
   const [isPracticeLeftMaximized, setIsPracticeLeftMaximized] = useState<boolean>(false);
   const [practiceCursorPos, setPracticeCursorPos] = useState<{ line: number; col: number }>({
@@ -403,6 +395,16 @@ function CloudIDEPageInner() {
     useState<PracticeWorkspaceResultSummary | null>(null);
   const [practiceConsoleOutput, setPracticeConsoleOutput] = useState<string>('');
   const [practiceRunningMode, setPracticeRunningMode] = useState<'run' | 'submit' | null>(null);
+  const [isPracticeNoteTabOpen, setIsPracticeNoteTabOpen] = useState(false);
+  const [practiceNoteOpenNonce, setPracticeNoteOpenNonce] = useState(0);
+  const [isPracticeDebugTabOpen, setIsPracticeDebugTabOpen] = useState(false);
+  const [practiceAuthUser, setPracticeAuthUser] = useState<PracticeAuthUser | null>(null);
+  const [isPracticeAuthModalOpen, setIsPracticeAuthModalOpen] = useState(false);
+  const [practiceAuthReason, setPracticeAuthReason] = useState<string>(
+    'Sign in to run and submit your solution.'
+  );
+  const [isIdeTourOpen, setIsIdeTourOpen] = useState(false);
+  const hasCheckedIdeTourRef = useRef(false);
   const [practiceSubmissionsByChallenge, setPracticeSubmissionsByChallenge] = useState<
     Record<string, PracticeSubmissionRecord[]>
   >({});
@@ -726,11 +728,19 @@ function CloudIDEPageInner() {
     loadUserSessionAndPrivateData()
       .then((snapshot) => {
         if (!isCancelled && snapshot.authenticated && snapshot.user) {
+          setPracticeAuthUser({
+            id: snapshot.user.id,
+            name: snapshot.user.name,
+            email: snapshot.user.email,
+            avatar: snapshot.user.avatar,
+          });
           broker.updateUser({
             id: snapshot.user.id,
             name: snapshot.user.name,
             avatar: snapshot.user.avatar,
           });
+        } else if (!isCancelled) {
+          setPracticeAuthUser(null);
         }
       })
       .catch(() => {});
@@ -756,31 +766,12 @@ function CloudIDEPageInner() {
 
   const activeChallengeFile = useMemo(() => {
     if (!activePracticeChallenge) return null;
-    const allowedNames = new Set(
-      getChallengeLanguages(activePracticeChallenge).map(
-        (langKey) => `${activePracticeChallenge.slug}${getLanguageConfig(langKey).fileExtension}`
-      )
-    );
-    if (activeFile && !activeFile.isFolder && allowedNames.has(activeFile.name)) {
-      return activeFile;
-    }
-    const preferredName = `${activePracticeChallenge.slug}${currentLang.fileExtension}`;
-    return (
-      files.find((f) => !f.isFolder && f.name === preferredName) ||
-      files.find((f) => !f.isFolder && allowedNames.has(f.name)) ||
-      null
-    );
-  }, [activePracticeChallenge, activeFile, files, currentLang.fileExtension]);
+    return practiceFile;
+  }, [activePracticeChallenge, practiceFile]);
 
   const isChallengeFileActive = useMemo(() => {
-    if (!activePracticeChallenge || !activeFile) return false;
-    const allowedNames = new Set(
-      getChallengeLanguages(activePracticeChallenge).map(
-        (langKey) => `${activePracticeChallenge.slug}${getLanguageConfig(langKey).fileExtension}`
-      )
-    );
-    return allowedNames.has(activeFile.name);
-  }, [activePracticeChallenge, activeFile]);
+    return Boolean(activePracticeChallenge && practiceFile);
+  }, [activePracticeChallenge, practiceFile]);
 
   const activeTraceTarget = useMemo(() => {
     return resolveTraceTarget(activeFile, fileLanguageOverrides, currentLang.id);
@@ -1662,7 +1653,7 @@ function CloudIDEPageInner() {
     setIsRunningTests(true);
     setPracticeRunningMode(mode);
     try {
-      if (projectId && targetFile.id) {
+      if (projectId && targetFile.id && !targetFile.id.startsWith('practice_')) {
         clearSaveTimer(targetFile.id);
         try {
           const currentContent = explicitFile
@@ -1810,6 +1801,7 @@ function CloudIDEPageInner() {
         const runRes = await runTestCases(
           {
             projectId: projectId || undefined,
+            challengeId: activePracticeChallenge?.id,
             language: executionLang.id,
             files: syncedFiles,
             entrypoint: targetFile.name,
@@ -2203,6 +2195,26 @@ function CloudIDEPageInner() {
 
   const isPracticeHubOpen = activeSidebarTab === 'practice' && isSidebarOpen;
 
+  const handlePracticeContentChange = useCallback(
+    (newContent: string) => {
+      setPracticeFile((prev) => (prev ? { ...prev, content: newContent } : prev));
+      if (activePracticeChallenge) {
+        const draftKey = `${activePracticeChallenge.id}:${currentLang.id}`;
+        practiceDraftsRef.current[draftKey] = newContent;
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              'cortex_practice_drafts_v2',
+              JSON.stringify(practiceDraftsRef.current)
+            );
+          } catch {}
+        }
+        markProblemAttempted(activePracticeChallenge.id);
+      }
+    },
+    [activePracticeChallenge, currentLang.id, markProblemAttempted]
+  );
+
   const handleLaunchChallenge = useCallback(
     async (challenge: Challenge, preferredLang?: string, forceResetCode = false): Promise<ProjectFile | null> => {
       const challengeLangs = getChallengeLanguages(challenge);
@@ -2216,92 +2228,46 @@ function CloudIDEPageInner() {
               : challengeLangs[0] || 'python';
 
       const targetLang = getLanguageConfig(langKey);
-      const starterCode = getChallengeStarterTemplate(challenge, langKey) || targetLang.starterCode || '';
+      const starterCode = getPracticeSolutionStarter(challenge, langKey) || getChallengeStarterTemplate(challenge, langKey) || targetLang.starterCode || '';
       const fileName = `${challenge.slug}${targetLang.fileExtension}`;
       const filePath = `/${fileName}`;
+      const draftKey = `${challenge.id}:${langKey}`;
 
-      const existing = files.find((f) => !f.isFolder && f.name === fileName);
-      let resolvedFileId = existing?.id || '';
-      let resolvedFile: ProjectFile | null = null;
-
-      if (existing) {
-        if (forceResetCode || !existing.content.trim()) {
-          resolvedFile = { ...existing, content: starterCode };
-          setFiles((prev) =>
-            prev.map((f) => (f.id === existing.id ? { ...f, content: starterCode } : f))
-          );
-          if (projectId) {
-            clearSaveTimer(existing.id);
-            try {
-              const saveRes = await fetch(`/api/v1/projects/${projectId}/files/${existing.id}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ content: starterCode }),
-              });
-              await syncTimestampFromPatch(existing.id, saveRes);
-            } catch {}
-          }
-        } else {
-          resolvedFile = existing;
-        }
-        setOpenFileIds((prev) => (prev.includes(existing.id) ? prev : [...prev, existing.id]));
-        setActiveFileId(existing.id);
-      } else {
-        let createdFile: ProjectFile | null = null;
-        if (projectId) {
-          try {
-            const res = await fetch(`/api/v1/projects/${projectId}/files`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                name: fileName,
-                path: filePath,
-                content: starterCode,
-                isFolder: false,
-              }),
-            });
-            if (res.ok) {
-              const data = await res.json();
-              if (data?.file) {
-                createdFile = data.file;
-                if (data.file.updatedAt) {
-                  lastFetchTimestampRef.current[data.file.id] = data.file.updatedAt;
-                }
-              }
+      if (typeof window !== 'undefined' && Object.keys(practiceDraftsRef.current).length === 0) {
+        try {
+          const savedRaw = window.localStorage.getItem('cortex_practice_drafts_v2');
+          if (savedRaw) {
+            const parsed = JSON.parse(savedRaw);
+            if (parsed && typeof parsed === 'object') {
+              practiceDraftsRef.current = parsed as Record<string, string>;
             }
+          }
+        } catch {}
+      }
+
+      let resolvedCode = starterCode;
+      if (forceResetCode) {
+        practiceDraftsRef.current[draftKey] = starterCode;
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              'cortex_practice_drafts_v2',
+              JSON.stringify(practiceDraftsRef.current)
+            );
           } catch {}
         }
-
-        if (!createdFile) {
-          createdFile = {
-            id: `practice_${challenge.id}_${langKey}_${Date.now()}`,
-            name: fileName,
-            path: filePath,
-            content: starterCode,
-            isFolder: false,
-          };
-        }
-
-        resolvedFileId = createdFile.id;
-        resolvedFile = createdFile;
-        setFiles((prev) => [...prev, createdFile!]);
-        setOpenFileIds((prev) => (prev.includes(createdFile!.id) ? prev : [...prev, createdFile!.id]));
-        setActiveFileId(createdFile.id);
+      } else if (typeof practiceDraftsRef.current[draftKey] === 'string' && practiceDraftsRef.current[draftKey].trim()) {
+        resolvedCode = practiceDraftsRef.current[draftKey];
       }
 
-      if (resolvedFileId) {
-        setFileLanguageOverrides((prev) => {
-          const updated = { ...prev, [resolvedFileId]: targetLang.id };
-          if (getCachedPrivateDataSnapshot()?.authenticated) {
-            void patchUserPrivateData({ ideState: { fileLanguageOverrides: updated } });
-          } else {
-            try {
-              localStorage.setItem('cortex_file_language_overrides', JSON.stringify(updated));
-            } catch {}
-          }
-          return updated;
-        });
-      }
+      const nextPracticeFile: ProjectFile = {
+        id: `practice_${challenge.id}_${langKey}`,
+        name: fileName,
+        path: filePath,
+        content: resolvedCode,
+        isFolder: false,
+      };
+      setPracticeFile(nextPracticeFile);
 
       setCurrentLang(targetLang);
       setExecutionResult(null);
@@ -2342,9 +2308,9 @@ function CloudIDEPageInner() {
       setActiveSidebarTab('files');
       setIsSidebarOpen(false);
 
-      return resolvedFile;
+      return nextPracticeFile;
     },
-    [files, projectId, activePracticeChallenge?.id, clearSaveTimer, setActiveBottomTab, setActiveSidebarTab, setIsBottomCollapsed, setIsSidebarOpen, syncTimestampFromPatch]
+    [activePracticeChallenge?.id, setActiveBottomTab, setActiveSidebarTab, setIsBottomCollapsed, setIsSidebarOpen]
   );
 
   const handleNavigateChallenge = useCallback(
@@ -2701,6 +2667,15 @@ function CloudIDEPageInner() {
 
   const executePracticeTests = async (mode: 'run' | 'submit') => {
     if (!activePracticeChallenge) return;
+    if (!practiceAuthUser) {
+      setPracticeAuthReason(
+        mode === 'submit'
+          ? 'Sign in to submit your solution.'
+          : 'Sign in to run your solution.'
+      );
+      setIsPracticeAuthModalOpen(true);
+      return;
+    }
     const officialTests = activePracticeChallenge.testCases || [];
     const visibleTests = testCases.filter((tc) => !tc.isHidden);
     const fallbackVisibleOfficial = officialTests.filter((tc) => !tc.isHidden);
@@ -2714,16 +2689,14 @@ function CloudIDEPageInner() {
         : runSuite;
     const suite = mode === 'submit' ? submitSuite : runSuite;
 
-    if (!isChallengeFileActive) {
-      const targetFile = activeChallengeFile
-        ? (handleSelectFile(activeChallengeFile.id), activeChallengeFile)
-        : await handleLaunchChallenge(activePracticeChallenge, undefined, false);
+    if (!isChallengeFileActive || !practiceFile) {
+      const targetFile = await handleLaunchChallenge(activePracticeChallenge, undefined, false);
       if (!targetFile) return;
       await handleRunAllTests(targetFile, suite, mode);
       return;
     }
 
-    await handleRunAllTests(undefined, suite, mode);
+    await handleRunAllTests(practiceFile, suite, mode);
   };
 
   const practiceProblemIdx = activePracticeChallenge
@@ -2731,6 +2704,52 @@ function CloudIDEPageInner() {
     : 0;
 
   const isFlagshipIdeMode = !isPracticeHubOpen && !isPracticeProblemMode && !isBenchmarkModeOpen;
+
+  const handleCloseIdeTour = useCallback(() => {
+    setIsIdeTourOpen(false);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('cortex_ide_tour_completed_v1', '1');
+      } catch {}
+    }
+    const cached = getCachedPrivateDataSnapshot();
+    if (cached?.authenticated) {
+      void patchUserPrivateData({ preferences: { ideTourCompleted: true } });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasCheckedIdeTourRef.current || isProjectLoading || !isFlagshipIdeMode) return;
+    hasCheckedIdeTourRef.current = true;
+    if (typeof window === 'undefined') return;
+    try {
+      if (window.localStorage.getItem('cortex_ide_tour_completed_v1') === '1') {
+        return;
+      }
+    } catch {}
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    loadUserSessionAndPrivateData()
+      .then((snapshot) => {
+        if (cancelled) return;
+        if (snapshot.authenticated && snapshot.data?.preferences?.ideTourCompleted) {
+          try {
+            window.localStorage.setItem('cortex_ide_tour_completed_v1', '1');
+          } catch {}
+          return;
+        }
+        timerId = setTimeout(() => {
+          if (!cancelled) setIsIdeTourOpen(true);
+        }, 450);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [isProjectLoading, isFlagshipIdeMode]);
   const openIdeTabs = useMemo(
     () => files.filter((f) => !f.isFolder && openFileIds.includes(f.id)),
     [files, openFileIds]
@@ -2873,6 +2892,14 @@ function CloudIDEPageInner() {
         action: () => handleToggleDarkMode(),
       },
       {
+        id: 'cmd-ide-tour',
+        label: 'Start IDE Guided Tour',
+        category: 'Command',
+        action: () => {
+          setIsIdeTourOpen(true);
+        },
+      },
+      {
         id: 'cmd-ai-complete',
         label: enableInlineSuggestions ? 'Disable AI Complete' : 'Enable AI Complete',
         category: 'Command',
@@ -2933,11 +2960,11 @@ function CloudIDEPageInner() {
   return (
     <AppShell
       isDarkMode={isDarkMode}
-      hideSidebar={isFlagshipIdeMode}
+      hideSidebar={isFlagshipIdeMode || isPracticeProblemMode}
       highlightTab={activeRailHighlightTab}
       hasPracticeSession={Boolean(activePracticeChallenge)}
     >
-      <div className={`flex flex-col h-full w-full ${isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'} overflow-hidden font-sans select-none`}>
+      <div className={`flex flex-col h-full w-full ${isDarkMode ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#F4F4F6] text-zinc-900'} overflow-clip font-sans select-none`}>
         {isPracticeHubOpen ? (
           <PracticeHub
             isDarkMode={isDarkMode}
@@ -2957,6 +2984,9 @@ function CloudIDEPageInner() {
         ) : isPracticeProblemMode && activePracticeChallenge ? (
           <PracticeWorkspace
             problem={activePracticeChallenge}
+            problems={CHALLENGES}
+            problemStatuses={practiceProgress}
+            onSelectProblem={(c) => void handleLaunchChallenge(c, undefined, false)}
             language={effectivePracticeLangId}
             languages={availPracticeLangs}
             onLanguageChange={(langId) =>
@@ -2971,18 +3001,50 @@ function CloudIDEPageInner() {
             }}
             onRun={() => executePracticeTests('run')}
             onSubmit={() => executePracticeTests('submit')}
+            onDebug={() => {
+              setIsPracticeDebugTabOpen(true);
+              startDebug(() => {
+                setPracticeBottomTab('debug');
+              });
+            }}
+            isDebugging={isDebugging}
+            debugActive={isPracticeDebugTabOpen}
+            onCloseDebug={() => {
+              setIsPracticeDebugTabOpen(false);
+              stopDebug();
+            }}
+            debugSlot={
+              <DebuggerPanel
+                isDarkMode={isDarkMode}
+                isDebugging={isDebugging}
+                onStartDebug={() => startDebug(() => setPracticeBottomTab('debug'))}
+                onStopDebug={stopDebug}
+                onStepOver={stepOver}
+                onStepInto={stepInto}
+                onStepOut={stepOut}
+                onResume={resume}
+                breakpoints={breakpoints}
+                onToggleBreakpoint={toggleBreakpoint}
+                activeLine={activeDebugLine}
+                variables={parsedDebugInfo.variables}
+                callStack={parsedDebugInfo.callStack}
+              />
+            }
+            onOpenNotes={() => {
+              setIsProblemPanelOpen(true);
+              setIsPracticeNoteTabOpen(true);
+              setPracticeNoteOpenNonce((n) => n + 1);
+            }}
+            isNotesOpen={isPracticeNoteTabOpen}
             isRunning={isRunningTests}
             runningMode={practiceRunningMode}
             aiAssistEnabled={enableInlineSuggestions}
             onToggleAiAssist={handleToggleInlineSuggestions}
             onBackToHub={() => {
-              setActiveSidebarTab('practice');
-              setIsSidebarOpen(true);
-            }}
-            onExitToIde={() => {
               setActivePracticeChallenge(null);
+              setPracticeFile(null);
               setIsProblemPanelOpen(false);
-              setActiveSidebarTab('files');
+              setActiveSidebarTab('practice');
               setIsSidebarOpen(true);
             }}
             onPrevProblem={() => handleNavigateChallenge('prev')}
@@ -3003,12 +3065,10 @@ function CloudIDEPageInner() {
                 status={practiceProgress[activePracticeChallenge.id] ?? 'unsolved'}
                 submissions={practiceSubmissionsByChallenge[activePracticeChallenge.id] || []}
                 isChallengeFileActive={isChallengeFileActive}
-                activeFileName={activeFile?.name || null}
+                activeFileName={practiceFile?.name || null}
                 activeTestCasesCount={effectivePracticeTestCount}
                 onOpenChallengeFile={() => {
-                  if (activeChallengeFile) {
-                    handleSelectFile(activeChallengeFile.id);
-                  } else {
+                  if (!practiceFile) {
                     void handleLaunchChallenge(activePracticeChallenge, undefined, false);
                   }
                 }}
@@ -3021,45 +3081,32 @@ function CloudIDEPageInner() {
                     );
                   });
 
-                  let targetId = activeChallengeFile?.id || activeFileId;
                   if (matchedKey && matchedKey !== effectivePracticeLangId) {
-                    const launched = await handleLaunchChallenge(activePracticeChallenge, matchedKey, false);
-                    if (!launched) return;
-                    targetId = launched.id;
-                  } else if (activeChallengeFile && activeChallengeFile.id !== activeFileId) {
-                    handleSelectFile(activeChallengeFile.id);
+                    await handleLaunchChallenge(activePracticeChallenge, matchedKey, false);
                   }
 
-                  if (!targetId) return;
-                  clearSaveTimer(targetId);
-                  setFiles((prev) =>
-                    prev.map((f) => (f.id === targetId ? { ...f, content: code } : f))
-                  );
-                  if (collabBrokerRef.current) {
-                    collabBrokerRef.current.broadcastFileChange(targetId, code);
-                  }
-                  if (projectId) {
-                    setSaveStatus('saving');
+                  const resolvedLang = matchedKey || effectivePracticeLangId;
+                  const draftKey = `${activePracticeChallenge.id}:${resolvedLang}`;
+                  practiceDraftsRef.current[draftKey] = code;
+                  if (typeof window !== 'undefined') {
                     try {
-                      const saveRes = await fetch(`/api/v1/projects/${projectId}/files/${targetId}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          content: code,
-                          expectedUpdatedAt: lastFetchTimestampRef.current[targetId],
-                        }),
-                      });
-                      if (saveRes.status === 409) {
-                        setSaveStatus('conflict');
-                      } else if (saveRes.ok) {
-                        await syncTimestampFromPatch(targetId, saveRes);
-                      } else {
-                        setSaveStatus('error');
-                      }
-                    } catch {
-                      setSaveStatus('error');
-                    }
+                      window.localStorage.setItem(
+                        'cortex_practice_drafts_v2',
+                        JSON.stringify(practiceDraftsRef.current)
+                      );
+                    } catch {}
                   }
+                  setPracticeFile((prev) =>
+                    prev
+                      ? { ...prev, content: code }
+                      : {
+                          id: `practice_${activePracticeChallenge.id}_${resolvedLang}`,
+                          name: `${activePracticeChallenge.slug}${getLanguageConfig(resolvedLang).fileExtension}`,
+                          path: `/${activePracticeChallenge.slug}${getLanguageConfig(resolvedLang).fileExtension}`,
+                          content: code,
+                          isFolder: false,
+                        }
+                  );
                 }}
                 isMaximized={isPracticeLeftMaximized}
                 onToggleMaximize={() => setIsPracticeLeftMaximized((prev) => !prev)}
@@ -3067,21 +3114,24 @@ function CloudIDEPageInner() {
                   setIsPracticeLeftMaximized(false);
                   setIsProblemPanelOpen(false);
                 }}
+                isNoteTabOpen={isPracticeNoteTabOpen}
+                noteOpenNonce={practiceNoteOpenNonce}
+                onCloseNoteTab={() => setIsPracticeNoteTabOpen(false)}
               />
             }
             editorSlot={
               <MonacoCodeEditor
                 practiceMode
-                files={files}
-                openFileIds={openFileIds}
-                activeFileId={activeFileId}
-                onSelectFile={handleSelectFile}
-                saveStatus={saveStatus}
+                files={practiceFile ? [practiceFile] : []}
+                openFileIds={practiceFile ? [practiceFile.id] : []}
+                activeFileId={practiceFile?.id || ''}
+                onSelectFile={() => {}}
+                saveStatus="saved"
                 onForceSave={handleForceSave}
-                onCloseFile={handleCloseFileTab}
-                onNewFile={handleCreateNewTabFile}
-                onContentChange={handleContentChange}
-                language={getMonacoLanguage(currentLang.id || activeFile?.name || '')}
+                onCloseFile={() => {}}
+                onNewFile={() => {}}
+                onContentChange={handlePracticeContentChange}
+                language={getMonacoLanguage(currentLang.id || practiceFile?.name || '')}
                 theme={theme}
                 fontSize={practiceFontSize}
                 tabSize={practiceTabSize}
@@ -3122,22 +3172,22 @@ function CloudIDEPageInner() {
             assistantSlot={
               <AIAssistantPanel
                 isDarkMode={isDarkMode}
-                currentCode={activeFile?.content || ''}
+                currentCode={practiceFile?.content || ''}
                 language={currentLang.id}
-                activeFileName={activeFile?.name}
+                activeFileName={practiceFile?.name}
                 isActiveTab={practiceBottomTab === 'assistant'}
                 onInsertCode={
-                  activeFile
+                  practiceFile
                     ? (code) => practiceEditorActionsRef.current?.insertAtCursor(code)
                     : undefined
                 }
                 onApplyCode={
-                  activeFile
+                  practiceFile
                     ? (code) => {
                         if (practiceEditorActionsRef.current) {
                           practiceEditorActionsRef.current.applyCode(code);
                         } else {
-                          handleContentChange(code);
+                          handlePracticeContentChange(code);
                         }
                       }
                     : undefined
@@ -3145,10 +3195,17 @@ function CloudIDEPageInner() {
                 settings={aiSettings}
                 onUpdateSettings={(s) => setAiSettings((prev) => ({ ...prev, ...s }))}
                 onTriggerConvert={handleConvertActiveFile}
+                questionContext={{
+                  id: activePracticeChallenge.id,
+                  title: activePracticeChallenge.title,
+                  difficulty: activePracticeChallenge.difficulty,
+                  description: activePracticeChallenge.description,
+                  constraints: activePracticeChallenge.constraints,
+                }}
                 onTriggerAutoFix={() => {
-                  if (!activeFile) return;
+                  if (!practiceFile) return;
                   processAutoFix(
-                    activeFile.content,
+                    practiceFile.content,
                     executionResult?.stderr || '',
                     executionResult?.diagnostics || []
                   );
@@ -3210,6 +3267,41 @@ function CloudIDEPageInner() {
             }}
             bottomTab={practiceBottomTab}
             onBottomTabChange={setPracticeBottomTab}
+            authUser={practiceAuthUser}
+            onOpenAuthModal={(reason) => {
+              setPracticeAuthReason(reason || 'Sign in to your Cortex account.');
+              setIsPracticeAuthModalOpen(true);
+            }}
+            onSignOut={async () => {
+              try {
+                await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+              } catch {}
+              setPracticeAuthUser(null);
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new Event('cortex-auth-changed'));
+              }
+            }}
+            collaboratorsCount={collaborators.length}
+            onOpenCollab={() => {
+              setActivePracticeChallenge(null);
+              setPracticeFile(null);
+              setIsProblemPanelOpen(false);
+              setActiveSidebarTab('benchmark');
+              setIsSidebarOpen(true);
+            }}
+            overlaySlot={
+              <PracticeAuthModal
+                isOpen={isPracticeAuthModalOpen}
+                onClose={() => setIsPracticeAuthModalOpen(false)}
+                onAuthSuccess={(user) => {
+                  setPracticeAuthUser(user);
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new Event('cortex-auth-changed'));
+                  }
+                }}
+                reason={practiceAuthReason}
+              />
+            }
           />
         ) : isBenchmarkModeOpen ? (
           <BenchmarkWorkspace
@@ -3991,6 +4083,12 @@ function CloudIDEPageInner() {
         )}
 
         {/* 3. Global Modals */}
+        <IdeGuidedTour
+          isOpen={isIdeTourOpen}
+          onClose={handleCloseIdeTour}
+          isDarkMode={isDarkMode}
+        />
+
         <DiffModal
           isOpen={isDiffModalOpen}
           onClose={() => setIsDiffModalOpen(false)}

@@ -981,8 +981,8 @@ async function runPracticeHubTests() {
       ideContent.includes("? 'practice'") &&
       ideContent.includes("isBenchmarkModeOpen") &&
       ideContent.includes("? 'benchmark'") &&
-      !ideContent.includes('hideSidebar={isPracticeProblemMode}'),
-    'ide/page.tsx must keep GlobalSidebar accessible, highlight active full-workspace tabs, and exit Practice Problem Mode when switching sidebar tabs'
+      ideContent.includes('hideSidebar={isFlagshipIdeMode || isPracticeProblemMode}'),
+    'ide/page.tsx must hide GlobalSidebar in Practice Problem Mode so users return to Practice Hub Overview to access other IDE modules'
   );
 
   const ideShellContent = fs.readFileSync(path.join(projectRoot, 'src/components/layout/CortexIdeShell.tsx'), 'utf8');
