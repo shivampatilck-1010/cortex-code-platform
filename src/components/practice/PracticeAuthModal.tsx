@@ -99,14 +99,14 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-[380px] rounded-2xl bg-[#262629] text-zinc-100 border border-white/[0.1] shadow-2xl p-6">
+      <div className="relative w-full max-w-[380px] rounded-2xl bg-[#111216] text-[#F5F5F5] border border-[#282A36] font-sans shadow-2xl p-6">
         <button
           type="button"
           onClick={onClose}
           title="Close"
           aria-label="Close sign in modal"
           data-testid="practice-auth-modal-close"
-          className="absolute top-4 right-4 h-7 w-7 inline-flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors"
+          className="absolute top-4 right-4 h-7 w-7 inline-flex items-center justify-center rounded-md text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920] transition-colors"
         >
           <X className="w-4 h-4" />
         </button>
@@ -115,8 +115,8 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
           <div className="mb-2">
             <CortexLogo size="md" />
           </div>
-          <h2 className="text-[18px] font-semibold tracking-tight text-white">Cortex</h2>
-          <p className="text-[12px] text-zinc-400 mt-1">{reason}</p>
+          <h2 className="text-[18px] font-heading font-semibold tracking-tight text-white">Cortex</h2>
+          <p className="text-[12px] text-[#A1A1AA] mt-1">{reason}</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -128,7 +128,7 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
               placeholder="Username or E-mail"
               autoComplete="username"
               data-testid="practice-auth-identifier"
-              className="w-full h-10 px-3 rounded-lg bg-[#1C1C1E] border border-white/[0.12] text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70"
+              className="w-full h-10 px-3 rounded-lg bg-[#0B0C0E] border border-[#282A36] text-[13px] text-[#F5F5F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#FF9100]"
             />
           </div>
 
@@ -140,13 +140,13 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
               placeholder="Password"
               autoComplete="current-password"
               data-testid="practice-auth-password"
-              className="w-full h-10 pl-3 pr-9 rounded-lg bg-[#1C1C1E] border border-white/[0.12] text-[13px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70"
+              className="w-full h-10 pl-3 pr-9 rounded-lg bg-[#0B0C0E] border border-[#282A36] text-[13px] text-[#F5F5F5] placeholder:text-[#71717A] focus:outline-none focus:border-[#FF9100]"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 text-zinc-500 hover:text-zinc-300"
+              className="absolute right-2.5 text-[#71717A] hover:text-[#A1A1AA]"
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -161,7 +161,7 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
           </div>
 
           {error && (
-            <p className="text-[12px] text-rose-400 text-center bg-rose-500/10 border border-rose-500/20 rounded-md px-2.5 py-1.5">
+            <p className="text-[12px] text-[#F43F5E] text-center bg-rose-500/10 border border-rose-500/20 rounded-md px-2.5 py-1.5">
               {error}
             </p>
           )}
@@ -170,24 +170,24 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
             type="submit"
             disabled={loading}
             data-testid="practice-auth-submit"
-            className="w-full h-10 rounded-lg bg-zinc-200 hover:bg-white text-zinc-900 font-semibold text-[13px] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            className="w-full h-10 rounded-lg bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] font-heading font-semibold text-[13px] inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{loading ? 'Signing In...' : 'Sign In'}</span>
           </button>
         </form>
 
-        <div className="flex items-center justify-between text-[12px] text-zinc-400 mt-4">
-          <Link href={`/login?redirect=${encodeURIComponent(redirectTarget)}`} className="hover:text-zinc-200">
+        <div className="flex items-center justify-between text-[12px] text-[#A1A1AA] mt-4">
+          <Link href={`/login?redirect=${encodeURIComponent(redirectTarget)}`} className="hover:text-[#F5F5F5]">
             Forgot Password?
           </Link>
-          <Link href={`/register?redirect=${encodeURIComponent(redirectTarget)}`} className="hover:text-zinc-200 font-medium text-zinc-200">
+          <Link href={`/register?redirect=${encodeURIComponent(redirectTarget)}`} className="hover:text-[#FF9100] font-medium text-[#F5F5F5]">
             Sign Up
           </Link>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-white/[0.08] text-center">
-          <p className="text-[11.5px] text-zinc-500 mb-3">or you can sign in with</p>
+        <div className="mt-5 pt-4 border-t border-[#20222A] text-center">
+          <p className="text-[11.5px] text-[#71717A] mb-3">or you can sign in with</p>
           <div className="flex flex-col gap-2">
             <GoogleAuthButton
               href={`/api/v1/auth/google/login?redirect=${encodeURIComponent(redirectTarget)}`}

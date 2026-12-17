@@ -76,13 +76,13 @@ export const PracticeQuestionDrawer: React.FC<PracticeQuestionDrawerProps> = ({
       <aside
         data-testid="practice-question-drawer"
         aria-label="Practice Hub Questions"
-        className={`absolute inset-y-0 left-0 z-50 w-[360px] max-w-[88vw] flex flex-col bg-white dark:bg-[#18181B] border-r border-black/[0.08] dark:border-white/[0.08] shadow-2xl transform transition-transform duration-200 ease-out ${
+        className={`absolute inset-y-0 left-0 z-50 w-[360px] max-w-[88vw] flex flex-col font-sans bg-white dark:bg-[#0F0F12] border-r border-black/[0.08] dark:border-[#20222A] shadow-2xl transform transition-transform duration-200 ease-out ${
           isOpen ? 'translate-x-0 visible' : '-translate-x-full invisible pointer-events-none'
         }`}
       >
-        <div className="h-11 px-3.5 border-b border-black/[0.07] dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#141417]">
+        <div className="h-11 px-3.5 border-b border-black/[0.07] dark:border-[#20222A] flex items-center justify-between gap-2 shrink-0 bg-[#F7F7F8] dark:bg-[#111216]">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+            <span className="text-[13px] font-heading font-semibold text-zinc-900 dark:text-[#F5F5F5] truncate">
               Practice Hub
             </span>
             <span className="px-1.5 py-0.5 rounded text-[11px] font-mono text-zinc-600 dark:text-zinc-400 bg-black/[0.05] dark:bg-white/[0.07]">
@@ -124,7 +124,7 @@ export const PracticeQuestionDrawer: React.FC<PracticeQuestionDrawerProps> = ({
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search problems, topics, tracks..."
               data-testid="practice-drawer-search"
-              className="w-full h-8 pl-8 pr-2.5 rounded-md text-[12px] bg-zinc-100 dark:bg-[#222226] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 border border-black/[0.06] dark:border-white/[0.07] focus:outline-none focus:border-amber-500/60"
+              className="w-full h-8 pl-8 pr-2.5 rounded-md text-[12px] bg-zinc-100 dark:bg-[#0B0C0E] text-zinc-900 dark:text-[#F5F5F5] placeholder:text-[#71717A] border border-black/[0.06] dark:border-[#282A36] focus:outline-none focus:border-[#FF9100]"
             />
           </div>
           <div className="flex items-center gap-1">
@@ -137,8 +137,8 @@ export const PracticeQuestionDrawer: React.FC<PracticeQuestionDrawerProps> = ({
                   onClick={() => setDifficultyFilter(diff)}
                   className={`h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors ${
                     active
-                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                      ? 'bg-[#FF9100]/15 text-[#E68200] dark:text-[#FF9100]'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-[#F5F5F5] hover:bg-black/[0.04] dark:hover:bg-[#181920]'
                   }`}
                 >
                   {diff}

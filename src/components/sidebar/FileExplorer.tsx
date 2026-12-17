@@ -202,7 +202,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
     if (detected) {
       return <LanguageIcon languageId={detected} size={14} className="flex-shrink-0" />;
     }
-    return <FileCode className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-[#ff9100]' : 'text-gray-400'}`} />;
+    return <FileCode className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-[#FF9100]' : 'text-[#A1A1AA]'}`} />;
   };
 
   // Recursive Item Renderer
@@ -252,14 +252,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           className={`group flex items-center justify-between pr-2 py-1.5 rounded cursor-pointer transition select-none ${
             isActive && !isFolder
               ? isDarkMode
-                ? 'bg-[#18191f] text-[#ff9100] font-medium border-l-2 border-[#ff9100]'
-                : 'bg-[#ffffff] text-[#0f172a] font-medium border-l-2 border-[#ff9100]'
+                ? 'bg-[#181920] text-[#FF9100] font-medium border-l-2 border-[#FF9100]'
+                : 'bg-[#ffffff] text-[#0f172a] font-medium border-l-2 border-[#FF9100]'
               : selectedFolderId === file.id && isFolder
                 ? isDarkMode
-                  ? 'bg-[#15161b] text-gray-200'
+                  ? 'bg-[#15161C] text-[#F5F5F5]'
                   : 'bg-zinc-200/70 text-zinc-900'
                 : isDarkMode
-                  ? 'text-gray-300 hover:bg-[#16171d] hover:text-white'
+                  ? 'text-[#A1A1AA] hover:bg-[#15161C] hover:text-[#F5F5F5]'
                   : 'text-gray-700 hover:bg-[#f1f5f9] hover:text-gray-900'
           }`}
         >
@@ -274,20 +274,20 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                   }}
                   className={`p-0.5 rounded ${
                     isDarkMode
-                      ? 'hover:bg-[#22242c] text-gray-400 hover:text-white'
+                      ? 'hover:bg-[#22242D] text-[#A1A1AA] hover:text-[#F5F5F5]'
                       : 'hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900'
                   }`}
                 >
                   {isExpanded ? (
-                    <ChevronDown className="w-3.5 h-3.5 flex-shrink-0 text-gray-400" />
+                    <ChevronDown className="w-3.5 h-3.5 flex-shrink-0 text-[#A1A1AA]" />
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5 flex-shrink-0 text-gray-400" />
+                    <ChevronRight className="w-3.5 h-3.5 flex-shrink-0 text-[#A1A1AA]" />
                   )}
                 </button>
                 {isExpanded ? (
-                  <FolderOpen className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <FolderOpen className="w-3.5 h-3.5 text-[#F59E0B] flex-shrink-0" />
                 ) : (
-                  <Folder className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <Folder className="w-3.5 h-3.5 text-[#F59E0B] flex-shrink-0" />
                 )}
               </>
             ) : (
@@ -308,8 +308,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 }}
                 onBlur={() => handleFinishRename(file.id)}
                 onClick={(e) => e.stopPropagation()}
-                className={`px-1.5 py-0.5 rounded text-xs border border-[#ff9100] focus:outline-none font-mono w-full ${
-                  isDarkMode ? 'bg-[#0e0f14] text-white' : 'bg-white text-zinc-900'
+                className={`px-1.5 py-0.5 rounded text-xs border border-[#FF9100] focus:outline-none font-mono w-full ${
+                  isDarkMode ? 'bg-[#0B0C0E] text-[#F5F5F5]' : 'bg-white text-zinc-900'
                 }`}
               />
             ) : (
@@ -327,7 +327,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                     handleStartCreate('file', file.id);
                   }}
                   className={`p-1 rounded transition ${
-                    isDarkMode ? 'hover:bg-[#252830] text-gray-400 hover:text-[#ff9100]' : 'hover:bg-zinc-200 text-zinc-500 hover:text-amber-600'
+                    isDarkMode ? 'hover:bg-[#22242D] text-[#A1A1AA] hover:text-[#FF9100]' : 'hover:bg-zinc-200 text-zinc-500 hover:text-amber-600'
                   }`}
                   title={`New file inside ${file.name}`}
                 >
@@ -339,7 +339,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                     handleStartCreate('folder', file.id);
                   }}
                   className={`p-1 rounded transition ${
-                    isDarkMode ? 'hover:bg-[#252830] text-gray-400 hover:text-amber-400' : 'hover:bg-zinc-200 text-zinc-500 hover:text-amber-600'
+                    isDarkMode ? 'hover:bg-[#22242D] text-[#A1A1AA] hover:text-[#F59E0B]' : 'hover:bg-zinc-200 text-zinc-500 hover:text-amber-600'
                   }`}
                   title={`New subfolder inside ${file.name}`}
                 >
@@ -354,7 +354,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                   onDownloadFile(file);
                 }}
                 className={`p-1 rounded transition ${
-                  isDarkMode ? 'hover:bg-[#252830] text-gray-400 hover:text-emerald-400' : 'hover:bg-zinc-200 text-zinc-500 hover:text-emerald-600'
+                  isDarkMode ? 'hover:bg-[#22242D] text-[#A1A1AA] hover:text-[#10B981]' : 'hover:bg-zinc-200 text-zinc-500 hover:text-emerald-600'
                 }`}
                 title={`Download ${file.name}`}
               >
@@ -367,7 +367,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 handleStartRename(file);
               }}
               className={`p-1 rounded transition ${
-                isDarkMode ? 'hover:bg-[#252830] text-gray-400 hover:text-white' : 'hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900'
+                isDarkMode ? 'hover:bg-[#22242D] text-[#A1A1AA] hover:text-[#F5F5F5]' : 'hover:bg-zinc-200 text-zinc-500 hover:text-zinc-900'
               }`}
               title="Rename"
             >
@@ -379,7 +379,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 onDeleteFile(file.id);
               }}
               className={`p-1 rounded transition ${
-                isDarkMode ? 'hover:bg-rose-900/40 text-gray-400 hover:text-rose-400' : 'hover:bg-rose-100 text-zinc-500 hover:text-rose-600'
+                isDarkMode ? 'hover:bg-rose-900/40 text-[#A1A1AA] hover:text-[#F43F5E]' : 'hover:bg-rose-100 text-zinc-500 hover:text-rose-600'
               }`}
               title={isFolder ? 'Delete folder and contents' : 'Delete file'}
             >
@@ -395,14 +395,14 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             {isCreatingInside && (
               <div 
                 style={{ paddingLeft: `${(depth + 1) * 14 + 24}px` }}
-                className={`flex items-center space-x-1.5 pr-2 py-1 my-0.5 rounded border border-[#ff9100]/60 ${
-                  isDarkMode ? 'bg-[#18191f]' : 'bg-[#ffffff]'
+                className={`flex items-center space-x-1.5 pr-2 py-1 my-0.5 rounded border border-[#FF9100]/60 ${
+                  isDarkMode ? 'bg-[#181920]' : 'bg-[#ffffff]'
                 }`}
               >
                 {isCreating.type === 'folder' ? (
-                  <Folder className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                  <Folder className="w-3.5 h-3.5 text-[#F59E0B] flex-shrink-0" />
                 ) : (
-                  <FileCode className="w-3.5 h-3.5 text-[#ff9100] flex-shrink-0" />
+                  <FileCode className="w-3.5 h-3.5 text-[#FF9100] flex-shrink-0" />
                 )}
                 <input
                   type="text"
@@ -421,8 +421,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                     }
                   }}
                   onBlur={handleFinishCreate}
-                  className={`w-full px-1.5 py-0.5 rounded text-xs border border-[#ff9100] focus:outline-none font-mono ${
-                    isDarkMode ? 'bg-[#0e0f14] text-white' : 'bg-[#ffffff] text-black'
+                  className={`w-full px-1.5 py-0.5 rounded text-xs border border-[#FF9100] focus:outline-none font-mono ${
+                    isDarkMode ? 'bg-[#0B0C0E] text-[#F5F5F5]' : 'bg-[#ffffff] text-black'
                   }`}
                 />
               </div>
@@ -471,8 +471,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         isDarkMode ? 'bg-[#0F0F12] border-white/[0.07]' : 'bg-[#F8F8FA] border-black/[0.08]'
       }`}>
         <div className="flex items-center space-x-1.5 truncate">
-          <span className={`font-semibold uppercase tracking-wider text-[11px] ${
-            isDarkMode ? 'text-zinc-400' : 'text-zinc-600'
+          <span className={`font-heading font-semibold uppercase tracking-wider text-[11px] ${
+            isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
           }`}>
             Explorer
           </span>
@@ -552,9 +552,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             placeholder="Filter files..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className={`w-full h-7 pl-7 pr-2 rounded-md text-xs border focus:outline-none focus:border-amber-500/70 transition font-mono ${
+            className={`w-full h-7 pl-7 pr-2 rounded-md text-xs border focus:outline-none focus:border-[#FF9100]/70 transition font-mono ${
               isDarkMode 
-                ? 'bg-[#141418] text-zinc-200 border-white/[0.08] placeholder-zinc-500' 
+                ? 'bg-[#0B0C0E] text-[#F5F5F5] border-[#282A36] placeholder-[#71717A]' 
                 : 'bg-white text-zinc-900 border-black/[0.08] placeholder-zinc-400'
             }`}
           />
@@ -609,13 +609,13 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
         )}
         {/* Creating new file at root level */}
         {isCreating && !isCreating.parentFolderId && (
-          <div className={`flex items-center space-x-1.5 px-2 py-1.5 rounded border border-[#ff9100]/60 ${
-            isDarkMode ? 'bg-[#18191f]' : 'bg-[#ffffff]'
+          <div className={`flex items-center space-x-1.5 px-2 py-1.5 rounded border border-[#FF9100]/60 ${
+            isDarkMode ? 'bg-[#181920]' : 'bg-[#ffffff]'
           }`}>
             {isCreating.type === 'folder' ? (
-              <Folder className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+              <Folder className="w-3.5 h-3.5 text-[#F59E0B] flex-shrink-0" />
             ) : (
-              <FileCode className="w-3.5 h-3.5 text-[#ff9100] flex-shrink-0" />
+              <FileCode className="w-3.5 h-3.5 text-[#FF9100] flex-shrink-0" />
             )}
             <input
               type="text"
@@ -634,8 +634,8 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 }
               }}
               onBlur={handleFinishCreate}
-              className={`w-full px-1.5 py-0.5 rounded text-xs border border-[#ff9100] focus:outline-none font-mono ${
-                isDarkMode ? 'bg-[#0e0f14] text-white' : 'bg-[#ffffff] text-black'
+              className={`w-full px-1.5 py-0.5 rounded text-xs border border-[#FF9100] focus:outline-none font-mono ${
+                isDarkMode ? 'bg-[#0B0C0E] text-[#F5F5F5]' : 'bg-[#ffffff] text-black'
               }`}
             />
           </div>
@@ -650,7 +650,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
                 isDarkMode
-                  ? 'bg-[#181920] border-white/[0.08] text-amber-400'
+                  ? 'bg-[#181920] border-[#20222A] text-[#FF9100]'
                   : 'bg-amber-50 border-amber-200 text-amber-600'
               }`}
             >
@@ -658,15 +658,15 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             </div>
             <div className="space-y-1">
               <p
-                className={`text-[13px] font-semibold ${
-                  isDarkMode ? 'text-zinc-100' : 'text-zinc-900'
+                className={`text-[13px] font-heading font-semibold ${
+                  isDarkMode ? 'text-[#F5F5F5]' : 'text-zinc-900'
                 }`}
               >
                 Let&apos;s create your first project
               </p>
               <p
-                className={`text-[11.5px] leading-relaxed ${
-                  isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                className={`text-[11.5px] font-sans leading-relaxed ${
+                  isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-500'
                 }`}
               >
                 Create a file or folder to start coding in Cortex.
@@ -677,7 +677,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 type="button"
                 onClick={() => handleStartCreate('file')}
                 data-testid="explorer-empty-create-file"
-                className="w-full h-8 px-3 rounded-md bg-amber-500 hover:bg-amber-400 text-black text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full h-8 px-3 rounded-md font-sans bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <FilePlus className="w-3.5 h-3.5" />
                 <span>Create First File</span>
@@ -686,9 +686,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 type="button"
                 onClick={() => handleStartCreate('folder')}
                 data-testid="explorer-empty-create-folder"
-                className={`w-full h-8 px-3 rounded-md text-[12px] font-medium inline-flex items-center justify-center gap-1.5 border transition-colors ${
+                className={`w-full h-8 px-3 rounded-md font-sans text-[12px] font-medium inline-flex items-center justify-center gap-1.5 border transition-colors ${
                   isDarkMode
-                    ? 'bg-[#181920] hover:bg-[#22242e] text-zinc-200 border-white/[0.08]'
+                    ? 'bg-[#181920] hover:bg-[#22242D] text-[#F5F5F5] border-[#282A36]'
                     : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-800 border-black/[0.08]'
                 }`}
               >

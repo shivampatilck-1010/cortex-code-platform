@@ -223,7 +223,7 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
       aria-label="Active Problem Details"
       className={`${
         isDarkMode ? 'dark' : ''
-      } h-full w-full min-w-0 flex flex-col rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden`}
+      } h-full w-full min-w-0 flex flex-col rounded-[10px] bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] overflow-hidden font-sans`}
     >
       {/* 36px Panel Header */}
       <div className="h-9 shrink-0 px-2 bg-[#F7F7F8] dark:bg-[#262629] border-b border-black/[0.06] dark:border-white/[0.06] flex items-center justify-between gap-2">
@@ -325,7 +325,7 @@ export const ProblemDetailsPanel: React.FC<ProblemDetailsPanelProps> = ({
             {/* Title + Compact Metadata Row */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h1 className="text-[18px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                <h1 className="text-[18px] font-heading font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
                   {problemNumber ? `${problemNumber}. ` : ''}
                   {challenge.title}
                 </h1>

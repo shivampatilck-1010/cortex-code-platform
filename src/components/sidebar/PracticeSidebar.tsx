@@ -83,28 +83,28 @@ export const PracticeSidebar: React.FC<PracticeSidebarProps> = ({
   return (
     <div
       style={{ width: `${width}px` }}
-      className={`h-full flex flex-col select-none text-xs transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#101114] text-[#e6edf3]' : 'bg-white text-slate-800'
+      className={`h-full flex flex-col select-none font-sans text-xs transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#0F0F12] text-[#F5F5F5]' : 'bg-white text-slate-800'
       }`}
     >
       {/* Header */}
       <div className={`h-10 px-3.5 border-b flex items-center justify-between shrink-0 transition-colors ${
-        isDarkMode ? 'border-[#1f2024] bg-[#0d0e11]' : 'border-slate-200 bg-slate-50'
+        isDarkMode ? 'border-[#20222A] bg-[#111216]' : 'border-slate-200 bg-slate-50'
       }`}>
         <div className="flex items-center space-x-2">
-          <Swords className="w-4 h-4 text-[#ff9100]" />
-          <span className={`font-semibold uppercase tracking-wider text-[11px] ${
-            isDarkMode ? 'text-gray-200' : 'text-slate-800'
+          <Swords className="w-4 h-4 text-[#FF9100]" />
+          <span className={`font-heading font-semibold uppercase tracking-wider text-[11px] ${
+            isDarkMode ? 'text-[#F5F5F5]' : 'text-slate-800'
           }`}>
             Practice
           </span>
-          <span className="px-1.5 py-0.2 bg-[#ff9100]/15 text-[#ff9100] text-[10px] rounded font-mono font-medium">
+          <span className="px-1.5 py-0.2 bg-[#FF9100]/15 text-[#FF9100] text-[10px] rounded font-mono font-medium">
             {CHALLENGES.length}
           </span>
         </div>
         <Link
           href="/challenges"
-          className="flex items-center space-x-1 text-[11px] text-[#ff9100] hover:text-[#ffaa33] transition"
+          className="flex items-center space-x-1 text-[11px] text-[#FF9100] hover:text-[#E68200] transition"
           title="Open Challenges Hub"
         >
           <span>All</span>
@@ -114,20 +114,20 @@ export const PracticeSidebar: React.FC<PracticeSidebarProps> = ({
 
       {/* Search and Filters */}
       <div className={`p-2.5 border-b space-y-2 shrink-0 transition-colors ${
-        isDarkMode ? 'border-[#1f2024] bg-[#0c0d10]' : 'border-slate-200 bg-slate-50'
+        isDarkMode ? 'border-[#20222A] bg-[#111216]' : 'border-slate-200 bg-slate-50'
       }`}>
         <div className="relative">
           <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${
-            isDarkMode ? 'text-gray-400' : 'text-slate-400'
+            isDarkMode ? 'text-[#A1A1AA]' : 'text-slate-400'
           }`} />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search problems, tags..."
-            className={`w-full pl-8 pr-2.5 py-1.5 rounded-md text-xs focus:outline-none focus:border-[#ff9100] border transition-colors ${
+            className={`w-full pl-8 pr-2.5 py-1.5 rounded-md text-xs focus:outline-none focus:border-[#FF9100] border transition-colors ${
               isDarkMode
-                ? 'bg-[#14151b] border-[#232530] text-gray-200 placeholder-gray-500'
+                ? 'bg-[#0B0C0E] border-[#282A36] text-[#F5F5F5] placeholder-[#71717A]'
                 : 'bg-white border-slate-300 text-slate-800 placeholder-slate-400 shadow-inner'
             }`}
           />
@@ -141,9 +141,9 @@ export const PracticeSidebar: React.FC<PracticeSidebarProps> = ({
               onClick={() => setSelectedDifficulty(diff)}
               className={`flex-1 py-1 text-[10px] font-medium rounded transition ${
                 selectedDifficulty === diff
-                  ? 'bg-[#ff9100] text-slate-950 font-semibold shadow-sm'
+                  ? 'bg-[#FF9100] text-[#0B0C0E] font-semibold shadow-sm'
                   : isDarkMode
-                    ? 'bg-[#15161d] text-gray-400 hover:text-gray-200 hover:bg-[#1a1c24]'
+                    ? 'bg-[#181920] text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#22242D]'
                     : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shadow-xs'
               }`}
             >
@@ -173,13 +173,13 @@ export const PracticeSidebar: React.FC<PracticeSidebarProps> = ({
               key={challenge.id}
               className={`p-2.5 rounded-lg transition group border ${
                 isDarkMode
-                  ? 'bg-[#121318] hover:bg-[#15161e] border-[#1e2026] hover:border-[#2a2c38]'
+                  ? 'bg-[#111216] hover:bg-[#15161C] border-[#20222A] hover:border-[#282A36]'
                   : 'bg-slate-50 hover:bg-white border-slate-200 hover:border-slate-300 shadow-sm'
               }`}
             >
               <div className="flex items-start justify-between gap-1 mb-1.5">
-                <span className={`font-semibold text-xs group-hover:text-[#ff9100] transition line-clamp-1 ${
-                  isDarkMode ? 'text-gray-200' : 'text-slate-800'
+                <span className={`font-heading font-semibold text-xs group-hover:text-[#FF9100] transition line-clamp-1 ${
+                  isDarkMode ? 'text-[#F5F5F5]' : 'text-slate-800'
                 }`}>
                   {challenge.title}
                 </span>
@@ -193,16 +193,16 @@ export const PracticeSidebar: React.FC<PracticeSidebarProps> = ({
               </div>
 
               <div className={`text-[10px] line-clamp-2 mb-2 leading-relaxed ${
-                isDarkMode ? 'text-gray-400' : 'text-slate-500'
+                isDarkMode ? 'text-[#A1A1AA]' : 'text-slate-500'
               }`}>
                 {challenge.description.replace(/```[\s\S]*?```/g, '').replace(/`/g, '')}
               </div>
 
               <div className={`flex items-center justify-between text-[10px] pt-1 border-t ${
-                isDarkMode ? 'border-[#1a1c22]' : 'border-slate-200'
+                isDarkMode ? 'border-[#20222A]' : 'border-slate-200'
               }`}>
                 <span className={`font-mono text-[9px] ${
-                  isDarkMode ? 'text-gray-500' : 'text-slate-500'
+                  isDarkMode ? 'text-[#71717A]' : 'text-slate-500'
                 }`}>
                   Pass: {challenge.acceptanceRate}
                 </span>
@@ -212,8 +212,8 @@ export const PracticeSidebar: React.FC<PracticeSidebarProps> = ({
                     onClick={() => handleSelectChallenge(challenge)}
                     className={`px-2 py-0.5 rounded font-medium text-[10px] transition border flex items-center space-x-1 ${
                       isDarkMode
-                        ? 'bg-[#1a1c24] hover:bg-[#ff9100] hover:text-black text-gray-300 border-[#2b2d3a]'
-                        : 'bg-white hover:bg-[#ff9100] hover:text-black text-slate-700 border-slate-200 shadow-sm'
+                        ? 'bg-[#181920] hover:bg-[#FF9100] hover:text-[#0B0C0E] text-[#F5F5F5] border-[#282A36]'
+                        : 'bg-white hover:bg-[#FF9100] hover:text-[#0B0C0E] text-slate-700 border-slate-200 shadow-sm'
                     }`}
                   >
                     <Code2 className="w-3 h-3" />

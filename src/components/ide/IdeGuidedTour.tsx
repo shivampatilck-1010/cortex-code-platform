@@ -228,7 +228,7 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
               width: targetRect.width + 12,
               height: targetRect.height + 12,
               boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.72)',
-              border: '2px solid rgba(245, 158, 11, 0.95)',
+              border: '2px solid rgba(255, 145, 0, 0.95)',
             }}
           />
         </>
@@ -246,14 +246,14 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
         aria-label={step.title}
         data-testid="ide-guided-tour"
         style={tooltipStyle}
-        className={`fixed z-[111] w-[340px] max-w-[90vw] rounded-xl shadow-2xl border p-4 transition-all duration-200 ${
+        className={`fixed z-[111] w-[340px] max-w-[90vw] rounded-xl shadow-2xl border p-4 font-sans transition-all duration-200 ${
           isDarkMode
-            ? 'bg-[#1C1C1E] text-zinc-100 border-white/[0.12]'
+            ? 'bg-[#111216] text-[#F5F5F5] border-[#282A36]'
             : 'bg-white text-zinc-900 border-black/[0.1]'
         }`}
       >
         <div className="flex items-center justify-between gap-2 mb-2.5">
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-500">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-heading font-semibold uppercase tracking-wider text-[#FF9100]">
             <Compass className="w-3.5 h-3.5" />
             <span>
               Step {currentStep + 1} of {IDE_TOUR_STEPS.length}
@@ -266,7 +266,7 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
             aria-label="Close Tour"
             className={`h-6 w-6 inline-flex items-center justify-center rounded-md transition-colors ${
               isDarkMode
-                ? 'text-zinc-400 hover:text-white hover:bg-white/[0.08]'
+                ? 'text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920]'
                 : 'text-zinc-500 hover:text-zinc-900 hover:bg-black/[0.06]'
             }`}
           >
@@ -274,12 +274,12 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
           </button>
         </div>
 
-        <h3 className="text-[15px] font-semibold tracking-tight mb-1.5">
+        <h3 className="text-[15px] font-heading font-semibold tracking-tight mb-1.5">
           {step.title}
         </h3>
         <p
-          className={`text-[12.5px] leading-relaxed mb-4 ${
-            isDarkMode ? 'text-zinc-400' : 'text-zinc-600'
+          className={`text-[12.5px] font-sans leading-relaxed mb-4 ${
+            isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'
           }`}
         >
           {step.description}
@@ -294,9 +294,9 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
               aria-label={`Go to step ${idx + 1}`}
               className={`h-1.5 rounded-full transition-all ${
                 idx === currentStep
-                  ? 'w-5 bg-amber-500'
+                  ? 'w-5 bg-[#FF9100]'
                   : isDarkMode
-                    ? 'w-1.5 bg-zinc-700 hover:bg-zinc-600'
+                    ? 'w-1.5 bg-[#282A36] hover:bg-[#22242D]'
                     : 'w-1.5 bg-zinc-300 hover:bg-zinc-400'
               }`}
             />
@@ -308,9 +308,9 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
             type="button"
             onClick={onClose}
             data-testid="ide-tour-skip"
-            className={`text-[12px] font-medium px-2 py-1 rounded-md transition-colors ${
+            className={`text-[12px] font-sans font-medium px-2 py-1 rounded-md transition-colors ${
               isDarkMode
-                ? 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.05]'
+                ? 'text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920]'
                 : 'text-zinc-500 hover:text-zinc-800 hover:bg-black/[0.04]'
             }`}
           >
@@ -323,9 +323,9 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
               onClick={handleBack}
               disabled={currentStep === 0}
               data-testid="ide-tour-back"
-              className={`h-8 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1 border transition-colors disabled:opacity-40 disabled:pointer-events-none ${
+              className={`h-8 px-2.5 rounded-lg text-[12px] font-sans font-medium inline-flex items-center gap-1 border transition-colors disabled:opacity-40 disabled:pointer-events-none ${
                 isDarkMode
-                  ? 'border-white/[0.1] text-zinc-200 hover:bg-white/[0.06]'
+                  ? 'bg-[#181920] hover:bg-[#22242D] border-[#282A36] text-[#F5F5F5]'
                   : 'border-black/[0.1] text-zinc-700 hover:bg-black/[0.04]'
               }`}
             >
@@ -337,7 +337,7 @@ export const IdeGuidedTour: React.FC<IdeGuidedTourProps> = ({
               type="button"
               onClick={handleNext}
               data-testid="ide-tour-next"
-              className="h-8 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-[12px] font-semibold inline-flex items-center gap-1 transition-colors"
+              className="h-8 px-3 rounded-lg font-sans bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] text-[12px] font-semibold inline-flex items-center gap-1 transition-colors"
             >
               <span>{isLastStep ? 'Finish Tour' : 'Next'}</span>
               {!isLastStep && <ArrowRight className="w-3.5 h-3.5" />}

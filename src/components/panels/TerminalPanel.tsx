@@ -546,52 +546,52 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
       case 'prompt':
         return (
           <div className="flex items-start font-mono leading-[22px] text-[13.5px]">
-            <span className={isDarkMode ? 'text-[#38bdf8] font-semibold' : 'text-[#0284c7] font-semibold'}>
+            <span className={isDarkMode ? 'text-[#06B6D4] font-semibold' : 'text-cyan-700 font-semibold'}>
               PS {item.rawCommand || 'C:\\Users\\sandbox\\workspace'}
             </span>
-            <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}>&gt; </span>
-            <span className={isDarkMode ? 'text-[#ffffff] font-medium' : 'text-slate-900 font-medium'}>{item.content}</span>
+            <span className={isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}>&gt; </span>
+            <span className={isDarkMode ? 'text-[#FFFFFF] font-medium' : 'text-zinc-950 font-medium'}>{item.content}</span>
           </div>
         );
 
       case 'system':
         return (
-          <div className={`font-mono leading-[22px] text-[13.5px] ${isDarkMode ? 'text-[#ff9100]' : 'text-[#d97706]'}`}>
+          <div className={`font-mono leading-[22px] text-[13.5px] ${isDarkMode ? 'text-[#FF9100]' : 'text-[#D97706]'}`}>
             {item.content}
           </div>
         );
 
       case 'info':
         return (
-          <div className={`font-mono leading-[22px] text-[13.5px] ${isDarkMode ? 'text-gray-300' : 'text-slate-600'}`}>
+          <div className={`font-mono leading-[22px] text-[13.5px] ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-600'}`}>
             {item.content}
           </div>
         );
 
       case 'stdout':
         return (
-          <pre className={`whitespace-pre-wrap font-mono leading-[22px] text-[13.5px] m-0 ${isDarkMode ? 'text-[#cccccc]' : 'text-slate-800'}`}>
+          <pre className={`whitespace-pre-wrap font-mono leading-[22px] text-[13.5px] m-0 ${isDarkMode ? 'text-[#F5F5F5]' : 'text-zinc-800'}`}>
             {item.content}
           </pre>
         );
 
       case 'stderr':
         return (
-          <div className={`font-mono leading-[22px] text-[13.5px] whitespace-pre-wrap ${isDarkMode ? 'text-[#f14c4c]' : 'text-rose-600'}`}>
+          <div className={`font-mono leading-[22px] text-[13.5px] whitespace-pre-wrap ${isDarkMode ? 'text-[#F43F5E]' : 'text-rose-600'}`}>
             {item.content}
           </div>
         );
 
       case 'warning':
         return (
-          <div className={`font-mono leading-[22px] text-[13.5px] whitespace-pre-wrap ${isDarkMode ? 'text-[#cca700]' : 'text-amber-600'}`}>
+          <div className={`font-mono leading-[22px] text-[13.5px] whitespace-pre-wrap ${isDarkMode ? 'text-[#F59E0B]' : 'text-amber-600'}`}>
             {item.content}
           </div>
         );
 
       case 'success':
         return (
-          <div className={`font-mono leading-[22px] text-[13.5px] whitespace-pre-wrap ${isDarkMode ? 'text-[#89d185]' : 'text-emerald-600'}`}>
+          <div className={`font-mono leading-[22px] text-[13.5px] whitespace-pre-wrap ${isDarkMode ? 'text-[#10B981]' : 'text-emerald-600'}`}>
             {item.content}
           </div>
         );
@@ -599,14 +599,14 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
       case 'stdin':
         return (
           <div className="flex items-start font-mono leading-[22px] text-[13.5px]">
-            <span className={isDarkMode ? 'text-amber-400 font-semibold' : 'text-amber-600 font-semibold'}>&gt; [stdin]: </span>
-            <span className={isDarkMode ? 'text-amber-200 font-medium' : 'text-amber-900 font-medium'}>{item.content}</span>
+            <span className={isDarkMode ? 'text-[#F59E0B] font-semibold' : 'text-amber-600 font-semibold'}>&gt; [stdin]: </span>
+            <span className={isDarkMode ? 'text-[#F5F5F5] font-medium' : 'text-zinc-950 font-medium'}>{item.content}</span>
           </div>
         );
 
       default:
         return (
-          <div className={`font-mono leading-[22px] text-[13.5px] ${isDarkMode ? 'text-[#cccccc]' : 'text-slate-800'}`}>
+          <div className={`font-mono leading-[22px] text-[13.5px] ${isDarkMode ? 'text-[#F5F5F5]' : 'text-zinc-800'}`}>
             {item.content}
           </div>
         );
@@ -616,13 +616,13 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
   return (
     <div
       onClick={() => inputRef.current?.focus()}
-      className={`h-full flex flex-col font-['Consolas','Courier_New',monospace] text-[13px] select-text overflow-hidden cursor-text transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#141518] text-[#cccccc]' : 'bg-white text-slate-800'
+      className={`h-full flex flex-col font-mono text-[13px] select-text overflow-hidden cursor-text transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#0C0C0E] text-[#F5F5F5]' : 'bg-[#FFFFFF] text-zinc-900'
       }`}
     >
-      {/* VS Code Integrated Terminal Tab & Action Header Bar */}
+      {/* Integrated Terminal Tab & Action Header Bar */}
       <div className={`h-8 border-b flex items-center justify-between px-2 select-none transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#101114] border-[#1f2024]' : 'bg-slate-100 border-slate-200'
+        isDarkMode ? 'bg-[#0F0F12] border-[#20222A]' : 'bg-[#F4F4F6] border-black/[0.08]'
       }`}>
         {/* Left: Terminal Tabs */}
         <div className="flex items-center space-x-1 overflow-x-auto h-full">
@@ -638,14 +638,14 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
                 className={`h-full flex items-center space-x-1.5 px-2.5 text-xs transition border-b-2 font-heading font-semibold tracking-wide ${
                   isActive
                     ? isDarkMode
-                      ? 'bg-[#141518] text-white border-[#ff9100]'
-                      : 'bg-white text-slate-900 border-[#ff9100] shadow-sm'
+                      ? 'bg-[#0C0C0E] text-[#FFFFFF] border-[#F59E0B]'
+                      : 'bg-[#FFFFFF] text-zinc-950 border-[#F59E0B] shadow-sm'
                     : isDarkMode
-                      ? 'text-gray-500 hover:text-gray-300 hover:bg-[#1c1e24] border-transparent'
-                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200 border-transparent'
+                      ? 'text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920] border-transparent'
+                      : 'text-zinc-500 hover:text-zinc-900 hover:bg-black/[0.04] border-transparent'
                 }`}
               >
-                <TerminalIcon className={`w-3.5 h-3.5 ${isDarkMode ? 'text-[#4ec9b0]' : 'text-[#0d9488]'}`} />
+                <TerminalIcon className={`w-3.5 h-3.5 ${isDarkMode ? 'text-[#10B981]' : 'text-emerald-600'}`} />
                 <span>{tab.name}</span>
               </button>
             );
@@ -658,22 +658,22 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
             }}
             title="New Terminal (PowerShell)"
             className={`p-1 rounded transition ${
-              isDarkMode ? 'text-[#969696] hover:text-white hover:bg-[#2a2d2e]' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200'
+              isDarkMode ? 'text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920]' : 'text-zinc-500 hover:text-zinc-900 hover:bg-black/[0.05]'
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Right: VS Code Terminal Toolbar Actions */}
-        <div className={`flex items-center space-x-1 ${isDarkMode ? 'text-[#969696]' : 'text-slate-500'}`}>
+        {/* Right: Terminal Toolbar Actions */}
+        <div className={`flex items-center space-x-1 ${isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-500'}`}>
           <button
             onClick={(e) => {
               e.stopPropagation();
               clearActiveTab();
             }}
             title="Clear Terminal Buffer"
-            className={`p-1 rounded transition ${isDarkMode ? 'hover:text-white hover:bg-[#2a2d2e]' : 'hover:text-slate-900 hover:bg-slate-200'}`}
+            className={`p-1 rounded transition ${isDarkMode ? 'hover:text-[#F5F5F5] hover:bg-[#181920]' : 'hover:text-zinc-900 hover:bg-black/[0.05]'}`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -684,7 +684,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
               handleCloseActiveTerminal();
             }}
             title="Kill Terminal Session"
-            className={`p-1 rounded transition ${isDarkMode ? 'hover:text-[#f14c4c] hover:bg-[#2a2d2e]' : 'hover:text-rose-600 hover:bg-rose-100'}`}
+            className={`p-1 rounded transition ${isDarkMode ? 'hover:text-[#F43F5E] hover:bg-[#181920]' : 'hover:text-rose-600 hover:bg-rose-100'}`}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -693,7 +693,7 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
 
       {/* Terminal History Output Stream */}
       <div className={`flex-1 overflow-y-auto px-3 py-2 space-y-1 ${
-        isDarkMode ? 'scrollbar-thin scrollbar-thumb-[#2d2f37] scrollbar-track-transparent' : 'scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent'
+        isDarkMode ? 'scrollbar-thin scrollbar-thumb-[#20222A] scrollbar-track-transparent' : 'scrollbar-thin scrollbar-thumb-zinc-300 scrollbar-track-transparent'
       }`}>
         {activeTab.lines.map((item) => (
           <div key={item.id}>{renderLineContent(item)}</div>
@@ -703,15 +703,15 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
         <form onSubmit={handleCommand} className="flex items-center pt-0.5 leading-[20px]">
           {pendingStdinCommand ? (
             <>
-              <span className={isDarkMode ? 'text-amber-400 font-semibold' : 'text-amber-600 font-semibold'}>stdin</span>
-              <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}> (input) &gt; </span>
+              <span className={isDarkMode ? 'text-[#F59E0B] font-semibold' : 'text-amber-600 font-semibold'}>stdin</span>
+              <span className={isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}> (input) &gt; </span>
             </>
           ) : (
             <>
-              <span className={isDarkMode ? 'text-[#38bdf8] font-semibold' : 'text-[#0284c7] font-semibold'}>
+              <span className={isDarkMode ? 'text-[#06B6D4] font-semibold' : 'text-cyan-700 font-semibold'}>
                 PS {activeTab.sessionState?.cwd || 'C:\\Users\\sandbox\\workspace'}
               </span>
-              <span className={isDarkMode ? 'text-[#6b7280]' : 'text-slate-500'}>&gt; </span>
+              <span className={isDarkMode ? 'text-[#71717A]' : 'text-zinc-500'}>&gt; </span>
             </>
           )}
           <input
@@ -731,8 +731,8 @@ export const TerminalPanel: React.FC<TerminalPanelProps> = ({
             autoFocus
             spellCheck={false}
             autoComplete="off"
-            className={`flex-1 bg-transparent font-['Consolas','Courier_New',monospace] text-[13px] caret-[#ff9100] outline-none border-none p-0 m-0 leading-[20px] ${
-              isDarkMode ? 'text-[#ffffff]' : 'text-slate-900'
+            className={`flex-1 bg-transparent font-mono text-[13px] caret-[#FF9100] outline-none border-none p-0 m-0 leading-[20px] ${
+              isDarkMode ? 'text-[#FFFFFF]' : 'text-zinc-950'
             }`}
           />
         </form>

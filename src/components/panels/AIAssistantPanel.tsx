@@ -729,32 +729,32 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               <div
                 key={blockKey}
                 className={`w-full rounded-md border overflow-hidden ${
-                  isDarkMode ? 'border-[#303340] bg-[#0e1014]' : 'border-slate-200 bg-slate-900'
+                  isDarkMode ? 'border-[#282A36] bg-[#0B0C0E]' : 'border-slate-200 bg-slate-900'
                 }`}
               >
                 <div
                   className={`flex items-center justify-between gap-2 px-2.5 py-1.5 border-b ${
-                    isDarkMode ? 'bg-[#181a22] border-[#303340]' : 'bg-slate-800 border-slate-700'
+                    isDarkMode ? 'bg-[#0F0F12] border-[#20222A]' : 'bg-slate-800 border-slate-700'
                   }`}
                 >
-                  <span className="text-[10px] text-zinc-400 font-heading font-semibold uppercase tracking-wider">
+                  <span className="text-[10px] text-[#A1A1AA] font-heading font-semibold uppercase tracking-wider">
                     {part.lang}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleCopyCode(part.content, blockKey)}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-zinc-300 hover:text-[#ff9100] hover:bg-white/5 transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-zinc-300 hover:text-[#FF9100] hover:bg-white/5 transition"
                       title="Copy code"
                     >
-                      {copiedKey === blockKey ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      {copiedKey === blockKey ? <Check className="w-3 h-3 text-[#10B981]" /> : <Copy className="w-3 h-3" />}
                       <span>{copiedKey === blockKey ? 'Copied' : 'Copy'}</span>
                     </button>
                     {canEditActiveFile && onInsertCode && (
                       <button
                         type="button"
                         onClick={() => onInsertCode(part.content)}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-zinc-300 hover:text-[#ff9100] hover:bg-white/5 transition"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-zinc-300 hover:text-[#FF9100] hover:bg-white/5 transition"
                         title={`Insert at cursor in ${activeFileName || 'editor'}`}
                       >
                         <CornerDownLeft className="w-3 h-3" />
@@ -765,7 +765,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onApplyCode(part.content)}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#ff9100]/15 text-[#ff9100] hover:bg-[#ff9100]/25 transition font-semibold"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[#FF9100]/15 text-[#FF9100] hover:bg-[#FF9100]/25 transition font-semibold"
                         title={`Apply to ${activeFileName || 'active file'}`}
                       >
                         <FileCheck2 className="w-3 h-3" />
@@ -791,10 +791,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               className={`px-3 py-2 rounded-xl whitespace-pre-wrap ${
                 isUser
                   ? isDarkMode
-                    ? 'bg-[#ff9100]/20 border border-[#ff9100]/40 text-amber-100'
+                    ? 'bg-[#FF9100]/20 border border-[#FF9100]/40 text-amber-100'
                     : 'bg-amber-100 border border-amber-300 text-amber-950 shadow-sm'
                   : isDarkMode
-                    ? 'bg-[#18191e] border border-[#252830] text-gray-200'
+                    ? 'bg-[#111216] border border-[#20222A] text-[#F5F5F5]'
                     : 'bg-slate-100 border border-slate-200 text-slate-800 shadow-sm'
               }`}
             >
@@ -837,14 +837,14 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
 
   return (
     <div
-      className={`h-full min-h-0 flex flex-col text-xs font-mono select-text overflow-hidden transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#141518] text-gray-200' : 'bg-white text-slate-800'
+      className={`h-full min-h-0 flex flex-col text-xs font-sans select-text overflow-hidden transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#0C0C0E] text-[#F5F5F5]' : 'bg-white text-slate-800'
       }`}
     >
       {/* Sub Tabs + Local Model Hardware Status */}
       <div
         className={`shrink-0 px-3 border-b flex items-center justify-between gap-2 transition-colors duration-200 ${
-          isDarkMode ? 'bg-[#18191d] border-[#252830]' : 'bg-slate-100 border-slate-200'
+          isDarkMode ? 'bg-[#0F0F12] border-[#20222A]' : 'bg-slate-100 border-slate-200'
         }`}
       >
         <div className="flex space-x-1 shrink-0">
@@ -858,9 +858,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               onClick={() => setActiveSubTab(id as typeof activeSubTab)}
               className={`py-2 px-3.5 border-b-2 font-heading font-semibold text-xs tracking-wide transition ${
                 activeSubTab === id
-                  ? 'border-[#ff9100] text-[#ff9100]'
+                  ? 'border-[#FF9100] text-[#FF9100]'
                   : isDarkMode
-                    ? 'border-transparent text-gray-400 hover:text-gray-200'
+                    ? 'border-transparent text-[#A1A1AA] hover:text-[#F5F5F5]'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -880,7 +880,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             title={assistantSpec.label}
             className={`px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${
               isDarkMode
-                ? 'bg-[#1f2129] border-[#303340] text-zinc-200'
+                ? 'bg-[#181920] border-[#282A36] text-[#F5F5F5]'
                 : 'bg-white border-slate-300 text-slate-800'
             }`}
           >
@@ -891,10 +891,10 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${
               chatState.backend === 'webgpu'
                 ? isDarkMode
-                  ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-400'
+                  ? 'bg-emerald-950/40 border-emerald-800/50 text-[#10B981]'
                   : 'bg-emerald-50 border-emerald-200 text-emerald-700'
                 : isDarkMode
-                  ? 'bg-[#1f2129] border-[#303340] text-zinc-300'
+                  ? 'bg-[#181920] border-[#282A36] text-[#A1A1AA]'
                   : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
@@ -916,7 +916,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             {/* Action Buttons */}
             <div
               className={`shrink-0 grid grid-cols-3 gap-2 p-2.5 border-b transition-colors duration-200 ${
-                isDarkMode ? 'border-[#1f2129]' : 'border-slate-200 bg-slate-50'
+                isDarkMode ? 'border-[#20222A]' : 'border-slate-200 bg-slate-50'
               }`}
             >
               <button
@@ -926,11 +926,11 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 disabled={chatState.isGenerating || isAnalyzing || isPendingGeneration}
                 className={`flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
                   isDarkMode
-                    ? 'bg-[#1f2129] hover:bg-[#282b36] border-[#303340] text-gray-200'
+                    ? 'bg-[#181920] hover:bg-[#22242D] border-[#282A36] text-[#F5F5F5]'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
                 }`}
               >
-                <HelpCircle className="w-3.5 h-3.5 text-[#ff9100]" />
+                <HelpCircle className="w-3.5 h-3.5 text-[#FF9100]" />
                 <span>Explain</span>
               </button>
               <button
@@ -940,11 +940,11 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 disabled={chatState.isGenerating || isAnalyzing || isPendingGeneration}
                 className={`flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
                   isDarkMode
-                    ? 'bg-[#1f2129] hover:bg-[#282b36] border-[#303340] text-gray-200'
+                    ? 'bg-[#181920] hover:bg-[#22242D] border-[#282A36] text-[#F5F5F5]'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
                 }`}
               >
-                <Zap className="w-3.5 h-3.5 text-[#ff9100]" />
+                <Zap className="w-3.5 h-3.5 text-[#FF9100]" />
                 <span>Optimize</span>
               </button>
               <button
@@ -954,11 +954,11 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 disabled={chatState.isGenerating || isAnalyzing || isPendingGeneration}
                 className={`flex items-center justify-center space-x-1.5 py-1.5 px-2.5 rounded font-heading font-semibold text-xs transition disabled:opacity-50 border ${
                   isDarkMode
-                    ? 'bg-[#1f2129] hover:bg-[#282b36] border-[#303340] text-gray-200'
+                    ? 'bg-[#181920] hover:bg-[#22242D] border-[#282A36] text-[#F5F5F5]'
                     : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
                 }`}
               >
-                <Wand2 className="w-3.5 h-3.5 text-[#ff9100]" />
+                <Wand2 className="w-3.5 h-3.5 text-[#FF9100]" />
                 <span>Refactor</span>
               </button>
             </div>
@@ -996,11 +996,11 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   data-testid="assistant-perf-metrics"
                   className={`px-2.5 py-1 rounded border text-[10.5px] flex flex-wrap items-center justify-between gap-2 ${
                     isDarkMode
-                      ? 'border-[#252830] bg-[#18191e] text-zinc-400'
+                      ? 'border-[#20222A] bg-[#0F0F12] text-[#A1A1AA]'
                       : 'border-slate-200 bg-slate-50 text-slate-600'
                   }`}
                 >
-                  <span className="font-semibold text-[#ff9100]">{modelBadgeLabel}</span>
+                  <span className="font-semibold text-[#FF9100]">{modelBadgeLabel}</span>
                   <div className="flex items-center gap-3 font-mono">
                     <span>
                       TTFT: {ttftMs !== null ? `${Math.round(ttftMs)} ms` : '--'}
@@ -1023,17 +1023,17 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   data-testid="assistant-model-progress"
                   className={`p-2.5 rounded border ${
                     isDarkMode
-                      ? 'border-[#252830] bg-[#18191e]'
+                      ? 'border-[#20222A] bg-[#0F0F12]'
                       : 'border-slate-200 bg-slate-50 shadow-sm'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] mb-1.5">
-                    <span className="flex items-center gap-1.5 font-semibold text-[#ff9100]">
+                    <span className="flex items-center gap-1.5 font-semibold text-[#FF9100]">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Loading {modelBadgeLabel} ({chatState.progress}%)</span>
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-zinc-500 text-[10px] hidden sm:inline">
+                      <span className="text-[#71717A] text-[10px] hidden sm:inline">
                         Cached in browser after first fetch
                       </span>
                       <button
@@ -1044,7 +1044,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                         }
                         className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition ${
                           isDarkMode
-                            ? 'border-[#303340] bg-[#1f2129] text-zinc-300 hover:text-rose-300'
+                            ? 'border-[#282A36] bg-[#181920] text-[#A1A1AA] hover:text-[#F43F5E]'
                             : 'border-slate-300 bg-white text-slate-700 hover:text-rose-600'
                         }`}
                       >
@@ -1054,11 +1054,11 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   </div>
                   <div
                     className={`w-full h-1.5 rounded-full overflow-hidden ${
-                      isDarkMode ? 'bg-[#0b0c0e]' : 'bg-slate-200'
+                      isDarkMode ? 'bg-[#0B0C0E]' : 'bg-slate-200'
                     }`}
                   >
                     <div
-                      className="h-full bg-[#ff9100] transition-all duration-200"
+                      className="h-full bg-[#FF9100] transition-all duration-200"
                       style={{ width: `${Math.max(4, chatState.progress)}%` }}
                     />
                   </div>
@@ -1086,7 +1086,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                       type="button"
                       data-testid="assistant-retry-btn"
                       onClick={() => void modelCoordinator.loadModel(CHAT_DEFAULT_MODEL_ID, 'chat')}
-                      className="px-2.5 py-1 rounded bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-semibold shrink-0 transition"
+                      className="px-2.5 py-1 rounded bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] font-semibold shrink-0 transition"
                     >
                       {chatState.progress > 0
                         ? `Resume Download (${chatState.progress}%)`
@@ -1100,7 +1100,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 <div
                   className={`px-3 py-1.5 rounded border text-[11px] flex items-center justify-between ${
                     isDarkMode
-                      ? 'border-[#252830] bg-[#18191e] text-zinc-400'
+                      ? 'border-[#20222A] bg-[#0F0F12] text-[#A1A1AA]'
                       : 'border-slate-200 bg-slate-50 text-slate-600'
                   }`}
                 >
@@ -1108,7 +1108,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => void modelCoordinator.loadModel(CHAT_DEFAULT_MODEL_ID, 'chat')}
-                    className="text-[#ff9100] hover:underline font-semibold ml-2 shrink-0"
+                    className="text-[#FF9100] hover:underline font-semibold ml-2 shrink-0"
                   >
                     Reload Now
                   </button>
@@ -1154,11 +1154,11 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 <div
                   className={`mr-auto flex items-center space-x-2 px-2.5 py-1.5 rounded-lg text-[11px] border ${
                     isDarkMode
-                      ? 'bg-[#18191e] border-[#252830] text-zinc-400'
+                      ? 'bg-[#0F0F12] border-[#20222A] text-[#A1A1AA]'
                       : 'bg-slate-100 border-slate-200 text-slate-600'
                   }`}
                 >
-                  <Loader2 className="w-3 h-3 animate-spin text-[#ff9100]" />
+                  <Loader2 className="w-3 h-3 animate-spin text-[#FF9100]" />
                   <span>Streaming response...</span>
                 </div>
               )}
@@ -1168,22 +1168,22 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
             {/* Prompt Input & Controls */}
             <div
               className={`shrink-0 border-t transition-colors duration-200 ${
-                isDarkMode ? 'border-[#262832]' : 'border-slate-200 bg-slate-50'
+                isDarkMode ? 'border-[#20222A]' : 'border-slate-200 bg-slate-50'
               }`}
             >
               <div className="px-3 pt-2 flex items-center justify-between text-[11px]">
                 <label
                   className={`inline-flex items-center gap-1.5 min-w-0 max-w-full cursor-pointer select-none ${
-                    isDarkMode ? 'text-zinc-400' : 'text-zinc-500'
+                    isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-500'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={includeFileContext}
                     onChange={(e) => setIncludeFileContext(e.target.checked)}
-                    className="rounded accent-[#ff9100] w-3.5 h-3.5 cursor-pointer shrink-0"
+                    className="rounded accent-[#FF9100] w-3.5 h-3.5 cursor-pointer shrink-0"
                   />
-                  <FileCode2 className="w-3 h-3 text-[#ff9100] shrink-0" />
+                  <FileCode2 className="w-3 h-3 text-[#FF9100] shrink-0" />
                   <span className="truncate">
                     Include {activeFileName || 'active file'} ({language})
                   </span>
@@ -1196,9 +1196,9 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   onChange={(e) => setChatInput(e.target.value)}
                   placeholder={`Ask Qwen3.5 about ${activeFileName || 'your code'}...`}
                   disabled={chatState.isGenerating || isPendingGeneration}
-                  className={`flex-1 min-w-0 px-3 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#ff9100] text-xs disabled:opacity-60 ${
+                  className={`flex-1 min-w-0 px-3 py-2 rounded border focus:outline-none focus:ring-1 focus:ring-[#FF9100] text-xs disabled:opacity-60 ${
                     isDarkMode
-                      ? 'bg-[#141518] text-gray-200 border-[#252830] placeholder:text-gray-500'
+                      ? 'bg-[#0B0C0E] text-[#F5F5F5] border-[#282A36] placeholder:text-[#71717A]'
                       : 'bg-white text-slate-900 border-slate-300 placeholder:text-slate-400 shadow-inner'
                   }`}
                 />
@@ -1207,7 +1207,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                     type="button"
                     onClick={handleStopGeneration}
                     data-testid="assistant-stop-btn"
-                    className="shrink-0 px-2.5 py-2 bg-rose-600 hover:bg-rose-500 text-white font-heading font-bold rounded transition shadow-sm inline-flex items-center gap-1"
+                    className="shrink-0 px-2.5 py-2 bg-[#EF4444] hover:bg-rose-500 text-white font-heading font-bold rounded transition shadow-sm inline-flex items-center gap-1"
                     title="Stop generation"
                   >
                     <Square className="w-3 h-3 fill-current" />
@@ -1218,7 +1218,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                     type="submit"
                     disabled={!chatInput.trim() || isPendingGeneration}
                     data-testid="assistant-send-btn"
-                    className="shrink-0 p-2 bg-[#ff9100] hover:bg-[#e08000] text-[#0b0c0e] font-heading font-bold rounded transition shadow-sm disabled:opacity-50"
+                    className="shrink-0 p-2 bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] font-heading font-bold rounded transition shadow-sm disabled:opacity-50"
                     title="Send prompt"
                   >
                     <Send className="w-3.5 h-3.5" />
@@ -1233,17 +1233,17 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
         {activeSubTab === 'convert' && (
           <div className="flex-1 min-h-0 p-3.5 space-y-4 overflow-y-auto">
             <div>
-              <h4 className={`font-heading font-bold text-sm mb-1 ${isDarkMode ? 'text-gray-200' : 'text-slate-900'}`}>
+              <h4 className={`font-heading font-bold text-sm mb-1 ${isDarkMode ? 'text-[#F5F5F5]' : 'text-slate-900'}`}>
                 Convert Language
               </h4>
-              <p className={`text-xs ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
+              <p className={`text-xs ${isDarkMode ? 'text-[#A1A1AA]' : 'text-slate-600'}`}>
                 Translate your code from {language} to another language.
               </p>
             </div>
 
             <div
               className={`flex items-center space-x-3 p-3 rounded-lg border ${
-                isDarkMode ? 'bg-[#141518] border-[#23252d]' : 'bg-slate-50 border-slate-200 shadow-sm'
+                isDarkMode ? 'bg-[#0F0F12] border-[#282A36]' : 'bg-slate-50 border-slate-200 shadow-sm'
               }`}
             >
               <div className="flex items-center space-x-2">
@@ -1252,15 +1252,15 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                   {language}
                 </span>
               </div>
-              <span className={`text-xs ${isDarkMode ? 'text-gray-500' : 'text-slate-400'}`}>-&gt;</span>
+              <span className={`text-xs ${isDarkMode ? 'text-[#71717A]' : 'text-slate-400'}`}>-&gt;</span>
               <div className="flex items-center space-x-2">
                 <LanguageIcon languageId={targetLang} size={20} />
-                <span className="text-xs font-heading font-bold text-[#ff9100] capitalize">{targetLang}</span>
+                <span className="text-xs font-heading font-bold text-[#FF9100] capitalize">{targetLang}</span>
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className={`text-xs font-heading font-semibold block ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
+              <label className={`text-xs font-heading font-semibold block ${isDarkMode ? 'text-[#A1A1AA]' : 'text-slate-600'}`}>
                 Target Language:
               </label>
               <div className="relative flex items-center">
@@ -1270,12 +1270,12 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
                 <select
                   value={targetLang}
                   onChange={(e) => setTargetLang(e.target.value)}
-                  className={`w-full pl-9 pr-3 py-2.5 rounded border text-xs font-heading font-semibold focus:outline-none focus:border-[#ff9100] cursor-pointer ${
-                    isDarkMode ? 'bg-[#1c1e24] text-gray-200 border-[#2d303b]' : 'bg-white text-slate-900 border-slate-300 shadow-sm'
+                  className={`w-full pl-9 pr-3 py-2.5 rounded border text-xs font-heading font-semibold focus:outline-none focus:border-[#FF9100] cursor-pointer ${
+                    isDarkMode ? 'bg-[#181920] text-[#F5F5F5] border-[#282A36]' : 'bg-white text-slate-900 border-slate-300 shadow-sm'
                   }`}
                 >
                   {SUPPORTED_LANGUAGES.filter((l) => l.id !== language).map((l) => (
-                    <option key={l.id} value={l.id} className={isDarkMode ? 'bg-[#1c1e24] text-gray-200' : 'bg-white text-slate-900'}>
+                    <option key={l.id} value={l.id} className={isDarkMode ? 'bg-[#181920] text-[#F5F5F5]' : 'bg-white text-slate-900'}>
                       {l.name} ({l.version})
                     </option>
                   ))}
@@ -1287,7 +1287,7 @@ export const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
               type="button"
               disabled={isConverting}
               onClick={() => void handleConvertClick()}
-              className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] disabled:opacity-60 disabled:cursor-not-allowed text-[#0b0c0e] font-heading font-bold rounded shadow-sm transition text-xs flex items-center justify-center space-x-2"
+              className="w-full py-2.5 bg-[#FF9100] hover:bg-[#E68200] disabled:opacity-60 disabled:cursor-not-allowed text-[#0B0C0E] font-heading font-bold rounded shadow-sm transition text-xs flex items-center justify-center space-x-2"
             >
               <LanguageIcon languageId={targetLang} size={16} />
               <span>{isConverting ? 'Converting...' : `Convert to ${targetLang.toUpperCase()}`}</span>

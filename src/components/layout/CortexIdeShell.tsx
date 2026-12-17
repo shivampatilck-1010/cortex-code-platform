@@ -565,7 +565,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                   {/* Elevated Graphite Split Run Button */}
                   <div
                     ref={runMenuRef}
-                    className="relative flex items-center rounded-md bg-zinc-900 dark:bg-[#222227] border border-black/15 dark:border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                    className="relative flex items-center rounded-md bg-zinc-900 dark:bg-[#181920] border border-black/15 dark:border-[#282A36] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] font-sans"
                   >
                     <button
                       type="button"
@@ -588,7 +588,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                       className="h-7 px-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-white dark:text-zinc-100 hover:bg-white/[0.06] rounded-l-md disabled:opacity-50 disabled:pointer-events-none transition-colors"
                     >
                       <Play
-                        className={`w-3 h-3 fill-current text-emerald-400 ${isRunning ? 'animate-spin' : ''}`}
+                        className={`w-3 h-3 fill-current text-[#10B981] ${isRunning ? 'animate-spin' : ''}`}
                       />
                       <span>
                         {!activeTab ? 'Run' : !isExecutable ? 'Preview Only' : isRunning ? 'Running' : 'Run'}
@@ -612,7 +612,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                     {runMenuOpen && (
                       <div
                         role="menu"
-                        className="absolute right-0 top-8 w-48 py-1 rounded-lg bg-white dark:bg-[#18181C] border border-black/[0.09] dark:border-white/[0.1] shadow-2xl z-50 text-[12px]"
+                        className="absolute right-0 top-8 w-48 py-1 rounded-lg bg-white dark:bg-[#15161C] border border-black/[0.09] dark:border-[#282A36] shadow-2xl z-50 text-[12px]"
                       >
                         {[
                           {
@@ -684,9 +684,9 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                     onClick={(e) => onToggleDarkMode(e)}
                     title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                     aria-label={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                    className="theme-glass-btn h-7 w-7 rounded-md inline-flex items-center justify-center border border-black/[0.08] dark:border-white/[0.12] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
+                    className="theme-glass-btn h-7 w-7 rounded-md inline-flex items-center justify-center border border-black/[0.08] dark:border-[#282A36] text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/[0.05] dark:hover:bg-white/[0.06]"
                   >
-                    {isDarkMode ? <Sun className="w-3.5 h-3.5 text-[#F3912E]" /> : <Moon className="w-3.5 h-3.5" />}
+                    {isDarkMode ? <Sun className="w-3.5 h-3.5 text-[#F59E0B]" /> : <Moon className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
@@ -724,11 +724,11 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                       }
                       className="h-5 px-1.5 rounded text-[10.5px] bg-transparent border border-black/[0.08] dark:border-white/[0.08] text-zinc-600 dark:text-zinc-300 focus:outline-none disabled:opacity-45 disabled:pointer-events-none"
                     >
-                      <option value="sqlite" className="bg-white dark:bg-[#141418]">SQLite</option>
-                      <option value="postgresql" className="bg-white dark:bg-[#141418]">PostgreSQL</option>
-                      <option value="mysql" className="bg-white dark:bg-[#141418]">MySQL</option>
-                      <option value="mssql" className="bg-white dark:bg-[#141418]">MS SQL</option>
-                      <option value="oracle" className="bg-white dark:bg-[#141418]">Oracle</option>
+                      <option value="sqlite" className="bg-white dark:bg-[#111216]">SQLite</option>
+                      <option value="postgresql" className="bg-white dark:bg-[#111216]">PostgreSQL</option>
+                      <option value="mysql" className="bg-white dark:bg-[#111216]">MySQL</option>
+                      <option value="mssql" className="bg-white dark:bg-[#111216]">MS SQL</option>
+                      <option value="oracle" className="bg-white dark:bg-[#111216]">Oracle</option>
                     </select>
                   )}
 
@@ -949,10 +949,10 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
             aria-modal="true"
             aria-label="Command Palette"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-xl bg-white dark:bg-[#141418] border border-black/[0.1] dark:border-white/[0.12] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg rounded-xl bg-white dark:bg-[#111216] border border-black/[0.1] dark:border-[#282A36] shadow-2xl overflow-hidden"
           >
-            <div className="h-11 px-3.5 flex items-center gap-2.5 border-b border-black/[0.07] dark:border-white/[0.08]">
-              <Search className="w-4 h-4 text-zinc-400 shrink-0" />
+            <div className="h-11 px-3.5 flex items-center gap-2.5 border-b border-black/[0.07] dark:border-[#20222A]">
+              <Search className="w-4 h-4 text-[#A1A1AA] shrink-0" />
               <input
                 ref={cmdInputRef}
                 value={cmdQuery}
@@ -979,7 +979,7 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                 }}
                 placeholder="Type a file name or command..."
                 data-testid="ide-command-palette-input"
-                className="flex-1 bg-transparent text-[13px] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                className="flex-1 bg-transparent font-sans text-[13px] text-zinc-900 dark:text-[#F5F5F5] placeholder:text-[#71717A] focus:outline-none"
               />
               <kbd className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-black/[0.05] dark:bg-white/[0.07] text-zinc-500">
                 ESC
@@ -999,10 +999,10 @@ export const CortexIdeShell: React.FC<CortexIdeShellProps> = ({
                         setCmdOpen(false);
                         item.action();
                       }}
-                      className={`w-full px-3 py-2 rounded-lg flex items-center justify-between text-[12.5px] transition-colors ${
+                      className={`w-full px-3 py-2 rounded-lg font-sans flex items-center justify-between text-[12.5px] transition-colors ${
                         isHighlighted
-                          ? 'bg-black/[0.06] dark:bg-white/[0.08] text-zinc-950 dark:text-zinc-100'
-                          : 'text-zinc-700 dark:text-zinc-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
+                          ? 'bg-black/[0.06] dark:bg-[#181920] text-zinc-950 dark:text-[#F5F5F5]'
+                          : 'text-zinc-700 dark:text-[#A1A1AA] hover:bg-black/[0.04] dark:hover:bg-[#15161C]'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0">

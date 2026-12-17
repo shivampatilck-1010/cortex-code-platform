@@ -35,15 +35,15 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-          ${cssFile ? cssFile.content : 'body { font-family: sans-serif; padding: 1.5rem; background: #fafafa; color: #111; }'}
+          ${cssFile ? cssFile.content : "body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; padding: 1.5rem; background: #fafafa; color: #111; }"}
         </style>
       </head>
       <body>
         ${htmlFile ? htmlFile.content : `
-          <div style="text-align: center; margin-top: 50px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #64748b;">
-            <h3 style="color: #0f172a; margin-bottom: 8px;">Web Preview</h3>
+          <div style="text-align: center; margin-top: 50px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: #71717A;">
+            <h3 style="color: #0B0C0E; font-family: 'Outfit', 'Inter', sans-serif; margin-bottom: 8px;">Web Preview</h3>
             <p style="font-size: 14px; margin-bottom: 20px;">Add an <code>index.html</code> file to your workspace to preview custom HTML, CSS, and JavaScript.</p>
-            <button id="btn" style="padding: 8px 16px; background: #ff9100; color: #0b0c0e; font-weight: 600; border: none; border-radius: 6px; cursor: pointer;">
+            <button id="btn" style="padding: 8px 16px; background: #FF9100; color: #0B0C0E; font-weight: 600; border: none; border-radius: 6px; cursor: pointer;">
               Test Click
             </button>
           </div>
@@ -84,25 +84,25 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
   };
 
   return (
-    <div className={`h-full flex flex-col select-none overflow-hidden transition-colors duration-200 ${
-      isDarkMode ? 'bg-[#121316]' : 'bg-slate-100'
+    <div className={`h-full flex flex-col font-sans select-none overflow-hidden transition-colors duration-200 ${
+      isDarkMode ? 'bg-[#0C0C0E]' : 'bg-[#F4F4F6]'
     }`}>
       {/* Browser Bar */}
       <div className={`px-3 py-1.5 border-b flex items-center justify-between text-xs font-mono transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#18191d] border-[#262832]' : 'bg-white border-slate-200 shadow-sm'
+        isDarkMode ? 'bg-[#0F0F12] border-[#20222A]' : 'bg-[#FFFFFF] border-black/[0.08]'
       }`}>
         <div className="flex items-center space-x-2">
           <button
             onClick={() => setReloadKey((k) => k + 1)}
-            className={`p-1 rounded transition ${isDarkMode ? 'text-gray-400 hover:text-white' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
+            className={`p-1 rounded transition ${isDarkMode ? 'text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920]' : 'text-zinc-500 hover:text-zinc-900 hover:bg-black/[0.05]'}`}
             title="Reload Preview"
           >
             <RotateCw className="w-3.5 h-3.5" />
           </button>
           <div className={`flex items-center space-x-1.5 px-2 py-0.5 rounded text-[11px] w-64 truncate border ${
-            isDarkMode ? 'bg-[#121316] border-[#2d303b] text-gray-300' : 'bg-slate-50 border-slate-200 text-slate-700 shadow-inner'
+            isDarkMode ? 'bg-[#0B0C0E] border-[#282A36] text-[#A1A1AA]' : 'bg-[#F8F8FA] border-black/[0.08] text-zinc-700'
           }`}>
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#10B981] flex-shrink-0" />
             <span className="truncate">http://localhost:3000/preview</span>
           </div>
         </div>
@@ -113,8 +113,8 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
             onClick={() => setDevice('desktop')}
             className={`p-1 rounded transition ${
               device === 'desktop'
-                ? isDarkMode ? 'bg-[#252830] text-[#ff9100]' : 'bg-slate-200 text-[#ff9100] shadow-sm'
-                : isDarkMode ? 'text-gray-500 hover:text-gray-300' : 'text-slate-500 hover:text-slate-900'
+                ? isDarkMode ? 'bg-[#181920] text-[#FF9100]' : 'bg-black/[0.06] text-[#FF9100]'
+                : isDarkMode ? 'text-[#71717A] hover:text-[#A1A1AA]' : 'text-zinc-500 hover:text-zinc-900'
             }`}
             title="Desktop View (100%)"
           >
@@ -124,8 +124,8 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
             onClick={() => setDevice('tablet')}
             className={`p-1 rounded transition ${
               device === 'tablet'
-                ? isDarkMode ? 'bg-[#252830] text-[#ff9100]' : 'bg-slate-200 text-[#ff9100] shadow-sm'
-                : isDarkMode ? 'text-gray-500 hover:text-gray-300' : 'text-slate-500 hover:text-slate-900'
+                ? isDarkMode ? 'bg-[#181920] text-[#FF9100]' : 'bg-black/[0.06] text-[#FF9100]'
+                : isDarkMode ? 'text-[#71717A] hover:text-[#A1A1AA]' : 'text-zinc-500 hover:text-zinc-900'
             }`}
             title="Tablet View (768px)"
           >
@@ -135,17 +135,17 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
             onClick={() => setDevice('mobile')}
             className={`p-1 rounded transition ${
               device === 'mobile'
-                ? isDarkMode ? 'bg-[#252830] text-[#ff9100]' : 'bg-slate-200 text-[#ff9100] shadow-sm'
-                : isDarkMode ? 'text-gray-500 hover:text-gray-300' : 'text-slate-500 hover:text-slate-900'
+                ? isDarkMode ? 'bg-[#181920] text-[#FF9100]' : 'bg-black/[0.06] text-[#FF9100]'
+                : isDarkMode ? 'text-[#71717A] hover:text-[#A1A1AA]' : 'text-zinc-500 hover:text-zinc-900'
             }`}
             title="Mobile View (375px)"
           >
             <Smartphone className="w-3.5 h-3.5" />
           </button>
-          <div className={`h-3.5 w-[1px] mx-1 ${isDarkMode ? 'bg-[#2d303b]' : 'bg-slate-200'}`} />
+          <div className={`h-3.5 w-[1px] mx-1 ${isDarkMode ? 'bg-[#20222A]' : 'bg-black/[0.08]'}`} />
           <button
             onClick={handleOpenInNewTab}
-            className={`p-1 rounded transition ${isDarkMode ? 'text-gray-400 hover:text-white hover:bg-[#252830]' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
+            className={`p-1 rounded transition ${isDarkMode ? 'text-[#A1A1AA] hover:text-[#F5F5F5] hover:bg-[#181920]' : 'text-zinc-500 hover:text-zinc-900 hover:bg-black/[0.05]'}`}
             title="Open Live Preview in New Window"
           >
             <ExternalLink className="w-3.5 h-3.5" />
@@ -155,7 +155,7 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
 
       {/* Frame Container */}
       <div className={`flex-1 flex justify-center items-center overflow-auto p-2 transition-colors duration-200 ${
-        isDarkMode ? 'bg-[#1e2025]' : 'bg-slate-200/60'
+        isDarkMode ? 'bg-[#0B0C0E]' : 'bg-[#F4F4F6]'
       }`}>
         <div
           className={`h-full bg-white transition-all shadow-xl rounded overflow-hidden ${
@@ -175,7 +175,7 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
       {/* Console Drawer */}
       {consoleLogs.length > 0 && (
         <div className={`h-20 border-t p-2 text-[11px] font-mono overflow-y-auto transition-colors duration-200 ${
-          isDarkMode ? 'bg-[#121316] border-[#262832] text-gray-300' : 'bg-white border-slate-200 text-slate-700'
+          isDarkMode ? 'bg-[#0F0F12] border-[#20222A] text-[#A1A1AA]' : 'bg-[#FFFFFF] border-black/[0.08] text-zinc-700'
         }`}>
           {consoleLogs.map((log, i) => (
             <div key={i} className="leading-tight">{log}</div>
