@@ -3314,6 +3314,10 @@ function CloudIDEPageInner() {
             onCodeChange={handleContentChange}
             onRoomChange={setActiveBenchRoomId}
             onExitBenchmark={() => setActiveSidebarTab('files')}
+            hasWorkspaceFiles={files.some((f) => !f.isFolder)}
+            onCreateFirstFile={() => {
+              void handleCreateNewTabFile();
+            }}
           />
         ) : (
           <>

@@ -19,6 +19,7 @@ import {
   Link2,
   Sun,
   Moon,
+  FilePlus,
 } from 'lucide-react';
 import {
   MAX_BENCHMARK_PARTICIPANTS,
@@ -54,6 +55,8 @@ export interface BenchmarkWorkspaceProps {
   onCodeChange?: (code: string) => void;
   onRoomChange?: (roomId: string | null) => void;
   onExitBenchmark?: () => void;
+  hasWorkspaceFiles?: boolean;
+  onCreateFirstFile?: () => void;
 }
 
 interface SoloPaneState {
@@ -365,6 +368,8 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
   onCodeChange,
   onRoomChange,
   onExitBenchmark,
+  hasWorkspaceFiles = true,
+  onCreateFirstFile,
 }) => {
   // Solo mode state
   const [leftPane, setLeftPane] = useState<SoloPaneState>({
@@ -1126,7 +1131,7 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
           <button
             data-testid="benchmark-run-compare-btn"
             onClick={handleRunCompareAll}
-            disabled={isRunningAll}
+            disabled={isRunningAll || !hasWorkspaceFiles}
             className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded bg-[#FF9100] hover:bg-[#E08000] text-black text-xs font-mono font-bold transition disabled:opacity-50"
           >
             {isRunningAll ? (
@@ -1435,13 +1440,59 @@ export const BenchmarkWorkspace: React.FC<BenchmarkWorkspaceProps> = ({
                 </div>
               </div>
               <div className="flex-1 min-h-0">
-                <BenchmarkPaneEditor
-                  language={toMonacoLang(leftPane.language)}
-                  theme={isDarkMode ? 'vs-dark' : 'light'}
-                  value={leftPane.code}
-                  readOnly={false}
-                  onChange={handleLocalCodeChange}
-                />
+                {hasWorkspaceFiles ? (
+                  <BenchmarkPaneEditor
+                    language={toMonacoLang(leftPane.language)}
+                    theme={isDarkMode ? 'vs-dark' : 'light'}
+                    value={leftPane.code}
+                    readOnly={false}
+                    onChange={handleLocalCodeChange}
+                  />
+                ) : (
+                  <div
+                    data-testid="benchmark-empty-file-state"
+                    className={`h-full flex flex-col items-center justify-center p-6 text-center gap-3 ${
+                      isDarkMode ? 'bg-[#0C0C0E]' : 'bg-white'
+                    }`}
+                  >
+                    <div
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center border ${
+                        isDarkMode
+                          ? 'bg-[#181920] border-[#20222A] text-[#FF9100]'
+                          : 'bg-amber-50 border-amber-200 text-amber-600'
+                      }`}
+                    >
+                      <FilePlus className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1 max-w-xs">
+                      <h2
+                        className={`text-[14px] font-heading font-semibold ${
+                          isDarkMode ? 'text-[#F5F5F5]' : 'text-zinc-900'
+                        }`}
+                      >
+                        Create your first file
+                      </h2>
+                      <p
+                        className={`text-[12px] font-sans leading-relaxed ${
+                          isDarkMode ? 'text-[#A1A1AA]' : 'text-zinc-500'
+                        }`}
+                      >
+                        Create a file in your workspace to start coding and benchmarking.
+                      </p>
+                    </div>
+                    {onCreateFirstFile && (
+                      <button
+                        type="button"
+                        data-testid="benchmark-create-first-file-btn"
+                        onClick={onCreateFirstFile}
+                        className="h-8 px-3.5 rounded-md bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] text-[12px] font-sans font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <FilePlus className="w-3.5 h-3.5" />
+                        <span>Create First File</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
               {renderMetricsBar(
                 leftPane.metrics,
