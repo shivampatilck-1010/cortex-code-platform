@@ -550,6 +550,8 @@ export const LandingHero: React.FC = () => {
     if (typeof window !== 'undefined' && sectionRef.current) {
       manualPinUntilRef.current = performance.now() + 750;
       targetURef.current = nextU;
+      smoothURef.current = nextU;
+      lastReportedURef.current = nextU;
       setU(nextU);
       const topOffset = sectionRef.current.getBoundingClientRect().top + window.scrollY;
       const scrollable = Math.max(0, sectionRef.current.offsetHeight - window.innerHeight);
@@ -557,6 +559,7 @@ export const LandingHero: React.FC = () => {
     } else {
       targetURef.current = nextU;
       smoothURef.current = nextU;
+      lastReportedURef.current = nextU;
       setU(nextU);
     }
   };
@@ -903,7 +906,9 @@ export const LandingHero: React.FC = () => {
             {/* Beat 00 Opening Lockup (Fades and drifts up -70px once arch zoom begins) */}
             <div
               aria-hidden={openGone || undefined}
-              className="col-start-1 row-start-1 flex flex-col lg:flex-row lg:items-end justify-between gap-5 will-change-transform"
+              className={`col-start-1 row-start-1 flex flex-col lg:flex-row lg:items-end justify-between gap-5 will-change-transform ${
+                openGone ? 'pointer-events-none invisible z-0' : 'pointer-events-auto relative z-20'
+              }`}
               style={{
                 opacity: openCopyOp,
                 transform: openGone
@@ -952,6 +957,7 @@ export const LandingHero: React.FC = () => {
               const v = capOp[idx];
               const beatCopy = SUITE_BEAT_COPY[b];
               const hidden = v <= 0.005;
+              const isInteractable = !hidden && (activeBeat === b || v >= 0.25);
               const beatLightInk = b === 2;
               const beatFg = b === 2 ? '#161514' : b === 3 ? '#FBF1E4' : '#F4F2EE';
               const beatMuted =
@@ -965,7 +971,9 @@ export const LandingHero: React.FC = () => {
                 <div
                   key={b}
                   aria-hidden={hidden || undefined}
-                  className="col-start-1 row-start-1 flex flex-col lg:flex-row lg:items-end justify-between gap-5 will-change-transform"
+                  className={`col-start-1 row-start-1 flex flex-col lg:flex-row lg:items-end justify-between gap-5 will-change-transform ${
+                    isInteractable ? 'pointer-events-auto relative z-20' : 'pointer-events-none z-0'
+                  } ${hidden ? 'invisible' : ''}`}
                   style={{
                     color: beatFg,
                     opacity: v,

@@ -3,6 +3,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -18,6 +19,7 @@ import { useCortexTheme, useLearnProgress } from '@/hooks';
 import type { CourseCategory, CourseSummary } from '@/types/learn';
 import { CourseCard } from './CourseCard';
 import { SandboxDrawer } from './SandboxDrawer';
+import { GlobalSidebar } from '@/components/layout/GlobalSidebar';
 
 type CategoryFilter = 'All Courses' | CourseCategory;
 type SortOption = 'popular' | 'latest' | 'duration' | 'lessons';
@@ -78,30 +80,60 @@ const GUIDE_GOALS: Array<{
   goal: string;
   subtitle: string;
   courseId: string;
+  roadmap: Array<{ step: string; title: string; detail: string }>;
+  courseIds: string[];
 }> = [
   {
     id: 'goal-interviews',
     goal: 'Crack Coding Interviews',
     subtitle: 'Data Structures · Hash Maps, Stacks & Timed Exam',
     courseId: 'python-dsa',
+    roadmap: [
+      { step: '1', title: 'Foundations & Complexity', detail: 'Arrays, Big-O proofs, and clean Python control flow.' },
+      { step: '2', title: 'Core Patterns', detail: 'Hash maps, monotonic stacks, trees, heaps & graphs.' },
+      { step: '3', title: 'Applied IDE Labs', detail: 'Solve Two Sum, recursion & traversal tasks in live labs.' },
+      { step: '4', title: 'Timed Exam Readiness', detail: 'Simulate real interview constraints and speed.' },
+    ],
+    courseIds: ['python-dsa', 'python-programming-core'],
   },
   {
     id: 'goal-ml',
     goal: 'Build Machine Learning Intuitions',
     subtitle: 'Machine Learning · MSE Loss, Scaling & Optimization',
     courseId: 'ml-foundations',
+    roadmap: [
+      { step: '1', title: 'Statistical Foundations', detail: 'Probability, feature scaling, and data distributions.' },
+      { step: '2', title: 'Loss & Optimization', detail: 'MSE, gradient descent, and vector normalization.' },
+      { step: '3', title: 'LLM & Agent Workflows', detail: 'Tool calling, RAG memory, and agent orchestration.' },
+      { step: '4', title: 'Applied Projects & Exams', detail: 'Build end-to-end pipelines and verify outputs.' },
+    ],
+    courseIds: ['ml-foundations', 'ai-agents', 'data-science-pipelines'],
   },
   {
     id: 'goal-sql',
     goal: 'Master Databases & SQL Analytics',
     subtitle: 'Databases & SQL · Joins, Grouping & Window Functions',
     courseId: 'sql-design',
+    roadmap: [
+      { step: '1', title: 'Relational Modeling', detail: 'Schemas, normalization, and primary/foreign keys.' },
+      { step: '2', title: 'Query Composition', detail: 'Joins, aggregations, CTEs, and window functions.' },
+      { step: '3', title: 'Analytical Pipelines', detail: 'Connect SQL insights with data pipelines & APIs.' },
+      { step: '4', title: 'Interactive Query Exams', detail: 'Write verified queries under timed evaluation.' },
+    ],
+    courseIds: ['sql-design', 'data-science-pipelines', 'web-js-architecture'],
   },
   {
     id: 'goal-cpp',
     goal: 'Write Fast Memory-Safe Systems Code',
     subtitle: 'Systems & C++ · RAII, References & Smart Pointers',
     courseId: 'cpp-systems',
+    roadmap: [
+      { step: '1', title: 'Memory & References', detail: 'Stack vs heap, ownership, and move semantics.' },
+      { step: '2', title: 'RAII & Smart Pointers', detail: 'unique_ptr, shared_ptr, and zero-leak patterns.' },
+      { step: '3', title: 'Security & Hardening', detail: 'Defensive coding, crypto hygiene, and OWASP defense.' },
+      { step: '4', title: 'Systems Labs & Exams', detail: 'Compile and benchmark memory-safe binaries.' },
+    ],
+    courseIds: ['cpp-systems', 'cyber-security-basics'],
   },
 ];
 
@@ -115,6 +147,8 @@ export const CourseCatalog: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>('popular');
   const [heroIdx, setHeroIdx] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(null);
+  const selectedGoal = selectedGoalId ? GUIDE_GOALS.find((g) => g.id === selectedGoalId) ?? null : null;
   const [sandboxOpen, setSandboxOpen] = useState(false);
 
   const catStripRef = useRef<HTMLDivElement>(null);
@@ -197,12 +231,15 @@ export const CourseCatalog: React.FC = () => {
   return (
     <div
       data-learn-hydrated={hydrated ? 'true' : 'false'}
-      className={`min-h-screen bg-[#F4F6F9] dark:bg-[#15181E] text-[#0F172A] dark:text-zinc-100 antialiased ${
+      className={`flex h-screen w-screen overflow-hidden bg-[#F4F6F9] dark:bg-[#15181E] text-[#0F172A] dark:text-zinc-100 antialiased ${
         isDarkMode ? 'dark' : ''
       }`}
     >
-      {/* 1. Streamlined 62px Sticky Glass Navbar */}
-      <header className="fixed top-0 inset-x-0 z-40 h-[62px] px-4 sm:px-6 lg:px-8 bg-white/75 dark:bg-[#21242B]/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3">
+      <GlobalSidebar isDarkMode={isDarkMode} highlightTab="learn" />
+
+      <div className="flex-1 min-w-0 h-full overflow-y-auto flex flex-col relative">
+        {/* 1. Streamlined 62px Sticky Glass Navbar */}
+        <header className="sticky top-0 z-30 h-[62px] shrink-0 px-4 sm:px-6 lg:px-8 bg-white/75 dark:bg-[#21242B]/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
@@ -225,7 +262,10 @@ export const CourseCatalog: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setGuideOpen(true)}
+            onClick={() => {
+              setSelectedGoalId(null);
+              setGuideOpen(true);
+            }}
             data-testid="guide-me-btn"
             className="hidden sm:inline-flex items-center h-8 px-3 rounded-md text-[12.5px] font-medium text-[#0F172A] dark:text-zinc-200 bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-[#F3912E]/45 hover:border-[#F3912E] hover:text-[#F3912E] transition-colors"
           >
@@ -284,8 +324,8 @@ export const CourseCatalog: React.FC = () => {
         </div>
       </header>
 
-      {/* 2. Full-Width Courses Content */}
-      <main className="pt-[86px] pb-16 px-4 sm:px-6 lg:px-8 max-w-[1440px] mx-auto space-y-7">
+        {/* 2. Full-Width Courses Content */}
+        <main className="py-6 pb-16 px-4 sm:px-6 lg:px-8 max-w-[1440px] w-full mx-auto space-y-7">
         {/* Mobile Search Bar Fallback (< MD) */}
         <div className="md:hidden">
           <div className="relative">
@@ -575,44 +615,47 @@ export const CourseCatalog: React.FC = () => {
       {/* Guide Me Goal Modal */}
       {guideOpen && (
         <div
-          onClick={() => setGuideOpen(false)}
+          onClick={() => {
+            setGuideOpen(false);
+            setSelectedGoalId(null);
+          }}
           className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             data-testid="guide-me-modal"
-            className="w-full max-w-[540px] rounded-2xl bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] shadow-2xl p-6 space-y-5"
+            className="w-full max-w-[640px] max-h-[88vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.1] shadow-2xl p-6 space-y-5"
           >
-            <div className="flex items-start justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="text-[11px] font-mono uppercase tracking-wider text-[#F3912E] font-semibold">
                   Learning Path Assistant
                 </span>
                 <h2 className="text-[20px] font-bold mt-0.5 text-[#0F172A] dark:text-white">
-                  What is your primary goal?
+                  {selectedGoal ? selectedGoal.goal : 'What is your primary goal?'}
                 </h2>
               </div>
               <button
                 type="button"
-                onClick={() => setGuideOpen(false)}
+                onClick={() => {
+                  setGuideOpen(false);
+                  setSelectedGoalId(null);
+                }}
                 aria-label="Close Guide Me dialog"
-                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748B] hover:bg-slate-100 dark:hover:bg-white/[0.08]"
+                className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[#64748B] hover:bg-slate-100 dark:hover:bg-white/[0.08] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {GUIDE_GOALS.map((g) => {
-                const target = COURSE_SUMMARIES.find((c) => c.id === g.courseId) ?? COURSE_SUMMARIES[0];
-                return (
+            {selectedGoal === null ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {GUIDE_GOALS.map((g) => (
                   <button
                     key={g.id}
                     type="button"
-                    onClick={() => {
-                      setGuideOpen(false);
-                      if (target) openCourse(target);
-                    }}
+                    data-testid={`guide-goal-${g.id}`}
+                    onClick={() => setSelectedGoalId(g.id)}
                     className="p-4 rounded-xl text-left bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-[#F3912E] transition-colors space-y-1.5"
                   >
                     <div className="text-[14px] font-semibold text-[#0F172A] dark:text-white">
@@ -622,9 +665,87 @@ export const CourseCatalog: React.FC = () => {
                       {g.subtitle}
                     </div>
                   </button>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-5" data-testid="guide-roadmap-view">
+                <button
+                  type="button"
+                  onClick={() => setSelectedGoalId(null)}
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#F3912E] hover:underline"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to goals</span>
+                </button>
+
+                {/* Roadmap Flowchart */}
+                <div className="rounded-xl bg-[#F8FAFC] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.08] p-4">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#64748B] dark:text-zinc-400 mb-3">
+                    Recommended Path Flowchart
+                  </div>
+                  <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-[11px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[#F3912E]/35">
+                    {selectedGoal.roadmap.map((node) => (
+                      <div key={node.step} className="relative flex items-start gap-3">
+                        <span className="absolute -left-6 top-0.5 w-6 h-6 rounded-full bg-[#F3912E] text-white text-[11px] font-mono font-bold inline-flex items-center justify-center shadow-sm">
+                          {node.step}
+                        </span>
+                        <div className="flex-1 rounded-lg bg-white dark:bg-[#22252C] border border-[#E2E8F0] dark:border-white/[0.08] px-3.5 py-2.5">
+                          <div className="text-[13px] font-semibold text-[#0F172A] dark:text-white">
+                            {node.title}
+                          </div>
+                          <div className="text-[11.5px] text-[#64748B] dark:text-zinc-400 mt-0.5">
+                            {node.detail}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Course Choices Related to Goal */}
+                <div className="space-y-2.5">
+                  <div className="text-[12px] font-mono uppercase tracking-wider text-[#64748B] dark:text-zinc-400">
+                    Choose a Course to Start
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {selectedGoal.courseIds.map((cId) => {
+                      const course = COURSE_SUMMARIES.find((c) => c.id === cId);
+                      if (!course) return null;
+                      return (
+                        <button
+                          key={course.id}
+                          type="button"
+                          data-testid={`guide-course-choice-${course.id}`}
+                          onClick={() => {
+                            setGuideOpen(false);
+                            setSelectedGoalId(null);
+                            openCourse(course);
+                          }}
+                          className="p-3.5 rounded-xl text-left bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-[#F3912E] transition-colors space-y-1.5 flex flex-col justify-between"
+                        >
+                          <div>
+                            <div className="text-[10.5px] font-mono text-[#F3912E] uppercase">
+                              {course.category} · {course.level}
+                            </div>
+                            <div className="text-[13.5px] font-semibold text-[#0F172A] dark:text-white mt-0.5">
+                              {course.title}
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-[#64748B] dark:text-zinc-400 pt-1">
+                            <span>
+                              {course.stats.moduleCount} Modules · {course.estimatedHours}h
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#F3912E]">
+                              Start <ArrowRight className="w-3 h-3" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -634,6 +755,7 @@ export const CourseCatalog: React.FC = () => {
         isDarkMode={isDarkMode}
         onClose={() => setSandboxOpen(false)}
       />
+      </div>
     </div>
   );
 };

@@ -14,6 +14,10 @@ import '@/lib/visualization/adapters';
 import { wrapPracticeSolutionForExecution } from '@/lib/challenges/solution-harness';
 
 function getClientIdentifier(req: NextRequest): string {
+  const sessionToken = req.cookies.get('cortex_session')?.value;
+  if (sessionToken && sessionToken.trim()) {
+    return `session_${sessionToken.trim().slice(0, 16)}`;
+  }
   const forwarded = req.headers.get('x-forwarded-for');
   if (forwarded) {
     return forwarded.split(',')[0].trim();

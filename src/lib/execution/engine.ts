@@ -227,30 +227,41 @@ export async function executeInCloudSandbox(req: ExecutionRequest): Promise<Exec
   try {
     const baseUrl =
       typeof window !== 'undefined' ? '' : env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
-    let response: Response;
+    let response!: Response;
 
-    try {
-      response = await fetch(`${baseUrl}/api/v1/execute`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          projectId: req.projectId,
-          challengeId: req.challengeId,
-          language: req.language,
-          version: req.version || langConfig.version,
-          files: req.files,
-          stdin: req.stdin || '',
-          args: req.args || [],
-          entrypoint: req.entrypoint,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
+    for (let attempt = 0; attempt <= 3; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      try {
+        response = await fetch(`${baseUrl}/api/v1/execute`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            projectId: req.projectId,
+            challengeId: req.challengeId,
+            language: req.language,
+            version: req.version || langConfig.version,
+            files: req.files,
+            stdin: req.stdin || '',
+            args: req.args || [],
+            entrypoint: req.entrypoint,
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (response.status !== 429 || attempt === 3) break;
+
+      const retryAfterHeader = response.headers?.get('Retry-After');
+      const parsedRetry = retryAfterHeader ? parseInt(retryAfterHeader, 10) : 0;
+      const retryAfterMs = Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry * 1000 : 0;
+      const waitMs = Math.min(2500, retryAfterMs > 0 ? retryAfterMs : 650 * (attempt + 1));
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
     }
 
     const executionTimeMs = Date.now() - startTime;
@@ -333,6 +344,9 @@ export async function runTestCases(
   let passedCount = 0;
 
   for (const tc of testCases) {
+    if (evaluated.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
     const singleReq: ExecutionRequest = {
       ...req,
       stdin: tc.stdin,

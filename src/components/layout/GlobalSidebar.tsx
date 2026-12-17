@@ -151,6 +151,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   const [isAccountOpen, setIsAccountOpen] = useState<boolean>(false);
   const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+  const [backLogoutPromptOpen, setBackLogoutPromptOpen] = useState<boolean>(false);
   const [activeSidebarTab, setActiveSidebarTab] = useState<SidebarTab>('files');
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -178,6 +179,34 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user) {
+      return;
+    }
+
+    if (!window.history.state?.cortexBackGuard) {
+      window.history.pushState(
+        { ...(window.history.state || {}), cortexBackGuard: true },
+        '',
+        window.location.href
+      );
+    }
+
+    const onPopState = () => {
+      window.history.pushState(
+        { ...(window.history.state || {}), cortexBackGuard: true },
+        '',
+        window.location.href
+      );
+      setBackLogoutPromptOpen(true);
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+    };
+  }, [user, pathname]);
 
   // Local fallback for SettingsModal if onOpenSettings not supplied
   const { setThemeMode, theme: cortexTheme } = useCortexTheme();
@@ -255,6 +284,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsAccountOpen(false);
+        setBackLogoutPromptOpen(false);
         dismissTooltip();
       }
     };
@@ -334,20 +364,12 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
     }
   };
 
-  const handleLogoClick = (e: React.MouseEvent) => {
+  const handleLogoClick = () => {
     const isFilesRoute = pathname === '/ide' || pathname.startsWith('/ide');
     dismissTooltip('logo');
 
     if (isFilesRoute) {
-      e.preventDefault();
       window.dispatchEvent(new CustomEvent('cortex:exit-practice-mode'));
-      if (!isSidebarOpen || activeSidebarTab !== 'files') {
-        window.dispatchEvent(
-          new CustomEvent('cortex:sidebar-tab-toggle', {
-            detail: { tab: 'files' },
-          })
-        );
-      }
     } else if (user) {
       void patchUserPrivateData({
         preferences: { sidebarTab: 'files', sidebarOpen: true },
@@ -423,14 +445,14 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           {!hideLogo && (
             <div className="h-14 flex items-center justify-center border-b border-black/[0.08] dark:border-white/[0.07] shrink-0">
               <Link
-                href="/ide"
+                href="/"
                 onClick={handleLogoClick}
                 onMouseDown={() => dismissTooltip('logo')}
                 onMouseEnter={() => scheduleTooltip('logo')}
                 onMouseLeave={() => handleRailItemLeave('logo')}
                 onBlur={() => dismissTooltip()}
                 className="relative flex items-center justify-center w-10 h-10 rounded-lg hover:bg-black/[0.04] dark:hover:bg-white/[0.04] transition-colors"
-                aria-label="Cortex IDE Home"
+                aria-label="Cortex Home"
               >
                 <CortexLogo variant="icon" size="sm" />
               </Link>
@@ -601,6 +623,53 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           </div>
         </div>
       </aside>
+
+      {backLogoutPromptOpen && user && (
+        <div
+          data-testid="back-logout-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="back-logout-title"
+          className="fixed inset-0 z-[120] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setBackLogoutPromptOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[380px] rounded-2xl bg-[#111216] text-[#F5F5F5] border border-[#282A36] shadow-2xl p-6 font-sans space-y-4"
+          >
+            <div className="space-y-1.5">
+              <h2 id="back-logout-title" className="text-[17px] font-heading font-semibold text-white">
+                Do you want to log out?
+              </h2>
+              <p className="text-[12.5px] text-[#A1A1AA] leading-relaxed">
+                Pressing back will sign you out of your Cortex account.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                data-testid="back-logout-stay-btn"
+                onClick={() => setBackLogoutPromptOpen(false)}
+                className="h-9 px-3.5 rounded-lg bg-[#181920] hover:bg-[#22242D] border border-[#282A36] text-[#F5F5F5] text-[12.5px] font-medium transition-colors"
+              >
+                Stay Logged In
+              </button>
+              <button
+                type="button"
+                data-testid="back-logout-confirm-btn"
+                disabled={isLoggingOut}
+                onClick={() => {
+                  setBackLogoutPromptOpen(false);
+                  void handleLogout();
+                }}
+                className="h-9 px-4 rounded-lg bg-[#FF9100] hover:bg-[#E68200] text-[#0B0C0E] font-heading font-semibold text-[12.5px] transition-colors disabled:opacity-50"
+              >
+                {isLoggingOut ? 'Logging out...' : 'Log Out'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };
