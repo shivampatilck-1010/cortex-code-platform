@@ -405,7 +405,7 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
           detail: { tab: item.id },
         })
       );
-    } else if (item.id === 'files' || item.id === 'search') {
+    } else if (item.id === 'files' || item.id === 'search' || item.id === 'practice' || item.id === 'benchmark') {
       if (user) {
         void patchUserPrivateData({
           preferences: { sidebarTab: item.id, sidebarOpen: true },
@@ -421,9 +421,9 @@ export const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   };
 
   const navItems: NavItem[] = [
-    { id: 'files', name: 'Explorer', href: '/ide', icon: FolderOpen },
-    { id: 'practice', name: 'Practice Hub', href: '/challenges', icon: Swords },
-    { id: 'benchmark', name: 'Benchmark', href: '/compare', icon: BarChart3 },
+    { id: 'files', name: 'Explorer', href: '/ide?tab=files', icon: FolderOpen },
+    { id: 'practice', name: 'Practice Hub', href: '/ide?tab=practice', icon: Swords },
+    { id: 'benchmark', name: 'Benchmark', href: '/ide?tab=benchmark', icon: BarChart3 },
     { id: 'learn', name: 'CortexLearn', href: '/learn', icon: BookOpen },
   ];
 
