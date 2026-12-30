@@ -339,19 +339,30 @@ export default {
 
     // Delegate standard HTTP requests to Vinext/Next.js fetch handler
     try {
+      const collapsedAssetPath = url.pathname.replace(/\/{2,}/g, '/');
+      const forwardRequest =
+        (request.method === 'GET' || request.method === 'HEAD') &&
+        collapsedAssetPath !== url.pathname &&
+        (collapsedAssetPath === '/sitemap.xml' || collapsedAssetPath === '/robots.txt')
+          ? new Request(new URL(collapsedAssetPath + url.search, url.origin).toString(), {
+              method: request.method,
+              headers: request.headers,
+            })
+          : request;
+
       const handler = (vinextHandler as any)?.t || vinextHandler?.default || vinextHandler;
       const rawPromise =
         typeof handler?.fetch === 'function'
-          ? handler.fetch(request, env, ctx)
+          ? handler.fetch(forwardRequest, env, ctx)
           : typeof handler === 'function'
-            ? handler(request, env, ctx)
+            ? handler(forwardRequest, env, ctx)
             : null;
       if (rawPromise) {
         return Promise.resolve(rawPromise).then((response: Response) => {
           if (!response) return response;
 
-          const url = new URL(request.url);
-          const pathname = url.pathname;
+          const forwardUrl = new URL(forwardRequest.url);
+          const pathname = forwardUrl.pathname;
           const headers = new Headers(response.headers);
           let modified = false;
 
@@ -401,8 +412,8 @@ export default {
             cookieHeader.includes('cortex') || Boolean(request.headers.get('authorization'));
           const isRscRequest =
             request.headers.has('rsc') ||
-            url.searchParams.has('_rsc') ||
-            url.searchParams.has('__rsc');
+            forwardUrl.searchParams.has('_rsc') ||
+            forwardUrl.searchParams.has('__rsc');
 
           if (
             request.method === 'GET' &&
@@ -418,6 +429,13 @@ export default {
                 'Cache-Control',
                 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
               );
+              modified = true;
+            }
+            if (isPublicSeoAsset) {
+              headers.set('Vary', 'Accept-Encoding');
+              if (pathname === '/sitemap.xml') {
+                headers.set('Content-Type', 'application/xml; charset=utf-8');
+              }
               modified = true;
             }
           }

@@ -312,6 +312,11 @@ export async function runSeoAuditSuite(
       'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
       'Worker enables public edge caching for anonymous SEO responses'
     );
+    harness.assertIncludes(
+      workerSrc,
+      'collapsedAssetPath',
+      'Worker normalizes duplicate slashes on /sitemap.xml and /robots.txt'
+    );
 
     const middlewareSrc = fs.readFileSync(path.join(projectRoot, 'src/middleware.ts'), 'utf8');
     harness.assertIncludes(
