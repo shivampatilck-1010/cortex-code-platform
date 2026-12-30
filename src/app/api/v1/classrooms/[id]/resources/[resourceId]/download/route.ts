@@ -40,6 +40,7 @@ export async function GET(
     object.writeHttpMetadata(headers);
     headers.set('etag', object.httpEtag);
     headers.set('x-content-type-options', 'nosniff');
+    headers.set('content-security-policy', "sandbox; default-src 'none'; script-src 'none'; style-src 'none'");
     const filename = key.split('/').pop() || 'resource';
     headers.set('content-disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
     

@@ -2,26 +2,40 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
+    const ct = req.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return NextResponse.json({ error: 'Invalid Content-Type. Expected application/json.' }, { status: 415 });
+    }
+
     const { id } = await params;
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) {
       return NextResponse.json({ error: 'Authentication required. Please log in to join a classroom.' }, { status: 401 });
     }
-    const rawBody = await req.json().catch(() => ({}));
+    if (user.isGuest || user.id.startsWith('guest_')) {
+      return NextResponse.json({ error: 'Guest users cannot enroll in classrooms. Please sign in.' }, { status: 403 });
+    }
+    const rawBody = await req.json().catch(() => null);
     const body = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody) ? rawBody : {};
     const rawJoinCode = body.joincode ?? body.joinCode ?? body.code;
     const joincode = typeof rawJoinCode === 'string' ? rawJoinCode.trim() : '';
 
-    let classroom = await classroomDb.getClassroom(id);
-    if (!classroom && joincode) {
-      classroom = await classroomDb.getClassroomByJoinCode(joincode);
+    if (!joincode) {
+      return NextResponse.json({ error: 'A valid class join code is required.' }, { status: 400 });
     }
+
+    const classroom = (await classroomDb.getClassroom(id)) || (await classroomDb.getClassroomByJoinCode(joincode));
 
     if (!classroom) {
       return NextResponse.json({ error: 'Classroom not found. Please check the code and try again.' }, { status: 404 });
@@ -35,8 +49,8 @@ export async function POST(
       return NextResponse.json({ error: 'Joining is currently disabled for this classroom by the instructor.' }, { status: 400 });
     }
 
-    if (joincode && (classroom.joincode || '').toUpperCase() !== joincode.toUpperCase()) {
-      return NextResponse.json({ error: 'Invalid class code. Please check with your instructor.' }, { status: 400 });
+    if (!classroom.joincode || classroom.joincode.trim().toUpperCase() !== joincode.toUpperCase()) {
+      return NextResponse.json({ error: 'Invalid class code. Please check with your instructor.' }, { status: 403 });
     }
 
     // Check if user is already an active member or currently suspended
@@ -55,14 +69,18 @@ export async function POST(
       }, { status: 400 });
     }
 
-    // Add or reactivate member
+    const enrolledRole = classroom.teacherId === user.id ? 'teacher' : 'student';
+    const isOwnerOrAdmin = enrolledRole === 'teacher' || user.role === 'admin';
+    const safeClassroom = isOwnerOrAdmin ? classroom : { ...classroom, joincode: undefined };
+
+    // Add or reactivate member (never elevate self-joiners to teacher unless they own the classroom)
     const member = await classroomDb.addMember({
       id: existing ? existing.id : `mem_${classroom.id}_${user.id}`,
       classroomId: classroom.id,
       userId: user.id,
       userName: user.name,
       userEmail: user.email,
-      role: user.role === 'teacher' ? 'teacher' : 'student',
+      role: enrolledRole,
       status: 'active',
       isOnline: true,
       joinedAt: existing ? existing.joinedAt : Date.now(),
@@ -95,7 +113,7 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      classroom,
+      classroom: safeClassroom,
       member,
     });
   } catch (err: any) {

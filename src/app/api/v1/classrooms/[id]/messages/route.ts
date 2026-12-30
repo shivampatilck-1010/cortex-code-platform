@@ -4,6 +4,7 @@ import { ClassroomAuth } from '@/lib/classroom/auth';
 import { ClassroomMessage, ClassroomMemberRole } from '@/lib/classroom/models';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { getEnv } from '@/lib/env';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -13,7 +14,8 @@ export async function GET(
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
     const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
@@ -34,11 +36,16 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
 
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
     const classroom = await classroomDb.getClassroom(id);

@@ -3,6 +3,7 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { sanitizeBrandingTheme } from '@/lib/classroom/models';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 import {
   verifySafeExamBrowserRequest,
   verifyAndConsumeSebLaunchToken,
@@ -140,6 +141,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; asgId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, asgId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -227,6 +232,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; asgId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, asgId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {

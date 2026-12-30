@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { BranchingOperator, BranchingDestinationType } from '@/lib/classroom/models';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -9,10 +10,10 @@ export async function GET(
 ) {
   try {
     const { id, examId } = await params;
-    const auth = await ClassroomAuth.verifyAccess(req, id);
+    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
       const status = auth.error?.includes('Authentication required') ? 401 : 403;
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);
@@ -32,6 +33,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string; examId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {

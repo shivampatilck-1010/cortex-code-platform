@@ -39,10 +39,15 @@ export async function GET(
     object.writeHttpMetadata(headers);
     headers.set('etag', object.httpEtag);
     headers.set('x-content-type-options', 'nosniff');
+    headers.set('content-security-policy', "sandbox; default-src 'none'; img-src 'self'; style-src 'none'; script-src 'none'; object-src 'none'");
     headers.set('cache-control', 'private, max-age=3600');
 
+    const storedType = (headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const safeInlineTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf']);
+    const allowInline = safeInlineTypes.has(storedType);
+
     const filename = (key.split('/').pop() || 'attachment').replace(/["\\\r\n;/]/g, '_');
-    const disposition = searchParams.get('download') === '1' ? 'attachment' : 'inline';
+    const disposition = !allowInline || searchParams.get('download') === '1' ? 'attachment' : 'inline';
     headers.set('content-disposition', `${disposition}; filename="${filename}"`);
 
     return new NextResponse(object.body, { headers });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
-import { verifySameOriginRequest } from '@/lib/classroom/security';
+import { sanitizeClassroomSettings, verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -12,7 +12,8 @@ export async function GET(
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id);
     if (!auth.authorized) {
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
+      const status = auth.error?.includes('Authentication required') ? 401 : auth.error?.includes('not found') ? 404 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
     }
 
     const classroom = await classroomDb.getClassroom(id);
@@ -22,9 +23,11 @@ export async function GET(
 
     const members = await classroomDb.listMembers(id);
     const announcements = await classroomDb.listAnnouncements(id);
+    const canSeeJoinCode = Boolean(auth.context?.isTeacher || auth.context?.isAdmin);
+    const safeClassroom = canSeeJoinCode ? classroom : { ...classroom, joincode: undefined };
 
     return NextResponse.json({
-      classroom,
+      classroom: safeClassroom,
       memberCount: members.length,
       announcementCount: announcements.length,
       currentRole: auth.context?.isTeacher ? 'teacher' : (auth.context?.membership?.role || 'student'),
@@ -89,10 +92,7 @@ export async function PATCH(
     if (body.joinEnabled !== undefined) updates.joinEnabled = Boolean(body.joinEnabled);
 
     if (body.settings !== undefined && body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)) {
-      updates.settings = {
-        ...existing.settings,
-        ...body.settings,
-      };
+      updates.settings = sanitizeClassroomSettings(body.settings, existing.settings);
     }
 
     const updated = await classroomDb.updateClassroom(id, updates);

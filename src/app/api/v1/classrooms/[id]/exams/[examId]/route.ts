@@ -4,6 +4,7 @@ import { ClassroomAuth } from '@/lib/classroom/auth';
 import { VALID_EXAM_TRANSITIONS, ExamStatus, ExamSecurityLevel } from '@/lib/classroom/models';
 import { sanitizeExamForStudent } from '@/lib/classroom/exam-sanitizer';
 import { hashQuitPassword } from '@/lib/classroom/seb-security';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -90,6 +91,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string; examId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -202,6 +207,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; examId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {

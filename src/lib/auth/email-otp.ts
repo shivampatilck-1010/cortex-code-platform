@@ -58,11 +58,16 @@ export function validateRegistrationPayload(body: {
 
   let userRole: 'student' | 'teacher' = 'student';
   if (role === 'teacher') {
+    const envCodes = (getRuntimeVar('TEACHER_INVITE_CODES') || '')
+      .split(',')
+      .map((c) => c.toLowerCase().trim())
+      .filter(Boolean);
+    const allowedCodes = envCodes.length > 0 ? envCodes : TEACHER_INVITE_CODES;
     const normalizedInvite = (inviteCode || '').toLowerCase().trim();
-    if (!TEACHER_INVITE_CODES.includes(normalizedInvite)) {
+    if (!normalizedInvite || !allowedCodes.includes(normalizedInvite)) {
       return {
         ok: false,
-        error: 'Invalid or missing teacher invite code. Please enter: cortex-prof-2026',
+        error: 'Invalid or missing teacher invite code.',
         status: 403,
       };
     }

@@ -13,18 +13,16 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const user = await ClassroomAuth.authenticateRequest(req);
-    const probe = getAuthoritativeIceServers('probe');
-
-    if (probe.isTurnConfigured && !user) {
+    const auth = await ClassroomAuth.verifyAccess(req, id);
+    if (!auth.authorized || !auth.context?.user) {
+      const status = auth.error?.includes('Authentication required') ? 401 : auth.error?.includes('not found') ? 404 : 403;
       return NextResponse.json(
-        { error: 'Authentication required to obtain ephemeral TURN relay credentials.' },
-        { status: 401 }
+        { error: auth.error || 'Authentication and classroom membership required for ICE credentials.' },
+        { status }
       );
     }
 
-    const userId = user?.id || 'cortex-participant';
-    const result = user ? getAuthoritativeIceServers(userId) : probe;
+    const result = getAuthoritativeIceServers(auth.context.user.id);
     const diagnostics = inspectIceServerDiagnostics(result);
 
     return NextResponse.json(
@@ -39,8 +37,10 @@ export async function GET(
         },
       }
     );
-  } catch {
-    const fallback = getAuthoritativeIceServers('fallback-user');
-    return NextResponse.json(fallback);
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || 'Failed to resolve ICE servers' },
+      { status: 500 }
+    );
   }
 }

@@ -12,10 +12,20 @@ import {
   SessionHydrationSnapshotPayload,
 } from './protocol';
 import { AuthenticatedClassroomUser, ClassroomAuth } from './auth';
+import { isSafeYjsDocId } from './security';
 import {
   BenchmarkRoomDoHandler,
   parseBenchmarkCollabPath,
 } from '../benchmark/benchmark-do-handler';
+
+const DO_MAX_YDOCS = 64;
+const DO_MAX_YDOC_INIT_CHARS = 512 * 1024;
+const DO_MAX_CRDT_BYTES = 256 * 1024;
+const DO_MAX_WHITEBOARD_PAGES = 50;
+const DO_MAX_WHITEBOARD_ELEMENTS_PER_PAGE = 2000;
+const DO_MAX_STUDENT_WORKSPACES = 200;
+const DO_MAX_STUDENT_FILES = 20;
+const DO_MAX_STUDENT_FILE_CHARS = 100 * 1024;
 
 export interface SessionAttachment {
   auth: AuthenticatedClassroomUser;
@@ -383,20 +393,35 @@ export class ClassroomRoomDO {
     this.processedEventIds.add(event.id);
     this.eventLog.push(event);
     if (this.eventLog.length > 500) {
-      this.eventLog.shift();
+      const evicted = this.eventLog.shift();
+      if (evicted?.id) {
+        this.processedEventIds.delete(evicted.id);
+      }
+    }
+    while (this.processedEventIds.size > 1000) {
+      const oldestId = this.processedEventIds.values().next().value;
+      if (oldestId === undefined) break;
+      this.processedEventIds.delete(oldestId);
     }
     this.queueStorageWrite('recentEvents');
   }
 
   getYDoc(documentId: string, initialContent?: string): Y.Doc {
-    if (!this.yDocs.has(documentId)) {
-      const ydoc = new Y.Doc();
-      if (initialContent) {
-        ydoc.getText('monaco').insert(0, initialContent);
+    const safeDocId = isSafeYjsDocId(documentId) ? documentId : 'default';
+    if (!this.yDocs.has(safeDocId)) {
+      if (this.yDocs.size >= DO_MAX_YDOCS) {
+        const oldestKey = this.yDocs.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.yDocs.delete(oldestKey);
+        }
       }
-      this.yDocs.set(documentId, ydoc);
+      const ydoc = new Y.Doc();
+      if (typeof initialContent === 'string' && initialContent.length > 0) {
+        ydoc.getText('monaco').insert(0, initialContent.slice(0, DO_MAX_YDOC_INIT_CHARS));
+      }
+      this.yDocs.set(safeDocId, ydoc);
     }
-    return this.yDocs.get(documentId)!;
+    return this.yDocs.get(safeDocId)!;
   }
 
   getSessionMeta(ws: any): SessionAttachment | null {
@@ -877,10 +902,33 @@ export class ClassroomRoomDO {
 
     // Direct HTTP event dispatch from server / Worker to DO
     if (request.method === 'POST') {
+      const internalToken = request.headers.get('x-cortex-internal-auth');
+      const appEnv =
+        (this.env as any)?.APP_ENV ||
+        (typeof process !== 'undefined' ? process.env?.APP_ENV : undefined) ||
+        'development';
+      if (internalToken) {
+        const verifiedInternal = ClassroomAuth.verifyInternalAuthToken(internalToken);
+        if (!verifiedInternal) {
+          return new Response(JSON.stringify({ error: 'Invalid internal auth token' }), {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      } else if (appEnv === 'production') {
+        return new Response(JSON.stringify({ error: 'Internal authentication required' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
       try {
         const body = await request.json();
-        if (body.type === 'broadcast') {
-          const eventType = body.eventType;
+        if (body && body.type === 'broadcast') {
+          if (typeof body.eventType !== 'string' || !body.eventType.trim()) {
+            return new Response(JSON.stringify({ error: 'Invalid eventType' }), { status: 400 });
+          }
+          const eventType = body.eventType.trim().slice(0, 128);
           const payload = body.payload;
           const actor = body.actor || { id: 'system', name: 'System' };
           const classroomId = body.classroomId || '';
@@ -1213,7 +1261,7 @@ export class ClassroomRoomDO {
           }
         }
         if (typeof payload?.isHandRaised === 'boolean') meta.isHandRaised = payload.isHandRaised;
-        if (typeof payload?.currentModule === 'string') meta.currentModule = payload.currentModule;
+        if (typeof payload?.currentModule === 'string') meta.currentModule = payload.currentModule.slice(0, 64);
         this.updateSessionMeta(senderWs, meta);
 
         const activeParticipants = this.getActiveParticipants();
@@ -1399,12 +1447,28 @@ export class ClassroomRoomDO {
         }
 
         // Monaco CRDT Update Brokerage
-        if (eventName === 'MONACO_CRDT_UPDATE' && data?.update) {
+        if (eventName === 'MONACO_CRDT_UPDATE' && typeof data?.update === 'string') {
+          const fileId = typeof data.fileId === 'string' ? data.fileId : 'default';
+          if (!isSafeYjsDocId(fileId)) {
+            return;
+          }
+          const isTeacherOrAdmin = meta.role === 'teacher' || meta.role === 'admin';
+          const canWriteCrdt =
+            isTeacherOrAdmin ||
+            fileId.startsWith(`student:${meta.participantId}:`) ||
+            fileId === `student:${meta.participantId}`;
+          if (!canWriteCrdt) {
+            return;
+          }
+          if (data.update.length > 350000) {
+            return;
+          }
           try {
-            const fileId = data.fileId || 'default';
             const ydoc = this.getYDoc(fileId);
             const binaryUpdate = base64ToUint8Array(data.update);
-            Y.applyUpdate(ydoc, binaryUpdate, meta.participantId);
+            if (binaryUpdate.length <= DO_MAX_CRDT_BYTES) {
+              Y.applyUpdate(ydoc, binaryUpdate, meta.participantId);
+            }
           } catch (e) {
             console.warn('[ClassroomRoomDO] Failed to broker Yjs CRDT update', e);
           }
@@ -1450,7 +1514,8 @@ export class ClassroomRoomDO {
         }
 
         if (eventName === 'WHITEBOARD_STROKE_END' && data?.element) {
-          const pageIndex = typeof data.pageIndex === 'number' && data.pageIndex >= 0 ? data.pageIndex : this.activeWhiteboardPageIndex;
+          const rawIdx = typeof data.pageIndex === 'number' && Number.isFinite(data.pageIndex) && data.pageIndex >= 0 ? Math.floor(data.pageIndex) : this.activeWhiteboardPageIndex;
+          const pageIndex = Math.min(rawIdx, DO_MAX_WHITEBOARD_PAGES - 1);
           while (this.whiteboardPages.length <= pageIndex) {
             this.whiteboardPages.push({
               id: `page_${this.whiteboardPages.length + 1}`,
@@ -1462,6 +1527,9 @@ export class ClassroomRoomDO {
           }
           const curEls = this.whiteboardPages[pageIndex].elements;
           if (!curEls.some((el: any) => el?.id && el.id === data.element.id)) {
+            if (curEls.length >= DO_MAX_WHITEBOARD_ELEMENTS_PER_PAGE) {
+              curEls.shift();
+            }
             curEls.push(data.element);
           }
           this.whiteboardVersion += 1;
@@ -1495,6 +1563,9 @@ export class ClassroomRoomDO {
               if (idx >= 0) {
                 this.whiteboardPages[pageIndex].elements[idx] = data.element;
               } else {
+                if (this.whiteboardPages[pageIndex].elements.length >= DO_MAX_WHITEBOARD_ELEMENTS_PER_PAGE) {
+                  this.whiteboardPages[pageIndex].elements.shift();
+                }
                 this.whiteboardPages[pageIndex].elements.push(data.element);
               }
             }
@@ -1532,11 +1603,11 @@ export class ClassroomRoomDO {
             );
             return;
           }
-          const sanitizedPages = data.pages.map((p: any, idx: number) => ({
-            id: p?.id || `page_${idx + 1}`,
-            title: p?.title || `Page ${idx + 1}`,
-            background: p?.background || 'plain-white',
-            elements: Array.isArray(p?.elements) ? p.elements : [],
+          const sanitizedPages = data.pages.slice(0, DO_MAX_WHITEBOARD_PAGES).map((p: any, idx: number) => ({
+            id: typeof p?.id === 'string' && p.id ? p.id.slice(0, 64) : `page_${idx + 1}`,
+            title: typeof p?.title === 'string' && p.title ? p.title.slice(0, 128) : `Page ${idx + 1}`,
+            background: typeof p?.background === 'string' && p.background ? p.background.slice(0, 32) : 'plain-white',
+            elements: Array.isArray(p?.elements) ? p.elements.slice(0, DO_MAX_WHITEBOARD_ELEMENTS_PER_PAGE) : [],
             viewport: p?.viewport || { zoom: 1, pan: { x: 0, y: 0 } },
           }));
           this.whiteboardPages = sanitizedPages;
@@ -2187,32 +2258,45 @@ export class ClassroomRoomDO {
         } else if (eventName === 'STUDENT_WORKSPACE_UPDATE') {
           const studentId = meta.participantId;
           const prevWorkspace = this.studentWorkspaces.get(studentId);
+          if (!prevWorkspace && this.studentWorkspaces.size >= DO_MAX_STUDENT_WORKSPACES) {
+            const oldestStudent = this.studentWorkspaces.keys().next().value;
+            if (oldestStudent !== undefined) {
+              this.studentWorkspaces.delete(oldestStudent);
+            }
+          }
+          const clampFile = (f: any) => ({
+            id: typeof f?.id === 'string' ? f.id.slice(0, 128) : 'file',
+            name: typeof f?.name === 'string' ? f.name.slice(0, 128) : 'file',
+            language: typeof f?.language === 'string' ? f.language.slice(0, 32) : 'typescript',
+            content: typeof f?.content === 'string' ? f.content.slice(0, DO_MAX_STUDENT_FILE_CHARS) : '',
+          });
           let nextFiles: any[];
           if (Array.isArray(data?.files)) {
-            nextFiles = data.files;
+            nextFiles = data.files.slice(0, DO_MAX_STUDENT_FILES).map(clampFile);
           } else if (typeof data?.fileId === 'string' && typeof data?.content === 'string') {
+            const clampedContent = data.content.slice(0, DO_MAX_STUDENT_FILE_CHARS);
             const baseFiles = prevWorkspace?.files ? [...prevWorkspace.files] : [];
             const idx = baseFiles.findIndex((f) => f?.id === data.fileId);
             if (idx >= 0) {
               baseFiles[idx] = {
                 ...baseFiles[idx],
-                ...(data.fileName ? { name: data.fileName } : {}),
-                ...(data.language ? { language: data.language } : {}),
-                content: data.content,
+                ...(data.fileName ? { name: String(data.fileName).slice(0, 128) } : {}),
+                ...(data.language ? { language: String(data.language).slice(0, 32) } : {}),
+                content: clampedContent,
               };
-            } else {
+            } else if (baseFiles.length < DO_MAX_STUDENT_FILES) {
               baseFiles.push({
-                id: data.fileId,
-                name: data.fileName || data.fileId,
-                language: data.language || 'typescript',
-                content: data.content,
+                id: data.fileId.slice(0, 128),
+                name: String(data.fileName || data.fileId).slice(0, 128),
+                language: String(data.language || 'typescript').slice(0, 32),
+                content: clampedContent,
               });
             }
             nextFiles = baseFiles;
           } else {
             nextFiles = prevWorkspace?.files || [];
           }
-          const activeFileId = typeof data?.activeFileId === 'string' ? data.activeFileId : (prevWorkspace?.activeFileId || '');
+          const activeFileId = typeof data?.activeFileId === 'string' ? data.activeFileId.slice(0, 128) : (prevWorkspace?.activeFileId || '');
           const ts = Date.now();
           this.studentWorkspaces.set(studentId, { files: nextFiles, activeFileId, timestamp: ts });
 
@@ -2278,7 +2362,19 @@ export class ClassroomRoomDO {
       }
 
       default:
-        this.broadcastRaw(JSON.stringify(msg), senderWs);
+        senderWs.send(
+          JSON.stringify({
+            version: '1.0',
+            messageId: 'err-' + Date.now(),
+            type: 'PROTOCOL_ERROR',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              code: 'UNSUPPORTED_MESSAGE_TYPE',
+              message: `Unsupported live protocol message type: ${String(type || 'unknown')}`,
+            },
+          })
+        );
         return;
     }
   }
@@ -2497,13 +2593,42 @@ export class ClassroomRoomDO {
       }
 
       case 'doc_sync_step1': {
-        const docId = msg.documentId || 'default';
-        const initialContent = msg.payload?.initialContent;
+        const rawDocId = msg.documentId || 'default';
+        if (!isSafeYjsDocId(rawDocId)) {
+          senderWs.send(
+            serializeRealtimeMessage({
+              type: 'error',
+              classroomId: meta.auth.classroomId,
+              payload: { code: 'INVALID_DOC_ID', message: 'Invalid Yjs document identifier.' },
+              timestamp: Date.now(),
+            })
+          );
+          return;
+        }
+        const docId = rawDocId;
+        const isInstructor = meta.auth.role === 'teacher' || meta.auth.role === 'admin';
+        const canInitialize =
+          isInstructor ||
+          docId.startsWith(`student:${meta.auth.userId}:`) ||
+          docId === `student:${meta.auth.userId}`;
+        const initialContent = canInitialize ? msg.payload?.initialContent : undefined;
         const ydoc = this.getYDoc(docId, initialContent);
 
         let clientVector: Uint8Array | undefined = undefined;
-        if (msg.payload?.vector) {
-          clientVector = base64ToUint8Array(msg.payload.vector);
+        if (typeof msg.payload?.vector === 'string' && msg.payload.vector.length <= 65536) {
+          try {
+            clientVector = base64ToUint8Array(msg.payload.vector);
+          } catch {
+            senderWs.send(
+              serializeRealtimeMessage({
+                type: 'error',
+                classroomId: meta.auth.classroomId,
+                payload: { code: 'MALFORMED_CRDT', message: 'Malformed Yjs state vector.' },
+                timestamp: Date.now(),
+              })
+            );
+            return;
+          }
         }
 
         const serverUpdate = Y.encodeStateAsUpdate(ydoc, clientVector);
@@ -2512,7 +2637,7 @@ export class ClassroomRoomDO {
         senderWs.send(
           serializeRealtimeMessage({
             type: 'doc_sync_step2',
-            roomId: msg.roomId,
+            roomId: meta.auth.classroomId,
             documentId: docId,
             clientId: 'server',
             payload: {
@@ -2527,21 +2652,69 @@ export class ClassroomRoomDO {
 
       case 'doc_sync_step2':
       case 'doc_update': {
-        const docId = msg.documentId || 'default';
+        const rawDocId = msg.documentId || 'default';
+        if (!isSafeYjsDocId(rawDocId)) {
+          senderWs.send(
+            serializeRealtimeMessage({
+              type: 'error',
+              classroomId: meta.auth.classroomId,
+              payload: { code: 'INVALID_DOC_ID', message: 'Invalid Yjs document identifier.' },
+              timestamp: Date.now(),
+            })
+          );
+          return;
+        }
+        const docId = rawDocId;
+        const isInstructor = meta.auth.role === 'teacher' || meta.auth.role === 'admin';
+        const canWriteDoc =
+          isInstructor ||
+          docId.startsWith(`student:${meta.auth.userId}:`) ||
+          docId === `student:${meta.auth.userId}` ||
+          docId.startsWith('team:');
+        if (!canWriteDoc) {
+          senderWs.send(
+            serializeRealtimeMessage({
+              type: 'error',
+              classroomId: meta.auth.classroomId,
+              payload: { code: 'FORBIDDEN_DOC_WRITE', message: 'Only instructors can modify shared classroom documents.' },
+              timestamp: Date.now(),
+            })
+          );
+          return;
+        }
+
         const ydoc = this.getYDoc(docId);
 
-        if (msg.payload?.update) {
-          const binaryUpdate = base64ToUint8Array(msg.payload.update);
-          Y.applyUpdate(ydoc, binaryUpdate, meta.participantId);
+        if (typeof msg.payload?.update === 'string') {
+          if (msg.payload.update.length > 350000) {
+            return;
+          }
+          try {
+            const binaryUpdate = base64ToUint8Array(msg.payload.update);
+            if (binaryUpdate.length > DO_MAX_CRDT_BYTES) {
+              return;
+            }
+            Y.applyUpdate(ydoc, binaryUpdate, meta.participantId);
+          } catch {
+            senderWs.send(
+              serializeRealtimeMessage({
+                type: 'error',
+                classroomId: meta.auth.classroomId,
+                payload: { code: 'MALFORMED_CRDT', message: 'Malformed Yjs binary update.' },
+                timestamp: Date.now(),
+              })
+            );
+            return;
+          }
 
           this.broadcastRaw(
             serializeRealtimeMessage({
               type: 'doc_update',
-              roomId: msg.roomId,
+              roomId: meta.auth.classroomId,
               workspaceId: msg.workspaceId,
               documentId: docId,
-              clientId: msg.clientId,
-              senderName: msg.senderName,
+              clientId: meta.participantId,
+              senderName: meta.auth.displayName,
               payload: { update: msg.payload.update },
               timestamp: Date.now(),
             }),
@@ -2552,7 +2725,17 @@ export class ClassroomRoomDO {
       }
 
       default: {
-        this.broadcastRaw(serializeRealtimeMessage(msg), senderWs);
+        senderWs.send(
+          serializeRealtimeMessage({
+            type: 'error',
+            classroomId: meta.auth.classroomId,
+            payload: {
+              code: 'UNSUPPORTED_MESSAGE_TYPE',
+              message: `Unsupported realtime message type: ${String(msg.type || 'unknown')}`,
+            },
+            timestamp: Date.now(),
+          })
+        );
         break;
       }
     }

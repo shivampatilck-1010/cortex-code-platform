@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -8,10 +9,10 @@ export async function GET(
 ) {
   try {
     const { id, examId, ruleId } = await params;
-    const auth = await ClassroomAuth.verifyAccess(req, id);
+    const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
       const status = auth.error?.includes('Authentication required') ? 401 : 403;
-      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);
@@ -35,11 +36,15 @@ export async function PUT(
   { params }: { params: Promise<{ id: string; examId: string; ruleId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId, ruleId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
       const status = auth.error?.includes('Authentication required') ? 401 : 403;
-      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status: 403 });
+      return NextResponse.json({ error: auth.error || 'Teacher authorization required' }, { status });
     }
 
     const exam = await classroomDb.getExam(examId);
@@ -70,6 +75,46 @@ export async function PUT(
     }
     if (body.priority !== undefined && (typeof body.priority !== 'number' || !Number.isFinite(body.priority))) {
       return NextResponse.json({ error: 'priority must be a finite number' }, { status: 400 });
+    }
+
+    if (body.sourceQuestionId !== undefined) {
+      if (typeof body.sourceQuestionId !== 'string' || !body.sourceQuestionId.trim()) {
+        return NextResponse.json({ error: 'Invalid sourceQuestionId' }, { status: 400 });
+      }
+      const sourceQ = await classroomDb.getExamQuestion(body.sourceQuestionId);
+      if (!sourceQ || sourceQ.examId !== examId) {
+        return NextResponse.json({ error: 'Source question does not belong to this examination' }, { status: 400 });
+      }
+    }
+
+    const effectiveDestType = body.destinationType ?? existing.destinationType;
+    if (body.destinationId !== undefined && body.destinationId !== null) {
+      if (effectiveDestType === 'section') {
+        const sec = await classroomDb.getExamSection(body.destinationId);
+        if (!sec || sec.examId !== examId) {
+          return NextResponse.json({ error: 'Destination section does not belong to this examination' }, { status: 400 });
+        }
+      } else if (effectiveDestType === 'question') {
+        const q = await classroomDb.getExamQuestion(body.destinationId);
+        if (!q || q.examId !== examId) {
+          return NextResponse.json({ error: 'Destination question does not belong to this examination' }, { status: 400 });
+        }
+      }
+    }
+
+    const effectiveDefaultType = body.defaultDestinationType ?? existing.defaultDestinationType;
+    if (body.defaultDestinationId !== undefined && body.defaultDestinationId !== null) {
+      if (effectiveDefaultType === 'section') {
+        const sec = await classroomDb.getExamSection(body.defaultDestinationId);
+        if (!sec || sec.examId !== examId) {
+          return NextResponse.json({ error: 'Default destination section does not belong to this examination' }, { status: 400 });
+        }
+      } else if (effectiveDefaultType === 'question') {
+        const q = await classroomDb.getExamQuestion(body.defaultDestinationId);
+        if (!q || q.examId !== examId) {
+          return NextResponse.json({ error: 'Default destination question does not belong to this examination' }, { status: 400 });
+        }
+      }
     }
 
     const updated = await classroomDb.updateExamBranchingRule(ruleId, {
@@ -104,6 +149,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; examId: string; ruleId: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id, examId, ruleId } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {

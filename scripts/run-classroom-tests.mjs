@@ -10,6 +10,7 @@ const suites = [
   'tests/adversarial-m1-stress.test.ts',
   'tests/teacher-account-preservation.test.ts',
   'tests/showcase-smoke-test.ts',
+  'tests/classroom-security-audit.test.ts',
 ];
 
 const tsxCli = path.resolve(process.cwd(), 'node_modules', 'tsx', 'dist', 'cli.mjs');

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { classroomDb } from '@/lib/classroom/db';
 import { broadcastToRoom } from '@/lib/classroom/node-ws-server';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(
   req: NextRequest,
@@ -55,6 +56,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const classroomId = (id || '').toUpperCase().trim();
 
@@ -79,7 +84,7 @@ export async function PUT(
       );
     }
 
-    if (membership.role !== 'teacher' && membership.role !== 'admin' && user.role !== 'admin') {
+    if (membership.role !== 'teacher' && membership.role !== 'admin') {
       return NextResponse.json(
         {
           error: 'Forbidden',

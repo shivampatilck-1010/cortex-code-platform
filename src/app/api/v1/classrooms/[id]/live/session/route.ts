@@ -67,27 +67,15 @@ export async function GET(
     }
     const normId = id.toUpperCase().trim();
 
-    // 2. Authoritative request authentication strictly via session cookie with guest fallback
+    // 2. Authoritative request authentication strictly via session cookie
     let user = await ClassroomAuth.authenticateRequest(req);
-    let isGuest = false;
-    let guestToken = '';
-    if (!user) {
-      const guest = ClassroomAuth.generateGuestUser(normId);
-      user = guest.user;
-      guestToken = guest.token;
-      isGuest = true;
-    }
-
     const appEnv = (globalThis as any).env?.APP_ENV || process.env.APP_ENV || 'development';
-    let classroom: Classroom | null = (await classroomDb.getClassroom(normId)) || (await classroomDb.getClassroom(id));
+    const classroom: Classroom | null = (await classroomDb.getClassroom(normId)) || (await classroomDb.getClassroom(id));
     if (!classroom) {
-      if (appEnv === 'production') {
-        return NextResponse.json(
-          { authorized: false, error: `Classroom '${normId}' not found.` },
-          { status: 404 }
-        );
-      }
-      classroom = createDemoClassroom(normId);
+      return NextResponse.json(
+        { authorized: false, error: `Classroom '${normId}' not found.` },
+        { status: 404 }
+      );
     }
 
     // 3. Status check: archived classrooms cannot host live sessions
@@ -98,10 +86,26 @@ export async function GET(
       );
     }
 
+    let isGuest = false;
+    let guestToken = '';
+    if (!user) {
+      if (classroom.settings?.allowPublicGuest === true) {
+        const guest = ClassroomAuth.generateGuestUser(normId);
+        user = { ...guest.user, scopedClassroomId: normId };
+        guestToken = guest.token;
+        isGuest = true;
+      } else {
+        return NextResponse.json(
+          { authorized: false, error: 'Authentication required. Please log in to join this live classroom.' },
+          { status: 401 }
+        );
+      }
+    } else if (user.isGuest || user.id.startsWith('guest_')) {
+      isGuest = true;
+    }
+
     // 4. Server-Side Classroom Membership and Authorization Check
-    const membershipCheck = isGuest
-      ? { authorized: true, role: 'student' as const }
-      : await ClassroomAuth.verifyClassroomMembership(user, classroom.id);
+    const membershipCheck = await ClassroomAuth.verifyClassroomMembership(user, classroom.id);
     if (!membershipCheck.authorized) {
       return NextResponse.json(
         { authorized: false, error: membershipCheck.error || 'Access denied to this classroom.' },

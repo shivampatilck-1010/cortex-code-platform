@@ -54,6 +54,12 @@ declare global {
   } | undefined;
 }
 
+import { isSafeYjsDocId } from './security';
+
+const NODE_WS_MAX_YDOCS_PER_ROOM = 64;
+const NODE_WS_MAX_DOC_CONTENT_CHARS = 512 * 1024;
+const NODE_WS_MAX_CRDT_UPDATE_BYTES = 256 * 1024;
+
 if (!globalThis.__cortex_room_ydocs) {
   globalThis.__cortex_room_ydocs = new Map();
 }
@@ -64,19 +70,26 @@ const roomYDocs = globalThis.__cortex_room_ydocs;
  */
 export function getServerYDoc(roomId: string, documentId: string, initialContent?: string): Y.Doc {
   const normRoom = roomId.toUpperCase().trim();
+  const safeDocId = isSafeYjsDocId(documentId) ? documentId : 'default';
   if (!roomYDocs.has(normRoom)) {
     roomYDocs.set(normRoom, new Map());
   }
   const roomDocs = roomYDocs.get(normRoom)!;
-  if (!roomDocs.has(documentId)) {
+  if (!roomDocs.has(safeDocId)) {
+    if (roomDocs.size >= NODE_WS_MAX_YDOCS_PER_ROOM) {
+      const oldestKey = roomDocs.keys().next().value;
+      if (oldestKey !== undefined) {
+        roomDocs.delete(oldestKey);
+      }
+    }
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText('monaco');
-    if (initialContent) {
-      ytext.insert(0, initialContent);
+    if (typeof initialContent === 'string' && initialContent.length > 0) {
+      ytext.insert(0, initialContent.slice(0, NODE_WS_MAX_DOC_CONTENT_CHARS));
     }
-    roomDocs.set(documentId, ydoc);
+    roomDocs.set(safeDocId, ydoc);
   }
-  return roomDocs.get(documentId)!;
+  return roomDocs.get(safeDocId)!;
 }
 
 interface ClientMeta {
@@ -564,7 +577,27 @@ function setupSocketHandlers(wss: any) {
         if (token) {
           const verified = ClassroomAuth.verifyLiveSessionToken(token, { expectedClassroomId: classroomId });
           if (verified) {
-            user = await classroomDb.getUser(verified.userId);
+            const isGuestToken =
+              verified.userId.startsWith('guest_') ||
+              (verified.userEmail || '').endsWith('@guest.cortex.edu');
+            if (!isGuestToken) {
+              const dbUser = await classroomDb.getUser(verified.userId);
+              if (dbUser && dbUser.status === 'active') {
+                user = { ...dbUser, scopedClassroomId: verified.classroomId };
+              }
+            } else {
+              user = {
+                id: verified.userId,
+                name: verified.userName || 'Guest Student',
+                email: verified.userEmail || `${verified.userId}@guest.cortex.edu`,
+                role: 'student',
+                status: 'active',
+                isGuest: true,
+                scopedClassroomId: verified.classroomId,
+                createdAt: verified.issuedAt,
+                updatedAt: verified.issuedAt,
+              };
+            }
           }
         }
       }
@@ -692,9 +725,56 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           return;
         }
 
-        // Authoritative role assignment from verified token
-        const authoritativeRole = verified.role;
-        const participantId = verified.userId;
+        // Enforce active DB membership & classroom authorization (never trust stale token alone)
+        const isGuestToken =
+          verified.userId.startsWith('guest_') ||
+          (verified.userEmail || '').endsWith('@guest.cortex.edu');
+        let resolvedUser: any = null;
+        if (!isGuestToken) {
+          const dbUser = await classroomDb.getUser(verified.userId);
+          if (dbUser && dbUser.status === 'active') {
+            resolvedUser = { ...dbUser, scopedClassroomId: verified.classroomId };
+          }
+        } else {
+          resolvedUser = {
+            id: verified.userId,
+            name: verified.userName || 'Guest Student',
+            email: verified.userEmail || `${verified.userId}@guest.cortex.edu`,
+            role: 'student',
+            status: 'active',
+            isGuest: true,
+            scopedClassroomId: verified.classroomId,
+            createdAt: verified.issuedAt,
+            updatedAt: verified.issuedAt,
+          };
+        }
+
+        const membership = resolvedUser
+          ? await ClassroomAuth.verifyClassroomMembership(resolvedUser, targetSessionId)
+          : { authorized: false, error: 'Account unavailable' };
+
+        if (!membership.authorized || !membership.role) {
+          sendJson(client.ws, {
+            version: '1.0',
+            messageId: 'rej-' + crypto.randomUUID(),
+            type: 'JOIN_REJECTED',
+            sessionId: targetSessionId,
+            timestamp: Date.now(),
+            payload: {
+              code: 'FORBIDDEN_NOT_MEMBER',
+              reason: membership.error || 'You are not authorized to join this live classroom.',
+            },
+          });
+          try {
+            client.ws.close(4003, 'Forbidden');
+          } catch {}
+          return;
+        }
+
+        // Authoritative role assignment derived strictly from database membership
+        const authoritativeRole: 'teacher' | 'student' =
+          membership.role === 'teacher' || membership.role === 'admin' ? 'teacher' : 'student';
+        const participantId = resolvedUser.id;
         const blockedUsers = roomBlockedUserIds.get(targetSessionId);
         if (authoritativeRole !== 'teacher' && blockedUsers?.has(participantId)) {
           sendJson(client.ws, {
@@ -739,7 +819,7 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
           }
         }
         if (typeof payload?.isHandRaised === 'boolean') client.isHandRaised = payload.isHandRaised;
-        if (typeof payload?.currentModule === 'string') client.currentModule = payload.currentModule;
+        if (typeof payload?.currentModule === 'string') client.currentModule = payload.currentModule.slice(0, 64);
 
         // Build list of active participants in the room
         const activeParticipants = Array.from(connectedClients)
@@ -1793,7 +1873,16 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
   }
 
   // --- 2. Platform RealtimeMessage Branch ---
-  const normRoom = (msg.classroomId || msg.roomId || client.classroomId || '').toUpperCase().trim();
+  const requestedRoom = (msg.classroomId || msg.roomId || client.classroomId || '').toUpperCase().trim();
+  if (!client.participantId || !client.classroomId) {
+    sendProtocolError(client.ws, 'NOT_JOINED', 'Client must authenticate and join before sending realtime messages', requestedRoom || 'system');
+    return;
+  }
+  if (requestedRoom && requestedRoom !== client.classroomId) {
+    sendProtocolError(client.ws, 'CROSS_CLASSROOM_FORBIDDEN', 'Cross-classroom realtime access is prohibited', client.classroomId);
+    return;
+  }
+  const normRoom = client.classroomId;
 
   switch (msg.type) {
     case 'auth': {
@@ -1997,13 +2086,25 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
     }
 
     case 'doc_sync_step1': {
-      const docId = msg.documentId || 'default';
-      const initialContent = msg.payload?.initialContent;
+      const rawDocId = msg.documentId || 'default';
+      if (!isSafeYjsDocId(rawDocId)) {
+        sendProtocolError(client.ws, 'INVALID_DOC_ID', 'Invalid Yjs document identifier', normRoom);
+        return;
+      }
+      const docId = rawDocId;
+      const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+      const canInitialize = isInstructor || docId.startsWith(`student:${client.participantId}:`) || docId === `student:${client.participantId}`;
+      const initialContent = canInitialize ? msg.payload?.initialContent : undefined;
       const ydoc = getServerYDoc(normRoom, docId, initialContent);
 
       let clientVector: Uint8Array | undefined = undefined;
-      if (msg.payload?.vector) {
-        clientVector = base64ToUint8Array(msg.payload.vector);
+      if (typeof msg.payload?.vector === 'string' && msg.payload.vector.length <= 65536) {
+        try {
+          clientVector = base64ToUint8Array(msg.payload.vector);
+        } catch {
+          sendProtocolError(client.ws, 'MALFORMED_CRDT', 'Invalid state vector encoding', normRoom);
+          return;
+        }
       }
 
       const serverUpdate = Y.encodeStateAsUpdate(ydoc, clientVector);
@@ -2027,12 +2128,40 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
 
     case 'doc_sync_step2':
     case 'doc_update': {
-      const docId = msg.documentId || 'default';
-      const ydoc = getServerYDoc(normRoom, docId);
+      const rawDocId = msg.documentId || 'default';
+      if (!isSafeYjsDocId(rawDocId)) {
+        sendProtocolError(client.ws, 'INVALID_DOC_ID', 'Invalid Yjs document identifier', normRoom);
+        return;
+      }
+      const docId = rawDocId;
+      const isInstructor = client.participantRole === 'teacher' || client.participantRole === 'admin';
+      const canWriteDoc =
+        isInstructor ||
+        docId.startsWith(`student:${client.participantId}:`) ||
+        docId === `student:${client.participantId}` ||
+        docId.startsWith('team:');
+      if (!canWriteDoc) {
+        sendProtocolError(client.ws, 'FORBIDDEN_DOC_WRITE', 'Only instructors can modify shared class documents', normRoom);
+        return;
+      }
 
-      if (msg.payload?.update) {
-        const binaryUpdate = base64ToUint8Array(msg.payload.update);
-        Y.applyUpdate(ydoc, binaryUpdate, client.participantId);
+      const ydoc = getServerYDoc(normRoom, docId);
+      if (typeof msg.payload?.update === 'string') {
+        if (msg.payload.update.length > 350000) {
+          sendProtocolError(client.ws, 'PAYLOAD_TOO_LARGE', 'CRDT update exceeds maximum allowed size', normRoom);
+          return;
+        }
+        try {
+          const binaryUpdate = base64ToUint8Array(msg.payload.update);
+          if (binaryUpdate.length > NODE_WS_MAX_CRDT_UPDATE_BYTES) {
+            sendProtocolError(client.ws, 'PAYLOAD_TOO_LARGE', 'CRDT update exceeds maximum allowed bytes', normRoom);
+            return;
+          }
+          Y.applyUpdate(ydoc, binaryUpdate, client.participantId);
+        } catch {
+          sendProtocolError(client.ws, 'MALFORMED_CRDT', 'Failed to apply corrupted CRDT update', normRoom);
+          return;
+        }
 
         broadcastToRoom(
           normRoom,
@@ -2041,8 +2170,8 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
             roomId: normRoom,
             workspaceId: msg.workspaceId,
             documentId: docId,
-            clientId: msg.clientId,
-            senderName: msg.senderName,
+            clientId: client.participantId,
+            senderName: client.participantName,
             payload: { update: msg.payload.update },
             timestamp: Date.now(),
           },
@@ -2053,7 +2182,7 @@ async function handleClientMessage(client: ClientMeta, msg: any) {
     }
 
     default: {
-      broadcastToRoom(normRoom, msg, client.participantId);
+      sendProtocolError(client.ws, 'UNSUPPORTED_MESSAGE_TYPE', `Unsupported realtime message type: ${String(msg.type || 'unknown')}`, normRoom);
       break;
     }
   }

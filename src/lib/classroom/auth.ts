@@ -36,33 +36,38 @@ export class ClassroomAuth {
    */
   static createInternalAuthToken(user: any): string {
     const id = user.userId || user.id;
-    const name = user.displayName || user.name;
-    return Buffer.from(JSON.stringify({
+    const name = user.displayName || user.name || 'Participant';
+    const now = Date.now();
+    return signPurposePayload('internal_rpc', {
       id,
       userId: id,
       name,
       displayName: name,
-      email: user.email,
-      role: user.role,
-      classroomId: user.classroomId,
-      cortex_id: user.cortex_id
-    })).toString('base64');
+      email: user.email || '',
+      role: user.role === 'teacher' || user.role === 'admin' ? user.role : 'student',
+      classroomId: typeof user.classroomId === 'string' ? user.classroomId.toUpperCase().trim() : '',
+      cortex_id: user.cortex_id,
+      authenticatedAt: user.authenticatedAt || now,
+      iat: now,
+      exp: now + 5 * 60 * 1000,
+    });
   }
 
   static verifyInternalAuthToken(token: string): AuthenticatedClassroomUser | null {
     try {
-      const parsed = JSON.parse(Buffer.from(token, 'base64').toString('utf8'));
+      const parsed = verifyPurposePayload('internal_rpc', token);
       if (!parsed || typeof parsed !== 'object') return null;
       const userId = parsed.userId || parsed.id;
       const displayName = parsed.displayName || parsed.name || 'Participant';
-      if (!userId) return null;
+      if (typeof userId !== 'string' || !userId.trim()) return null;
+      if (typeof parsed.exp === 'number' && Date.now() > parsed.exp) return null;
       return {
-        userId,
-        displayName,
-        email: parsed.email || '',
-        role: parsed.role === 'teacher' ? 'teacher' : 'student',
-        classroomId: parsed.classroomId || '',
-        authenticatedAt: parsed.authenticatedAt || Date.now(),
+        userId: userId.trim(),
+        displayName: String(displayName),
+        email: typeof parsed.email === 'string' ? parsed.email : '',
+        role: parsed.role === 'teacher' ? 'teacher' : parsed.role === 'admin' ? 'admin' : 'student',
+        classroomId: typeof parsed.classroomId === 'string' ? parsed.classroomId : '',
+        authenticatedAt: typeof parsed.authenticatedAt === 'number' ? parsed.authenticatedAt : Date.now(),
       };
     } catch {
       return null;
@@ -290,6 +295,61 @@ export class ClassroomAuth {
     return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
+  private static async authenticateWithLiveToken(req: NextRequest | any): Promise<User | null> {
+    let authHeader = '';
+    if (typeof req.headers?.get === 'function') {
+      authHeader = req.headers.get('authorization') || '';
+    } else if (req.headers?.authorization) {
+      authHeader = req.headers.authorization;
+    }
+
+    let token = '';
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.substring(7).trim();
+    } else if (req.url && req.url.includes('token=')) {
+      try {
+        const url = new URL(req.url, 'http://localhost');
+        token = url.searchParams.get('token') || '';
+      } catch (_) {}
+    }
+
+    if (!token) {
+      return null;
+    }
+
+    const verified = ClassroomAuth.verifyLiveSessionToken(token);
+    if (!verified) {
+      return null;
+    }
+
+    const isGuestUser =
+      verified.userId.startsWith('guest_') ||
+      (verified.userEmail || '').endsWith('@guest.cortex.edu');
+
+    if (!isGuestUser) {
+      const dbUser = await classroomDb.getUser(verified.userId);
+      if (!dbUser || dbUser.status !== 'active') {
+        return null;
+      }
+      return {
+        ...dbUser,
+        scopedClassroomId: verified.classroomId,
+      };
+    }
+
+    return {
+      id: verified.userId,
+      email: verified.userEmail,
+      name: verified.userName,
+      role: 'student',
+      status: 'active',
+      isGuest: true,
+      scopedClassroomId: verified.classroomId,
+      createdAt: verified.issuedAt,
+      updatedAt: verified.issuedAt,
+    };
+  }
+
   /**
    * Authenticates a request STRICTLY by validating the cortex_session cookie
    * against the database 'sessions' table.
@@ -332,81 +392,13 @@ export class ClassroomAuth {
     }
 
     if (!sessionId) {
-      // Fallback: Check Authorization header Bearer token or URL query token
-      let authHeader = '';
-      if (typeof req.headers?.get === 'function') {
-        authHeader = req.headers.get('authorization') || '';
-      } else if (req.headers?.authorization) {
-        authHeader = req.headers.authorization;
-      }
-
-      let token = '';
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        token = authHeader.substring(7).trim();
-      } else if (req.url && req.url.includes('token=')) {
-        try {
-          const url = new URL(req.url, 'http://localhost');
-          token = url.searchParams.get('token') || '';
-        } catch (_) {}
-      }
-
-      if (token) {
-        const verified = ClassroomAuth.verifyLiveSessionToken(token);
-        if (verified) {
-          return {
-            id: verified.userId,
-            email: verified.userEmail,
-            name: verified.userName,
-            role: (verified.role as any) || 'student',
-            status: 'active',
-            isGuest: verified.userId.startsWith('guest_'),
-            createdAt: verified.issuedAt,
-            updatedAt: verified.issuedAt,
-          };
-        }
-      }
-
-      return null; // No valid session or token
+      return this.authenticateWithLiveToken(req);
     }
 
     // Lookup session securely in DB
     const session = await classroomDb.getSession(sessionId);
     if (!session) {
-      // Fallback: Check Authorization header Bearer token or URL query token
-      let authHeader = '';
-      if (typeof req.headers?.get === 'function') {
-        authHeader = req.headers.get('authorization') || '';
-      } else if (req.headers?.authorization) {
-        authHeader = req.headers.authorization;
-      }
-
-      let token = '';
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        token = authHeader.substring(7).trim();
-      } else if (req.url && req.url.includes('token=')) {
-        try {
-          const url = new URL(req.url, 'http://localhost');
-          token = url.searchParams.get('token') || '';
-        } catch (_) {}
-      }
-
-      if (token) {
-        const verified = ClassroomAuth.verifyLiveSessionToken(token);
-        if (verified) {
-          return {
-            id: verified.userId,
-            email: verified.userEmail,
-            name: verified.userName,
-            role: (verified.role as any) || 'student',
-            status: 'active',
-            isGuest: verified.userId.startsWith('guest_'),
-            createdAt: verified.issuedAt,
-            updatedAt: verified.issuedAt,
-          };
-        }
-      }
-
-      return null;
+      return this.authenticateWithLiveToken(req);
     }
 
     if (Date.now() > session.expires_at) {
@@ -440,19 +432,30 @@ export class ClassroomAuth {
     }
 
     const normClassroomId = classroomId.toUpperCase().trim();
-    if (user.id.startsWith('guest_') || user.isGuest) {
-      return { authorized: true, role: 'student' };
+    if (!normClassroomId) {
+      return { authorized: false, error: 'Missing or invalid classroomId' };
+    }
+
+    if (user.scopedClassroomId && user.scopedClassroomId.toUpperCase().trim() !== normClassroomId) {
+      return { authorized: false, error: 'Live session token is not authorized for this classroom.' };
     }
 
     const classroom = (await classroomDb.getClassroom(normClassroomId)) || (await classroomDb.getClassroom(classroomId));
     if (!classroom) {
-      if (normClassroomId.startsWith('CS') || normClassroomId.startsWith('C1') || normClassroomId.startsWith('CLS') || normClassroomId === 'DEFAULT') {
-        return { authorized: true, role: user.role === 'teacher' || user.role === 'admin' ? 'teacher' : 'student' };
-      }
       return { authorized: false, error: `Classroom '${normClassroomId}' not found` };
     }
 
-    if (user.role === 'admin') {
+    if (user.id.startsWith('guest_') || user.isGuest) {
+      if (classroom.settings?.allowPublicGuest === true) {
+        return { authorized: true, role: 'student' };
+      }
+      return {
+        authorized: false,
+        error: 'Guest access is not enabled for this classroom. Please sign in and enroll.',
+      };
+    }
+
+    if (user.role === 'admin' && !user.scopedClassroomId) {
       return { authorized: true, role: 'admin' };
     }
 
@@ -463,7 +466,10 @@ export class ClassroomAuth {
 
     const member = (await classroomDb.getMember(normClassroomId, user.id)) || (await classroomDb.getMember(classroomId, user.id));
     if (!member) {
-      return { authorized: true, role: user.role === 'teacher' ? 'teacher' : 'student' };
+      return {
+        authorized: false,
+        error: `Access denied: user '${user.id}' is not enrolled in classroom '${normClassroomId}'`,
+      };
     }
 
     // Server-side suspension check (includes expiry evaluation)
@@ -500,7 +506,14 @@ export class ClassroomAuth {
       return { authorized: false, error: 'Authentication required. Please log in.' };
     }
 
-    const isAdmin = user.role === 'admin';
+    if (user.isGuest || user.id.startsWith('guest_')) {
+      return {
+        authorized: false,
+        error: 'Guest access cannot access enrolled classroom resources. Please sign in.',
+      };
+    }
+
+    const isAdmin = user.role === 'admin' && !user.scopedClassroomId;
     let membership: AuthContext['membership'] = undefined;
     let isTeacher = false;
 

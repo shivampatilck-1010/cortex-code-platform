@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { resolveSafeRequestOrigin } from '@/lib/classroom/security';
 import {
   sanitizeExamForStudent,
   generateSessionQuestionOrder,
@@ -24,7 +25,10 @@ export async function POST(
       return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: 403 });
     }
 
-    const user = await ClassroomAuth.getCurrentUser(req);
+    const user = auth.context?.user || (await ClassroomAuth.getCurrentUser(req));
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const exam = await classroomDb.getExam(examId);
 
     if (!exam || (exam.classroomId !== id && exam.classroomId !== id.toUpperCase().trim() && exam.classroomId.toLowerCase() !== id.toLowerCase().trim())) {
@@ -49,10 +53,7 @@ export async function POST(
       });
 
       if (!sebResult.verified) {
-        const fwdProto = req.headers.get('x-forwarded-proto');
-        const fwdHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || req.nextUrl.host || 'localhost:3000';
-        const proto = (fwdProto || '').toLowerCase() === 'https' ? 'https' : (req.nextUrl.protocol.replace(':', '') || 'http');
-        const origin = `${proto}://${fwdHost.trim()}`;
+        const origin = resolveSafeRequestOrigin(req);
 
         // Generate fresh single-use launch token for the student setup gate
         const launchToken = createSebLaunchToken({

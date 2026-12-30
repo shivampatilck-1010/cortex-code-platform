@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { resolveSafeRequestOrigin } from '@/lib/classroom/security';
 import {
   generateSafeExamBrowserConfigPlist,
   buildSebExamStartUrl,
@@ -49,14 +50,12 @@ export async function GET(
       }
     }
 
-    // Safe base URL resolution with HTTPS preference for production environments
-    const fwdProto = req.headers.get('x-forwarded-proto');
-    const fwdHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || req.nextUrl.host || 'localhost:3000';
-    const proto = (fwdProto || '').toLowerCase() === 'https' ? 'https' : (req.nextUrl.protocol.replace(':', '') || 'http');
-    const origin = `${proto}://${fwdHost.trim()}`;
+    // Safe base URL resolution (does not reflect untrusted X-Forwarded-Host overrides)
+    const origin = resolveSafeRequestOrigin(req);
 
     // Resolve or issue single-use signed launch token bound to user, exam, and classroom
-    const requestedToken = req.nextUrl.searchParams.get('launchToken') || req.nextUrl.searchParams.get('token') || req.nextUrl.searchParams.get('sebToken');
+    const rawRequestedToken = req.nextUrl.searchParams.get('launchToken') || req.nextUrl.searchParams.get('token') || req.nextUrl.searchParams.get('sebToken');
+    const requestedToken = rawRequestedToken && /^[A-Za-z0-9._-]{16,512}$/.test(rawRequestedToken) ? rawRequestedToken : '';
     const launchToken = requestedToken || createSebLaunchToken({
       userId: user.id || 'anonymous_student',
       assessmentId: exam.id,

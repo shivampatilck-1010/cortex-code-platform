@@ -26,6 +26,7 @@ export interface User {
   professional_email?: string;
   professionalEmail?: string;
   isGuest?: boolean;
+  scopedClassroomId?: string;
   role: UserGlobalRole;
   password_hash?: string;
   avatar?: string;
@@ -69,6 +70,7 @@ export interface ClassroomSettingsConfig {
   allowStudentScreenShare?: boolean;
   allowStudentChat?: boolean;
   allowIndependentMode?: boolean;
+  allowPublicGuest?: boolean;
 }
 
 export interface ClassroomMember {

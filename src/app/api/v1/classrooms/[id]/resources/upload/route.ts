@@ -3,12 +3,17 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { ClassroomResource } from '@/lib/classroom/models';
 import { getAssetsBucket } from '@/lib/classroom/storage';
+import { validateUploadedFileSignature, verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
 
@@ -42,6 +47,15 @@ export async function POST(
     const validMimes = ['application/pdf', 'application/zip', 'image/png', 'image/jpeg', 'text/plain'];
     if (!validMimes.includes(file.type)) {
       return NextResponse.json({ error: 'Unsupported file type.' }, { status: 415 });
+    }
+
+    const headBuf = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+    const sigCheck = validateUploadedFileSignature(headBuf, file.type);
+    if (!sigCheck.valid) {
+      return NextResponse.json(
+        { error: sigCheck.error || 'Uploaded file contents do not match declared file type.' },
+        { status: 415 }
+      );
     }
 
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');

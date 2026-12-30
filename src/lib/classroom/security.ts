@@ -170,20 +170,16 @@ export function verifySameOriginRequest(req: NextRequest | any): { ok: boolean; 
     return { ok: false, error: 'Malformed request Origin header' };
   }
 
-  const forwardedHost = req.headers.get('x-forwarded-host');
-  const hostHeader = (forwardedHost || req.headers.get('host') || '').split(',')[0].trim().toLowerCase();
+  const hostHeader = (req.headers.get('host') || '').split(',')[0].trim().toLowerCase();
+  let reqUrlHost = '';
+  try {
+    reqUrlHost = req.url ? new URL(req.url).host.toLowerCase() : '';
+  } catch {}
 
-  if (hostHeader && sourceHost === hostHeader) {
+  const trustedHost = hostHeader || reqUrlHost;
+  if (trustedHost && sourceHost === trustedHost) {
     return { ok: true };
   }
-
-  // Fallback check against request URL host or explicitly allowed origins
-  try {
-    const reqUrlHost = req.url ? new URL(req.url).host.toLowerCase() : '';
-    if (reqUrlHost && sourceHost === reqUrlHost) {
-      return { ok: true };
-    }
-  } catch {}
 
   const allowedEnv = readEnvVar('CORTEX_ALLOWED_ORIGINS') || readEnvVar('NEXT_PUBLIC_APP_URL');
   if (allowedEnv) {
@@ -221,4 +217,174 @@ export function validateBoundedArray(
     return { valid: false, error: `${fieldName} exceeds maximum allowed count of ${maxItems}` };
   }
   return { valid: true };
+}
+
+const VALID_AI_POLICIES = new Set(['full', 'hints_only', 'explain_only', 'disabled']);
+const VALID_MEMBER_VISIBILITY = new Set<unknown>(['all', 'teachers_only', true, false]);
+
+/**
+ * Picks and coerces only recognized ClassroomSettingsConfig fields to prevent arbitrary JSON bloat/injection.
+ */
+export function sanitizeClassroomSettings(rawSettings: unknown, existingSettings?: Record<string, any>): Record<string, any> {
+  const base: Record<string, any> = {
+    allowStudentPosting: true,
+    allowStudentMessaging: true,
+    allowCodeSharing: true,
+    leaderboardEnabled: true,
+    defaultAIPolicy: 'hints_only',
+    ...(existingSettings && typeof existingSettings === 'object' ? existingSettings : {}),
+  };
+
+  if (!rawSettings || typeof rawSettings !== 'object' || Array.isArray(rawSettings)) {
+    return base;
+  }
+
+  const input = rawSettings as Record<string, unknown>;
+  const booleanKeys = [
+    'allowStudentPosting',
+    'allowStudentMessaging',
+    'allowCodeSharing',
+    'leaderboardEnabled',
+    'allowStudentMicrophone',
+    'allowStudentCamera',
+    'allowStudentScreenShare',
+    'allowMultipleScreenShares',
+    'allowStudentWhiteboard',
+    'allowStudentChat',
+    'allowIndependentMode',
+    'allowPublicGuest',
+  ] as const;
+
+  for (const key of booleanKeys) {
+    if (input[key] !== undefined) {
+      base[key] = Boolean(input[key]);
+    }
+  }
+
+  if (typeof input.defaultAIPolicy === 'string' && VALID_AI_POLICIES.has(input.defaultAIPolicy)) {
+    base.defaultAIPolicy = input.defaultAIPolicy;
+  }
+
+  if (input.memberVisibility !== undefined && VALID_MEMBER_VISIBILITY.has(input.memberVisibility)) {
+    base.memberVisibility = input.memberVisibility;
+  }
+
+  return base;
+}
+
+/**
+ * Resolves the request's origin without reflecting untrusted X-Forwarded-Host overrides.
+ */
+export function resolveSafeRequestOrigin(req: NextRequest | any): string {
+  const configuredOrigin = readEnvVar('NEXT_PUBLIC_APP_URL');
+  const nextHost = typeof req?.nextUrl?.host === 'string' ? req.nextUrl.host.trim() : '';
+  const hostHeader = typeof req?.headers?.get === 'function' ? (req.headers.get('host') || '').split(',')[0].trim() : '';
+  const rawProto =
+    typeof req?.headers?.get === 'function' && (req.headers.get('x-forwarded-proto') || '').toLowerCase() === 'https'
+      ? 'https'
+      : (typeof req?.nextUrl?.protocol === 'string' ? req.nextUrl.protocol.replace(':', '') : '') || 'http';
+
+  const hostPattern = /^[a-zA-Z0-9.-]+(:\d{1,5})?$/;
+  const candidateHost = hostPattern.test(hostHeader) ? hostHeader : hostPattern.test(nextHost) ? nextHost : '';
+  if (candidateHost) {
+    return `${rawProto}://${candidateHost}`;
+  }
+
+  if (configuredOrigin) {
+    try {
+      return new URL(configuredOrigin).origin;
+    } catch {}
+  }
+
+  return 'http://localhost:3000';
+}
+
+const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_SIG = [0xff, 0xd8, 0xff];
+const PDF_SIG = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+
+function startsWithBytes(bytes: Uint8Array, prefix: number[]): boolean {
+  if (bytes.length < prefix.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (bytes[i] !== prefix[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Validates file magic bytes against declared MIME type to block spoofed HTML/executable uploads.
+ */
+export function validateUploadedFileSignature(
+  headBytes: Uint8Array,
+  declaredMime: string
+): { valid: boolean; error?: string } {
+  const mime = (declaredMime || '').toLowerCase().trim();
+  if (!headBytes || headBytes.length === 0) {
+    return { valid: false, error: 'Uploaded file is empty.' };
+  }
+
+  if (mime === 'image/png') {
+    return startsWithBytes(headBytes, PNG_SIG)
+      ? { valid: true }
+      : { valid: false, error: 'Invalid PNG signature.' };
+  }
+  if (mime === 'image/jpeg') {
+    return startsWithBytes(headBytes, JPEG_SIG)
+      ? { valid: true }
+      : { valid: false, error: 'Invalid JPEG signature.' };
+  }
+  if (mime === 'image/gif') {
+    const ascii = Buffer.from(headBytes.subarray(0, 6)).toString('ascii');
+    return ascii === 'GIF87a' || ascii === 'GIF89a'
+      ? { valid: true }
+      : { valid: false, error: 'Invalid GIF signature.' };
+  }
+  if (mime === 'image/webp') {
+    const riff = Buffer.from(headBytes.subarray(0, 4)).toString('ascii');
+    const webp = Buffer.from(headBytes.subarray(8, 12)).toString('ascii');
+    return headBytes.length >= 12 && riff === 'RIFF' && webp === 'WEBP'
+      ? { valid: true }
+      : { valid: false, error: 'Invalid WebP signature.' };
+  }
+  if (mime === 'application/pdf') {
+    return startsWithBytes(headBytes, PDF_SIG)
+      ? { valid: true }
+      : { valid: false, error: 'Invalid PDF signature.' };
+  }
+  if (mime === 'application/zip') {
+    const isPk =
+      headBytes.length >= 4 &&
+      headBytes[0] === 0x50 &&
+      headBytes[1] === 0x4b &&
+      (headBytes[2] === 0x03 || headBytes[2] === 0x05 || headBytes[2] === 0x07);
+    return isPk ? { valid: true } : { valid: false, error: 'Invalid ZIP archive signature.' };
+  }
+  if (mime === 'text/plain') {
+    for (let i = 0; i < Math.min(headBytes.length, 512); i++) {
+      if (headBytes[i] === 0x00) {
+        return { valid: false, error: 'Binary content rejected for text/plain upload.' };
+      }
+    }
+    const snippet = Buffer.from(headBytes.subarray(0, 256)).toString('utf8').trimStart().toLowerCase();
+    if (
+      snippet.startsWith('<!doctype html') ||
+      snippet.startsWith('<html') ||
+      snippet.startsWith('<script') ||
+      snippet.startsWith('<svg')
+    ) {
+      return { valid: false, error: 'Active HTML/SVG content rejected for text/plain upload.' };
+    }
+    return { valid: true };
+  }
+
+  return { valid: false, error: 'Unsupported MIME type.' };
+}
+
+/**
+ * Validates Yjs document identifiers against length caps and path traversal characters.
+ */
+export function isSafeYjsDocId(docId: unknown): docId is string {
+  if (typeof docId !== 'string' || !docId || docId.length > 128) return false;
+  if (docId.includes('..') || docId.includes('\\')) return false;
+  return /^[a-zA-Z0-9._:/-]+$/.test(docId);
 }

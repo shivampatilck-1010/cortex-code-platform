@@ -3,13 +3,20 @@ import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { realtimeCoordinator } from '@/lib/classroom/realtime';
 import { Classroom } from '@/lib/classroom/models';
+import { sanitizeClassroomSettings, verifySameOriginRequest } from '@/lib/classroom/security';
 import crypto from 'crypto';
 
 export async function GET(req: NextRequest) {
   try {
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    const classrooms = await classroomDb.listClassroomsForUser(user.id);
+    if (user.isGuest || user.id.startsWith('guest_')) {
+      return NextResponse.json({ error: 'Guest users cannot list enrolled classrooms' }, { status: 403 });
+    }
+    const rawClassrooms = await classroomDb.listClassroomsForUser(user.id);
+    const classrooms = rawClassrooms.map((c) =>
+      user.role === 'admin' || c.teacherId === user.id ? c : { ...c, joincode: undefined }
+    );
     return NextResponse.json({ classrooms });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to list classrooms' }, { status: 500 });
@@ -18,6 +25,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     // CSRF: Validate Content-Type to reject cross-origin form posts
     const ct = req.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
@@ -60,14 +71,7 @@ export async function POST(req: NextRequest) {
       joincode: joinCode,
       joinEnabled: true,
       status: 'active',
-      settings: {
-        allowStudentPosting: true,
-        allowStudentMessaging: true,
-        allowCodeSharing: true,
-        leaderboardEnabled: true,
-        defaultAIPolicy: 'hints_only',
-        ...(settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {}),
-      },
+      settings: sanitizeClassroomSettings(settings) as any,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };

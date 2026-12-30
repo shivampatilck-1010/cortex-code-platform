@@ -84,7 +84,9 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
           </div>
           <div className="space-y-1.5">
             <h2 className="text-lg font-semibold">Sign in to join</h2>
-            <p className="text-xs text-zinc-400">Sign in to your Cortex account or continue as a guest student.</p>
+            <p className="text-xs text-zinc-400">
+              {authErrorMessage || 'Sign in to an enrolled Cortex account to access this live classroom.'}
+            </p>
           </div>
           <div className="flex flex-col space-y-2.5 pt-2">
             <button
@@ -95,7 +97,7 @@ const ClassroomShell: React.FC<{ roomId: string; sessionId: string }> = ({ roomI
               }}
               className="w-full py-2.5 px-4 rounded-full bg-amber-400 hover:bg-amber-300 text-black font-semibold text-xs transition cursor-pointer"
             >
-              Retry as Guest Student
+              Retry Connection
             </button>
             <button
               onClick={() =>

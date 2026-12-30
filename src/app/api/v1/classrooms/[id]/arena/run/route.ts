@@ -2,15 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { ClassroomRoomManager as RoomManager } from '@/lib/classroom/room-manager';
 import { executeInCloudRunner } from '@/lib/execution/cloud-runner';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await ClassroomAuth.authenticateRequest(req);
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
     }
+    const { id } = await params;
+    const auth = await ClassroomAuth.verifyAccess(req, id);
+    if (!auth.authorized || !auth.context?.user) {
+      const status = auth.error?.includes('Authentication required') ? 401 : 403;
+      return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status });
+    }
+    const user = auth.context.user;
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -21,7 +29,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Invalid workspaceId' }, { status: 400 });
     }
 
-    const { id } = await params;
     const roomId = id.toUpperCase().trim();
     const room = RoomManager.getRoom(roomId, true);
     if (!room) {

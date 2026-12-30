@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { getAssetsBucket } from '@/lib/classroom/storage';
 import { AnnouncementAttachment } from '@/lib/classroom/models';
+import { validateUploadedFileSignature, verifySameOriginRequest } from '@/lib/classroom/security';
 
 const ALLOWED_IMAGE_MIMES = new Set([
   'image/png',
@@ -23,6 +24,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const { id } = await params;
     const auth = await ClassroomAuth.verifyAccess(req, id, 'teacher');
     if (!auth.authorized) {
@@ -48,6 +53,15 @@ export async function POST(
     if (!ALLOWED_MIMES.has(file.type)) {
       return NextResponse.json(
         { error: 'Only PNG, JPG, WebP, GIF images and PDF files are supported.' },
+        { status: 415 }
+      );
+    }
+
+    const headBuf = new Uint8Array(await file.slice(0, 512).arrayBuffer());
+    const sigCheck = validateUploadedFileSignature(headBuf, file.type);
+    if (!sigCheck.valid) {
+      return NextResponse.json(
+        { error: sigCheck.error || 'Uploaded file contents do not match declared file type.' },
         { status: 415 }
       );
     }
