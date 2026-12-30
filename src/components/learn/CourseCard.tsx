@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import type { Course, CourseSummary } from '@/types/learn';
 import { getCourseStats } from '@/data/courses/stats';
 import { getCourseThemeStyle, getCourseThemeTokens } from '@/data/courses/theme';
@@ -10,40 +11,25 @@ interface CourseCardProps {
   course: CourseSummary | Course;
   progressPct?: number;
   completedCount?: number;
-  onClick: () => void;
+  href?: string;
+  onClick?: () => void;
 }
 
 export const CourseCard: React.FC<CourseCardProps> = ({
   course,
   progressPct = 0,
   completedCount = 0,
+  href,
   onClick,
 }) => {
   const stats = 'stats' in course ? course.stats : getCourseStats(course);
   const themeTokens = getCourseThemeTokens(course);
   const themeStyle = getCourseThemeStyle(course);
   const accentHex = themeTokens.accentHex;
+  const resolvedHref = href ?? ('slug' in course && course.slug ? `/learn/${course.slug}` : `/learn/${course.id}`);
 
-  return (
-    <article
-      onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-      tabIndex={0}
-      role="button"
-      data-testid={`course-card-${course.id}`}
-      data-course-theme={themeTokens.id}
-      style={themeStyle}
-      className={`group rounded-xl overflow-hidden bg-white dark:bg-[#22252C] dark:hover:bg-[#282C34] border transition-all duration-200 hover:-translate-y-[3px] hover:border-course-accent/70 dark:hover:border-course-accent/70 hover:shadow-[0_12px_26px_-10px_rgba(15,23,42,0.12)] dark:hover:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.6)] cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-course-accent ${
-        course.featured
-          ? 'border-course-accent/55'
-          : 'border-[#E2E8F0] dark:border-white/[0.07]'
-      }`}
-    >
+  const cardInner = (
+    <>
       <div>
         <div className="aspect-video w-full overflow-hidden relative bg-[#0F1117]">
           <div className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]">
@@ -109,6 +95,25 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           <div className="text-[11px] text-[#64748B] dark:text-zinc-400">Instructor</div>
         </div>
       </div>
-    </article>
+    </>
+  );
+
+  const cardClassName = `group block rounded-xl overflow-hidden bg-white dark:bg-[#22252C] dark:hover:bg-[#282C34] border transition-all duration-200 hover:-translate-y-[3px] hover:border-course-accent/70 dark:hover:border-course-accent/70 hover:shadow-[0_12px_26px_-10px_rgba(15,23,42,0.12)] dark:hover:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.6)] cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-course-accent ${
+    course.featured
+      ? 'border-course-accent/55'
+      : 'border-[#E2E8F0] dark:border-white/[0.07]'
+  }`;
+
+  return (
+    <Link
+      href={resolvedHref}
+      onClick={onClick}
+      data-testid={`course-card-${course.id}`}
+      data-course-theme={themeTokens.id}
+      style={themeStyle}
+      className={cardClassName}
+    >
+      {cardInner}
+    </Link>
   );
 };

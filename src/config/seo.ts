@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 export interface LanguageSeoConfig {
   slug: string;
   name: string;
@@ -8,6 +10,107 @@ export interface LanguageSeoConfig {
   faqs: Array<{ question: string; answer: string }>;
   sampleCode: string;
   runtimeVersion: string;
+}
+
+export const PRODUCTION_SITE_URL = 'https://cortex-code-platform.cortexbuild1.workers.dev';
+export const STAGING_SITE_URL = 'https://cortex-code-platform-staging.cortexbuild1.workers.dev';
+
+function normalizeOrigin(rawUrl: string | undefined | null): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+function isLoopbackHostOrOrigin(value: string): boolean {
+  return /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?$/i.test(value);
+}
+
+function readRuntimeEnv(key: string): string | undefined {
+  if (typeof process !== 'undefined' && process.env && process.env[key]) {
+    return process.env[key];
+  }
+  if (
+    typeof globalThis !== 'undefined' &&
+    (globalThis as { env?: Record<string, string | undefined> }).env?.[key]
+  ) {
+    return (globalThis as { env?: Record<string, string | undefined> }).env?.[key];
+  }
+  return undefined;
+}
+
+/**
+ * Resolves the canonical public origin for metadata, sitemaps, robots.txt, and JSON-LD.
+ * Never falls back to localhost in staging or production environments.
+ */
+export function getSiteUrl(): string {
+  const appEnv = (readRuntimeEnv('APP_ENV') || '').toLowerCase();
+  const nodeEnv = (readRuntimeEnv('NODE_ENV') || '').toLowerCase();
+  const configured = normalizeOrigin(readRuntimeEnv('NEXT_PUBLIC_APP_URL'));
+
+  const isRemoteEnv = appEnv === 'production' || appEnv === 'staging' || nodeEnv === 'production';
+  if (configured && !(isRemoteEnv && isLoopbackHostOrOrigin(configured))) {
+    return configured;
+  }
+
+  if (appEnv === 'staging') {
+    return STAGING_SITE_URL;
+  }
+  if (isRemoteEnv) {
+    return PRODUCTION_SITE_URL;
+  }
+  return configured || 'http://localhost:3000';
+}
+
+/**
+ * Resolves a request-matched canonical origin only against trusted configured or loopback hosts
+ * to prevent Host header poisoning while keeping staging, production, and local previews exact.
+ */
+export function resolveRequestSiteUrl(
+  headersLike?: { get(name: string): string | null } | null
+): string {
+  const fallback = getSiteUrl();
+  if (!headersLike) return fallback;
+
+  const rawHost = headersLike.get('x-forwarded-host') || headersLike.get('host');
+  if (!rawHost) return fallback;
+
+  const host = rawHost.split(',')[0].trim();
+  if (!host || !/^[a-z0-9.\-:\[\]]+$/i.test(host)) {
+    return fallback;
+  }
+
+  const hostOnly = host.replace(/:\d+$/, '').toLowerCase();
+  const configuredOrigin = normalizeOrigin(readRuntimeEnv('NEXT_PUBLIC_APP_URL'));
+  const configuredHostname = configuredOrigin ? new URL(configuredOrigin).hostname.toLowerCase() : null;
+  const appEnv = (readRuntimeEnv('APP_ENV') || '').toLowerCase();
+
+  const allowedHostnames = new Set<string>([
+    new URL(PRODUCTION_SITE_URL).hostname.toLowerCase(),
+    new URL(STAGING_SITE_URL).hostname.toLowerCase(),
+  ]);
+  if (configuredHostname) {
+    allowedHostnames.add(configuredHostname);
+  }
+  const allowLoopback = appEnv !== 'production' && appEnv !== 'staging';
+  if (!allowedHostnames.has(hostOnly) && !(allowLoopback && isLoopbackHostOrOrigin(hostOnly))) {
+    return fallback;
+  }
+
+  const rawProto = headersLike.get('x-forwarded-proto');
+  const proto = rawProto
+    ? rawProto.split(',')[0].trim().toLowerCase()
+    : isLoopbackHostOrOrigin(hostOnly)
+      ? 'http'
+      : 'https';
+  const safeProto = proto === 'http' || proto === 'https' ? proto : 'https';
+  return normalizeOrigin(`${safeProto}://${host}`) || fallback;
 }
 
 export const PRIMARY_KEYWORDS = [
@@ -110,7 +213,7 @@ export const LANGUAGE_SEO_MAP: Record<string, LanguageSeoConfig> = {
     slug: 'python-online-compiler',
     name: 'Python',
     runtimeVersion: '3.12',
-    title: 'Online Python Compiler & Cloud IDE | Run Python Online Free — Cortex',
+    title: 'Online Python Compiler & Cloud IDE | Run Python Online Free',
     description:
       'Write, compile, and run Python 3.12 code online instantly with Cortex. Features real-time AI error fixing, visual debugger, interactive terminal, automated test cases, and zero setup. Free online Python IDE.',
     keywords: [
@@ -169,7 +272,7 @@ print(list(fibonacci(10)))
     slug: 'cpp-online-compiler',
     name: 'C++',
     runtimeVersion: 'C++20 (GCC 13/14)',
-    title: 'Online C++ Compiler & Cloud IDE | Compile & Run C++ Online — Cortex',
+    title: 'Online C++ Compiler & Cloud IDE | Compile & Run C++ Online',
     description:
       'Fast, modern online C++ compiler supporting C++20 and C++23 standards. Run C++ code online with instant GCC compilation, multi-file nested headers, live debugger, and AI compiler error fixer.',
     keywords: [
@@ -220,7 +323,7 @@ int main() {
     slug: 'c-online-compiler',
     name: 'C',
     runtimeVersion: 'C17 / C23 (GCC)',
-    title: 'Online C Compiler & Cloud IDE | Compile & Run C Code Online — Cortex',
+    title: 'Online C Compiler & Cloud IDE | Compile & Run C Code Online',
     description:
       'Compile and run C code online with GCC. Free online C compiler with syntax highlighting, pointer debugging, multi-file projects, interactive terminal, and AI auto-fix.',
     keywords: [
@@ -263,7 +366,7 @@ int main() {
     slug: 'java-online-compiler',
     name: 'Java',
     runtimeVersion: 'OpenJDK 21 (LTS)',
-    title: 'Online Java Compiler & Cloud IDE | Run Java Online Free — Cortex',
+    title: 'Online Java Compiler & Cloud IDE | Run Java Online Free',
     description:
       'Write, compile, and run Java code online using OpenJDK 21 LTS. Fast online Java IDE with multi-class files, visual debugger, interactive terminal, and AI exception repair.',
     keywords: [
@@ -304,7 +407,7 @@ public class Main {
     slug: 'javascript-online-compiler',
     name: 'JavaScript (Node.js)',
     runtimeVersion: 'Node.js 20+ LTS',
-    title: 'Online JavaScript Compiler & Node.js IDE | Run JS Online — Cortex',
+    title: 'Online JavaScript Compiler & Node.js IDE | Run JS Online',
     description:
       'Execute JavaScript and Node.js code online in an instant cloud sandbox. Modern ES6+, async/await, npm modules, interactive terminal, and live Web Preview.',
     keywords: [
@@ -345,7 +448,7 @@ users.map(u => \`\${u.name} - \${u.role}\`).forEach(s => console.log(s));
     slug: 'typescript-online-compiler',
     name: 'TypeScript',
     runtimeVersion: 'TypeScript 5.x',
-    title: 'Online TypeScript Compiler & Editor | Run TS Online — Cortex',
+    title: 'Online TypeScript Compiler & Editor | Run TS Online',
     description:
       'Compile and execute TypeScript 5.x online with real-time type checking, interfaces, generics, auto-complete, and instant JavaScript transpilation.',
     keywords: [
@@ -388,7 +491,7 @@ console.log(\`[TypeScript] Developer \${dev.name} active with \${dev.languages.l
     slug: 'rust-online-compiler',
     name: 'Rust',
     runtimeVersion: 'Rust 1.75+ (rustc)',
-    title: 'Online Rust Compiler & IDE | Compile & Run Rust Online — Cortex',
+    title: 'Online Rust Compiler & IDE | Compile & Run Rust Online',
     description:
       'Compile and run Rust code online with rustc and Cargo. Enjoy lightning-fast builds, borrow checker diagnostics, AI compiler repair, and terminal testing.',
     keywords: [
@@ -424,7 +527,7 @@ console.log(\`[TypeScript] Developer \${dev.name} active with \${dev.languages.l
     slug: 'go-online-compiler',
     name: 'Go (Golang)',
     runtimeVersion: 'Go 1.22+',
-    title: 'Online Go Compiler & IDE | Run Golang Online Free — Cortex',
+    title: 'Online Go Compiler & IDE | Run Golang Online Free',
     description:
       'Fast online Golang compiler and editor. Compile Go programs with goroutines, channels, interfaces, and fast zero-latency cloud execution.',
     keywords: [
@@ -463,7 +566,7 @@ func main() {
     slug: 'csharp-online-compiler',
     name: 'C# (.NET)',
     runtimeVersion: '.NET 8.0 SDK',
-    title: 'Online C# Compiler & .NET IDE | Run C# Online — Cortex',
+    title: 'Online C# Compiler & .NET IDE | Run C# Online',
     description:
       'Write and run C# code online with modern .NET 8. Features LINQ, async/await, record types, interactive debugger, and AI error fixer.',
     keywords: [
@@ -501,7 +604,7 @@ class Program {
     slug: 'php-online-compiler',
     name: 'PHP',
     runtimeVersion: 'PHP 8.3',
-    title: 'Online PHP Compiler & Script Runner | Run PHP Online — Cortex',
+    title: 'Online PHP Compiler & Script Runner | Run PHP Online',
     description:
       'Execute PHP 8.3 scripts online. Free online PHP compiler with modern OOP, match expressions, array functions, and interactive terminal.',
     keywords: [
@@ -532,7 +635,7 @@ echo "[Cortex PHP] Online execution successful: " . json_encode($data) . "\\n";
     slug: 'ruby-online-compiler',
     name: 'Ruby',
     runtimeVersion: 'Ruby 3.3',
-    title: 'Online Ruby Compiler & Editor | Run Ruby Code Online — Cortex',
+    title: 'Online Ruby Compiler & Editor | Run Ruby Code Online',
     description:
       'Run Ruby 3.3 code online in an instant browser sandbox. Enjoy Ruby blocks, enumerables, OOP, and AI code fixing.',
     keywords: [
@@ -562,7 +665,7 @@ puts words.map(&:capitalize).join(', ')
     slug: 'kotlin-online-compiler',
     name: 'Kotlin',
     runtimeVersion: 'Kotlin 1.9+',
-    title: 'Online Kotlin Compiler & IDE | Run Kotlin Online — Cortex',
+    title: 'Online Kotlin Compiler & IDE | Run Kotlin Online',
     description:
       'Compile and execute Kotlin code online. Free Kotlin playground with coroutines, null safety, extension functions, and JVM execution.',
     keywords: [
@@ -595,7 +698,7 @@ fun main() {
     slug: 'swift-online-compiler',
     name: 'Swift',
     runtimeVersion: 'Swift 5.9+',
-    title: 'Online Swift Compiler & IDE | Run Swift Online — Cortex',
+    title: 'Online Swift Compiler & IDE | Run Swift Online',
     description:
       'Write and run Swift code online on any operating system without a Mac. Enjoy modern Swift syntax, optionals, protocols, and async/await.',
     keywords: [
@@ -630,7 +733,7 @@ print("[Cortex Swift] Completed tasks count: \\(tasks.filter { $0.completed }.co
     slug: 'dart-online-compiler',
     name: 'Dart',
     runtimeVersion: 'Dart 3.x',
-    title: 'Online Dart Compiler & Editor | Run Dart Online — Cortex',
+    title: 'Online Dart Compiler & Editor | Run Dart Online',
     description:
       'Compile and run Dart 3 code online. Supports pattern matching, sound null-safety, records, and async/await for Flutter & Dart developers.',
     keywords: [
@@ -661,7 +764,7 @@ print("[Cortex Swift] Completed tasks count: \\(tasks.filter { $0.completed }.co
     slug: 'r-online-compiler',
     name: 'R',
     runtimeVersion: 'R 4.3+',
-    title: 'Online R Compiler & Statistics Environment | Run R Online — Cortex',
+    title: 'Online R Compiler & Statistics Environment | Run R Online',
     description:
       'Run R statistical code online with data frames, vectors, matrix calculations, and mathematical models in a fast cloud IDE.',
     keywords: [
@@ -690,7 +793,7 @@ print(paste("[Cortex R] Mean:", mean(data), "SD:", round(sd(data), 2)))
     slug: 'sql-online-editor',
     name: 'SQL',
     runtimeVersion: 'SQLite / ANSI SQL',
-    title: 'Online SQL Editor & Query Compiler | Run SQL Online — Cortex',
+    title: 'Online SQL Editor & Query Compiler | Run SQL Online',
     description:
       'Write, execute, and test SQL queries online. Create tables, insert records, run JOINs, aggregations, and subqueries with instant tabulated output.',
     keywords: [
@@ -720,3 +823,126 @@ SELECT language, COUNT(*) as dev_count FROM developers GROUP BY language;
 `,
   },
 };
+
+export interface BreadcrumbItem {
+  name: string;
+  path: string;
+}
+
+export interface RouteMetadataInput {
+  title: string;
+  description: string;
+  path: string;
+  keywords?: string[];
+  type?: 'website' | 'article';
+  noIndex?: boolean;
+  isLayoutTemplateBoundary?: boolean;
+}
+
+export function buildAbsoluteUrl(path: string, baseUrl = getSiteUrl()): string {
+  if (!path || path === '/') return baseUrl;
+  return `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export function buildRouteMetadata({
+  title,
+  description,
+  path,
+  keywords,
+  type = 'website',
+  noIndex = false,
+  isLayoutTemplateBoundary = false,
+}: RouteMetadataInput): Metadata {
+  const baseUrl = getSiteUrl();
+  const canonicalUrl = buildAbsoluteUrl(path, baseUrl);
+  const fullTitle = `${title} | Cortex`;
+
+  return {
+    title: isLayoutTemplateBoundary ? { default: title, template: '%s | Cortex' } : title,
+    description,
+    ...(keywords && keywords.length > 0 ? { keywords } : {}),
+    alternates: {
+      canonical: path,
+    },
+    openGraph: {
+      title: fullTitle,
+      description,
+      url: canonicalUrl,
+      siteName: 'Cortex — Code Beyond Limits',
+      type,
+      images: [
+        {
+          url: '/brand/cortex-logo.jpg',
+          width: 1200,
+          height: 630,
+          alt: fullTitle,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: fullTitle,
+      description,
+      images: ['/brand/cortex-logo.jpg'],
+    },
+    ...(noIndex
+      ? {
+          robots: {
+            index: false,
+            follow: false,
+          },
+        }
+      : {}),
+  };
+}
+
+export function buildBreadcrumbSchema(items: BreadcrumbItem[], baseUrl = getSiteUrl()) {
+  return {
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: item.name,
+      item: buildAbsoluteUrl(item.path, baseUrl),
+    })),
+  };
+}
+
+export function buildSoftwareAppSchema({
+  idFragment,
+  name,
+  path,
+  description,
+  featureList,
+  category = 'DeveloperApplication',
+  baseUrl = getSiteUrl(),
+}: {
+  idFragment: string;
+  name: string;
+  path: string;
+  description: string;
+  featureList?: string[];
+  category?: string;
+  baseUrl?: string;
+}) {
+  const canonicalUrl = buildAbsoluteUrl(path, baseUrl);
+  return {
+    '@type': 'SoftwareApplication',
+    '@id': `${canonicalUrl}#${idFragment}`,
+    name,
+    url: canonicalUrl,
+    applicationCategory: category,
+    operatingSystem: 'All (Windows, macOS, Linux, ChromeOS)',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+      availability: 'https://schema.org/InStock',
+    },
+    publisher: {
+      '@id': `${baseUrl}/#organization`,
+    },
+    description,
+    ...(featureList && featureList.length > 0 ? { featureList } : {}),
+  };
+}

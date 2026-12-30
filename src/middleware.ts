@@ -4,6 +4,11 @@ import { sanitizeRedirectPath } from '@/lib/env';
 
 const PROTECTED_PREFIXES = ['/classroom', '/dashboard', '/admin'];
 
+function withNoIndexHeader(response: NextResponse): NextResponse {
+  response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return response;
+}
+
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -12,7 +17,7 @@ export function middleware(request: NextRequest) {
   );
 
   if (!isProtected) {
-    return NextResponse.next();
+    return withNoIndexHeader(NextResponse.next());
   }
 
   // Allow token-based assessment launches or live guest sessions
@@ -23,7 +28,7 @@ export function middleware(request: NextRequest) {
   const isLiveGuestRoom = pathname.includes('/live/');
 
   if (hasToken || isLiveGuestRoom) {
-    return NextResponse.next();
+    return withNoIndexHeader(NextResponse.next());
   }
 
   // Validate session cookie presence
@@ -31,10 +36,10 @@ export function middleware(request: NextRequest) {
   if (!sessionCookie || !sessionCookie.trim()) {
     const redirectUrl = new URL('/login', request.url);
     redirectUrl.searchParams.set('redirect', sanitizeRedirectPath(pathname + search));
-    return NextResponse.redirect(redirectUrl, 307);
+    return withNoIndexHeader(NextResponse.redirect(redirectUrl, 307));
   }
 
-  return NextResponse.next();
+  return withNoIndexHeader(NextResponse.next());
 }
 
 export const config = {
@@ -45,5 +50,15 @@ export const config = {
     '/dashboard/:path*',
     '/admin',
     '/admin/:path*',
+    '/files',
+    '/files/:path*',
+    '/lockdown/workspace',
+    '/lockdown/workspace/:path*',
+    '/room',
+    '/room/:path*',
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
   ],
 };

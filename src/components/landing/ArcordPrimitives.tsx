@@ -255,7 +255,10 @@ export const ArcordSplitHeading: React.FC<{
           key={`${line}-${idx}`}
           className={immediate ? 'arcord-hero-ln block' : 'arcord-ln'}
         >
-          <span style={{ '--ac-line': idx } as React.CSSProperties}>{line}</span>
+          <span style={{ '--ac-line': idx } as React.CSSProperties}>
+            {line}
+            {idx < lines.length - 1 ? ' ' : ''}
+          </span>
         </span>
       ))}
     </Tag>

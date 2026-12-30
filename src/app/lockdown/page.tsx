@@ -27,6 +27,11 @@ import {
   Zap,
 } from 'lucide-react';
 import { CortexLogo } from '@/components/brand/CortexLogo';
+import {
+  buildBreadcrumbSchema,
+  buildSoftwareAppSchema,
+  getSiteUrl,
+} from '@/config/seo';
 
 interface TelemetryEntry {
   id: string;
@@ -291,8 +296,40 @@ export default function LockdownProductPage() {
     }
   };
 
+  const baseUrl = getSiteUrl();
+  const lockdownSchema = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildSoftwareAppSchema({
+        idFragment: 'lockdown-portal',
+        name: 'Cortex Lockdown Browser',
+        path: '/lockdown',
+        description:
+          'Launch proctored coding exams, inspect native Windows WebView2 kiosk controls, verify exam access tokens, and simulate anti-cheat telemetry.',
+        category: 'EducationalApplication',
+        featureList: [
+          'Zero-trust browser and Windows kiosk exam isolation',
+          'Signed candidate access token verification and launch workflow',
+          'Interactive anti-cheat telemetry and offline state recovery simulator',
+        ],
+        baseUrl,
+      }),
+      buildBreadcrumbSchema(
+        [
+          { name: 'Home', path: '/' },
+          { name: 'Exam Lockdown Portal', path: '/lockdown' },
+        ],
+        baseUrl
+      ),
+    ],
+  };
+
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-[#E6EDF3] flex flex-col font-sans select-none relative overflow-x-hidden">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(lockdownSchema) }}
+      />
       {/* 1. Global Navigation Header */}
       <header className="h-14 border-b border-white/[0.08] bg-[#0B0C0E] px-4 sm:px-8 flex items-center justify-between sticky top-0 z-40">
         <div className="flex items-center gap-3">

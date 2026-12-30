@@ -1,9 +1,38 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CortexLogo } from '@/components/brand/CortexLogo';
+import { buildBreadcrumbSchema, buildRouteMetadata, getSiteUrl } from '@/config/seo';
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildRouteMetadata({
+    title: 'Platform Security & Zero-Trust Exam Architecture',
+    description:
+      'Review Cortex edge session protection, OAuth CSRF hardening, sandboxed execution limits, and proctored lockdown exam security controls.',
+    path: '/security',
+  });
+}
 
 export default function SecurityOverviewPage() {
+  const baseUrl = getSiteUrl();
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildBreadcrumbSchema(
+        [
+          { name: 'Home', path: '/' },
+          { name: 'Platform Security', path: '/security' },
+        ],
+        baseUrl
+      ),
+    ],
+  };
+
   return (
     <div className="min-h-screen bg-[#0c0d11] text-zinc-200 px-6 py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <div className="max-w-3xl mx-auto space-y-8">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-6">
           <Link href="/" className="flex items-center gap-3 text-white font-semibold">

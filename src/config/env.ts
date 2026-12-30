@@ -1,3 +1,5 @@
+import { getSiteUrl } from './seo';
+
 /**
  * Centralized, Type-Safe Environment Configuration
  * Validates and exposes environment variables with safe defaults.
@@ -58,7 +60,7 @@ export const env: AppEnv = {
   PISTON_URL: getEnvValue('PISTON_URL', 'https://emkc.org/api/v2/piston'),
 
   // Public URL
-  NEXT_PUBLIC_APP_URL: getEnvValue('NEXT_PUBLIC_APP_URL', 'http://localhost:3000'),
+  NEXT_PUBLIC_APP_URL: getSiteUrl(),
 };
 
 export default env;

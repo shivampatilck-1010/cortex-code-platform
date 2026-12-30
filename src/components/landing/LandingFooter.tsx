@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUp } from 'lucide-react';
+import { LANGUAGE_SEO_MAP } from '@/config/seo';
 import { ArcordSplitHeading, CortexArcMark } from './ArcordPrimitives';
 
 export const LandingFooter: React.FC = () => {
@@ -115,13 +116,23 @@ export const LandingFooter: React.FC = () => {
               <div className="font-medium text-[#6F6A64]">Suites</div>
               <ul className="space-y-2.5 text-[#0B0B0B]">
                 <li>
-                  <Link href="/ide" className="arcord-u">
-                    Cloud IDE
+                  <Link href="/suites/ide" className="arcord-u">
+                    Cloud IDE Suite
                   </Link>
                 </li>
                 <li>
-                  <Link href="/classroom" prefetch={false} className="arcord-u">
-                    Virtual Classroom
+                  <Link href="/suites/classroom" className="arcord-u">
+                    Classroom Suite
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/suites/lockdown" className="arcord-u">
+                    Lockdown Suite
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/ide" className="arcord-u">
+                    Launch Cloud IDE
                   </Link>
                 </li>
                 <li>
@@ -151,13 +162,18 @@ export const LandingFooter: React.FC = () => {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/python" className="arcord-u">
-                    Python Sandbox
+                  <Link href="/compare" className="arcord-u">
+                    Runtime Benchmark
                   </Link>
                 </li>
                 <li>
-                  <Link href="/cpp" className="arcord-u">
-                    C++ Sandbox
+                  <Link href="/python-online-compiler" className="arcord-u">
+                    Python Compiler
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/cpp-online-compiler" className="arcord-u">
+                    C++ Compiler
                   </Link>
                 </li>
               </ul>
@@ -195,6 +211,18 @@ export const LandingFooter: React.FC = () => {
             </div>
           </div>
         </div>
+
+        <nav
+          aria-label="Online Language Compilers"
+          className="pt-6 pb-8 border-t border-[#D9D6D0]/70 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-[#6F6A64]"
+        >
+          <span className="font-medium text-[#0B0B0B]">Online Compilers:</span>
+          {Object.values(LANGUAGE_SEO_MAP).map((lang) => (
+            <Link key={lang.slug} href={`/${lang.slug}`} className="arcord-u hover:text-[#0B0B0B]">
+              {lang.name}
+            </Link>
+          ))}
+        </nav>
 
         {/* Edge-to-Edge Signature Stroke-Draw C1 + Masked Wordmark Upward Slide (.fbig, Replays on Re-Entry & Hover/Tap) */}
         <div

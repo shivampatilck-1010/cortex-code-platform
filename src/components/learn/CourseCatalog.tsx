@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
@@ -138,7 +138,6 @@ const GUIDE_GOALS: Array<{
 ];
 
 export const CourseCatalog: React.FC = () => {
-  const router = useRouter();
   const { isDarkMode, toggleTheme } = useCortexTheme();
   const { hydrated, getSummaryProgress } = useLearnProgress();
 
@@ -212,10 +211,6 @@ export const CourseCatalog: React.FC = () => {
   );
 
   const slide = HERO_SLIDES[heroIdx] ?? HERO_SLIDES[0];
-
-  const openCourse = (course: CourseSummary) => {
-    router.push(`/learn/${course.slug}`);
-  };
 
   const getProgressNumbers = (course: CourseSummary) => {
     if (!hydrated) {
@@ -407,13 +402,12 @@ export const CourseCatalog: React.FC = () => {
                   {slide.subtitle}
                 </p>
                 <div className="pt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/learn/${slide.courseSlug}`)}
-                    className="h-11 px-6 rounded-lg bg-white hover:bg-zinc-100 text-slate-950 font-semibold text-[14px] shadow-md transition-colors"
+                  <Link
+                    href={`/learn/${slide.courseSlug}`}
+                    className="inline-flex items-center h-11 px-6 rounded-lg bg-white hover:bg-zinc-100 text-slate-950 font-semibold text-[14px] shadow-md transition-colors"
                   >
                     {slide.ctaLabel}
-                  </button>
+                  </Link>
                 </div>
               </div>
 
@@ -523,7 +517,7 @@ export const CourseCatalog: React.FC = () => {
                     course={course}
                     progressPct={pct}
                     completedCount={completedCount}
-                    onClick={() => openCourse(course)}
+                    href={`/learn/${course.slug}`}
                   />
                 );
               })}
@@ -566,7 +560,7 @@ export const CourseCatalog: React.FC = () => {
                       course={course}
                       progressPct={pct}
                       completedCount={completedCount}
-                      onClick={() => openCourse(course)}
+                      href={`/learn/${course.slug}`}
                     />
                   );
                 })}
@@ -590,7 +584,7 @@ export const CourseCatalog: React.FC = () => {
                           course={course}
                           progressPct={pct}
                           completedCount={completedCount}
-                          onClick={() => openCourse(course)}
+                          href={`/learn/${course.slug}`}
                         />
                       </div>
                     );
@@ -712,14 +706,13 @@ export const CourseCatalog: React.FC = () => {
                       const course = COURSE_SUMMARIES.find((c) => c.id === cId);
                       if (!course) return null;
                       return (
-                        <button
+                        <Link
                           key={course.id}
-                          type="button"
+                          href={`/learn/${course.slug}`}
                           data-testid={`guide-course-choice-${course.id}`}
                           onClick={() => {
                             setGuideOpen(false);
                             setSelectedGoalId(null);
-                            openCourse(course);
                           }}
                           className="p-3.5 rounded-xl text-left bg-[#F1F5F9] dark:bg-[#1A1D24] border border-[#E2E8F0] dark:border-white/[0.08] hover:border-[#F3912E] transition-colors space-y-1.5 flex flex-col justify-between"
                         >
@@ -739,7 +732,7 @@ export const CourseCatalog: React.FC = () => {
                               Start <ArrowRight className="w-3 h-3" />
                             </span>
                           </div>
-                        </button>
+                        </Link>
                       );
                     })}
                   </div>

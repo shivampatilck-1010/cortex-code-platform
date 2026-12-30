@@ -71,8 +71,11 @@ export async function runPreflight(options = {}) {
   } else {
     try {
       const content = fs.readFileSync(rootWranglerPath, 'utf-8');
-      // Strip comments for basic JSON checking
-      const stripped = content.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+      // Strip JSONC comments only outside string literals so URLs like https:// are preserved
+      const stripped = content.replace(
+        /("(?:\\.|[^"\\])*")|\/\/.*$|\/\*[\s\S]*?\*\//gm,
+        (match, strLiteral) => strLiteral || ''
+      );
       const rootConfig = JSON.parse(stripped);
 
       if (targetEnv === 'staging') {

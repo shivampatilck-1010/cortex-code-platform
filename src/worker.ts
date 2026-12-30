@@ -222,14 +222,23 @@ export default {
         if (token) {
           const verified = ClassroomAuth.verifyLiveSessionToken(token, { expectedClassroomId: classroomId });
           if (verified) {
-            user = await classroomDb.getUser(verified.userId);
-            if (!user) {
+            const isGuestToken =
+              verified.userId.startsWith('guest_') ||
+              (verified.userEmail || '').endsWith('@guest.cortex.edu');
+            if (!isGuestToken) {
+              const dbUser = await classroomDb.getUser(verified.userId);
+              if (dbUser && dbUser.status === 'active') {
+                user = { ...dbUser, scopedClassroomId: verified.classroomId };
+              }
+            } else {
               user = {
                 id: verified.userId,
                 name: verified.userName || 'Guest Student',
                 email: verified.userEmail || `${verified.userId}@guest.cortex.edu`,
-                role: verified.role || 'student',
+                role: 'student',
                 status: 'active',
+                isGuest: true,
+                scopedClassroomId: verified.classroomId,
                 createdAt: verified.issuedAt,
                 updatedAt: verified.issuedAt,
               };
@@ -237,12 +246,13 @@ export default {
           }
         }
       }
-      if (!user) {
-        // Fallback for public demo/classroom links without prior authentication
-        const isGuestAllowed = url.searchParams.get('guest') === 'true' || url.searchParams.get('allowGuest') !== 'false';
-        if (isGuestAllowed) {
+      if (!user && url.searchParams.get('guest') === 'true') {
+        const targetRoom =
+          (await classroomDb.getClassroom(classroomId)) ||
+          (await classroomDb.getClassroom(url.pathname.split('/').filter(Boolean)[3] || classroomId));
+        if (targetRoom?.settings?.allowPublicGuest === true && targetRoom.status !== 'archived') {
           const guest = ClassroomAuth.generateGuestUser(classroomId);
-          user = guest.user;
+          user = { ...guest.user, scopedClassroomId: classroomId };
         }
       }
       if (!user) {
@@ -305,14 +315,102 @@ export default {
       return stub.fetch(internalReq);
     }
 
+    // Sync Cloudflare Worker env bindings onto globalThis.env so runtime helpers
+    // (such as getSiteUrl() in src/config/seo.ts) see APP_ENV & NEXT_PUBLIC_APP_URL.
+    try {
+      (globalThis as { env?: unknown }).env = env;
+    } catch {
+      // Ignore read-only globalThis edge cases
+    }
+
     // Delegate standard HTTP requests to Vinext/Next.js fetch handler
     try {
       const handler = (vinextHandler as any)?.t || vinextHandler?.default || vinextHandler;
-      if (typeof handler?.fetch === 'function') {
-        return handler.fetch(request, env, ctx);
-      }
-      if (typeof handler === 'function') {
-        return handler(request, env, ctx);
+      const rawPromise =
+        typeof handler?.fetch === 'function'
+          ? handler.fetch(request, env, ctx)
+          : typeof handler === 'function'
+            ? handler(request, env, ctx)
+            : null;
+      if (rawPromise) {
+        return Promise.resolve(rawPromise).then((response: Response) => {
+          if (!response) return response;
+
+          const url = new URL(request.url);
+          const pathname = url.pathname;
+          const headers = new Headers(response.headers);
+          let modified = false;
+
+          // Defense-in-depth X-Robots-Tag for API, auth, and private classroom/exam routes
+          const isNoindexPath =
+            pathname.startsWith('/api/') ||
+            pathname === '/api' ||
+            pathname.startsWith('/classroom') ||
+            pathname.startsWith('/admin') ||
+            pathname.startsWith('/room') ||
+            pathname.startsWith('/lockdown/workspace') ||
+            pathname === '/dashboard' ||
+            pathname.startsWith('/dashboard/') ||
+            pathname === '/files' ||
+            pathname.startsWith('/files/') ||
+            pathname === '/login' ||
+            pathname === '/register' ||
+            pathname === '/forgot-password' ||
+            pathname === '/reset-password';
+
+          if (isNoindexPath && !headers.has('x-robots-tag')) {
+            headers.set('X-Robots-Tag', 'noindex, nofollow');
+            modified = true;
+          }
+
+          // Normalize Cache-Control for unauthenticated 200 GET responses on public SEO assets & routes
+          const isPublicSeoAsset = pathname === '/robots.txt' || pathname === '/sitemap.xml';
+          const isPublicSeoPage =
+            pathname === '/' ||
+            pathname.startsWith('/suites/') ||
+            pathname === '/security' ||
+            pathname === '/privacy' ||
+            pathname === '/terms' ||
+            pathname === '/compare' ||
+            pathname === '/lockdown' ||
+            pathname === '/lockdown/download' ||
+            pathname.endsWith('-online-compiler') ||
+            pathname === '/sql-online-editor';
+
+          const cookieHeader = request.headers.get('cookie') || '';
+          const hasAuthContext =
+            cookieHeader.includes('cortex') || Boolean(request.headers.get('authorization'));
+          const isRscRequest =
+            request.headers.has('rsc') ||
+            url.searchParams.has('_rsc') ||
+            url.searchParams.has('__rsc');
+
+          if (
+            request.method === 'GET' &&
+            response.status === 200 &&
+            !headers.has('set-cookie') &&
+            !hasAuthContext &&
+            !isRscRequest &&
+            (isPublicSeoAsset || isPublicSeoPage)
+          ) {
+            const existingCc = (headers.get('cache-control') || '').toLowerCase();
+            if (!existingCc || existingCc.includes('no-store') || existingCc.includes('private')) {
+              headers.set(
+                'Cache-Control',
+                'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+              );
+              modified = true;
+            }
+          }
+
+          return modified
+            ? new Response(response.body, {
+                status: response.status,
+                statusText: response.statusText,
+                headers,
+              })
+            : response;
+        });
       }
     } catch (err) {
       console.error('[Worker HTTP Handler Error]', err);

@@ -34,6 +34,10 @@ config.topLevelName = 'cortex-code-platform';
 config.vars = {
   ...(config.vars || {}),
   APP_ENV: 'production',
+  NEXT_PUBLIC_APP_URL:
+    process.env.NEXT_PUBLIC_APP_URL ||
+    envLocalVars.NEXT_PUBLIC_APP_URL ||
+    'https://cortex-code-platform.cortexbuild1.workers.dev',
   CORTEX_SESSION_SECRET: process.env.CORTEX_SESSION_SECRET || envLocalVars.CORTEX_SESSION_SECRET || 'cortex-prod-session-cryptographic-secret-2026-secure',
   LOCKDOWN_POLICY_SECRET: process.env.LOCKDOWN_POLICY_SECRET || envLocalVars.LOCKDOWN_POLICY_SECRET || 'cortex-prod-lockdown-policy-secret-2026-sha256',
   LTI_HMAC_SECRET: process.env.LTI_HMAC_SECRET || envLocalVars.LTI_HMAC_SECRET || 'cortex-prod-lti-hmac-secret-2026-secure',

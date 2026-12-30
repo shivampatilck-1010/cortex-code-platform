@@ -2,7 +2,13 @@ import React from 'react';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { LanguageConfig, SUPPORTED_LANGUAGES } from '@/config/languages';
-import { LANGUAGE_SEO_MAP, LanguageSeoConfig } from '@/config/seo';
+import {
+  LANGUAGE_SEO_MAP,
+  LanguageSeoConfig,
+  buildAbsoluteUrl,
+  buildBreadcrumbSchema,
+  getSiteUrl,
+} from '@/config/seo';
 import { CompilerClientView } from './CompilerClientView';
 
 interface CompilerPageProps {
@@ -43,7 +49,7 @@ function buildFallbackSeoConfig(slug: string, langConfig: LanguageConfig): Langu
     slug,
     name: langConfig.name,
     runtimeVersion: langConfig.version,
-    title: `Online ${langConfig.name} Compiler & Cloud IDE | Run ${langConfig.name} Online Free — Cortex`,
+    title: `Online ${langConfig.name} Compiler & Cloud IDE | Run ${langConfig.name} Online Free`,
     description: `Write, compile, and run ${langConfig.name} (${langConfig.version}) code online with Cortex. Features isolated cloud execution, interactive terminal, and AI code assistance.`,
     keywords: [
       `${langConfig.name.toLowerCase()} online compiler`,
@@ -94,7 +100,10 @@ export async function generateMetadata({ params }: CompilerPageProps): Promise<M
     notFound();
   }
   const { langConfig, seoData } = resolved;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://cortexcode.io';
+  const baseUrl = getSiteUrl();
+  const canonicalPath = `/${seoData.slug}`;
+  const canonicalUrl = buildAbsoluteUrl(canonicalPath, baseUrl);
+  const fullTitle = `${seoData.title} | Cortex`;
 
   return {
     title: seoData.title,
@@ -114,12 +123,12 @@ export async function generateMetadata({ params }: CompilerPageProps): Promise<M
       'online code debugger',
     ],
     alternates: {
-      canonical: `/${resolvedParams.compiler}`,
+      canonical: canonicalPath,
     },
     openGraph: {
-      title: seoData.title,
+      title: fullTitle,
       description: seoData.description,
-      url: `${baseUrl}/${resolvedParams.compiler}`,
+      url: canonicalUrl,
       siteName: 'Cortex — Code Beyond Limits',
       type: 'website',
       images: [
@@ -133,10 +142,9 @@ export async function generateMetadata({ params }: CompilerPageProps): Promise<M
     },
     twitter: {
       card: 'summary_large_image',
-      title: seoData.title,
+      title: fullTitle,
       description: seoData.description,
       images: ['/brand/cortex-logo.jpg'],
-      creator: '@cortexcode',
     },
   };
 }
@@ -148,7 +156,9 @@ export default async function SEOCompilerPage({ params }: CompilerPageProps) {
     notFound();
   }
   const { langConfig, seoData } = resolved;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://cortexcode.io';
+  const baseUrl = getSiteUrl();
+  const canonicalPath = `/${seoData.slug}`;
+  const canonicalUrl = buildAbsoluteUrl(canonicalPath, baseUrl);
 
   // Structured Data Schema for Google Rich Snippets
   const jsonLd = {
@@ -156,9 +166,9 @@ export default async function SEOCompilerPage({ params }: CompilerPageProps) {
     '@graph': [
       {
         '@type': 'WebApplication',
-        '@id': `${baseUrl}/${resolvedParams.compiler}#webapp`,
+        '@id': `${canonicalUrl}#webapp`,
         name: `Cortex Online ${langConfig.name} Compiler`,
-        url: `${baseUrl}/${resolvedParams.compiler}`,
+        url: canonicalUrl,
         applicationCategory: 'DeveloperApplication',
         operatingSystem: 'All',
         browserRequirements: 'Requires modern web browser',
@@ -167,6 +177,9 @@ export default async function SEOCompilerPage({ params }: CompilerPageProps) {
           price: '0',
           priceCurrency: 'USD',
           availability: 'https://schema.org/InStock',
+        },
+        publisher: {
+          '@id': `${baseUrl}/#organization`,
         },
         description: seoData.description,
         featureList: seoData.features,
@@ -182,6 +195,14 @@ export default async function SEOCompilerPage({ params }: CompilerPageProps) {
           },
         })),
       },
+      buildBreadcrumbSchema(
+        [
+          { name: 'Home', path: '/' },
+          { name: 'Online IDE', path: '/ide' },
+          { name: `${langConfig.name} Online Compiler`, path: canonicalPath },
+        ],
+        baseUrl
+      ),
     ],
   };
 

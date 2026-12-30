@@ -17,7 +17,7 @@ import { LanguageConfig } from '@/config/languages';
 import { executeInCloudSandbox } from '@/lib/execution/engine';
 import { ExecutionResult } from '@/lib/execution/types';
 import { CortexLogo } from '@/components/brand/CortexLogo';
-import { LanguageSeoConfig } from '@/config/seo';
+import { LANGUAGE_SEO_MAP, LanguageSeoConfig } from '@/config/seo';
 
 interface CompilerClientViewProps {
   langConfig: LanguageConfig;
@@ -309,6 +309,51 @@ export const CompilerClientView: React.FC<CompilerClientViewProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Cross-Link Hub to All Online Compilers & Developer Suites */}
+        <nav
+          aria-label="Explore Other Online Compilers and Tools"
+          className="p-5 bg-[#141518] border border-[#1f2024] rounded-xl space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading text-sm font-bold text-white">
+              Explore Other Online Compilers &amp; Suites
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
+              <Link href="/ide" className="hover:text-[#ff9100] transition-colors">
+                Full Cloud IDE
+              </Link>
+              <Link href="/compare" className="hover:text-[#ff9100] transition-colors">
+                Runtime Benchmark
+              </Link>
+              <Link href="/challenges" className="hover:text-[#ff9100] transition-colors">
+                Coding Challenges
+              </Link>
+              <Link href="/learn" className="hover:text-[#ff9100] transition-colors">
+                Interactive Courses
+              </Link>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {Object.values(LANGUAGE_SEO_MAP).map((cfg) => {
+              const isCurrent = cfg.slug === seoData.slug;
+              return (
+                <Link
+                  key={cfg.slug}
+                  href={`/${cfg.slug}`}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className={`px-2.5 py-1 rounded-md border text-xs transition-colors ${
+                    isCurrent
+                      ? 'bg-[#ff9100]/15 border-[#ff9100]/40 text-[#ff9100] font-semibold'
+                      : 'bg-[#101114] border-[#22242c] text-gray-300 hover:border-[#ff9100]/50 hover:text-white'
+                  }`}
+                >
+                  {cfg.name} Compiler
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </main>
     </div>
   );

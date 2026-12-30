@@ -9,6 +9,7 @@ import { runLocalAiAssistantSuite } from './local-ai-assistant.test';
 import { runQwen35MigrationSuite } from './qwen35-migration.test';
 import { runVisualizerActiveFileSyncSuite } from './visualizer-active-file-sync.test';
 import { runBenchmarkWorkspaceSuite } from './benchmark-workspace.test';
+import { runSeoAuditSuite } from './seo-audit.test';
 import { TierExecutionResult } from './test-utils';
 
 interface RunnerOptions {
@@ -46,6 +47,7 @@ export async function runAllE2ETests(
     { tierNumber: 7, name: 'Tier 7 - Qwen3.5 Migration', fn: runQwen35MigrationSuite },
     { tierNumber: 8, name: 'Tier 8 - Visualizer Active-File Sync', fn: runVisualizerActiveFileSyncSuite },
     { tierNumber: 9, name: 'Tier 9 - Benchmark Split Workspace', fn: runBenchmarkWorkspaceSuite },
+    { tierNumber: 10, name: 'Tier 10 - Technical SEO & Schema Audit', fn: runSeoAuditSuite },
   ];
 
   for (const runner of tierRunners) {

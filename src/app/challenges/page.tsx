@@ -14,11 +14,25 @@ import {
 } from 'lucide-react';
 import { CHALLENGES } from '@/lib/challenges/challenges-data';
 import { CortexLogo } from '@/components/brand/CortexLogo';
+import { buildBreadcrumbSchema, getSiteUrl } from '@/config/seo';
 
 export default function ChallengesPage() {
   const [filterDifficulty, setFilterDifficulty] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [solvedIds, setSolvedIds] = React.useState<Set<string>>(new Set());
+  const baseUrl = getSiteUrl();
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      buildBreadcrumbSchema(
+        [
+          { name: 'Home', path: '/' },
+          { name: 'Coding Challenges', path: '/challenges' },
+        ],
+        baseUrl
+      ),
+    ],
+  };
 
   React.useEffect(() => {
     fetch('/api/v1/auth/me/dashboard')
@@ -40,6 +54,10 @@ export default function ChallengesPage() {
 
   return (
     <div className="min-h-screen bg-[#121316] text-gray-100 flex flex-col font-sans select-none">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+      />
       {/* Header */}
       <header className="h-14 bg-[#18191c] border-b border-[#2a2c33] px-6 flex items-center justify-between">
         <div className="flex items-center space-x-4">

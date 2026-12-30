@@ -4132,48 +4132,6 @@ function CloudIDEPageInner() {
             } : undefined,
           }}
         />
-
-        {/* Semantic Search Engine Crawler Content (Screen-reader & Search Engine Indexable) */}
-        <section className="sr-only" aria-label="Cortex Platform Semantic SEO Overview">
-          <h1>Free Online Compiler, Cloud IDE & AI Code Debugger — Cortex</h1>
-          <p>
-            Cortex is an advanced online code compiler, free online programming environment, and cloud IDE supporting 16+ programming languages. Execute code online, run Python online, compile C++ online, test Java online, and transpile TypeScript in your browser with zero installation.
-          </p>
-
-          <h2>Supported Online Compilers & Runtimes</h2>
-          <ul>
-            <li><a href="/python-online-compiler">Python Online Compiler & Cloud IDE (Python 3.12)</a> - run Python online, online Python debugger, free Python compiler.</li>
-            <li><a href="/cpp-online-compiler">C++ Online Compiler (C++20/C++23 GCC)</a> - online C++ compiler, compile C++ online, free C++ IDE.</li>
-            <li><a href="/c-online-compiler">C Online Compiler (GCC)</a> - run C online, online C compiler with stdin and memory inspection.</li>
-            <li><a href="/java-online-compiler">Java Online Compiler (OpenJDK 21 LTS)</a> - online Java compiler, Java online IDE, run Java code online.</li>
-            <li><a href="/javascript-online-compiler">JavaScript Online Compiler & Node.js IDE</a> - execute JavaScript online with live Web Preview and npm runner.</li>
-            <li><a href="/typescript-online-compiler">TypeScript Online Compiler & Playground</a> - run TypeScript online with strict type checking.</li>
-            <li><a href="/rust-online-compiler">Rust Online Compiler & Cargo Playground</a> - compile Rust online with borrow checker auto-fix.</li>
-            <li><a href="/go-online-compiler">Go Online Compiler (Golang)</a> - online Go compiler with concurrency and goroutines.</li>
-            <li><a href="/csharp-online-compiler">C# Online Compiler (.NET 8)</a> - run C# online with LINQ and async/await.</li>
-            <li><a href="/php-online-compiler">PHP Online Compiler (PHP 8.3)</a> - online PHP script runner.</li>
-            <li><a href="/ruby-online-compiler">Ruby Online Compiler (Ruby 3.3)</a> - run Ruby online with interactive terminal.</li>
-            <li><a href="/kotlin-online-compiler">Kotlin Online Compiler & Playground</a> - compile Kotlin online for JVM.</li>
-            <li><a href="/swift-online-compiler">Swift Online Compiler</a> - write Swift online without a Mac.</li>
-            <li><a href="/dart-online-compiler">Dart Online Compiler</a> - compile Dart 3 with null safety.</li>
-            <li><a href="/r-online-compiler">R Online Compiler & Statistics IDE</a> - run R online for statistical computing.</li>
-            <li><a href="/sql-online-editor">SQL Online Editor & Database Compiler</a> - execute ANSI SQL queries online with table outputs.</li>
-          </ul>
-
-          <h2>AI Coding Assistant & Error Fixer</h2>
-          <p>
-            Fix coding errors with AI, explain compiler errors, automatic code fixing, AI code debugger, and algorithm performance analyzer powered by Google Gemini 2.5 Flash.
-          </p>
-
-          <h2>Cloud Development & Competitive Programming Practice</h2>
-          <p>
-            Practice competitive programming challenges, online coding tests, algorithm practice, and benchmark execution latency and memory consumption.
-          </p>
-          <nav aria-label="Core Navigation">
-            <a href="/ide">Universal Online IDE & Cloud Compiler</a>
-            <a href="/compare">Algorithm Benchmark & Dual Code Comparison</a>
-          </nav>
-        </section>
       </div>
     </AppShell>
   );

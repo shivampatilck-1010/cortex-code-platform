@@ -1,15 +1,11 @@
-import { MetadataRoute } from 'next';
-import { env } from '@/config/env';
+import type { MetadataRoute } from 'next';
+import { headers } from 'next/headers';
+import { resolveRequestSiteUrl } from '@/config/seo';
+import { buildRobotsManifest } from '@/lib/seo/site-manifest';
 
-export default function robots(): MetadataRoute.Robots {
-  const baseUrl = env.NEXT_PUBLIC_APP_URL || 'https://cortexcode.io';
+export const dynamic = 'force-dynamic';
 
-  return {
-    rules: {
-      userAgent: '*',
-      allow: '/',
-      disallow: ['/api/'],
-    },
-    sitemap: `${baseUrl}/sitemap.xml`,
-  };
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const baseUrl = resolveRequestSiteUrl(await headers());
+  return buildRobotsManifest(baseUrl);
 }
