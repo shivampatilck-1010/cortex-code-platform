@@ -80,6 +80,9 @@ export async function generateMetadata(): Promise<Metadata> {
         'max-snippet': -1,
       },
     },
+    verification: {
+      google: 'IP5ZojZgsUaIWsfh-RTn_rwHKeHNAhVge6iRmYOCBkI',
+    },
     category: 'technology',
   };
 }

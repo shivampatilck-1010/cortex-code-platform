@@ -235,6 +235,11 @@ export async function runSeoAuditSuite(
     harness.assert(!layoutSrc.includes('aggregateRating'), 'Root layout removes fabricated aggregateRating');
     harness.assert(!layoutSrc.includes('FAQPage'), 'Root layout removes sitewide FAQPage');
     harness.assert(!layoutSrc.includes('SearchAction'), 'Root layout removes broken ?search= SearchAction');
+    harness.assertIncludes(
+      layoutSrc,
+      'IP5ZojZgsUaIWsfh-RTn_rwHKeHNAhVge6iRmYOCBkI',
+      'Root layout includes Google Search Console verification token'
+    );
 
     const homeSrc = fs.readFileSync(path.join(projectRoot, 'src/app/page.tsx'), 'utf8');
     harness.assert(!homeSrc.includes("'use client'"), 'Homepage src/app/page.tsx is a Server Component');
