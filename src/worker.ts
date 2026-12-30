@@ -122,7 +122,14 @@ export default {
     if (url.pathname === '/' && url.searchParams.has('projectId')) {
       const target = new URL('/ide', url.origin);
       target.search = url.search;
-      return Response.redirect(target.toString(), 307);
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: target.toString(),
+          'X-Robots-Tag': 'noindex, nofollow',
+          'Cache-Control': 'private, no-store',
+        },
+      });
     }
 
     // Edge Route Guard: Protect /classroom, /dashboard, and /admin routes from unauthenticated access
@@ -145,7 +152,14 @@ export default {
         if (!sessionToken) {
           const redirectUrl = new URL('/login', url.origin);
           redirectUrl.searchParams.set('redirect', sanitizeRedirectPath(url.pathname + url.search));
-          return Response.redirect(redirectUrl.toString(), 307);
+          return new Response(null, {
+            status: 307,
+            headers: {
+              Location: redirectUrl.toString(),
+              'X-Robots-Tag': 'noindex, nofollow',
+              'Cache-Control': 'private, no-store',
+            },
+          });
         }
       }
     }
@@ -368,6 +382,11 @@ export default {
           const isPublicSeoPage =
             pathname === '/' ||
             pathname.startsWith('/suites/') ||
+            pathname === '/ide' ||
+            pathname === '/learn' ||
+            pathname.startsWith('/learn/') ||
+            pathname === '/challenges' ||
+            pathname.startsWith('/challenges/') ||
             pathname === '/security' ||
             pathname === '/privacy' ||
             pathname === '/terms' ||
