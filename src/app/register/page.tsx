@@ -6,6 +6,7 @@ import { sanitizeRedirectPath } from '@/lib/env';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { GitHubAuthButton } from '@/components/auth/GitHubAuthButton';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
+import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { clearAllLocalUserStorage, resetCachedPrivateData } from '@/lib/auth/user-private-store';
 
 export default function RegisterPage() {
@@ -13,6 +14,10 @@ export default function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [cortexId, setCortexId] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<
+    'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'error'
+  >('idle');
+  const [usernameMessage, setUsernameMessage] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState<'student' | 'teacher'>('student');
@@ -42,6 +47,63 @@ export default function RegisterPage() {
     }, 1000);
     return () => clearInterval(id);
   }, [resendCooldown]);
+
+  useEffect(() => {
+    const trimmed = cortexId.trim();
+    if (!trimmed) {
+      setUsernameStatus('idle');
+      setUsernameMessage('');
+      return;
+    }
+
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(trimmed)) {
+      setUsernameStatus('invalid');
+      setUsernameMessage('3-20 characters, alphanumeric and underscores only.');
+      return;
+    }
+
+    setUsernameStatus('checking');
+    setUsernameMessage('Checking availability...');
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/v1/auth/check-username?username=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) {
+          throw new Error('Availability check failed');
+        }
+        const data = (await res.json()) as {
+          available?: boolean;
+          valid?: boolean;
+          reason?: string;
+        };
+        if (data.valid === false) {
+          setUsernameStatus('invalid');
+          setUsernameMessage(data.reason || '3-20 characters, alphanumeric and underscores only.');
+        } else if (data.available) {
+          setUsernameStatus('available');
+          setUsernameMessage(data.reason || 'Username is available');
+        } else {
+          setUsernameStatus('taken');
+          setUsernameMessage(data.reason || 'Username is already taken');
+        }
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+        setUsernameStatus('error');
+        setUsernameMessage('Could not verify availability right now.');
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [cortexId]);
 
   const requestVerificationOtp = async () => {
     setLoading(true);
@@ -222,15 +284,51 @@ export default function RegisterPage() {
 
           <div className="space-y-1">
             <label className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Cortex ID (Username)</label>
-            <input
-              type="text"
-              required
-              value={cortexId}
-              onChange={(e) => setCortexId(e.target.value)}
-              className="w-full bg-[#1a1c26] border border-[#2d3142] rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-[#ff9100] transition"
-              placeholder="Unique identifier (e.g. JOHN001)"
-            />
-            <p className="text-[10px] text-gray-500">3-20 characters, alphanumeric and underscores only. Cannot be changed later.</p>
+            <div className="relative">
+              <input
+                type="text"
+                required
+                value={cortexId}
+                onChange={(e) => setCortexId(e.target.value)}
+                className={`w-full bg-[#1a1c26] border rounded-lg pl-4 pr-9 py-2 text-sm text-white focus:outline-none transition ${
+                  usernameStatus === 'available'
+                    ? 'border-[#10B981] focus:border-[#10B981]'
+                    : usernameStatus === 'taken' || usernameStatus === 'invalid'
+                      ? 'border-[#F43F5E] focus:border-[#F43F5E]'
+                      : 'border-[#2d3142] focus:border-[#ff9100]'
+                }`}
+                placeholder="Unique identifier (e.g. JOHN001)"
+              />
+              <div className="pointer-events-none absolute inset-y-0 right-0 pr-3 flex items-center">
+                {usernameStatus === 'checking' && (
+                  <Loader2 className="w-4 h-4 text-[#A1A1AA] animate-spin" />
+                )}
+                {usernameStatus === 'available' && (
+                  <CheckCircle2 className="w-4 h-4 text-[#10B981]" />
+                )}
+                {(usernameStatus === 'taken' || usernameStatus === 'invalid') && (
+                  <XCircle className="w-4 h-4 text-[#F43F5E]" />
+                )}
+              </div>
+            </div>
+            {usernameStatus !== 'idle' ? (
+              <p
+                data-testid="username-availability-status"
+                className={`text-[11px] font-medium ${
+                  usernameStatus === 'available'
+                    ? 'text-[#10B981]'
+                    : usernameStatus === 'taken' || usernameStatus === 'invalid'
+                      ? 'text-[#F43F5E]'
+                      : 'text-[#A1A1AA]'
+                }`}
+              >
+                {usernameMessage}
+              </p>
+            ) : (
+              <p className="text-[10px] text-gray-500">
+                3-20 characters, alphanumeric and underscores only. Cannot be changed later.
+              </p>
+            )}
           </div>
 
           {role === 'teacher' && (
@@ -280,7 +378,12 @@ export default function RegisterPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={
+              loading ||
+              usernameStatus === 'taken' ||
+              usernameStatus === 'invalid' ||
+              usernameStatus === 'checking'
+            }
             className="w-full py-2.5 bg-[#ff9100] hover:bg-[#e08000] text-black font-bold rounded-lg transition disabled:opacity-50 mt-4"
           >
             {loading ? 'Sending Verification Code...' : 'Continue & Verify Email'}

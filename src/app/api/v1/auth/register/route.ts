@@ -8,6 +8,7 @@ import {
   verifyEmailOtpHash,
 } from '@/lib/auth/email-otp';
 import { sendFirstLoginGreetingIfNeeded } from '@/lib/auth/welcome-email';
+import { setCacheValue } from '@/lib/cache/redis';
 
 export async function POST(req: NextRequest) {
   try {
@@ -104,6 +105,7 @@ export async function POST(req: NextRequest) {
     };
 
     const createdUser = await classroomDb.createUser(user);
+    await setCacheValue(`username:exists:${normalizedCortexId}`, '1', 600);
 
     // Create session securely
     const sessionId = ClassroomAuth.generateSecureToken(32);
