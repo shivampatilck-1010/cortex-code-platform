@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { sanitizeRedirectPath } from '@/lib/env';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { GitHubAuthButton } from '@/components/auth/GitHubAuthButton';
+import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { clearAllLocalUserStorage, resetCachedPrivateData } from '@/lib/auth/user-private-store';
 
 export default function RegisterPage() {
@@ -272,7 +273,10 @@ export default function RegisterPage() {
               />
             </div>
           </div>
-          <p className="text-[10px] text-gray-500">Password must be at least 10 characters long.</p>
+          <PasswordStrengthMeter password={password} />
+          <p className="text-[10px] text-[#71717A]">
+            Minimum 10 characters with uppercase, lowercase, and a number or special character.
+          </p>
 
           <button
             type="submit"

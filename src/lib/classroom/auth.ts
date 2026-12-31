@@ -277,14 +277,23 @@ export class ClassroomAuth {
     return `${saltStr}:${hashStr}`;
   }
 
+  private static constantTimeCompare(a: string, b: string): boolean {
+    if (a.length !== b.length) return false;
+    let result = 0;
+    for (let i = 0; i < a.length; i++) {
+      result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    }
+    return result === 0;
+  }
+
   /**
-   * Verifies a password against a PBKDF2 hash.
+   * Verifies a password against a PBKDF2 hash using constant-time comparison.
    */
   static async verifyPassword(password: string, hash: string): Promise<boolean> {
     if (!hash || !hash.includes(':')) return false;
     const [saltHex] = hash.split(':');
     const attempt = await this.hashPassword(password, saltHex);
-    return attempt === hash;
+    return this.constantTimeCompare(attempt, hash);
   }
 
   /**

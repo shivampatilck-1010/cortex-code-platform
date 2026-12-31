@@ -36,15 +36,36 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { identifier, password, cfTurnstileToken } = body;
+    const { identifier, password, cfTurnstileToken, turnstileToken } = body;
+    const resolvedTurnstileToken =
+      typeof cfTurnstileToken === 'string' && cfTurnstileToken.trim()
+        ? cfTurnstileToken.trim()
+        : typeof turnstileToken === 'string' && turnstileToken.trim()
+          ? turnstileToken.trim()
+          : '';
 
     if (!identifier || !password) {
       return NextResponse.json({ error: 'Identifier and password are required' }, { status: 400 });
     }
 
-    // Cloudflare Turnstile Human Verification
-    if (cfTurnstileToken) {
-      const turnstileCheck = await verifyTurnstileToken(cfTurnstileToken, clientIp);
+    // Cloudflare Turnstile Human Verification (strictly required on production non-localhost hosts)
+    const requestHost = req.headers.get('host') || '';
+    const isStrictProd =
+      isProd &&
+      Boolean(requestHost) &&
+      !requestHost.includes('localhost') &&
+      !requestHost.includes('127.0.0.1');
+
+    if (isStrictProd && !resolvedTurnstileToken) {
+      logger.warn('Turnstile token missing on production login request', { clientIp });
+      return NextResponse.json(
+        { error: 'Please complete the Cloudflare security verification.' },
+        { status: 403 }
+      );
+    }
+
+    if (resolvedTurnstileToken) {
+      const turnstileCheck = await verifyTurnstileToken(resolvedTurnstileToken, clientIp);
       if (!turnstileCheck.success) {
         logger.warn('Turnstile verification failed for login', { clientIp, errorCodes: turnstileCheck.errorCodes });
         return NextResponse.json(

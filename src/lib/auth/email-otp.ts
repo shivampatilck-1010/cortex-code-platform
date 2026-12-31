@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import env from '@/config/env';
 import { getRuntimeVar } from '@/lib/env';
+import { evaluatePasswordStrength } from '@/lib/auth/password-strength';
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CORTEX_ID_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
@@ -40,8 +41,13 @@ export function validateRegistrationPayload(body: {
   if (password !== confirmPassword) {
     return { ok: false, error: 'Passwords do not match', status: 400 };
   }
-  if (password.length < 10) {
-    return { ok: false, error: 'Password must be at least 10 characters long', status: 400 };
+  const strength = evaluatePasswordStrength(password);
+  if (!strength.isValid) {
+    return {
+      ok: false,
+      error: strength.firstError || 'Password does not meet complexity requirements',
+      status: 400,
+    };
   }
   const normalizedEmail = email.toLowerCase().trim();
   if (!EMAIL_REGEX.test(normalizedEmail)) {

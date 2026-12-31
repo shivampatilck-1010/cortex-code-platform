@@ -62,7 +62,7 @@ export const PracticeAuthModal: React.FC<PracticeAuthModalProps> = ({
         body: JSON.stringify({
           identifier: identifier.trim(),
           password,
-          turnstileToken,
+          cfTurnstileToken: turnstileToken || undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {

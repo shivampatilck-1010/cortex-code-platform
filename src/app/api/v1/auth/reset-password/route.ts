@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { evaluatePasswordStrength } from '@/lib/auth/password-strength';
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,8 +15,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Passwords do not match' }, { status: 400 });
     }
 
-    if (newPassword.length < 10) {
-      return NextResponse.json({ error: 'Password must be at least 10 characters long' }, { status: 400 });
+    const strength = evaluatePasswordStrength(newPassword);
+    if (!strength.isValid) {
+      return NextResponse.json(
+        { error: strength.firstError || 'Password does not meet complexity requirements' },
+        { status: 400 }
+      );
     }
 
     // Lookup token - we have to fetch all valid tokens and verify them because we stored hashes, 
