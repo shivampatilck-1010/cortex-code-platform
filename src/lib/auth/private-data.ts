@@ -53,7 +53,6 @@ export interface UserPrivateDataPayload {
   practiceState: UserPracticeStateData;
   learnState: UserLearnStateData;
   classroomState: UserClassroomStateData;
-  geminiApiKey: string;
   updatedAt: number;
 }
 
@@ -74,62 +73,17 @@ function deriveEncryptionKey(userId: string): Buffer {
 }
 
 /**
- * Encrypts sensitive user fields (e.g. personal Gemini API keys) with AES-256-GCM
- * bound to the owning user ID so they are never persisted in plaintext in D1 or localStorage.
+ * Deprecated placeholder retained for DB schema compatibility; no cloud LLM API keys are stored.
  */
-export function encryptUserSecrets(userId: string, secrets: { geminiApiKey?: string }): string | null {
-  const apiKey = typeof secrets.geminiApiKey === 'string' ? secrets.geminiApiKey.trim() : '';
-  if (!apiKey) return null;
-
-  const key = deriveEncryptionKey(userId);
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(Buffer.from(userId, 'utf8'));
-  const encrypted = Buffer.concat([
-    cipher.update(JSON.stringify({ geminiApiKey: apiKey }), 'utf8'),
-    cipher.final(),
-  ]);
-  const tag = cipher.getAuthTag();
-
-  return JSON.stringify({
-    v: 1,
-    iv: iv.toString('base64'),
-    tag: tag.toString('base64'),
-    data: encrypted.toString('base64'),
-  });
+export function encryptUserSecrets(_userId: string, _secrets: Record<string, never>): string | null {
+  return null;
 }
 
 /**
- * Decrypts AES-256-GCM encrypted user secrets strictly for the owning user ID.
+ * Deprecated placeholder retained for DB schema compatibility.
  */
-export function decryptUserSecrets(userId: string, cipherText?: string | null): { geminiApiKey: string } {
-  if (!cipherText || typeof cipherText !== 'string') {
-    return { geminiApiKey: '' };
-  }
-  try {
-    const envelope = JSON.parse(cipherText);
-    if (!envelope || envelope.v !== 1 || !envelope.iv || !envelope.tag || !envelope.data) {
-      return { geminiApiKey: '' };
-    }
-    const key = deriveEncryptionKey(userId);
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      key,
-      Buffer.from(envelope.iv, 'base64')
-    );
-    decipher.setAAD(Buffer.from(userId, 'utf8'));
-    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
-    const decrypted = Buffer.concat([
-      decipher.update(Buffer.from(envelope.data, 'base64')),
-      decipher.final(),
-    ]).toString('utf8');
-    const parsed = JSON.parse(decrypted);
-    return {
-      geminiApiKey: typeof parsed?.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
-    };
-  } catch {
-    return { geminiApiKey: '' };
-  }
+export function decryptUserSecrets(_userId: string, _cipherText?: string | null): Record<string, never> {
+  return {};
 }
 
 export function sanitizePlainObject(input: unknown, maxJsonBytes = 256 * 1024): Record<string, any> | undefined {

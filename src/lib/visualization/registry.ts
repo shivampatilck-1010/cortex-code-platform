@@ -24,7 +24,8 @@ export interface LanguageTracingAdapter {
     stdout: string,
     stderr: string,
     exitCode: number,
-    executionTimeMs: number
+    executionTimeMs: number,
+    context?: { sourceCode?: string; entrypoint?: string }
   ) => TraceSession;
 }
 

@@ -13,6 +13,14 @@ export async function POST(
       return NextResponse.json({ error: 'Teacher authorization required' }, { status: 403 });
     }
 
+    const existing = await classroomDb.getQuestionBankItem(id);
+    if (!existing) {
+      return NextResponse.json({ error: 'Source question not found' }, { status: 404 });
+    }
+    if (existing.teacherId !== user.id && user.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden: You can only duplicate your own questions' }, { status: 403 });
+    }
+
     const duplicated = await classroomDb.duplicateQuestionBankItem(id, user.id);
     if (!duplicated) {
       return NextResponse.json({ error: 'Source question not found' }, { status: 404 });

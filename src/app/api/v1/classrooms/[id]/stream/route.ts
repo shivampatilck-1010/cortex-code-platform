@@ -57,10 +57,27 @@ export async function GET(
       };
       sendEvent(JSON.stringify(handshake));
 
-      // 2. Reconnection Replay (Catchup)
+      // 2. Reconnection Replay (Catchup) — filter private DMs, teacher-only messages, and grades by recipient/role
       if (lastClientSeq > 0) {
         const missedEvents = await realtimeCoordinator.getMissedEvents(id, lastClientSeq);
+        const isTeacherOrAdmin = auth.context?.membership?.role === 'teacher' || user.role === 'admin';
         for (const evt of missedEvents) {
+          const evType = String((evt as any)?.type || (evt as any)?.eventType || '');
+          const payload = (evt as any)?.payload || {};
+          if (evType === 'message.created') {
+            const msg = payload.message || payload;
+            if (msg?.recipientType === 'direct' && !isTeacherOrAdmin && msg.senderId !== user.id && msg.recipientId !== user.id) {
+              continue;
+            }
+            if (msg?.recipientType === 'teacher' && !isTeacherOrAdmin && msg.senderId !== user.id) {
+              continue;
+            }
+          } else if (evType === 'submission.graded' || evType === 'grade.updated' || evType === 'assignment.submitted') {
+            const ownerId = payload.studentId || payload.userId || payload.submission?.studentId;
+            if (!isTeacherOrAdmin && ownerId && ownerId !== user.id) {
+              continue;
+            }
+          }
           sendEvent(JSON.stringify(evt));
         }
       }

@@ -14,8 +14,6 @@ export interface AppEnv {
   // Server-Side Secrets
   DATABASE_URL?: string;
   JWT_SECRET: string;
-  GEMINI_API_KEY?: string;
-  GOOGLE_API_KEY?: string;
   RESEND_API_KEY?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
@@ -48,10 +46,6 @@ export const env: AppEnv = {
   // Database & Auth
   DATABASE_URL: getEnvValue('DATABASE_URL'),
   JWT_SECRET: getEnvValue('JWT_SECRET', 'cortex_local_dev_jwt_secret_key_32_bytes_min'),
-
-  // AI Providers (Supports both GEMINI_API_KEY and legacy GOOGLE_API_KEY)
-  GEMINI_API_KEY: getEnvValue('GEMINI_API_KEY') || getEnvValue('GOOGLE_API_KEY'),
-  GOOGLE_API_KEY: getEnvValue('GOOGLE_API_KEY') || getEnvValue('GEMINI_API_KEY'),
 
   // Third-party Integrations
   RESEND_API_KEY: getEnvValue('RESEND_API_KEY'),

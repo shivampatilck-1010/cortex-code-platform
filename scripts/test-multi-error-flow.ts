@@ -1,4 +1,5 @@
 import { executeInLocalSandbox } from '../src/lib/execution/local-sandbox';
+import { autoFixOffline } from '../src/lib/ai/assistant';
 
 async function runMultiErrorTest() {
   console.log('=================================================================');
@@ -21,26 +22,14 @@ int main() {
 test.cpp:8:13: error: 'b' was not declared in this scope
 test.cpp:10:23: error: 'en' was not declared in this scope; did you mean 'endl'?`;
 
-  console.log('=== 1. Measuring Gemini API Auto-Fix Latency (Speed Optimization) ===');
+  console.log('=== 1. Measuring Local Offline Auto-Fix Latency ===');
   const start = Date.now();
-  const res = await fetch('http://localhost:3000/api/v1/ai/autofix', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      code: multiErrorCode,
-      stderr,
-      languageId: 'cpp',
-    }),
-  });
+  const data = await autoFixOffline(multiErrorCode, stderr, 'cpp');
   const elapsed = Date.now() - start;
-  const data = await res.json();
-
-  console.log(`Response Status: ${res.status}`);
   console.log(`Latency: ${elapsed}ms`);
-  console.log(`Provider: ${data.provider} (${data.model})`);
-
-  if (elapsed < 8000) {
-    console.log(`[PASS] High-speed response verified (${elapsed}ms < 8000ms threshold, previously ~25000ms)!\n`);
+  console.log(`Provider: ${data.provider} (offline_ast)`);
+  if (elapsed < 2000) {
+    console.log(`[PASS] Low-latency response verified (${elapsed}ms < 2000ms threshold)!\n`);
   } else {
     console.warn(`[WARN] Latency higher than expected: ${elapsed}ms\n`);
   }

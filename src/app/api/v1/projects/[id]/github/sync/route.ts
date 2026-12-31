@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { projectDb } from '@/lib/project/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
+import { validateAndSanitizePath } from '@/lib/execution/path-sanitizer';
 import { githubRateLimiter } from '@/lib/execution/rate-limiter';
 
 function decodeUtf8Base64(b64: string): string {
@@ -15,8 +17,17 @@ function decodeUtf8Base64(b64: string): string {
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
+
     const { id } = await params;
-    const ip = req.headers.get('x-forwarded-for') || 'unknown';
+    const ip =
+      req.headers.get('cf-connecting-ip')?.trim() ||
+      req.headers.get('x-real-ip')?.trim() ||
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'unknown';
     const rateCheck = githubRateLimiter.checkRateLimit(ip);
     if (!rateCheck.allowed) return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
 
@@ -34,12 +45,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const link = await projectDb.getProjectGitHubLink(id);
     if (!link) return NextResponse.json({ error: 'Repository not linked to project' }, { status: 400 });
 
+    if (
+      !/^[a-zA-Z0-9-]+$/.test(link.repo_owner) ||
+      !/^[a-zA-Z0-9._-]+$/.test(link.repo_name) ||
+      link.repo_name.includes('..') ||
+      !/^[a-zA-Z0-9._/-]+$/.test(link.default_branch) ||
+      link.default_branch.includes('..')
+    ) {
+      return NextResponse.json({ error: 'Invalid linked GitHub repository metadata' }, { status: 400 });
+    }
+    const safeOwner = encodeURIComponent(link.repo_owner);
+    const safeRepo = encodeURIComponent(link.repo_name);
+    const safeBranch = link.default_branch.split('/').map(encodeURIComponent).join('/');
+
     const body = await req.json();
     const action = body.action; // 'pull' | 'push'
 
     if (action === 'pull') {
       const refRes = await fetch(
-        `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/ref/heads/${link.default_branch}`,
+        `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/ref/heads/${safeBranch}`,
         { headers: { Authorization: `Bearer ${connection.access_token}`, 'User-Agent': 'Cortex-App' } }
       );
       if (!refRes.ok) {
@@ -52,7 +76,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       const treeRes = await fetch(
-        `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/trees/${commitSha}?recursive=1`,
+        `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
         { headers: { Authorization: `Bearer ${connection.access_token}`, 'User-Agent': 'Cortex-App' } }
       );
       if (!treeRes.ok) {
@@ -65,12 +89,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
       for (const item of treeData.tree || []) {
         if (!item?.path || item.path.includes('.git/') || item.path.includes('node_modules/')) continue;
-        const normPath = item.path.startsWith('/') ? item.path : `/${item.path}`;
-        const existing = existingByPath.get(normPath) || existingByPath.get(item.path);
+        const pathCheck = validateAndSanitizePath(String(item.path));
+        if (!pathCheck.valid || !pathCheck.sanitizedPath) continue;
+        const cleanRel = pathCheck.sanitizedPath.replace(/^\/+/, '');
+        const normPath = `/${cleanRel}`;
+        const existing = existingByPath.get(normPath) || existingByPath.get(cleanRel);
 
         if (item.type === 'blob') {
           const blobRes = await fetch(
-            `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/blobs/${item.sha}`,
+            `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/blobs/${encodeURIComponent(String(item.sha))}`,
             { headers: { Authorization: `Bearer ${connection.access_token}`, 'User-Agent': 'Cortex-App' } }
           );
           if (!blobRes.ok) {
@@ -115,7 +142,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const commitMessage = body.commitMessage || 'Cortex update';
 
       const refRes = await fetch(
-        `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/ref/heads/${link.default_branch}`,
+        `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/ref/heads/${safeBranch}`,
         { headers: { Authorization: `Bearer ${connection.access_token}`, 'User-Agent': 'Cortex-App' } }
       );
       if (!refRes.ok) {
@@ -138,7 +165,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         }));
 
       const treeRes = await fetch(
-        `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/trees`,
+        `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/trees`,
         {
           method: 'POST',
           headers: {
@@ -156,7 +183,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const newTreeSha = treeData.sha;
 
       const commitRes = await fetch(
-        `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/commits`,
+        `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/commits`,
         {
           method: 'POST',
           headers: {
@@ -174,7 +201,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const newCommitSha = commitData.sha;
 
       const updateRefRes = await fetch(
-        `https://api.github.com/repos/${link.repo_owner}/${link.repo_name}/git/refs/heads/${link.default_branch}`,
+        `https://api.github.com/repos/${safeOwner}/${safeRepo}/git/refs/heads/${safeBranch}`,
         {
           method: 'PATCH',
           headers: {

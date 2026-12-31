@@ -181,7 +181,21 @@ export class BenchmarkRoomDoHandler {
 
     // WebSocket upgrade path: /api/v1/benchmark/collab/:roomId/ws
     if (request.headers.get('Upgrade') === 'websocket') {
-      const clientId = url.searchParams.get('clientId')?.trim() || undefined;
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) {
+        return new Response(JSON.stringify({ error: 'Cross-origin WebSocket rejected' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (this.getSockets().length >= 32) {
+        return new Response(JSON.stringify({ error: 'Benchmark room socket limit reached' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      const rawClientId = url.searchParams.get('clientId')?.trim() || '';
+      const clientId = /^[a-zA-Z0-9_-]{1,64}$/.test(rawClientId) ? rawClientId : undefined;
       const WsPairClass =
         typeof WebSocketPair !== 'undefined'
           ? WebSocketPair

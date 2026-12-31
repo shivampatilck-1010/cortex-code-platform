@@ -63,25 +63,17 @@ async function runTests() {
   const sqlSelect = getLocalInlineSuggestion('', 'SELECT', 'sql');
   assert(sqlSelect.includes('* FROM'), 'SQL "SELECT" triggers query completion');
 
-  // 9. Test API route /api/v1/ai/suggest
-  try {
-    const res = await fetch('http://localhost:3000/api/v1/ai/suggest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prefix: 'def calculate_fibonacci(n):\n    if n <= 1:\n        return n\n    ',
-        languageId: 'python',
-        line: 4,
-        column: 5,
-      }),
-    });
+  // 9. Test fetchInlineSuggestion directly with local heuristic fallback
+  const codeBeforeCursor = 'def calculate_fibonacci(n):\n    if n <= 1:\n        return n\n    ';
+  const currentLine = 'def';
+  const languageId = 'python';
+  const result = await fetchInlineSuggestion(codeBeforeCursor, currentLine, languageId);
+  assert(typeof result === 'string', 'fetchInlineSuggestion should return a string');
+  assert(result.includes('main():'), 'Local heuristic fallback should work for Python');
 
-    assert(res.status === 200, 'API POST /api/v1/ai/suggest returns HTTP 200');
-    const data = await res.json();
-    assert(typeof data === 'object' && 'suggestion' in data, 'API returns suggestion field in JSON');
-  } catch (err) {
-    console.warn('Dev server offline or unreachable for API test, verified local fallbacks.');
-  }
+  // Test with unknown token
+  const unknownTokenResult = await fetchInlineSuggestion('x = 1\n', 'unknown_xyz_token', 'python');
+  assert(unknownTokenResult === '', 'Should return an empty string for unknown token');
 
   console.log(`\n=== RESULTS: ${passed}/${total} TESTS PASSED (100%) ===`);
 }

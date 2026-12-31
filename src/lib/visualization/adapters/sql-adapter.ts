@@ -17,9 +17,6 @@ import {
 
 export const SQL_CAPABILITIES: TracingCapabilities = SQL_TRACING_CAPABILITIES;
 
-let lastPreparedSql = '';
-let lastPreparedFile = 'main.sql';
-
 export const sqlAdapter: LanguageTracingAdapter = {
   languageId: 'sql',
   name: 'SQLite Query & Schema Execution Tracer',
@@ -37,8 +34,6 @@ export const sqlAdapter: LanguageTracingAdapter = {
       files[0];
 
     const entryPath = targetFile?.path || entrypoint || 'main.sql';
-    lastPreparedSql = targetFile?.content || '';
-    lastPreparedFile = entryPath;
 
     return {
       tracedFiles: files,
@@ -51,7 +46,8 @@ export const sqlAdapter: LanguageTracingAdapter = {
     stdout: string,
     stderr: string,
     exitCode: number,
-    executionTimeMs: number
+    executionTimeMs: number,
+    context?: { sourceCode?: string; entrypoint?: string }
   ): TraceSession => {
     const startMarker = '__CORTEX_TRACE_START__';
     const endMarker = '__CORTEX_TRACE_END__';
@@ -95,8 +91,8 @@ export const sqlAdapter: LanguageTracingAdapter = {
       }
     }
 
-    return traceSqlProgramSync(lastPreparedSql, {
-      file: lastPreparedFile,
+    return traceSqlProgramSync(context?.sourceCode || '', {
+      file: context?.entrypoint || 'main.sql',
       stdout,
       stderr,
       exitCode,

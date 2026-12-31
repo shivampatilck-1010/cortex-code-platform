@@ -17,7 +17,12 @@ export async function GET(
     const { searchParams } = new URL(req.url);
     const requesterId = searchParams.get('requesterId');
     const requesterName = searchParams.get('requesterName') || 'Participant';
-    const requesterRole = (searchParams.get('requesterRole') as any) || 'user';
+    const requestedRoleParam = (searchParams.get('requesterRole') as any) || 'user';
+    const authUser = await ClassroomAuth.authenticateRequest(req);
+    const canClaimAdmin =
+      requestedRoleParam === 'admin' &&
+      Boolean(authUser && (authUser.role === 'admin' || authUser.role === 'teacher' || (room.admin.id && room.admin.id === authUser.id)));
+    const requesterRole = canClaimAdmin ? 'admin' : 'user';
     const clientParticipantsRaw = searchParams.get('clientParticipants');
     const clientRoomState = searchParams.get('clientRoomState') || undefined;
     const clientAdminEntered = searchParams.get('clientAdminEntered') === 'true';

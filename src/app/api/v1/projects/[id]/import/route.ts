@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
+import { validateAndSanitizePath } from '@/lib/execution/path-sanitizer';
 import { projectDb } from '@/lib/project/db';
 import { unzipSync, strFromU8 } from 'fflate';
 
 export const runtime = 'nodejs';
 
+const MAX_ZIP_FILES = 200;
+const MAX_SINGLE_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED_BYTES = 25 * 1024 * 1024;
+
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
+
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthenticated' }, { status: 401 });
@@ -46,6 +57,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const filesToCreate: Array<any> = [];
+    let totalUncompressedBytes = 0;
 
     for (const [filename, dataObj] of Object.entries(unzipped)) {
       const data = dataObj as Uint8Array;
@@ -53,18 +65,37 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (data.length === 0 && filename.endsWith('/')) continue;
       if (filename.includes('__MACOSX') || filename.includes('.DS_Store')) continue;
       if (filename.startsWith('.') || filename.includes('/.')) continue;
-      
+
+      if (filesToCreate.length >= MAX_ZIP_FILES) {
+        return NextResponse.json({ error: `ZIP contains too many files (max ${MAX_ZIP_FILES})` }, { status: 400 });
+      }
+      if (data.byteLength > MAX_SINGLE_FILE_BYTES) {
+        return NextResponse.json({ error: `ZIP entry "${filename}" exceeds 2 MB limit` }, { status: 400 });
+      }
+      totalUncompressedBytes += data.byteLength;
+      if (totalUncompressedBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+        return NextResponse.json({ error: 'ZIP uncompressed size exceeds 25 MB limit' }, { status: 400 });
+      }
+
+      const pathCheck = validateAndSanitizePath(filename);
+      if (!pathCheck.valid || !pathCheck.sanitizedPath) {
+        return NextResponse.json(
+          { error: `Invalid ZIP entry path "${filename}": ${pathCheck.error || 'path traversal rejected'}` },
+          { status: 400 }
+        );
+      }
+
       const content = strFromU8(data);
-      const isFolder = false;
-      const path = '/' + filename;
+      const cleanRel = pathCheck.sanitizedPath.replace(/^\/+/, '');
+      const path = '/' + cleanRel;
 
       filesToCreate.push({
         id: `f_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         projectId: id,
-        name: filename.split('/').pop() || filename,
-        path: path,
-        content: content,
-        isFolder: isFolder,
+        name: cleanRel.split('/').pop() || cleanRel,
+        path,
+        content,
+        isFolder: false,
       });
     }
 

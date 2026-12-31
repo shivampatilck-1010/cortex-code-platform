@@ -1023,7 +1023,7 @@ async function runPracticeHubTests() {
       settingsContent.includes('onToggleMinimap') &&
       settingsContent.includes('enableInlineSuggestions') &&
       settingsContent.includes('Qwen3.5-0.8B') &&
-      settingsContent.includes('/api/v1/ai/verify-key') &&
+      !settingsContent.includes('/api/v1/ai/verify-key') &&
       settingsContent.includes('Escape'),
     'SettingsModal must expose only the 3 focused tabs (Appearance, Editor, AI Assistant) and retained functional controls'
   );

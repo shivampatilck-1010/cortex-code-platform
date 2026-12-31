@@ -76,7 +76,6 @@ import {
   DEFAULT_AI_SETTINGS, 
   AIFixResult, 
   analyzeAndFixErrorOffline, 
-  autoFixWithGeminiOrOffline,
   convertCode,
 } from '@/lib/ai/assistant';
 import { localInlineClient, type InlineClientSnapshot } from '@/lib/ai/local-inline-client';
@@ -554,7 +553,7 @@ function CloudIDEPageInner() {
     }
   }, [inlineAiState.enabled]);
 
-  // Load saved Gemini API Key & editor preferences from D1 when signed in (never auto-load local Qwen3.5-0.8B model on startup)
+  // Load editor preferences from D1 when signed in (never auto-load local Qwen3.5-0.8B model on startup)
   useEffect(() => {
     let active = true;
     loadUserSessionAndPrivateData()
@@ -564,20 +563,7 @@ function CloudIDEPageInner() {
           const prefs = snapshot.data.preferences || {};
           if (typeof prefs.fontSize === 'number') setFontSize(prefs.fontSize);
           if (typeof prefs.minimap === 'boolean') setShowMinimap(prefs.minimap);
-          if (snapshot.data.geminiApiKey) {
-            setAiSettings((prev) => ({
-              ...prev,
-              apiKey: snapshot.data!.geminiApiKey,
-              provider: 'gemini',
-            }));
-          }
           return;
-        }
-        if (typeof window !== 'undefined') {
-          const savedKey = localStorage.getItem('cortex_gemini_api_key');
-          if (savedKey) {
-            setAiSettings((prev) => ({ ...prev, apiKey: savedKey, provider: 'gemini' }));
-          }
         }
       })
       .catch(() => {});
@@ -974,7 +960,7 @@ function CloudIDEPageInner() {
       if (projectId) {
         try {
           await fetch(`/api/v1/projects/${projectId}/files/${existingFile.id}`, {
-            method: 'PUT',
+            method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ content: conv.convertedCode }),
           });
@@ -1173,69 +1159,16 @@ function CloudIDEPageInner() {
     }
   };
 
-  // AI Auto-Fix Workflow: Instant Dual-Stage Engine (Instant 0ms Open + Non-blocking AI Refinement)
+  // AI Auto-Fix Workflow: Local 0ms deterministic diagnostic repair
   const processAutoFix = useCallback(
-    async (code: string, stderr: string, diagnostics: any[], forceKey?: string) => {
-      // Stage 1: Instant Local AST Diagnostic Repair (Opens in 0ms - zero delay)
+    async (code: string, stderr: string, diagnostics: any[]) => {
       const instantFix = analyzeAndFixErrorOffline(code, stderr, currentLang.id, diagnostics);
       setFixResult(instantFix);
       setIsQuickFixOpen(true);
       setIsAnalyzingFix(false);
-
-      // Stage 2: Background AI Refinement (asynchronous, non-blocking)
-      const keyToUse =
-        forceKey ||
-        aiSettings.apiKey ||
-        getCachedPrivateDataSnapshot()?.data?.geminiApiKey ||
-        (typeof window !== 'undefined' && !getCachedPrivateDataSnapshot()?.authenticated
-          ? localStorage.getItem('cortex_gemini_api_key') || ''
-          : '');
-
-      if (keyToUse) {
-        autoFixWithGeminiOrOffline(code, stderr, currentLang.id, diagnostics, keyToUse)
-          .then(({ provider, fix }) => {
-            if (provider === 'gemini' && fix && fix.fixedCode) {
-              setFixResult(fix);
-            }
-          })
-          .catch(() => {
-            // Keep instant fix
-          });
-      }
     },
-    [currentLang.id, aiSettings.apiKey]
+    [currentLang.id]
   );
-
-  const handleSaveApiKey = (newKey: string) => {
-    if (getCachedPrivateDataSnapshot()?.authenticated) {
-      void patchUserPrivateData({ geminiApiKey: newKey });
-    } else if (typeof window !== 'undefined') {
-      localStorage.setItem('cortex_gemini_api_key', newKey);
-    }
-    setAiSettings((prev) => ({ ...prev, apiKey: newKey, provider: 'gemini' }));
-  };
-
-  const handleReanalyzeWithKey = async (newKey: string) => {
-    if (!activeFile) return;
-    handleSaveApiKey(newKey);
-    setIsAnalyzingFix(true);
-    try {
-      const res = await autoFixWithGeminiOrOffline(
-        activeFile.content,
-        executionResult?.stderr || '',
-        currentLang.id,
-        executionResult?.diagnostics || [],
-        newKey
-      );
-      if (res.fix) {
-        setFixResult(res.fix);
-      }
-    } catch {
-      // Keep existing fix
-    } finally {
-      setIsAnalyzingFix(false);
-    }
-  };
 
   // Option 1: Insert explanatory comments beside all error lines
   const handleApplyExplanationComment = (comment: string, targetLine: number, commentedCode?: string) => {
@@ -3158,11 +3091,7 @@ function CloudIDEPageInner() {
                 onCloseQuickFix={() => setIsQuickFixOpen(false)}
                 onApplyExplanationComment={handleApplyExplanationComment}
                 onApplyLiveFix={handleApplyLiveFix}
-                aiProvider={aiSettings.provider === 'gemini' || Boolean(aiSettings.apiKey) ? 'gemini' : 'offline'}
-                apiKey={aiSettings.apiKey || ''}
-                onSaveApiKey={handleSaveApiKey}
                 isAnalyzingFix={isAnalyzingFix}
-                onReanalyzeWithKey={handleReanalyzeWithKey}
                 enableInlineSuggestions={enableInlineSuggestions}
                 aiCompleteStatus={inlineAiState.status}
                 onToggleInlineSuggestions={handleToggleInlineSuggestions}
@@ -3868,11 +3797,7 @@ function CloudIDEPageInner() {
                       onCloseQuickFix={() => setIsQuickFixOpen(false)}
                       onApplyExplanationComment={handleApplyExplanationComment}
                       onApplyLiveFix={handleApplyLiveFix}
-                      aiProvider={aiSettings.provider === 'gemini' || Boolean(aiSettings.apiKey) ? 'gemini' : 'offline'}
-                      apiKey={aiSettings.apiKey || ''}
-                      onSaveApiKey={handleSaveApiKey}
                       isAnalyzingFix={isAnalyzingFix}
-                      onReanalyzeWithKey={handleReanalyzeWithKey}
                       enableInlineSuggestions={enableInlineSuggestions}
                       aiCompleteStatus={inlineAiState.status}
                       onToggleInlineSuggestions={handleToggleInlineSuggestions}

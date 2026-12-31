@@ -9,8 +9,7 @@ export interface AISettings {
   optimizeCode: boolean;
   generateTestCases: boolean;
   operationalMode: 'manual' | 'confirm' | 'automatic';
-  provider: 'gemini' | 'openai' | 'offline_ast';
-  apiKey?: string;
+  provider: 'offline_ast';
   enableInlineSuggestions?: boolean;
 }
 
@@ -517,41 +516,14 @@ export function analyzeAndFixErrorOffline(
 }
 
 /**
- * Auto-Fix with Gemini AI (or fallback to offline engine)
+ * Offline Auto-Fix wrapper using the local deterministic rule engine.
  */
-export async function autoFixWithGeminiOrOffline(
+export async function autoFixOffline(
   code: string,
   stderr: string,
   languageId: string,
-  diagnostics: DiagnosticError[] = [],
-  apiKey?: string
-): Promise<{ provider: 'gemini' | 'offline'; fix: AIFixResult }> {
-  try {
-    const res = await fetch('/api/v1/ai/autofix', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        stderr,
-        languageId,
-        diagnostics,
-        apiKey,
-      }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.fix) {
-        return {
-          provider: data.provider || 'gemini',
-          fix: data.fix,
-        };
-      }
-    }
-  } catch (e) {
-    console.warn('Network error calling /api/v1/ai/autofix, falling back to offline engine:', e);
-  }
-
+  diagnostics: DiagnosticError[] = []
+): Promise<{ provider: 'offline'; fix: AIFixResult }> {
   return {
     provider: 'offline',
     fix: analyzeAndFixErrorOffline(code, stderr, languageId, diagnostics),
@@ -559,98 +531,15 @@ export async function autoFixWithGeminiOrOffline(
 }
 
 /**
- * AI Code Explanation, Bug Detection & Optimization
- * @param mode 'explain' | 'optimize' | 'refactor' - controls the Gemini prompt focus
+ * Local static code explanation, bug detection & optimization.
  */
 export async function analyzeCode(
   code: string,
   languageId: string,
-  settings: AISettings,
-  mode: 'explain' | 'optimize' | 'refactor' = 'explain'
+  _settings: AISettings,
+  _mode: 'explain' | 'optimize' | 'refactor' = 'explain'
 ): Promise<AIAnalysisResult> {
   const lang = getLanguageConfig(languageId);
-  // Use the user's key or fall back to the platform default
-  const FALLBACK = '';
-  const apiKey = settings.apiKey || FALLBACK;
-
-
-  // Always use Gemini when a key is available (user key takes priority over offline engine)
-  if (apiKey) {
-    try {
-      let prompt = '';
-      if (mode === 'explain') {
-        prompt = `You are a senior ${lang.name} developer. Explain the following ${lang.name} code step by step in plain English. Be clear about what the code does, its purpose, and how it flows. Return a JSON object with these exact fields:\n- explanation: detailed step-by-step explanation (string)\n- bugs: array of any potential bugs or issues you see (string[])\n- optimizations: brief list of notes about what's already good (string[])\n- complexityEstimate: Big-O time complexity (string)\n- suggestedCode: leave empty string\n\nCode:\n\`\`\`${languageId}\n${code}\n\`\`\``;
-      } else if (mode === 'optimize') {
-        prompt = `You are a senior ${lang.name} performance engineer. Analyze the following code and suggest concrete performance optimizations. Return a JSON object with these exact fields:\n- explanation: summary of current code performance characteristics (string)\n- bugs: any bugs or issues you found (string[])\n- optimizations: array of specific actionable optimization suggestions with reasoning (string[])\n- complexityEstimate: current Big-O time/space complexity (string)\n- suggestedCode: an optimized version of the code (string)\n\nCode:\n\`\`\`${languageId}\n${code}\n\`\`\``;
-      } else {
-        prompt = `You are a senior ${lang.name} developer doing a code review. Refactor the following code for better readability, maintainability, and best practices. Return a JSON object with these exact fields:\n- explanation: what you refactored and why (string)\n- bugs: any bugs or issues fixed during refactoring (string[])\n- optimizations: best practice improvements applied (string[])\n- complexityEstimate: Big-O complexity of the refactored version (string)\n- suggestedCode: the complete refactored code (string)\n\nCode:\n\`\`\`${languageId}\n${code}\n\`\`\``;
-      }
-
-      const MODELS = [
-        'gemini-2.5-flash',
-        'gemini-flash-latest',
-        'gemini-2.0-flash',
-      ];
-
-      for (const model of MODELS) {
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: {
-                  responseMimeType: 'application/json',
-                  temperature: 0.3,
-                  maxOutputTokens: 1200,
-                  thinkingConfig: { thinkingBudget: 0 },
-                },
-              }),
-              signal: controller.signal,
-            }
-          );
-
-          clearTimeout(timeoutId);
-
-          if (res.ok) {
-            const json = await res.json();
-            const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) {
-              try {
-                const parsed = JSON.parse(text);
-                return {
-                  explanation: parsed.explanation || '',
-                  bugs: parsed.bugs || [],
-                  optimizations: parsed.optimizations || [],
-                  complexityEstimate: parsed.complexityEstimate || 'O(n)',
-                  suggestedCode: parsed.suggestedCode || '',
-                };
-              } catch {
-                return {
-                  explanation: text,
-                  bugs: [],
-                  optimizations: [],
-                  complexityEstimate: 'Unknown',
-                  suggestedCode: '',
-                };
-              }
-            }
-          }
-          // If 403/401, no point trying other models (bad key)
-          if (res.status === 403 || res.status === 401) break;
-        } catch {
-          // Timeout or network error — try next model
-        }
-      }
-    } catch {
-      // Fallback to static analyzer
-    }
-  }
 
   // Built-in Static Analysis
   const bugs: string[] = [];
@@ -747,39 +636,17 @@ function buildConvertedHeader(
 }
 
 /**
- * Cross-Language Code Conversion (e.g. Python -> C++, C++ -> Java, etc.)
+ * Cross-Language Code Conversion (local offline template converter)
  */
 export async function convertCode(
   sourceCode: string,
   fromLang: string,
-  toLang: string,
-  apiKey?: string
+  toLang: string
 ): Promise<{ convertedCode: string; explanation: string }> {
+  void sourceCode;
   const fromConfig = getLanguageConfig(fromLang);
   const toConfig = getLanguageConfig(toLang);
 
-  if (apiKey) {
-    try {
-      const prompt = `Convert the following code from ${fromConfig.name} to ${toConfig.name}. Output only the converted valid code, followed by a markdown note explaining differences.\n\nSource Code:\n${sourceCode}`;
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return {
-          convertedCode: text.replace(/```[a-z]*\n?/g, '').trim(),
-          explanation: `Converted from ${fromConfig.name} to ${toConfig.name} preserving algorithmic semantics.`,
-        };
-      }
-    } catch {
-      // Fallback
-    }
-  }
-
-  // Offline template converter
   return {
     convertedCode: buildConvertedHeader(toConfig.id, fromConfig.name, toConfig.name, toConfig.starterCode),
     explanation: `Converted syntax constructs from ${fromConfig.name} to ${toConfig.name}. Note semantic differences in typing, memory allocation, and standard library namespaces.`,
@@ -890,44 +757,15 @@ export function getLocalInlineSuggestion(
 }
 
 /**
- * Fetch inline code suggestion from /api/v1/ai/suggest with immediate fallback to local heuristics.
+ * Fetch inline code suggestion using local heuristics only.
  */
 export async function fetchInlineSuggestion(
   codeBeforeCursor: string,
   currentLine: string,
   languageId: string,
-  codeAfterCursor: string = '',
-  apiKey?: string
+  _codeAfterCursor: string = ''
 ): Promise<string> {
-  // First check fast local heuristics
   const localSuggestion = getLocalInlineSuggestion(codeBeforeCursor, currentLine, languageId);
-  if (localSuggestion) {
-    return localSuggestion;
-  }
-
-  // Call API if network is available
-  try {
-    const res = await fetch('/api/v1/ai/suggest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        prefix: codeBeforeCursor,
-        suffix: codeAfterCursor,
-        languageId,
-        apiKey,
-      }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.suggestion) {
-        return data.suggestion;
-      }
-    }
-  } catch {
-    // Network or abort error
-  }
-
-  return '';
+  return localSuggestion || '';
 }
 

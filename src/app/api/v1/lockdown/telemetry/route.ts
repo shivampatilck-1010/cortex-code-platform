@@ -7,12 +7,18 @@ import { authorizeRbacRequest, AccessSubject, AuditRole } from '@/lib/lockdown/p
 
 export async function GET(req: NextRequest) {
   try {
+    const user = await ClassroomAuth.authenticateRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const examId = searchParams.get('examId');
     const sessionId = searchParams.get('sessionId');
     const studentId = searchParams.get('studentId');
-    const actorRole = (searchParams.get('role') || 'student') as AuditRole;
-    const actorId = searchParams.get('actorId') || 'unknown';
+    const actorRole: AuditRole =
+      user.role === 'admin' ? 'department_dean' : user.role === 'teacher' ? 'faculty_lead' : 'student';
+    const actorId = user.id;
 
     // RBAC Authorization Guard for Telemetry Access
     const subject: AccessSubject = {

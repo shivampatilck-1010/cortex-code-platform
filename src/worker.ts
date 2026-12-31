@@ -186,6 +186,21 @@ export default {
     // gets zero-D1 <20ms WebSocket relay without hitting Classroom membership checks.
     const benchRoute = parseBenchmarkCollabPath(url.pathname);
     if (benchRoute && env.CLASSROOM_ROOM_DO) {
+      if (!/^[a-zA-Z0-9_-]{3,64}$/.test(benchRoute.roomId)) {
+        return new Response(JSON.stringify({ error: 'Invalid benchmark roomId' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (request.headers.get('Upgrade') === 'websocket') {
+        const origin = request.headers.get('Origin');
+        if (origin && origin !== url.origin) {
+          return new Response(JSON.stringify({ error: 'Cross-origin WebSocket rejected' }), {
+            status: 403,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
       const doId = env.CLASSROOM_ROOM_DO.idFromName(`BENCHMARK:${benchRoute.roomId}`);
       return env.CLASSROOM_ROOM_DO.get(doId).fetch(request);
     }
@@ -199,6 +214,15 @@ export default {
       url.pathname.includes('/classroom/');
 
     if (isWebSocket && isEnterpriseClassroomWs && env.CLASSROOM_ROOM_DO) {
+      // 0. CSWSH defense: reject cross-origin browser WebSocket upgrades
+      const wsOrigin = request.headers.get('Origin');
+      if (wsOrigin && wsOrigin !== url.origin) {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden', code: 'INVALID_ORIGIN', message: 'Cross-origin WebSocket upgrade rejected.' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
       // 1. Defend against spoofed internal headers from the browser
       const cleanHeaders = new Headers(request.headers);
       cleanHeaders.delete('x-cortex-internal-auth');

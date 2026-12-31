@@ -303,22 +303,6 @@ async function testCSRFAndInput(session) {
   });
   result('E1: POST /classrooms text/plain → 415', r1.status === 415, `status=${r1.status}`);
 
-  // E2: POST /ai/chat with wrong Content-Type → 415
-  const r2 = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Cookie': session },
-    body: 'userMessage=test&code=hack',
-  });
-  result('E2: POST /ai/chat wrong content-type → 415', r2.status === 415, `status=${r2.status}`);
-
-  // E3: Oversized userMessage → 413
-  const r3 = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Cookie': session },
-    body: JSON.stringify({ userMessage: 'A'.repeat(20000), code: '', language: 'python' }),
-  });
-  result('E3: AI chat oversized userMessage → 413', r3.status === 413, `status=${r3.status}`);
-
   // E4: XSS payload in classroom name → stored but not executed (verify it returns as escaped)
   const r4 = await fetch(`${BASE_URL}/api/v1/classrooms`, {
     method: 'POST',
@@ -336,50 +320,6 @@ async function testCSRFAndInput(session) {
     body: JSON.stringify({ joinCode: "'; DROP TABLE classrooms; --" }),
   });
   result('E5: SQL injection in joinCode → no crash (404/400)', r5.status !== 500, `status=${r5.status}`);
-
-  // E6: POST /ai/autofix with wrong Content-Type → 415
-  const r6 = await fetch(`${BASE_URL}/api/v1/ai/autofix`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/html', 'Cookie': session },
-    body: '<script>alert(1)</script>',
-  });
-  result('E6: POST /ai/autofix wrong content-type → 415', r6.status === 415, `status=${r6.status}`);
-}
-
-// ============================================================
-// F. AI AUTHORIZATION
-// ============================================================
-async function testAIAuthorization(teacherSession, studentSession, classroomId) {
-  console.log('\n=== F. AI AUTHORIZATION ===');
-
-  if (!classroomId) {
-    result('F-SKIP: No classroomId for AI auth test', false, 'skipped');
-    return;
-  }
-
-  // F1: Student accesses AI with correct classroom context
-  const r1 = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Cookie': studentSession },
-    body: JSON.stringify({ userMessage: 'explain loops', code: '', language: 'python', classroomId }),
-  });
-  result('F1: Student AI chat with valid classroom → 200', r1.status === 200, `status=${r1.status}`);
-
-  // F2: Student provides wrong classroomId they're not in → 403
-  const r2 = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Cookie': studentSession },
-    body: JSON.stringify({ userMessage: 'explain loops', code: '', language: 'python', classroomId: 'CLS_FAKEID_AAAA' }),
-  });
-  result('F2: Student AI chat with unrelated classroomId → 403', r2.status === 403 || r2.status === 404, `status=${r2.status}`);
-
-  // F3: Unauthenticated AI request with classroomId → 401
-  const r3 = await fetch(`${BASE_URL}/api/v1/ai/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userMessage: 'hack', code: '', language: 'python', classroomId }),
-  });
-  result('F3: Unauthenticated AI chat with classroomId → 401', r3.status === 401, `status=${r3.status}`);
 }
 
 // ============================================================
@@ -440,7 +380,6 @@ async function testDataIntegrity(teacherSession, classroomId, assignmentId) {
     await testCrossUserIsolation(studentA, studentB);
     await testRoleEscalation(studentA, classA?.classroomId);
     await testCSRFAndInput(teacherA.session);
-    await testAIAuthorization(teacherA.session, studentA.session, classA?.classroomId);
     await testWebSocketAuth(teacherA.session, classA?.classroomId);
     await testDataIntegrity(teacherA.session, classA?.classroomId, assignmentId);
 

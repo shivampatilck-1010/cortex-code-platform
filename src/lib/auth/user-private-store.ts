@@ -157,7 +157,6 @@ export interface PrivateDataPatchInput {
   practiceState?: Partial<UserPracticeStateData>;
   learnState?: Partial<UserLearnStateData>;
   classroomState?: Partial<UserClassroomStateData>;
-  geminiApiKey?: string;
 }
 
 /**

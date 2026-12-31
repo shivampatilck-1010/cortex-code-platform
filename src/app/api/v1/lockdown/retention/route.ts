@@ -13,19 +13,20 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const examId = searchParams.get('examId') || undefined;
-    const studentId = searchParams.get('studentId') || undefined;
-    const actorRole = (searchParams.get('role') || 'department_dean') as AuditRole;
-    const actorId = searchParams.get('actorId') || 'sys_dean';
-
-    // Only deans, faculty leads, and external auditors can query retention registers
-    if (actorRole === 'student') {
+    const user = await ClassroomAuth.authenticateRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    if (user.role !== 'teacher' && user.role !== 'admin') {
       return NextResponse.json({
         error: 'Candidates are not authorized to inspect institutional retention registries',
         errorCode: 'ROLE_ESCALATION_BLOCKED',
       }, { status: 403 });
     }
+
+    const { searchParams } = new URL(req.url);
+    const examId = searchParams.get('examId') || undefined;
+    const studentId = searchParams.get('studentId') || undefined;
 
     const auditTrail = await classroomDb.listLockdownAuditLog({
       examId,
@@ -47,12 +48,18 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const user = await ClassroomAuth.authenticateRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const body = await req.json().catch(() => ({}));
-    const { action, actorId, actorRole, record } = body;
+    const { action, record } = body;
 
+    const derivedRole: AuditRole =
+      user.role === 'admin' ? 'department_dean' : user.role === 'teacher' ? 'faculty_lead' : 'student';
     const subject: AccessSubject = {
-      actorId: actorId || 'anonymous',
-      actorRole: (actorRole || 'student') as AuditRole,
+      actorId: user.id,
+      actorRole: derivedRole,
     };
 
     // 1. ACTION: EVALUATE RETENTION ELIGIBILITY

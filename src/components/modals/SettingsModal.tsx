@@ -2,13 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Check,
-  CheckCircle2,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Loader2,
   Minus,
   Palette,
   Plus,
@@ -102,59 +96,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const [fontInput, setFontInput] = useState<string>(String(fontSize));
 
-  const [keyInput, setKeyInput] = useState<string>(aiSettings.apiKey || '');
-  const [showGeminiKey, setShowGeminiKey] = useState<boolean>(false);
-  const [isValidating, setIsValidating] = useState<boolean>(false);
-  const [validationState, setValidationState] = useState<
-    'idle' | 'valid' | 'invalid'
-  >(aiSettings.apiKey ? 'valid' : 'idle');
-  const [validationMsg, setValidationMsg] = useState<string>(
-    aiSettings.apiKey ? 'Your auto fix is connected and good to go!' : ''
-  );
-
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef<boolean>(false);
   const onCloseRef = useRef<() => void>(onClose);
-  const isOpenRef = useRef<boolean>(isOpen);
-  const verifyRequestIdRef = useRef<number>(0);
-  const verifyAbortControllerRef = useRef<AbortController | null>(null);
 
   onCloseRef.current = onClose;
-  isOpenRef.current = isOpen;
 
   // Synchronize font size draft when modal opens or fontSize prop changes
   useEffect(() => {
     if (!isOpen) return;
     setFontInput(String(fontSize));
   }, [isOpen, fontSize]);
-
-  // Re-sync Gemini key state on modal open or persisted apiKey update
-  useEffect(() => {
-    if (!isOpen) return;
-    const incoming = aiSettings.apiKey || '';
-    setKeyInput(incoming);
-    setShowGeminiKey(false);
-    setValidationState(incoming ? 'valid' : 'idle');
-    setValidationMsg(
-      incoming ? 'Your auto fix is connected and good to go!' : ''
-    );
-  }, [isOpen, aiSettings.apiKey]);
-
-  // Abort any in-flight verification request when modal closes or unmounts
-  useEffect(() => {
-    if (!isOpen) {
-      verifyRequestIdRef.current += 1;
-      verifyAbortControllerRef.current?.abort();
-      verifyAbortControllerRef.current = null;
-      setIsValidating(false);
-    }
-    return () => {
-      verifyRequestIdRef.current += 1;
-      verifyAbortControllerRef.current?.abort();
-      verifyAbortControllerRef.current = null;
-    };
-  }, [isOpen]);
 
   // Manage focus capture on open and restoration on close/unmount
   useEffect(() => {
@@ -211,96 +164,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onChangeFontSize(nextSize);
   };
 
-  const clearKey = () => {
-    verifyRequestIdRef.current += 1;
-    verifyAbortControllerRef.current?.abort();
-    verifyAbortControllerRef.current = null;
-    setIsValidating(false);
-    setKeyInput('');
-    setShowGeminiKey(false);
-    setValidationState('idle');
-    setValidationMsg('');
-    onUpdateAISettings({ apiKey: '', provider: 'offline_ast' });
-    const isAuthenticated = Boolean(
-      getCachedPrivateDataSnapshot()?.authenticated
-    );
-    if (isAuthenticated) {
-      void patchUserPrivateData({ geminiApiKey: '' });
-    } else if (typeof window !== 'undefined') {
-      localStorage.removeItem('cortex_gemini_api_key');
-    }
-  };
-
-  const validateKey = async (rawKey: string) => {
-    const trimmed = rawKey.trim();
-    if (!trimmed) {
-      clearKey();
-      return;
-    }
-
-    verifyAbortControllerRef.current?.abort();
-    const controller = new AbortController();
-    verifyAbortControllerRef.current = controller;
-    const reqId = ++verifyRequestIdRef.current;
-
-    setIsValidating(true);
-    setValidationState('idle');
-    setValidationMsg('');
-
-    try {
-      const res = await fetch('/api/v1/ai/verify-key', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: trimmed }),
-        signal: controller.signal,
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (
-        reqId !== verifyRequestIdRef.current ||
-        !isOpenRef.current ||
-        controller.signal.aborted
-      ) {
-        return;
-      }
-
-      if (res.ok && data.valid) {
-        setValidationState('valid');
-        setValidationMsg(
-          data.message || 'Your auto fix is connected and good to go!'
-        );
-        onUpdateAISettings({ apiKey: trimmed, provider: 'gemini' });
-        const isAuthenticated = Boolean(
-          getCachedPrivateDataSnapshot()?.authenticated
-        );
-        if (isAuthenticated) {
-          void patchUserPrivateData({ geminiApiKey: trimmed });
-        } else if (typeof window !== 'undefined') {
-          localStorage.setItem('cortex_gemini_api_key', trimmed);
-        }
-      } else {
-        setValidationState('invalid');
-        setValidationMsg(
-          data.error || 'Invalid API key. Please check your key and try again.'
-        );
-      }
-    } catch {
-      if (
-        reqId === verifyRequestIdRef.current &&
-        isOpenRef.current &&
-        !controller.signal.aborted
-      ) {
-        setValidationState('invalid');
-        setValidationMsg('Network error validating API key. Please try again.');
-      }
-    } finally {
-      if (reqId === verifyRequestIdRef.current) {
-        verifyAbortControllerRef.current = null;
-        setIsValidating(false);
-      }
-    }
-  };
-
   if (!isOpen) return null;
 
   const chromeClass = isDarkMode
@@ -326,9 +189,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const inlineEnabled = Boolean(aiSettings.enableInlineSuggestions);
   const minimapEnabled = Boolean(showMinimap);
-  const showClearButton = Boolean(
-    keyInput.trim() || aiSettings.apiKey || validationState !== 'idle'
-  );
 
   return (
     <div
@@ -683,7 +543,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     AI Assistant
                   </h3>
                   <p className={`${mutedClass} text-xs mt-0.5`}>
-                    Configure local inline completions and optional Gemini cloud fallback.
+                    Configure local in-browser inline completions (Qwen3.5-0.8B).
                   </p>
                 </div>
 
@@ -735,141 +595,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }`}
                       />
                     </button>
-                  </div>
-                </div>
-
-                {/* Cloud Fallback Key (Optional Gemini API Key) */}
-                <div className={`p-4 rounded-lg border space-y-3 ${surfaceClass}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span
-                        className={`font-heading font-semibold block text-xs ${headingClass}`}
-                      >
-                        Cloud Fallback Key (Optional Gemini API Key)
-                      </span>
-                      <span className={`${mutedClass} text-[11px] block mt-0.5`}>
-                        Optional personal Gemini key stored privately for cloud fallback.
-                      </span>
-                    </div>
-                    <a
-                      href="https://aistudio.google.com/app/apikey"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#F59E0B] hover:underline text-[11px] flex items-center gap-1 shrink-0"
-                    >
-                      <span>Get API Key</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type={showGeminiKey ? 'text' : 'password'}
-                        aria-label="Gemini API Key"
-                        placeholder="AIzaSy..."
-                        value={keyInput}
-                        onChange={(e) => {
-                          setKeyInput(e.target.value);
-                          setValidationState('idle');
-                          setValidationMsg('');
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            void validateKey(keyInput);
-                          }
-                        }}
-                        className={`w-full px-3 py-2 rounded-md border focus:border-[#F59E0B] focus:outline-none font-mono text-xs pr-9 ${
-                          isDarkMode
-                            ? 'bg-[#0F0F12] text-zinc-100 border-white/[0.08]'
-                            : 'bg-white text-zinc-900 border-zinc-300'
-                        }`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowGeminiKey(!showGeminiKey)}
-                        aria-label={
-                          showGeminiKey ? 'Hide API key' : 'Show API key'
-                        }
-                        title={showGeminiKey ? 'Hide API key' : 'Show API key'}
-                        className={`absolute right-2.5 top-2 p-0.5 transition ${
-                          isDarkMode
-                            ? 'text-zinc-400 hover:text-zinc-200'
-                            : 'text-zinc-400 hover:text-zinc-700'
-                        }`}
-                      >
-                        {showGeminiKey ? (
-                          <EyeOff className="w-3.5 h-3.5" />
-                        ) : (
-                          <Eye className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void validateKey(keyInput)}
-                      disabled={!keyInput.trim() || isValidating}
-                      className="px-3.5 py-2 bg-[#F59E0B] hover:bg-[#D97706] text-zinc-950 font-semibold text-xs rounded-md transition flex items-center gap-1.5 disabled:opacity-40 shrink-0"
-                    >
-                      {isValidating ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Validating</span>
-                        </>
-                      ) : (
-                        <span>Connect</span>
-                      )}
-                    </button>
-
-                    {showClearButton && (
-                      <button
-                        type="button"
-                        onClick={clearKey}
-                        disabled={isValidating}
-                        className={`px-3 py-2 rounded-md border text-xs font-medium transition shrink-0 disabled:opacity-40 ${
-                          isDarkMode
-                            ? 'bg-[#0F0F12] border-white/[0.08] text-zinc-300 hover:border-white/20'
-                            : 'bg-white border-zinc-300 text-zinc-700 hover:border-zinc-400'
-                        }`}
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-
-                  <div
-                    role={validationState === 'invalid' ? 'alert' : 'status'}
-                    aria-live="polite"
-                  >
-                    {validationState === 'valid' && (
-                      <div
-                        className={`text-[11px] flex items-center gap-1.5 border px-2.5 py-1.5 rounded-md ${
-                          isDarkMode
-                            ? 'text-emerald-300 bg-emerald-950/40 border-emerald-600/40'
-                            : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
-                        <span className="font-medium">
-                          {validationMsg ||
-                            'Your auto fix is connected and good to go!'}
-                        </span>
-                      </div>
-                    )}
-
-                    {validationState === 'invalid' && (
-                      <div
-                        className={`text-[11px] flex items-center gap-1.5 border px-2.5 py-1.5 rounded-md ${
-                          isDarkMode
-                            ? 'text-rose-400 bg-rose-950/40 border-rose-800/40'
-                            : 'text-rose-700 bg-rose-50 border-rose-200'
-                        }`}
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
-                        <span>{validationMsg}</span>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>

@@ -107,16 +107,13 @@ export async function PATCH(req: NextRequest) {
     const practiceState = sanitizePlainObject(body?.practiceState, 256 * 1024);
     const learnState = sanitizePlainObject(body?.learnState, 256 * 1024);
     const classroomState = sanitizePlainObject(body?.classroomState, 64 * 1024);
-    const geminiApiKey =
-      typeof body?.geminiApiKey === 'string' ? body.geminiApiKey.trim().slice(0, 512) : undefined;
 
     if (
       !preferences &&
       !ideState &&
       !practiceState &&
       !learnState &&
-      !classroomState &&
-      geminiApiKey === undefined
+      !classroomState
     ) {
       return NextResponse.json({ error: 'No valid private data fields provided' }, { status: 400 });
     }
@@ -127,7 +124,6 @@ export async function PATCH(req: NextRequest) {
       practiceState,
       learnState,
       classroomState,
-      geminiApiKey,
     });
 
     return NextResponse.json({ success: true, data: updated });

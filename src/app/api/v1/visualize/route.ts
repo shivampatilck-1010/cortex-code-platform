@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 import { projectDb } from '@/lib/project/db';
 import { executeInCloudRunner } from '@/lib/execution/cloud-runner';
 import { ExecutionRequest, ExecutionResult } from '@/lib/execution/types';
@@ -11,16 +12,20 @@ import { getAdapter, hasTracingSupport, LANGUAGE_SUPPORT_MATRIX } from '@/lib/vi
 import '@/lib/visualization/adapters'; // Auto-registers adapters
 
 function getClientIdentifier(req: NextRequest): string {
-  const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
   const cfIp = req.headers.get('cf-connecting-ip');
   if (cfIp) return cfIp.trim();
   const realIp = req.headers.get('x-real-ip');
   if (realIp) return realIp.trim();
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) return forwarded.split(',')[0].trim();
   return 'anonymous_client';
 }
 
 export async function POST(req: NextRequest) {
+  const originCheck = verifySameOriginRequest(req);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+  }
   const clientKey = getClientIdentifier(req);
 
   // Rate Limiting Check
@@ -144,6 +149,9 @@ export async function POST(req: NextRequest) {
       entrypoint || langConfig.defaultFileName,
       stdin
     );
+    const traceTargetFile =
+      validation.sanitizedFiles!.find((f) => f.path === tracedSetup.entrypoint || f.name === tracedSetup.entrypoint) ||
+      validation.sanitizedFiles![0];
 
     const execReq: ExecutionRequest = {
       language: langConfig.id,
@@ -171,12 +179,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Parse trace events
+    // Parse trace events (passing per-request source context to avoid mutable global races)
     const traceSession = adapter.parseTraceOutput(
       result.stdout || '',
       result.stderr || '',
       result.exitCode,
-      result.executionTimeMs
+      result.executionTimeMs,
+      { sourceCode: traceTargetFile?.content || '', entrypoint: tracedSetup.entrypoint }
     );
 
     return NextResponse.json(
@@ -191,14 +200,7 @@ export async function POST(req: NextRequest) {
           provider: result.provider,
         },
       },
-      {
-        status: 200,
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        },
-      }
+      { status: 200 }
     );
   } catch (err: any) {
     console.error('[Visualization Route Error]', err);
@@ -217,12 +219,5 @@ export async function GET() {
 }
 
 export async function OPTIONS() {
-  return new NextResponse(null, {
-    status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    },
-  });
+  return new NextResponse(null, { status: 204 });
 }

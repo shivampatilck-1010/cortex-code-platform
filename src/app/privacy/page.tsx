@@ -77,8 +77,8 @@ export default function PrivacyPolicyPage() {
           <h2 className="text-lg font-semibold text-white">4. Cookies &amp; Session Security</h2>
           <p>
             Cortex uses HttpOnly, SameSite session cookies to maintain authentication state and Cloudflare Turnstile
-            verification tokens to protect sign-in endpoints from automated abuse. Third-party API keys such as
-            user-provided Gemini keys remain stored locally in your browser unless explicitly sent during an AI request.
+            verification tokens to protect sign-in endpoints from automated abuse. Local AI assistance runs
+            directly in your browser without sending your code to third-party cloud LLM APIs.
           </p>
         </section>
       </div>

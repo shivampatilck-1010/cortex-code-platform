@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Globe, 
   RotateCw, 
@@ -22,11 +22,20 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
   const [device, setDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [reloadKey, setReloadKey] = useState(0);
   const [consoleLogs, setConsoleLogs] = useState<string[]>([]);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   // Find HTML, CSS, JS files
   const htmlFile = files.find((f) => f.name.endsWith('.html')) || files.find((f) => f.name === 'index.html');
   const cssFile = files.find((f) => f.name.endsWith('.css'));
   const jsFile = files.find((f) => f.name.endsWith('.js') || f.name.endsWith('.ts'));
+
+  const safeCss = (cssFile ? cssFile.content : "body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; padding: 1.5rem; background: #fafafa; color: #111; }")
+    .replace(/<\/style/gi, '<\\/style');
+  const safeJs = (jsFile ? jsFile.content : `
+            document.getElementById('btn')?.addEventListener('click', () => {
+              console.log('Test button clicked at ' + new Date().toLocaleTimeString());
+            });
+          `).replace(/<\/script/gi, '<\\/script');
 
   const bundledDoc = `
     <!DOCTYPE html>
@@ -35,7 +44,7 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-          ${cssFile ? cssFile.content : "body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; padding: 1.5rem; background: #fafafa; color: #111; }"}
+          ${safeCss}
         </style>
       </head>
       <body>
@@ -56,11 +65,7 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
               oldLog.apply(console, args);
             };
           })();
-          ${jsFile ? jsFile.content : `
-            document.getElementById('btn')?.addEventListener('click', () => {
-              console.log('Test button clicked at ' + new Date().toLocaleTimeString());
-            });
-          `}
+          ${safeJs}
         </script>
       </body>
     </html>
@@ -68,8 +73,9 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
 
   useEffect(() => {
     const handleMsg = (e: MessageEvent) => {
+      if (e.source !== iframeRef.current?.contentWindow) return;
       if (e.data?.type === 'PREVIEW_CONSOLE') {
-        setConsoleLogs((prev) => [...prev.slice(-20), `[Browser Console]: ${e.data.log}`]);
+        setConsoleLogs((prev) => [...prev.slice(-20), `[Browser Console]: ${String(e.data.log ?? '')}`]);
       }
     };
     window.addEventListener('message', handleMsg);
@@ -78,9 +84,16 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
 
   const handleOpenInNewTab = () => {
     if (typeof window === 'undefined') return;
-    const blob = new Blob([bundledDoc], { type: 'text/html' });
+    const escapedSrcDoc = bundledDoc
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const wrapperHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Cortex Sandboxed Preview</title><style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;}</style></head><body><iframe sandbox="allow-scripts allow-modals" srcdoc="${escapedSrcDoc}"></iframe></body></html>`;
+    const blob = new Blob([wrapperHtml], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
   return (
@@ -163,6 +176,7 @@ export const WebPreviewPanel: React.FC<WebPreviewPanelProps> = ({ files, isDarkM
           }`}
         >
           <iframe
+            ref={iframeRef}
             key={reloadKey}
             title="Live Web Application Sandbox"
             srcDoc={bundledDoc}

@@ -8,8 +8,16 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { classroomDb } from '@/lib/classroom/db';
 import { createLogger } from '@/lib/classroom/logger';
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +34,13 @@ export async function GET(req: NextRequest) {
     process.env.CORTEX_MONITORING_SECRET ||
     process.env.CORTEX_INTERNAL_AUTH_SECRET ||
     process.env.CORTEX_SESSION_SECRET ||
-    'cortex-monitoring-diagnostic-key-2026';
+    '';
 
-  const isAuthorized = (token && token === expectedSecret) || (secretHeader && secretHeader === expectedSecret);
+  const isAuthorized = Boolean(
+    expectedSecret &&
+      ((token && constantTimeEquals(token, expectedSecret)) ||
+        (secretHeader && constantTimeEquals(secretHeader, expectedSecret)))
+  );
 
   if (!isAuthorized && process.env.NODE_ENV === 'production') {
     logger.warn('Unauthorized access attempt to internal diagnostic probe', {

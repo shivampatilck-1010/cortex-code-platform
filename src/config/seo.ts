@@ -254,7 +254,7 @@ export const LANGUAGE_SEO_MAP: Record<string, LanguageSeoConfig> = {
       {
         question: 'Can I debug Python errors and exceptions automatically?',
         answer:
-          'Yes! Cortex features a built-in AI Auto-Fix engine powered by Gemini 2.5 Flash and local AST heuristics. When a syntax or runtime error occurs, click "Auto-Fix" to generate an instant explanation and verified repair.',
+          'Yes! Cortex features a built-in AI Auto-Fix engine powered by local deterministic AST heuristics and the in-browser Qwen3.5 assistant. When a syntax or runtime error occurs, click "Auto-Fix" to generate an instant explanation and verified repair.',
       },
     ],
     sampleCode: `# Universal Python 3.12 Compiler - Cortex

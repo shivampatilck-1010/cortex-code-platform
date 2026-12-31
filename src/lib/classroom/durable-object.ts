@@ -907,6 +907,7 @@ export class ClassroomRoomDO {
         (this.env as any)?.APP_ENV ||
         (typeof process !== 'undefined' ? process.env?.APP_ENV : undefined) ||
         'development';
+      const nodeEnv = typeof process !== 'undefined' ? process.env?.NODE_ENV : undefined;
       if (internalToken) {
         const verifiedInternal = ClassroomAuth.verifyInternalAuthToken(internalToken);
         if (!verifiedInternal) {
@@ -915,7 +916,7 @@ export class ClassroomRoomDO {
             headers: { 'Content-Type': 'application/json' },
           });
         }
-      } else if (appEnv === 'production') {
+      } else if (appEnv === 'production' || nodeEnv === 'production') {
         return new Response(JSON.stringify({ error: 'Internal authentication required' }), {
           status: 401,
           headers: { 'Content-Type': 'application/json' },

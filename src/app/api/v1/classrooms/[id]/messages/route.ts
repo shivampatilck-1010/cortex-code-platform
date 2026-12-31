@@ -77,10 +77,23 @@ export async function POST(
       return NextResponse.json({ error: 'Message exceeds maximum 8000 character length' }, { status: 400 });
     }
 
-    // If direct message from student to student, check allowStudentMessaging
-    if (!isTeacher && recipientType === 'direct' && classroom.settings?.allowStudentMessaging === false) {
-      const recipientMember = recipientId ? await classroomDb.getMember(id, recipientId) : null;
-      if (recipientMember && recipientMember.role === 'student') {
+    // Enforce announcement role restriction and verify DM recipient membership
+    if (recipientType === 'announcement' && !isTeacher) {
+      return NextResponse.json(
+        { error: 'Only teachers or admins may send classroom announcements.' },
+        { status: 403 }
+      );
+    }
+
+    if (recipientType === 'direct') {
+      if (!recipientId) {
+        return NextResponse.json({ error: 'Direct message requires a recipientId.' }, { status: 400 });
+      }
+      const recipientMember = await classroomDb.getMember(id, recipientId);
+      if (!recipientMember) {
+        return NextResponse.json({ error: 'Recipient is not a member of this classroom.' }, { status: 404 });
+      }
+      if (!isTeacher && classroom.settings?.allowStudentMessaging === false && recipientMember.role === 'student') {
         return NextResponse.json({ error: 'Direct messaging between students is disabled.' }, { status: 403 });
       }
     }
@@ -119,9 +132,19 @@ export async function POST(
       if (env?.CLASSROOM_ROOM_DO) {
         const doId = env.CLASSROOM_ROOM_DO.idFromName(normClassroomId);
         const stub = env.CLASSROOM_ROOM_DO.get(doId);
-        await stub.fetch('https://internal/broadcast', {
+        const internalAuth = ClassroomAuth.createInternalAuthToken({
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          classroomId: normClassroomId,
+        });
+        const doRes = await stub.fetch('https://internal/broadcast', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-cortex-internal-auth': internalAuth,
+          },
           body: JSON.stringify({
             type: 'broadcast',
             id: eventId,
@@ -131,7 +154,7 @@ export async function POST(
             payload: { message },
           }),
         });
-        broadcastedViaDo = true;
+        broadcastedViaDo = doRes.ok;
       }
     } catch {
       // Non-Cloudflare runtime falls through to local RealtimeCoordinator

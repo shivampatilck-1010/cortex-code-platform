@@ -40,11 +40,7 @@ export interface MonacoCodeEditorProps {
   onCloseQuickFix?: () => void;
   onApplyExplanationComment?: (comment: string, line: number) => void;
   onApplyLiveFix?: (fix: AIFixResult) => void;
-  aiProvider?: 'gemini' | 'offline';
-  apiKey?: string;
-  onSaveApiKey?: (key: string) => void;
   isAnalyzingFix?: boolean;
-  onReanalyzeWithKey?: (key: string) => void;
   enableInlineSuggestions?: boolean;
   aiCompleteStatus?: 'off' | 'loading' | 'ready' | 'error';
   onToggleInlineSuggestions?: () => void;
@@ -95,11 +91,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
   onCloseQuickFix,
   onApplyExplanationComment,
   onApplyLiveFix,
-  aiProvider = 'offline',
-  apiKey = '',
-  onSaveApiKey,
   isAnalyzingFix = false,
-  onReanalyzeWithKey,
   enableInlineSuggestions = false,
   aiCompleteStatus,
   onToggleInlineSuggestions,
@@ -1086,11 +1078,7 @@ export const MonacoCodeEditor: React.FC<MonacoCodeEditorProps> = ({
             onApplyExplanationComment={onApplyExplanationComment || (() => {})}
             onApplyLiveFix={onApplyLiveFix || (() => {})}
             isDarkMode={isDarkMode}
-            aiProvider={aiProvider}
-            apiKey={apiKey}
-            onSaveApiKey={onSaveApiKey}
             isAnalyzing={isAnalyzingFix}
-            onReanalyzeWithKey={onReanalyzeWithKey}
           />
         )}
 

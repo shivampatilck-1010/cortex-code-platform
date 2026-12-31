@@ -19,6 +19,11 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
+    const user = await ClassroomAuth.authenticateRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const examId = searchParams.get('examId');
     const sessionId = searchParams.get('sessionId');
@@ -84,6 +89,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const user = await ClassroomAuth.authenticateRequest(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
     const body = await req.json().catch(() => ({}));
     const { action } = body;
 
@@ -142,13 +151,14 @@ export async function POST(req: NextRequest) {
 
     // 4. ACTION: UPDATE POLICY WITH VERSION TRACKING (RBAC GUARDED)
     if (action === 'update') {
-      const { policyId, updates, changeSummary, actorId, actorRole } = body;
+      const { policyId, updates, changeSummary } = body;
       if (!policyId || !updates) {
         return NextResponse.json({ error: 'policyId and updates are required' }, { status: 400 });
       }
 
-      const effectiveRole = (actorRole || 'student') as AuditRole;
-      const effectiveActor = actorId || 'unknown_actor';
+      const effectiveRole: AuditRole =
+        user.role === 'admin' ? 'department_dean' : user.role === 'teacher' ? 'faculty_lead' : 'student';
+      const effectiveActor = user.id;
 
       // Check RBAC permission for policy updates (Faculty Lead or Dean required)
       if (effectiveRole !== 'faculty_lead' && effectiveRole !== 'department_dean') {

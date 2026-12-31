@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function GET(req: NextRequest) {
   try {
@@ -28,6 +29,10 @@ export async function PUT(req: NextRequest) {
 
 async function handleMarkRead(req: NextRequest) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     const body = await req.json().catch(() => ({}));
@@ -51,6 +56,10 @@ async function handleMarkRead(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     const url = new URL(req.url);
@@ -82,6 +91,10 @@ export async function DELETE(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
     const user = await ClassroomAuth.authenticateRequest(req);
     if (!user) return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     const body = await req.json();
@@ -91,14 +104,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required notification fields' }, { status: 400 });
     }
 
-    const recipientUserId = targetUserId || user.id;
+    const membership = await ClassroomAuth.verifyClassroomMembership(user, String(classroomId));
+    if (!membership.authorized && user.role !== 'admin') {
+      return NextResponse.json({ error: 'Forbidden: Not a member of this classroom' }, { status: 403 });
+    }
+
+    const recipientUserId = targetUserId ? String(targetUserId) : user.id;
+    const isTeacherOrAdmin = user.role === 'admin' || membership.role === 'teacher';
+    if (recipientUserId !== user.id && !isTeacherOrAdmin) {
+      return NextResponse.json(
+        { error: 'Forbidden: Only teachers or admins may notify other users' },
+        { status: 403 }
+      );
+    }
+
+    if (recipientUserId !== user.id) {
+      const targetMember = await classroomDb.getMember(String(classroomId), recipientUserId);
+      if (!targetMember) {
+        return NextResponse.json({ error: 'Recipient is not a member of this classroom' }, { status: 404 });
+      }
+    }
+
     const notification = await classroomDb.createNotification({
       id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       userId: recipientUserId,
-      classroomId,
+      classroomId: String(classroomId),
       type: type || 'system',
-      title,
-      message,
+      title: String(title).slice(0, 200),
+      message: String(message).slice(0, 2000),
       data: data || undefined,
       createdAt: Date.now(),
     });

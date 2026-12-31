@@ -25,6 +25,7 @@ import { SUPPORTED_LANGUAGES, getLanguageConfig } from '@/config/languages';
 
 import { ExecutionResult } from '@/lib/execution/types';
 import { CortexLogo } from '@/components/brand/CortexLogo';
+import { modelCoordinator } from '@/lib/ai/model-coordinator';
 
 interface BenchmarkPreset {
   id: string;
@@ -425,20 +426,11 @@ Please provide a concise, structured comparative analysis with:
 4. Code Quality & Readability verdict
 5. Overall Winner and why`;
 
-      const res = await fetch('/api/v1/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userMessage: prompt,
-          code: codeA,
-          language: langA,
-        }),
+      const response = await modelCoordinator.generate({
+        action: 'explain_code',
+        messages: [{ role: 'user', content: prompt }],
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || `AI comparison failed (HTTP ${res.status})`);
-      }
-      setAiComparison(data.reply || 'AI comparison completed.');
+      setAiComparison(response || 'AI comparison completed.');
     } catch (err: any) {
       setAiComparison(`Failed to generate AI comparison: ${err?.message}`);
     } finally {

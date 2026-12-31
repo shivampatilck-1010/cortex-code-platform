@@ -4,6 +4,10 @@ import { executeInCloudRunner } from '@/lib/execution/cloud-runner';
 import { validateAndSanitizePath, validateProjectFiles } from '@/lib/execution/path-sanitizer';
 import { executionRateLimiter } from '@/lib/execution/rate-limiter';
 import { getExecutionMode } from '@/lib/execution/config';
+import { ClassroomAuth } from '@/lib/classroom/auth';
+import { verifySameOriginRequest } from '@/lib/classroom/security';
+
+const SAFE_COMPILER_FLAG_PATTERN = /^(-std=[a-zA-Z0-9+]+|-O[0-3s]|-Wall|-Wextra|-Werror|-pedantic|-lm|-pthread|-g|-w)$/;
 
 function tokenizeCommand(cmd: string): string[] {
   const tokens: string[] = [];
@@ -42,6 +46,21 @@ function getRelativeFilePath(file: ProjectFile | undefined): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ error: originCheck.error || 'Origin rejected' }, { status: 403 });
+    }
+
+    if (process.env.NODE_ENV === 'production') {
+      const user = await ClassroomAuth.authenticateRequest(req);
+      if (!user) {
+        return NextResponse.json(
+          { stdout: '', stderr: 'cortex: authentication required for server terminal execution.\n', exitCode: 1 },
+          { status: 401 }
+        );
+      }
+    }
+
     const body = await req.json();
     const { command, files = [], stdin = '', entrypoint } = body;
 
@@ -346,6 +365,19 @@ export async function POST(req: NextRequest) {
         }
         if (!rawTarget && !tok.startsWith('-')) {
           rawTarget = tok;
+        } else if (tok.startsWith('-')) {
+          if (!SAFE_COMPILER_FLAG_PATTERN.test(tok)) {
+            return NextResponse.json(
+              {
+                stdout: '',
+                stderr: `cortex: disallowed compiler flag "${tok}"\n`,
+                error: 'Disallowed compiler flag',
+                exitCode: 1,
+              },
+              { status: 400 }
+            );
+          }
+          trailingArgs.push(tok);
         } else {
           trailingArgs.push(tok);
         }
@@ -397,7 +429,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (targetFile) {
-      const clientIp = req.headers.get('x-forwarded-for') || '127.0.0.1';
+      const clientIp =
+        req.headers.get('cf-connecting-ip')?.trim() ||
+        req.headers.get('x-real-ip')?.trim() ||
+        req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        '127.0.0.1';
       const rateLimit = executionRateLimiter.checkRateLimit(clientIp);
       if (!rateLimit.allowed) {
         return NextResponse.json(

@@ -2,8 +2,6 @@
 import crypto from 'crypto';
 import {
   type UserPrivateDataPayload,
-  decryptUserSecrets,
-  encryptUserSecrets,
   safeParseObject,
 } from '@/lib/auth/private-data';
 // Cortex Classroom Database Layer
@@ -6298,7 +6296,6 @@ class ClassroomDatabase {
       practiceState: {},
       learnState: {},
       classroomState: {},
-      geminiApiKey: '',
       updatedAt: 0,
     };
     const db = await this.getDb();
@@ -6310,14 +6307,12 @@ class ClassroomDatabase {
 
     if (!row) return empty;
 
-    const secrets = decryptUserSecrets(userId, row.encrypted_secrets);
     return {
       preferences: safeParseObject(row.preferences_json, {}),
       ideState: safeParseObject(row.ide_state_json, {}),
       practiceState: safeParseObject(row.practice_state_json, {}),
       learnState: safeParseObject(row.learn_state_json, {}),
       classroomState: safeParseObject(row.classroom_state_json, {}),
-      geminiApiKey: secrets.geminiApiKey,
       updatedAt: typeof row.updated_at === 'number' ? row.updated_at : 0,
     };
   }
@@ -6330,7 +6325,6 @@ class ClassroomDatabase {
       practiceState?: Record<string, any>;
       learnState?: Record<string, any>;
       classroomState?: Record<string, any>;
-      geminiApiKey?: string;
     }
   ): Promise<UserPrivateDataPayload> {
     const db = await this.getDb();
@@ -6399,12 +6393,10 @@ class ClassroomDatabase {
               : current.classroomState.chatReadAt,
           }
         : current.classroomState,
-      geminiApiKey:
-        updates.geminiApiKey !== undefined ? updates.geminiApiKey.trim() : current.geminiApiKey,
       updatedAt: Date.now(),
     };
 
-    const encryptedSecrets = encryptUserSecrets(userId, { geminiApiKey: merged.geminiApiKey });
+    const encryptedSecrets = null;
 
     await db
       .prepare(
