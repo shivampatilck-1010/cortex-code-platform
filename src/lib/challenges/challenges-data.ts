@@ -65,3 +65,14 @@ export const CHALLENGES: Challenge[] = [
   ...PROGRAMMING_CHALLENGES,
   ...SQL_CHALLENGES,
 ];
+
+/**
+ * Removes hidden test case inputs and expected outputs before serializing
+ * challenge objects into SSR/RSC props or client API responses.
+ */
+export function stripHiddenTests(challenge: Challenge): Challenge {
+  return {
+    ...challenge,
+    testCases: (challenge.testCases || []).filter((tc) => !tc.isHidden),
+  };
+}

@@ -1,7 +1,7 @@
 ﻿import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ChallengeSolverClient from '@/components/challenges/ChallengeSolverClient';
-import { CHALLENGES } from '@/lib/challenges/challenges-data';
+import { CHALLENGES, stripHiddenTests } from '@/lib/challenges/challenges-data';
 import { buildBreadcrumbSchema, buildRouteMetadata, getSiteUrl } from '@/config/seo';
 
 interface ChallengePageProps {
@@ -60,7 +60,7 @@ export default async function ChallengePage({ params }: ChallengePageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <ChallengeSolverClient ssrChallenge={challenge} />
+      <ChallengeSolverClient ssrChallenge={stripHiddenTests(challenge)} />
     </>
   );
 }

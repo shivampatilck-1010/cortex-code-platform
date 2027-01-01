@@ -17,7 +17,7 @@ import {
 import confetti from 'canvas-confetti';
 import Editor from '@monaco-editor/react';
 import { TestCase } from '@/lib/execution/types';
-import { Challenge, CHALLENGES } from '@/lib/challenges/challenges-data';
+import { Challenge, CHALLENGES, stripHiddenTests } from '@/lib/challenges/challenges-data';
 
 export default function ChallengeSolverPage({ ssrChallenge }: { ssrChallenge?: Challenge }) {
   const params = useParams();
@@ -45,7 +45,8 @@ export default function ChallengeSolverPage({ ssrChallenge }: { ssrChallenge?: C
         });
         if (res.ok) {
           const data = await res.json();
-          setChallenge(data.challenge);
+          const safeChallenge = data.challenge ? stripHiddenTests(data.challenge) : null;
+          setChallenge(safeChallenge);
           setIsGuest(Boolean(data.isGuest));
           
           // Find the main file and seed per-language drafts from saved workspace files
@@ -85,16 +86,17 @@ export default function ChallengeSolverPage({ ssrChallenge }: { ssrChallenge?: C
         } else {
           const clientChallenge = CHALLENGES.find(c => c.id === challengeId || c.slug === challengeId);
           if (clientChallenge) {
-            const fallbackLang = (clientChallenge.starterTemplates[language]
+            const safeClient = stripHiddenTests(clientChallenge);
+            const fallbackLang = (safeClient.starterTemplates[language]
               ? language
-              : Object.keys(clientChallenge.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
-            const starter = clientChallenge.starterTemplates[fallbackLang] || clientChallenge.starterTemplates['python'] || '# Write your solution here\n';
-            setChallenge(clientChallenge);
+              : Object.keys(safeClient.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
+            const starter = safeClient.starterTemplates[fallbackLang] || safeClient.starterTemplates['python'] || '# Write your solution here\n';
+            setChallenge(safeClient);
             setIsGuest(true);
             setLanguage(fallbackLang);
             setCode(starter);
             setDraftsByLang({ [fallbackLang]: starter });
-            setTestResults(clientChallenge.testCases.filter(tc => !tc.isHidden).map(tc => ({ ...tc, isHidden: false })));
+            setTestResults(safeClient.testCases);
           } else {
             setError('Challenge Not Found');
           }
@@ -103,16 +105,17 @@ export default function ChallengeSolverPage({ ssrChallenge }: { ssrChallenge?: C
       } catch (e: any) {
         const clientChallenge = CHALLENGES.find(c => c.id === challengeId || c.slug === challengeId);
         if (clientChallenge) {
-          const fallbackLang = (clientChallenge.starterTemplates[language]
+          const safeClient = stripHiddenTests(clientChallenge);
+          const fallbackLang = (safeClient.starterTemplates[language]
             ? language
-            : Object.keys(clientChallenge.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
-          const starter = clientChallenge.starterTemplates[fallbackLang] || clientChallenge.starterTemplates['python'] || '# Write your solution here\n';
-          setChallenge(clientChallenge);
+            : Object.keys(safeClient.starterTemplates)[0] || 'python') as 'python' | 'cpp' | 'javascript' | 'sql';
+          const starter = safeClient.starterTemplates[fallbackLang] || safeClient.starterTemplates['python'] || '# Write your solution here\n';
+          setChallenge(safeClient);
           setIsGuest(true);
           setLanguage(fallbackLang);
           setCode(starter);
           setDraftsByLang({ [fallbackLang]: starter });
-          setTestResults(clientChallenge.testCases.filter(tc => !tc.isHidden).map(tc => ({ ...tc, isHidden: false })));
+          setTestResults(safeClient.testCases);
         } else {
           setError(e.message || 'Challenge Not Found');
         }
