@@ -201,12 +201,12 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
       setMcqOptions(item.options);
     }
     if (item.correctAnswer) {
-      if (item.questionType === 'mcq_single' && item.correctAnswer.correctOptionId) {
-        setSingleCorrect(item.correctAnswer.correctOptionId);
-      } else if (item.questionType === 'mcq_multiple' && Array.isArray(item.correctAnswer.correctOptionIds)) {
-        setMultipleCorrect(item.correctAnswer.correctOptionIds);
-      } else if (item.questionType === 'true_false' && typeof item.correctAnswer.correctAnswer === 'boolean') {
-        setTfAnswer(item.correctAnswer.correctAnswer);
+      if (item.questionType === 'mcq_single' && (item.correctAnswer.optionId || item.correctAnswer.correctOptionId)) {
+        setSingleCorrect(item.correctAnswer.optionId || item.correctAnswer.correctOptionId);
+      } else if (item.questionType === 'mcq_multiple' && (Array.isArray(item.correctAnswer.optionIds) || Array.isArray(item.correctAnswer.correctOptionIds))) {
+        setMultipleCorrect(Array.isArray(item.correctAnswer.optionIds) ? item.correctAnswer.optionIds : item.correctAnswer.correctOptionIds);
+      } else if (item.questionType === 'true_false' && (typeof item.correctAnswer.value === 'boolean' || typeof item.correctAnswer.correctAnswer === 'boolean')) {
+        setTfAnswer(typeof item.correctAnswer.value === 'boolean' ? item.correctAnswer.value : item.correctAnswer.correctAnswer);
       } else if (item.questionType === 'short_answer') {
         const acc = item.correctAnswer.acceptedAnswers || [];
         setShortAnswerStr(acc.join(', '));
@@ -244,11 +244,11 @@ export function QuestionBankModal({ onClose, pickerMode = false, onImportToExam 
     let testCases: ExamQuestionTestCase[] = [];
 
     if (formType === 'mcq_single') {
-      correctAnswer = { correctOptionId: singleCorrect };
+      correctAnswer = { optionId: singleCorrect };
     } else if (formType === 'mcq_multiple') {
-      correctAnswer = { correctOptionIds: multipleCorrect, partialCredit: true };
+      correctAnswer = { optionIds: multipleCorrect, partialCredit: true };
     } else if (formType === 'true_false') {
-      correctAnswer = { correctAnswer: tfAnswer };
+      correctAnswer = { value: tfAnswer };
     } else if (formType === 'short_answer') {
       const accepted = shortAnswerStr
         .split(',')

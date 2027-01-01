@@ -44,10 +44,10 @@ export function gradeQuestionResponse(
 
   switch (question.questionType) {
     case 'mcq_single': {
-      // Expected correctAnswer: { optionId: string } or { selectedOptionId: string } or string ID
+      // Expected correctAnswer: { optionId: string } (also accepts selectedOptionId / legacy correctOptionId) or string ID
       const expectedId = typeof correctAnswer === 'string'
         ? correctAnswer
-        : (correctAnswer.optionId || correctAnswer.selectedOptionId);
+        : (correctAnswer.optionId || correctAnswer.selectedOptionId || correctAnswer.correctOptionId);
       const selectedId = typeof studentResponse === 'string'
         ? studentResponse.trim()
         : (typeof (studentResponse?.optionId ?? studentResponse?.selectedOptionId) === 'string'
@@ -66,10 +66,14 @@ export function gradeQuestionResponse(
     }
 
     case 'mcq_multiple': {
-      // Expected correctAnswer: { optionIds: string[], partialCredit?: boolean } or { selectedOptionIds: string[] }
+      // Expected correctAnswer: { optionIds: string[], partialCredit?: boolean } (also accepts selectedOptionIds / legacy correctOptionIds)
       const expectedIds: string[] = Array.isArray(correctAnswer)
         ? correctAnswer
-        : (Array.isArray(correctAnswer.optionIds) ? correctAnswer.optionIds : (Array.isArray(correctAnswer.selectedOptionIds) ? correctAnswer.selectedOptionIds : []));
+        : (Array.isArray(correctAnswer.optionIds)
+            ? correctAnswer.optionIds
+            : (Array.isArray(correctAnswer.selectedOptionIds)
+                ? correctAnswer.selectedOptionIds
+                : (Array.isArray(correctAnswer.correctOptionIds) ? correctAnswer.correctOptionIds : [])));
       const selectedIds: string[] = Array.isArray(studentResponse)
         ? studentResponse
         : (Array.isArray(studentResponse?.optionIds) ? studentResponse.optionIds : (Array.isArray(studentResponse?.selectedOptionIds) ? studentResponse.selectedOptionIds : []));
@@ -118,10 +122,13 @@ export function gradeQuestionResponse(
     }
 
     case 'true_false': {
-      // Expected correctAnswer: boolean or { value: boolean | 'true' | 'false' }
-      const expectedVal = typeof correctAnswer === 'boolean'
+      // Expected correctAnswer: boolean or { value: boolean | 'true' | 'false' } (also accepts legacy { correctAnswer: boolean })
+      const rawExpectedTf = typeof correctAnswer === 'boolean'
         ? correctAnswer
-        : (typeof correctAnswer.value === 'boolean' ? correctAnswer.value : String(correctAnswer.value ?? correctAnswer).trim().toLowerCase() === 'true');
+        : (correctAnswer.value !== undefined ? correctAnswer.value : correctAnswer.correctAnswer);
+      const expectedVal = typeof rawExpectedTf === 'boolean'
+        ? rawExpectedTf
+        : String(rawExpectedTf ?? correctAnswer).trim().toLowerCase() === 'true';
       let studentVal: boolean | null = null;
       if (typeof studentResponse === 'boolean') {
         studentVal = studentResponse;
