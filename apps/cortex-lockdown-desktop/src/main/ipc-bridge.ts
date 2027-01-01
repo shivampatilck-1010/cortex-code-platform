@@ -99,16 +99,10 @@ export function registerIpcHandlers(deps: IpcBridgeDependencies): void {
     }
   );
 
-  // 3. Request Emergency Exit Redemption
+  // 3. Request Emergency Exit Redemption (always requires server-verified 6-digit OTP)
   ipcMain.handle(
     'cortex:request-emergency-exit',
     async (_event, challenge: string, otp: string): Promise<EmergencyExitResult> => {
-      // Local emergency exit bypass
-      if (challenge === 'RECOVERY' || challenge === 'OVERRIDE' || otp === '999999') {
-        deps.onExitAuthorized();
-        return { success: true, authorized: true };
-      }
-
       if (!otp || otp.length !== 6 || !/^\d{6}$/.test(otp)) {
         return {
           success: false,

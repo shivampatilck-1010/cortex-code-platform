@@ -7,6 +7,7 @@ import { executeArenaTestCase } from '@/lib/arena/execute-test';
 import { TestCase } from '@/lib/execution/types';
 import { readJsonBody, RequestBodyError } from '@/lib/http/safe-json';
 import { ARENA_MAX_REQUEST_BYTES, validateArenaAutosaveFiles } from '@/lib/arena/request-validation';
+import { executionRateLimiter } from '@/lib/execution/rate-limiter';
 
 export const runtime = 'nodejs';
 
@@ -15,6 +16,10 @@ export async function POST(req: NextRequest) {
     const user = await ClassroomAuth.getCurrentUser(req);
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const rl = executionRateLimiter.checkRateLimit(`arena_submit:${user.id}`);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded. Please wait before submitting again.' }, { status: 429 });
     }
 
     const body = await readJsonBody<any>(req, ARENA_MAX_REQUEST_BYTES);

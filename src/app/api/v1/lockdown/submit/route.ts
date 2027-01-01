@@ -127,31 +127,15 @@ export async function POST(req: NextRequest) {
     const now = Date.now();
     const GRACE_PERIOD_MS = 30 * 1000; // 30-second network delivery grace period strictly for in-flight packet transport
 
-    // 3. Retrieve or provision exam and session records
+    // 3. Retrieve authoritative exam and session records (never auto-provision missing sessions)
     const exam = await classroomDb.getExam(examId);
-    let session = await classroomDb.getExamSession(sessionId);
+    const session = await classroomDb.getExamSession(sessionId);
 
-    // If session does not exist in DB, provision it if within valid parameters
-    if (!session) {
-      const durationMs = (exam?.durationMinutes || 60) * 60 * 1000;
-      try {
-        session = await classroomDb.createExamSession({
-          id: sessionId,
-          examId,
-          userId: effectiveStudentId,
-          status: 'in_progress',
-          startedAt: now - 60000,
-          expiresAt: now + durationMs,
-        });
-      } catch (err: any) {
-        // Concurrency defense: if concurrent requests raced, re-read created session
-        session = await classroomDb.getExamSession(sessionId);
-        if (!session) {
-          const userSessions = await classroomDb.getUserExamSessions(examId, effectiveStudentId);
-          session = userSessions.find((s) => s.id === sessionId) || userSessions[0];
-        }
-        if (!session) throw err;
-      }
+    if (!session || session.examId !== examId) {
+      return NextResponse.json({
+        error: 'Examination session not found. Start the examination before submitting.',
+        code: 'SESSION_NOT_FOUND',
+      }, { status: 404 });
     }
 
     if (session.userId !== effectiveStudentId) {

@@ -140,22 +140,38 @@ export async function executeInLocalSandbox(req: ExecutionRequest): Promise<Exec
     let runArgs: string[] = [];
 
     if (langConfig.id === 'python') {
-      // In local development, inject sitecustomize.py with Python audit hooks to block raw socket access
-      const siteCustomizePath = path.join(tmpDir, 'sitecustomize.py');
-      if (!fs.existsSync(siteCustomizePath)) {
-        const securityHook = [
-          'import sys',
-          'def _cortex_sandbox_audit_hook(event, args):',
-          '    if event.startswith("socket"):',
-          '        raise PermissionError("Network access is disabled in the Cortex sandbox")',
-          'try:',
-          '    sys.addaudithook(_cortex_sandbox_audit_hook)',
-          'except Exception:',
-          '    pass',
-          '',
-        ].join('\n');
-        fs.writeFileSync(siteCustomizePath, securityHook, 'utf-8');
+      // Block user-supplied sitecustomize.py / usercustomize.py so sandbox audit hooks cannot be bypassed
+      const userSiteCustomize = path.join(tmpDir, 'sitecustomize.py');
+      const userCustomize = path.join(tmpDir, 'usercustomize.py');
+      if (fs.existsSync(userSiteCustomize) || fs.existsSync(userCustomize)) {
+        return {
+          status: 'runtime_error',
+          exitCode: 1,
+          stdout: '',
+          stderr: 'Security error: custom sitecustomize.py/usercustomize.py files are forbidden in the Cortex sandbox.',
+          executionTimeMs: Date.now() - startTime,
+          memoryUsageMb: 0,
+          timestamp: new Date().toISOString(),
+          provider: 'local_worker',
+          securityViolation: {
+            code: 'SITECUSTOMIZE_BYPASS_BLOCKED',
+            message: 'Custom sitecustomize.py or usercustomize.py is forbidden',
+          },
+        };
       }
+      // Always write our trusted sitecustomize.py with Python audit hooks to block raw socket access
+      const securityHook = [
+        'import sys',
+        'def _cortex_sandbox_audit_hook(event, args):',
+        '    if event.startswith("socket"):',
+        '        raise PermissionError("Network access is disabled in the Cortex sandbox")',
+        'try:',
+        '    sys.addaudithook(_cortex_sandbox_audit_hook)',
+        'except Exception:',
+        '    pass',
+        '',
+      ].join('\n');
+      fs.writeFileSync(userSiteCustomize, securityHook, 'utf-8');
       runExe = 'python';
       runArgs = ['-X', 'utf8', entryRelPath, ...extraArgs];
     } else if (langConfig.id === 'javascript' || langConfig.id === 'typescript') {

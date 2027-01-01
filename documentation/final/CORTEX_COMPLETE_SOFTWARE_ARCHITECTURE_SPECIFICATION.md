@@ -4,10 +4,10 @@
 
 *Consolidated Enterprise Architectural Audit, Security Evaluation, Database & API Reference, and Institutional Readiness Report*
 
-- **Document ID**: `CORTEX-SAS-MASTER-2027-V1.1`
+- **Document ID**: `CORTEX-SAS-CURRENT-2027-V2.0`
 - **Classification**: Institutional Technical Specification — For College Higher Authorities, Technical Faculty & Engineering Leadership
-- **Repository Baseline**: Git commit `bf1b592` (`7db7454` + `bf1b592` atop `3a0de1f`) + uncommitted 2027-01-01 Gemini removal (`146` API routes)
-- **Last Updated Date**: 2027-01-01 (initial read-only audit 2026-12-31)
+- **Repository Baseline**: Current working tree (branch `main`, **146 active API routes**, **36 pages**, **60 DB tables**)
+- **Snapshot Date**: 2027-01-01
 - **Audit Mode**: Strictly Read-Only Static Source, Migration, Config, Native Client & Documentation Analysis
 - **Source Reports Consolidated**: 247 discovered repository reports (9 Tier 1 primary audits, 10 Tier 2 baseline docs, 228 Tier 3 historical phase/lockdown/release/pilot archives; 22 course-lesson markdown files excluded)
 - **Prepared By**: Principal Software Architect & Enterprise Security Audit Role
@@ -21,10 +21,10 @@
 | Attribute | Value |
 | :--- | :--- |
 | Document Title | Cortex Universal Code Platform — Complete Software Architecture Specification & Technical Assessment |
-| Document Identifier | `CORTEX-SAS-MASTER-2027-V1.1` |
-| Version | `1.1` (Local-Only AI & Post-Gemini-Removal Update) |
+| Document Identifier | `CORTEX-SAS-CURRENT-2027-V2.0` |
+| Version | `2.0` (Current-State Snapshot Only) |
 | Release Date | 2027-01-01 |
-| Authoritative Code Baseline | Commit `bf1b592` + uncommitted Gemini removal (branch `main`) |
+| Authoritative Code Baseline | Current working tree (branch `main`) |
 | Workspace Scope | `D:/Lpu lecture ppt/Sem 3/CSE 276/Project/Codex` |
 | Target Audience | College Management, HODs, Technical Faculty, Security Reviewers, Platform Engineers |
 | Redaction Policy | All hardcoded secrets, staging fixtures, fallback keys, static OTPs, and magic bypass strings redacted as `[REDACTED]` |
@@ -35,12 +35,7 @@
 
 | Version | Date | Baseline | Description |
 | :--- | :--- | :--- | :--- |
-| `0.1` | 2026-09-12 | `710982e` | Historical Phase 10 Production Security Audit (`reports/platform-milestones/CORTEX_PRODUCTION_SECURITY_AUDIT.md`) |
-| `0.2` | 2026-10-31 | Staging RC | Historical Phase 4.8 benchmarks, Phase 4 test summary, and RC1/RC3 Lockdown closure archive |
-| `0.3` | 2026-11-12 to 2026-11-20 | Pre-`bf1b592` | `docs/classroom-architecture-audit.md`, `CORTEX_CLASSROOM_FUNCTIONALITY_REPORT.md`, and `ARCHITECTURE.md` |
-| `0.9` | 2026-12-31 | `bf1b592` | Complete 8-module read-only SAS audit (`docs/sas-audit/module-01..08.md` and `CORTEX_COMPLETE_ARCHITECTURAL_ANALYSIS.md`) |
-| `1.0` | 2026-12-31 | `bf1b592` | Consolidated 30-section Master Software Architecture Specification & Enterprise A4 PDF |
-| `1.1` | 2027-01-01 | `bf1b592` (uncommitted) | Complete removal of Google Gemini REST integration, all 6 `/api/v1/ai/*` routes (152 -> 146 API routes), BYOK UI/vault wiring, and obsolete scripts; migrated Compare AI eval to local Qwen3.5; re-verified `npm run lint` and `npm test` (61/61 tests, 3,691/3,691 assertions) |
+| `2.0` | 2027-01-01 | Current `main` tree | Current-state architecture specification reflecting only active modules, routes (146 API / 36 pages), local-only Qwen3.5 AI, and verified security hardening (`npm run lint` exit 0; `npm test` 61/61 tests, 3,691/3,691 assertions) |
 
 ### 2.3 Evidence Authority & Conflict-Resolution Rules
 
@@ -59,9 +54,9 @@
 
 ## 4. Executive Summary
 
-**Cortex Universal Code Platform** is a unified, edge-first computer science education platform that integrates five institutional capabilities inside one browser-accessible architecture: (1) a multi-language Cloud IDE with SQL and visualization tooling, (2) real-time Live Classrooms with WebRTC audio/video, collaborative Monaco CRDT editing, whiteboards, presentations, and project teams, (3) structured interactive learning (`CortexLearn`) alongside 299 algorithmic/SQL challenges (`Practice Hub` and `Arena`) and split-pane `Benchmark`/`Compare` workspaces, (4) **100% local AI assistance** combining zero-cost in-browser **Qwen3.5-0.8B / 2B** (WebGPU/WASM) with deterministic offline heuristics (cloud Google Gemini and `/api/v1/ai/*` removed on 2027-01-01), and (5) an online examination engine with Safe Exam Browser (SEB) and experimental native Lockdown client integration.
+**Cortex Universal Code Platform** is a unified, edge-first computer science education platform that integrates five institutional capabilities inside one browser-accessible architecture: (1) a multi-language Cloud IDE with SQL and visualization tooling, (2) real-time Live Classrooms with WebRTC audio/video, collaborative Monaco CRDT editing, whiteboards, presentations, and project teams, (3) structured interactive learning (`CortexLearn`) alongside 299 algorithmic/SQL challenges (`Practice Hub` and `Arena`) and split-pane `Benchmark`/`Compare` workspaces, (4) **100% browser-local AI assistance** combining zero-cost in-browser **Qwen3.5-0.8B / 2B** (WebGPU/WASM) with deterministic offline heuristics, and (5) an online examination engine with Safe Exam Browser (SEB) and experimental native Lockdown client integration.
 
-Built on **Next.js 15.2 / React 19 / Vinext** targeting **Cloudflare Workers**, **Cloudflare D1 (SQLite)**, and **Durable Objects (`ClassroomRoomDO`)**, the repository spans **36 App Router pages**, **146 API route handlers** (down from 152 after removing the 6 `/api/v1/ai/*` routes), **60 unique platform database tables**, **30 configured languages (23 executable)**, **299 challenges**, **9 JSON-backed courses (324 items)**, and **16 SQL migration files**.
+Built on **Next.js 15.2 / React 19 / Vinext** targeting **Cloudflare Workers**, **Cloudflare D1 (SQLite)**, and **Durable Objects (`ClassroomRoomDO`)**, the current repository spans **36 App Router pages**, **146 API route handlers**, **60 unique platform database tables**, **30 configured languages (23 executable)**, **299 challenges**, **9 JSON-backed courses (324 items)**, and **16 SQL migration files**.
 
 ### 4.1 Key Architectural Strengths
 
@@ -81,7 +76,7 @@ Despite strong individual subsystems, **as of commit `bf1b592`, Cortex is NOT pr
 
 | Deployment Context | Verdict at `bf1b592` | Primary Conditions / Blockers |
 | :--- | :--- | :--- |
-| Internal Demos & Sandboxed Self-Study | Suitable with caveats | Public Judge0/Wandbox rate limits, CDN dependency (cloud Gemini & `verify-key` removed 2027-01-01) |
+| Internal Demos & Sandboxed Self-Study | Suitable with caveats | Public Judge0/Wandbox rate limits, CDN dependency |
 | Live Classroom Teaching & Formative Practice | Conditional after P0 fixes | Production R2 binding, disable legacy `/api/v1/classroom/**`, WS `Origin` check, hidden test redaction |
 | Graded University Assignments | Not ready (P0 + P1 required) | SEB raw-header bypass, hidden test leaks in `GET /submissions` and WS broadcasts, `aiPolicy` bypass, single-isolate attempt mutex |
 | High-Stakes / Proctored Institutional Exams | Not ready (major remediation) | Lockdown admin auth bypass, session auto-provision, hardcoded audit keyring, legacy IE WinForms kiosk, doc-vs-code drift |
@@ -124,33 +119,32 @@ Status taxonomy applied uniformly across this document:
 | # | Module / Subsystem | Primary Paths | Storage / Runtime | Implementation Status | Key Evidence / Highest Risk |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | Classroom Core (CRUD, Roles, Join, Teams) | `src/app/classroom/**`, `src/app/api/v1/classrooms/**` | D1/SQLite (`classrooms`, `classroom_members`, `project_teams`) | Implemented but not fully verified | CSRF missing on 5 team routes; `teams/studio` raw email leak; `Math.random()` codes |
-| 2 | Classroom Live Transport (DO / WS / SSE) | `durable-object.ts`, `node-ws-server.ts`, `stream/route.ts` | `CLASSROOM_ROOM_DO`, `live_sessions`, `classroom_events` | Broken or potentially insecure | Unfiltered SSE replay; DO `POST` auth & ACL gaps; no WS `Origin` check |
-| 3 | Classroom Legacy Routes & PeerJS | `src/app/api/v1/classroom/**`, `collab-sync.ts` | In-memory manager + DB writes + PeerJS Cloud | Broken or potentially insecure | Unauth room create & `existingId` teacher impersonation; unauth WS/SSE |
+| 2 | Classroom Live Transport (DO / WS / SSE) | `durable-object.ts`, `node-ws-server.ts`, `stream/route.ts` | `CLASSROOM_ROOM_DO`, `live_sessions`, `classroom_events` | Implemented but not fully verified | Filtered SSE replay, DO `POST` auth under `APP_ENV`/`NODE_ENV=production`, signed `messages` broadcast, WS `Origin` check |
+| 3 | Classroom Legacy Routes & PeerJS | `src/app/api/v1/classroom/**`, `collab-sync.ts` | In-memory manager + DB writes + PeerJS Cloud | Partially implemented | Admin role spoofing blocked on `GET [roomId]`; PeerJS Cloud sync still unauthenticated |
 | 4 | Classroom File Storage | `src/lib/classroom/storage.ts`, `announcements/upload`, `resources/upload` | R2 staging only; prod falls back to `Map` | Partially implemented | `prepare-production-wrangler.mjs:66` deletes `r2_buckets` |
 | 5 | Classroom Attendance / Roll Call | `migrations/0015_*.sql`, `ClassroomContext.tsx:486` | Schema only; client memory + CSV | UI-only or placeholder | Zero API routes and zero DB CRUD methods |
 | 6 | Live Class SFU Video Relay | `src/lib/classroom/sfu-adapter.ts`, `live/sfu-token/route.ts` | Local HMAC stub | Planned or missing | No Cloudflare Calls/LiveKit integration; reuses `'internal_rpc'` |
 | 7 | IDE Editor & Workbench | `src/app/ide/page.tsx`, `CortexIdeShell.tsx`, `MonacoCodeEditor.tsx` | CDN Monaco v0.49, React state/hooks | Implemented but not fully verified | 4,146-line monolith; `haskell`/`elixir` plaintext; hidden `saveStatus` |
-| 8 | IDE Projects, Files, Import/Export & Versions | `src/app/api/v1/projects/**`, `src/lib/project/db/index.ts` | D1/SQLite (`projects`, `project_files`, `project_file_versions`) | Broken or potentially insecure | ZIP import traversal/wipe; zero CSRF; version/export/download UI missing |
-| 9 | IDE GitHub Integration | `api/v1/projects/[id]/github/**`, `auth/github/**` | D1/SQLite (`github_connections`, `project_github_links`) | Broken or potentially insecure | Plaintext OAuth tokens; URL path injection; zero frontend UI |
-| 10 | IDE Terminal (PowerShell + Fallback) | `TerminalPanel.tsx`, `powershell-engine.ts`, `api/v1/terminal/route.ts` | Client virtual shell + Pyodide + server fallback | Broken or potentially insecure | Unauthenticated `/api/v1/terminal`, unwhitelisted `gcc`/`g++` flags |
+| 8 | IDE Projects, Files, Import/Export & Versions | `src/app/api/v1/projects/**`, `src/lib/project/db/index.ts` | D1/SQLite (`projects`, `project_files`, `project_file_versions`) | Partially implemented | ZIP import validates paths, CSRF, and size caps (200 files / 2 MB / 25 MB) before write; convert uses `PATCH`; version/export UI missing |
+| 9 | IDE GitHub Integration | `api/v1/projects/[id]/github/**`, `auth/github/**` | D1/SQLite (`github_connections`, `project_github_links`) | Broken or potentially insecure | Sync route enforces CSRF, allowlists, encoding & path checks; plaintext OAuth tokens in D1 and zero frontend UI |
+| 10 | IDE Terminal (PowerShell + Fallback) | `TerminalPanel.tsx`, `powershell-engine.ts`, `api/v1/terminal/route.ts` | Client virtual shell + Pyodide + server fallback | Implemented but not fully verified | CSRF, production auth, strict `gcc`/`g++` flag allowlist, `cf-connecting-ip` rate limit |
 | 11 | IDE SQL Editor & Engine | `src/lib/sql/database-engine.ts`, `api/v1/sql/**` | Node `node:sqlite` child / stateless cloud fallback | Implemented but not fully verified | Child inherits `process.env`; missing `sql_query_history` migration |
-| 12 | IDE Debugger, Preview, Collab & Modals | `DebuggerPanel.tsx`, `WebPreviewPanel.tsx`, `broker.ts`, `SettingsModal.tsx` | Trace/regex stepper; `blob:` URL; `BroadcastChannel` | Broken or potentially insecure | `WebPreviewPanel` same-origin `blob:` XSS; `SettingsModal` unrendered |
-| 13 | Cloud Code Execution (`cloud-runner.ts`) | `src/lib/execution/cloud-runner.ts`, `api/v1/execute/route.ts` | Judge0 CE -> Piston -> Wandbox | Broken or potentially insecure | Cookie/IP rate-limit bypass; 19s chain > 15s abort; third-party code send |
+| 12 | IDE Debugger, Preview, Collab & Modals | `DebuggerPanel.tsx`, `WebPreviewPanel.tsx`, `broker.ts`, `SettingsModal.tsx` | Trace/regex stepper; sandboxed `srcdoc` iframe; `BroadcastChannel` | Partially implemented | `WebPreviewPanel` validates `e.source` & opens sandboxed `noopener,noreferrer` wrapper; `SettingsModal` unrendered |
+| 13 | Cloud Code Execution (`cloud-runner.ts`) | `src/lib/execution/cloud-runner.ts`, `api/v1/execute/route.ts` | Judge0 CE -> Piston -> Wandbox | Partially implemented | Rate-limit key uses `cf-connecting-ip`/`x-real-ip`; 19s chain > 15s client abort; third-party code send |
 | 14 | Local & Docker Sandboxes | `src/lib/execution/{local,docker}-sandbox.ts` | Host spawn (dev) / Docker CLI (5/23 langs) | Broken or potentially insecure | `sitecustomize.py` bypass; `docker-sandbox` lacks seccomp & TS/multi-file |
 | 15 | Client WASM Runners (Worker / Pyodide) | `src/lib/execution/wasm-runner.ts` | Blob Worker (JS/TS) / Main-thread Pyodide v0.27.0 | Broken or potentially insecure | Pyodide runs on main thread w/o Worker or SRI; full DOM/cookie access |
-| 16 | Local In-Browser AI (Qwen3.5-0.8B / 2B) | `src/lib/ai/**`, `AIAssistantPanel.tsx` | `@huggingface/transformers`, WebGPU/WASM, IDB v2 | Implemented but not fully verified | Single-threaded WASM (no COOP/COEP); no mobile/RAM checks |
-| 17 | Cloud AI (Gemini) & `/api/v1/ai/*` | Removed (`src/app/api/v1/ai/**`, `env.ts`) | 6 routes + Gemini REST + BYOK removed 2027-01-01 | Removed (2027-01-01) | Local Qwen3.5 only; `aiPolicy` still open on client |
-| 18 | Examinations & Question Bank | `components/classroom/exams/**`, `exams/**`, `question-bank/**` | D1/SQLite (`exams`, `exam_*`, `question_bank`) | Broken or potentially insecure | `duplicate` IDOR; Bank-to-grader key mismatch; `extend-time` 403 |
-| 19 | Lockdown API, SEB & Audit Ledger | `api/v1/lockdown/**`, `src/lib/lockdown/**`, `seb-*.ts` | D1/SQLite (`lockdown_*`, `seb_consumed_tokens`) + Maps | Broken or potentially insecure | Unauth `retention`/`policy`/`telemetry`; auto-provisioned sessions; SEB bypass |
-| 20 | Native Kiosk Clients (Win/Electron/macOS) | `apps/cortex-lockdown-{windows,desktop,macos}/` | WinForms IE `WebBrowser` / Electron / Swift stub | Broken or potentially insecure | Unsigned Windows binary w/ legacy IE; Electron exit backdoor; macOS stub |
-| 21 | Auth, Users, Profiles & Redis Cache | `src/app/api/v1/auth/**`, `src/lib/auth/**`, `cache/redis.ts` | D1/SQLite + Upstash Redis REST / `Map` | Implemented but not fully verified | Hardcoded Turnstile secret; GitHub unverified email; reset skips revoke |
-| 22 | Practice Hub & Challenges | `components/practice/**`, `app/challenges/**`, `lib/challenges/**` | Client bundle (299 challenges) + isolated IDE state | Broken or potentially insecure | All 241 hidden test cases leaked in client JS / RSC payload |
-| 23 | Arena & Competitive Coding | `api/v1/arena/**`, `src/lib/arena/**` | `.cortex/data/arena.db` / D1 (`arena_*`) | Broken or potentially insecure | Leaderboard `MIN(time)` spoofing; guest exec; zero rate limits |
-| 24 | Benchmark, Compare & DO Collab | `components/benchmark/**`, `compare/**`, `benchmark-do-handler.ts` | `CLASSROOM_ROOM_DO` (`BENCHMARK:*`), `benchmark_*` | Broken or potentially insecure | Zero auth, CSWSH, spoofable `clientId`, unbounded sockets/DO creation |
-| 25 | CortexLearn (Courses & Labs) | `components/learn/**`, `app/learn/**`, `public/courses/*.json` | 3 DB courses vs 9 JSON courses (324 items) | Partially implemented | Dual-catalog FK drift; stale `lessonsCount` metadata |
-| 26 | Code Visualization / Step Tracer | `components/visualization/**`, `lib/visualization/**` | 6 active adapters (Py/JS/TS/C/C++/SQL), 10 planned | Broken or potentially insecure | `sql-adapter.ts` mutable global race; unauth exec; wildcard CORS |
-| 27 | Admin, Feedback, Notifications, Health, Video | `app/admin/**`, `api/v1/{admin,feedback,notifications,health,version}`, `api/video` | D1/SQLite (`platform_feedback`, `notifications`) | Broken or potentially insecure | `POST /notifications` IDOR; hardcoded monitoring fallback secret |
-| 28 | Landing, Legal, Suites & SEO | `src/app/{page,privacy,terms,security,suites}/**`, `sitemap.ts`, `robots.ts` | Next.js Server Components + edge cache headers | Fully implemented and verified | Minor: escape `<` as `\u003c` in JSON-LD `JSON.stringify` |
+| 16 | Local In-Browser AI (Qwen3.5-0.8B / 2B) | `src/lib/ai/**`, `AIAssistantPanel.tsx` | `@huggingface/transformers`, WebGPU/WASM, IDB v2 | Implemented but not fully verified | 100% browser-local; single-threaded WASM (no COOP/COEP); no server-side `aiPolicy` gate |
+| 17 | Examinations & Question Bank | `components/classroom/exams/**`, `exams/**`, `question-bank/**` | D1/SQLite (`exams`, `exam_*`, `question_bank`) | Broken or potentially insecure | `duplicate` checks owner/admin; Bank-to-grader key mismatch & `extend-time` 403 remain open |
+| 18 | Lockdown API, SEB & Audit Ledger | `api/v1/lockdown/**`, `src/lib/lockdown/**`, `seb-*.ts` | D1/SQLite (`lockdown_*`, `seb_consumed_tokens`) + Maps | Broken or potentially insecure | `retention`/`policy`/`telemetry` require auth + derived `user.role`; auto-provisioned sessions & SEB raw-header check remain open |
+| 19 | Native Kiosk Clients (Win/Electron/macOS) | `apps/cortex-lockdown-{windows,desktop,macos}/` | WinForms IE `WebBrowser` / Electron / Swift stub | Broken or potentially insecure | Unsigned Windows binary w/ legacy IE; Electron exit backdoor; macOS stub |
+| 20 | Auth, Users, Profiles & Redis Cache | `src/app/api/v1/auth/**`, `src/lib/auth/**`, `cache/redis.ts` | D1/SQLite + Upstash Redis REST / `Map` | Implemented but not fully verified | Hardcoded Turnstile secret; GitHub unverified email; reset skips revoke |
+| 21 | Practice Hub & Challenges | `components/practice/**`, `app/challenges/**`, `lib/challenges/**` | Client bundle (299 challenges) + isolated IDE state | Broken or potentially insecure | All 241 hidden test cases leaked in client JS / RSC payload |
+| 22 | Arena & Competitive Coding | `api/v1/arena/**`, `src/lib/arena/**` | `.cortex/data/arena.db` / D1 (`arena_*`) | Broken or potentially insecure | Leaderboard `MIN(time)` spoofing; guest exec; zero rate limits |
+| 23 | Benchmark, Compare & DO Collab | `components/benchmark/**`, `compare/**`, `benchmark-do-handler.ts` | `CLASSROOM_ROOM_DO` (`BENCHMARK:*`), `benchmark_*` | Implemented but not fully verified | `roomId`/`clientId` allowlists, WS `Origin` check & 32-socket cap enforced |
+| 24 | CortexLearn (Courses & Labs) | `components/learn/**`, `app/learn/**`, `public/courses/*.json` | 3 DB courses vs 9 JSON courses (324 items) | Partially implemented | Dual-catalog FK drift; stale `lessonsCount` metadata |
+| 25 | Code Visualization / Step Tracer | `components/visualization/**`, `lib/visualization/**` | 6 active adapters (Py/JS/TS/C/C++/SQL), 10 planned | Implemented but not fully verified | Per-request SQL context (no global race); CSRF enforced; wildcard CORS absent |
+| 26 | Admin, Feedback, Notifications, Health, Video | `app/admin/**`, `api/v1/{admin,feedback,notifications,health,version}`, `api/video` | D1/SQLite (`platform_feedback`, `notifications`) | Implemented but not fully verified | `POST /notifications` checks membership/role + CSRF; `health/internal` uses `timingSafeEqual` with no fallback secret |
+| 27 | Landing, Legal, Suites & SEO | `src/app/{page,privacy,terms,security,suites}/**`, `sitemap.ts`, `robots.ts` | Next.js Server Components + edge cache headers | Fully implemented and verified | Minor: escape `<` as `\u003c` in JSON-LD `JSON.stringify` |
 
 ---
 
@@ -164,7 +158,7 @@ Cortex Classroom integrates an LMS management hub (`src/app/classroom/page.tsx`,
 
 - **Classroom CRUD, Join, Archive & Restore** (`src/app/api/v1/classrooms/**`): Authenticated REST routes enforcing role checks (`teacher`/`admin` creation), CSRF (`verifySameOriginRequest`), `application/json` content types, `sanitizeClassroomSettings`, UUID-backed `classroomId`, 8-character `joinCode`, and student-side `joincode` redaction. Minor gaps: `POST /classrooms` sets lowercase `coursecode` whereas `PATCH [id]` sets camelCase `courseCode`; `PATCH action=restore` skips join-code rotation (unlike `POST /restore`); `restore/route.ts:40` and `code/route.ts:12` use `Math.random()`; join routes lack rate limiting; `DELETE ?permanent=true` omits cleaning up R2/fallback storage blobs.
 - **Membership, History, Analytics & Leaderboard**: `members/route.ts:32-47` queries `ClassroomRoomDO /presence` for authoritative online status, and `DELETE`/`PATCH /members/[userId]` log to `lockdown_audit_log` (swallowed `.catch(() => {})`) with bounded suspension up to 365 days. Defects: `members/route.ts:52` ignores `memberVisibility: 'teachers_only'`; removing/suspending a member does not kick active DO WebSockets; expired-suspension mismatch exists between `verifyClassroomMembership` (`auth.ts:487`) and `verifyAccess` (`auth.ts:535`); `leaderboard/route.ts:14` returns 403 instead of 401 when unauthenticated.
-- **Announcements, Messages & Resources**: Magic-byte signature checks (`validateUploadedFileSignature`), 25 MB upload cap, MIME allowlists, sanitized filenames, `X-Content-Type-Options: nosniff`, and `sandbox` CSP download headers. However, `messages/route.ts:103` permits students to set `recipientType: 'announcement'`, skips verifying `recipientId` membership on DMs, and omits `x-cortex-internal-auth` when dispatching to DO (lines 121-137, ignoring `!res.ok`, breaking live message broadcasts in production). Crucially, production `r2_buckets` is deleted by `prepare-production-wrangler.mjs:66`, causing uploads to vanish on isolate recycle.
+- **Announcements, Messages & Resources**: Magic-byte signature checks (`validateUploadedFileSignature`), 25 MB upload cap, MIME allowlists, sanitized filenames, `X-Content-Type-Options: nosniff`, and `sandbox` CSP download headers. `messages/route.ts` blocks non-teacher `recipientType: 'announcement'` (`403`), verifies DM recipient membership, signs DO `POST /broadcast` calls with `x-cortex-internal-auth` (`ClassroomAuth.createInternalAuthToken`), and checks `doRes.ok`. Production `r2_buckets` is still absent in `prepare-production-wrangler.mjs:66`, causing uploads to fall back to ephemeral isolate memory.
 - **Assignments, Submissions & Grades**: Hidden test cases are stripped in `tester.ts:213`, `GET /assignments`, `GET /assignments/[asgId]`, and `GET /submissions/[subId]`. Distributed submission rate limiting enforces 1 req / 5s per student+assignment, with 512 KB code caps and mass-assignment `allowedFields` guards. Defects: `GET /submissions` (`submissions/route.ts:53-65`) fails to strip hidden test cases from `testResults`; `POST /assignments` (`line 229`) and `PATCH /assignments/[asgId]` (`line 221`) broadcast full unredacted objects including hidden tests and `sebQuitPasswordHash` over WS; `AssignmentsModule.tsx:961` emits `ASSIGNMENT_SUBMITTED` with full submission code to all peers; `POST /submit` leaks `similarStudentName` to the submitting student (`line 236`); `reserveAssignmentAttempt` (`db/index.ts:2227-2263`) relies on a single-isolate JS mutex; and `void finalizeSubmission()` lacks `ctx.waitUntil`.
 - **Project Teams** (`[id]/teams/**`): Domain-separated HMAC `team_preview` token (1h TTL) backs auto-assign preview/publish. Defects: 5 mutating team routes lack `verifySameOriginRequest`; `teams/studio/route.ts:50` exposes raw `userEmail` to students and guests; `auto-assign/publish` is non-transactional and skips lock/membership re-checks; `[teamId]/members/[userId]/route.ts:90` skips checking target membership in `teamId`.
 - **Attendance / Roll Call**: Migration `0015_classroom_teams_and_attendance.sql` and `classroom/db/index.ts:842-862` define `attendance_sessions` and `attendance_records`, yet zero API routes and zero DB CRUD methods exist. Tracking runs strictly in client memory (`ClassroomContext.tsx:486`) with formula-safe CSV export (`src/lib/classroom/csv.ts`). *(Reconciliation note: `CORTEX_CLASSROOM_FUNCTIONALITY_REPORT.md` from 2026-11-18 stated attendance tables were removed; `0015` subsequently re-introduced the unused schema.)*
@@ -221,13 +215,13 @@ flowchart TB
 | :--- | :--- | :--- |
 | Project & File Persistence | D1/SQLite (`projects`, `project_files` with virtual `parentId`, `project_file_versions` pruning to 20); guests volatile in React memory | Missing CSRF on all mutations; `sql_query_history` missing migration; `0012_` collision |
 | File Upload / Export / Import | Client ZIP export (`fflate`), server `POST /upload` & `POST /import`; server `/export` & `/download` unwired in UI | `import/route.ts:40-90` lacks path traversal guard, zip-bomb cap, and wipes all files; `uploadResult.uploadedFiles` mismatch (`ide/page.tsx:1554`) |
-| GitHub Link & Sync | OAuth (`mode=link`, `repo` scope) + `/github` & `/github/sync` REST routes | Plaintext `github_connections.access_token`; unvalidated `owner`/`repo`/`branch` URL path injection; zero frontend UI |
+| GitHub Link & Sync | OAuth (`mode=link`, `repo` scope) + `/github` & `/github/sync` REST routes | Sync enforces CSRF, allowlists, `encodeURIComponent`, and pull path sanitization; plaintext `github_connections.access_token` in D1 and zero frontend UI remain open |
 | Tabs & Split Routing | Decoupled `openFileIds`, `?tab=` deep links (`files`, `practice`, `benchmark`, `learn`), resizable code/viz split | No pin/dirty-dot/drag-reorder/reopen-tab/multi-file split; `PracticeSidebar.tsx` unused |
-| Terminal | Client PowerShell 7.4 simulation (`powershell-engine.ts`) + Pyodide/Worker + server `POST /api/v1/terminal` | No PTY; `POST /api/v1/terminal` is unauthenticated, no CSRF, spoofable IP, unwhitelisted `gcc`/`g++` flags |
+| Terminal | Client PowerShell 7.4 simulation (`powershell-engine.ts`) + Pyodide/Worker + server `POST /api/v1/terminal` | No PTY; server route enforces CSRF, production auth, strict `gcc`/`g++` flag allowlist, and `cf-connecting-ip`/`x-real-ip` rate limiting |
 | SQL Engine | Node 22 `node:sqlite` child process (5s timeout, 5 dialect transpilations, regex sandbox) / stateless cloud fallback on Workers | Child inherits full `{ ...process.env }` (only deletes `NODE_OPTIONS`); cloud fallback returns `col_1, col_2...` & empty schema |
 | Web Preview | Inline `<iframe sandbox="allow-scripts allow-modals">` + Desktop/Tablet/Mobile toggles | `handleOpenInNewTab` (`WebPreviewPanel.tsx:79-85`) opens parent-origin `blob:` URL (same-origin XSS); raw `</style>`/`</script>` interpolation |
 | Visual Debugger | Trace-playback stepper (`/api/v1/visualize`) or static regex line stepper (`extractVariablesUpToLine`) | Not a real DAP/GDB/PDB debugger; Watch does dict lookup only; `F5`/`F10`/`Shift+F11` unbound (`F11` is fullscreen) |
-| Error Diagnostics & Quick Fix | ReDoS-hardened `diagnostics-parser.ts` (64 KB / 200 lines) -> Monaco `deltaDecorations` + 0ms deterministic local regex fix (`Local Engine`) | Does not call `monaco.editor.setModelMarkers` (Problems/F8 misses server errors); Gemini Stage 2 removed |
+| Error Diagnostics & Quick Fix | ReDoS-hardened `diagnostics-parser.ts` (64 KB / 200 lines) -> Monaco `deltaDecorations` + 0ms deterministic local regex fix (`Local Engine`) | Does not call `monaco.editor.setModelMarkers` (Problems/F8 misses server errors) |
 | Autosave, Collab & Modals | 800ms debounce with `expectedUpdatedAt` (409 conflict API); `IdeGuidedTour` (7 steps); `FeedbackModal` | `CortexIdeShell.tsx:194` hides `saveStatus`; several `PATCH`es skip `expectedUpdatedAt`; `handleConvertActiveFile` sends `PUT` (405); `CollaborationBroker` is local `BroadcastChannel` only; `SettingsModal` (895L) unrendered; `DiffModal` never opened; `ShareModal` emits unsafe `sandbox="allow-scripts allow-same-origin"` |
 
 ### 8.3 End-to-End IDE User Journey
@@ -250,7 +244,7 @@ flowchart LR
 3. **Edit**: Monaco mounts from jsDelivr with custom theme, `JetBrains Mono`, built-in workers, 8-lang snippets, and optional Qwen3.5 ghost text.
 4. **Save**: 800ms debounced `PATCH` with `expectedUpdatedAt` (conflict status hidden by `CortexIdeShell`). Guests lose edits on refresh.
 5. **Execute & Diagnose**: HTML/CSS -> `WebPreviewPanel`; SQL -> `/api/v1/sql/execute` (or stateless cloud fallback); others -> `engine.ts` (Section 9). Diagnostics render via `deltaDecorations`.
-6. **Iterate**: Quick Fix runs 0ms offline regex repair in `InlineQuickFixWidget` (`Local Engine`; Gemini Stage 2 removed 2027-01-01); Debugger replays traces or steps regex lines.
+6. **Iterate**: Quick Fix runs 0ms offline regex repair in `InlineQuickFixWidget` (`Local Engine`); Debugger replays traces or steps regex lines.
 
 ---
 
@@ -309,7 +303,7 @@ Global defaults (`src/lib/execution/config.ts:7-16`): `maxCpuTimeSec=10`, `maxWa
 
 *Primary Source Evidence*: `docs/sas-audit/module-04-ai.md`.
 
-### 10.1 Local-Only AI Architecture (Cloud Gemini Removed 2027-01-01)
+### 10.1 Local-Only AI Architecture
 
 <!-- svg:ai-dual-tier -->
 ```mermaid
@@ -321,7 +315,6 @@ flowchart LR
     HF["HuggingFace Hub + IDB v2 Range Resume + Browser Cache"]
     CDN["jsDelivr ONNX Runtime WASM (ort-wasm pruned >25 MiB)"]
     Offline["assistant.ts (0ms Deterministic Regex Quick Fix + Stub Convert)"]
-    Removed["REMOVED 2027-01-01: 6 /api/v1/ai/* Routes + Gemini REST + BYOK"]
 
     UI --> Coord
     Coord --> ChatW
@@ -340,18 +333,17 @@ flowchart LR
 | IDE/Practice Chat, Explain, Optimize, Refactor | Local `Qwen3.5-2B-ONNX` | Implemented but not fully verified | Mocked tests only; `chat.worker.ts` 1024/2048 tokens, `<think>` suppressor, 10m idle dispose |
 | Practice Question-Scoped Mentor | Local `Qwen3.5-2B-ONNX` | Implemented but not fully verified | UI prompt scoping only; confirmed no hidden test cases sent |
 | Benchmark AI Optimize | Local `Qwen3.5-2B-ONNX` | Implemented but not fully verified | Streams via `modelCoordinator.streamGenerate` |
-| Compare Complexity Evaluation | Local `Qwen3.5-2B-ONNX` | Implemented but not fully verified | Migrated off deleted `/api/v1/ai/chat` to `modelCoordinator.generate({ action: 'explain_code' })` |
+| Compare Complexity Evaluation | Local `Qwen3.5-2B-ONNX` | Implemented but not fully verified | Uses `modelCoordinator.generate({ action: 'explain_code' })` directly in browser |
 | Inline Ghost-Text Completions | Local `Qwen3.5-0.8B-ONNX` | Implemented but not fully verified | Off by default, 400ms debounce, 50/20 line FIM; missing OOM fallback guard |
 | Quick Fix (`Local Engine`) | Deterministic regex engine | Fully implemented and verified | 0ms local rules via `autoFixOffline` (mislabelled `offline_ast`, not a true AST parser) |
 | Local `analyzeCode` & `fetchInlineSuggestion` | Deterministic local heuristics | Fully implemented and verified | Pure local execution; zero network or cloud API calls |
-| IDE Language Convert | Deterministic starter template | UI-only / Broken | `ide/page.tsx:967` calls `convertCode()`, discarding source code for `toConfig.starterCode` |
-| Cloud Gemini REST & 6 `/api/v1/ai/*` Routes | Google Gemini (removed) | Removed (2027-01-01) | Deleted 2027-01-01 (`analyze`, `autofix`, `chat`, `convert`, `suggest`, `verify-key`) |
+| IDE Language Convert | Deterministic starter template | UI-only / Broken | `ide/page.tsx` calls `convertCode()`, discarding source code for `toConfig.starterCode` (overwrites via `PATCH`) |
 
 ### 10.3 Resumable Weights, Hardware Limits & AI Security Risks
 
 - **Local Weight Delivery**: `@huggingface/transformers` v4.3.2 (`dist/transformers.web.js`). `resumable-hf-fetch.ts` uses **IndexedDB** (`cortex_hf_resume_v2`, 4 MB append-only chunks, HTTP `Range`/`206`/`416`) — NOT OPFS — then persists via Browser Cache API with `referrerPolicy: 'no-referrer'`. `prepare-production-wrangler.mjs:73-102` deletes `ort-wasm-*.wasm` > 25 MiB from `dist/client` (Workers asset limit), relying on jsDelivr CDN at runtime.
 - **Hardware Detection Gap (`hardware.ts`)**: Probes `navigator.gpu.requestAdapter()` (`canCoHostBothModels` requires `maxBufferSize >= 2 GiB`). Forces `numThreads = 1; simd = true` when `!crossOriginIsolated` (always true because COOP/COEP headers are absent). Lacks Apple/mobile UA sniffing and `navigator.deviceMemory` checks.
-- **Cloud Gemini & BYOK Removal (2027-01-01)**: Deleted all 6 `/api/v1/ai/*` route files, removed `GEMINI_API_KEY`/`GOOGLE_API_KEY` from `src/config/env.ts`, removed BYOK UI/props from `InlineQuickFixWidget.tsx`, `MonacoCodeEditor.tsx`, `SettingsModal.tsx`, and `ide/page.tsx`, and updated `seo.ts` and `privacy/page.tsx`. `user-private-store.ts:33` retains `'cortex_gemini_api_key'` strictly inside `STATIC_LOCAL_PRIVATE_KEYS` to purge legacy browser keys; `user_private_data.encrypted_secrets` remains unused for non-destructive schema compatibility (`db/index.ts` passes `null`). Zero user code leaves the browser for third-party cloud LLM APIs.
+- **Privacy Posture**: Zero user code leaves the browser for third-party cloud LLM APIs; all AI chat, explanation, comparison, and completion run locally on the client device.
 - **Remaining Local AI Policy Gap**: CRITICAL — Local Qwen3.5 still has zero server-side Classroom/Exam `aiPolicy` enforcement (UI `hideAiToggle` only), and `classroom/db/index.ts:1988` defaults to `'allowed'` (outside the `AIPolicy` union).
 - **Local Prompt Injection**: Raw concatenation without XML delimiters; `fim-helpers.ts:76-85` susceptible to `</prefix>` / `<|im_end|>` control token injection. Positive: AI output renders as plain React text nodes (no `dangerouslySetInnerHTML` XSS).
 
@@ -478,7 +470,7 @@ Documentation drift: `src/app/lockdown/page.tsx:390,401`, `docs/lockdown/master-
 ### 13.3 Benchmark, Compare & DO Collaboration
 
 - Combines `CompareWorkspaceClient.tsx` (static Big-O heuristics via `complexity-analyzer.ts` + local Qwen3.5 comparison via `modelCoordinator.generate`), `BenchmarkWorkspace.tsx` (split multi-pane collaboration), `benchmark_workspaces`, `benchmark_runs`, and `benchmark_collab_rooms`.
-- **Critical Auth Bypass**: `src/worker.ts:187-191` routes `/api/v1/benchmark/collab/:roomId/*` directly to `CLASSROOM_ROOM_DO.idFromName('BENCHMARK:' + roomId)` **before Classroom auth**. `benchmark-do-handler.ts:170-215` enforces **zero authentication**, **zero `Origin`/CSWSH check**, **no `roomId` charset/length cap** (unlimited DO creation), spoofable `clientId` impersonation/eviction, unbounded `fallbackSockets`, and no HTTP/code/field size caps. Fallback collab uses inconsistent DB path `.cortex-data/benchmark-collab.db`. `/benchmark/run` omits `validateProjectFiles`, body caps, `runType` enum validation, and rate limits.
+- **Edge DO Collaboration Controls**: `src/worker.ts` validates `roomId` (`/^[a-zA-Z0-9_-]{3,64}$/`) and WebSocket `Origin` before routing `/api/v1/benchmark/collab/:roomId/*` to `CLASSROOM_ROOM_DO.idFromName('BENCHMARK:' + roomId)`. `benchmark-do-handler.ts` enforces `Origin` matching, a 32-socket per-room cap (`429`), and strict `clientId` regex validation. Fallback collab uses `.cortex-data/benchmark-collab.db`. `/benchmark/run` still omits `validateProjectFiles`, body caps, `runType` enum validation, and rate limits.
 
 ### 13.4 CortexLearn (Courses & Labs)
 
@@ -488,7 +480,7 @@ Documentation drift: `src/app/lockdown/page.tsx:390,401`, `docs/lockdown/master-
 ### 13.5 Code Visualization / Step Tracer
 
 - Registers **6 active adapters**: `python` (`sys.settrace`), `javascript` (Node `vm`), `typescript` (transpile + `vm`), `c`/`cpp` (deterministic TS `cpp-tracer.ts`), `sql` (deterministic TS `sql-visualizer.ts`). Ten languages (`java`, `csharp`, `go`, `rust`, `php`, `ruby`, `kotlin`, `swift`, `r`, `dart`) are marked `planned`.
-- **High Defect**: `src/lib/visualization/adapters/sql-adapter.ts:20-22,40,98` uses module-level mutable globals (`lastPreparedSql`, `lastPreparedFile`), creating a cross-user race. `POST /api/v1/visualize` allows unauthenticated `bodyFiles` exec with wildcard CORS.
+- **Hardened Request Isolation**: `sql-adapter.ts` receives per-request `{ sourceCode, entrypoint }` context directly from `POST /api/v1/visualize` (no module-global mutable state). `POST /api/v1/visualize` enforces `verifySameOriginRequest`, prioritizes `cf-connecting-ip`/`x-real-ip`, and emits no wildcard CORS headers.
 
 ### 13.6 Admin, Feedback, Notifications, Health, Version, Video & SEO
 
@@ -555,7 +547,6 @@ flowchart TB
 | Judge0 CE (`ce.judge0.com`) | Primary remote execution | `config.ts:88-89`, `cloud-runner.ts` | Public rate limits, no SLA, code egress |
 | Piston (`emkc.org/api/v2/piston`) | Fallback runner #1 | `src/config/env.ts:60`, `cloud-runner.ts:131` | Ignored unless `PISTON_URL` set |
 | Wandbox (`wandbox.org/api/compile.json`) | Fallback runner #2 (9/23 langs) | `cloud-runner.ts:240-252` | Hardcoded compiler tags |
-| Google Gemini REST API | Removed 2027-01-01 | Former `src/app/api/v1/ai/*/route.ts` | Eliminated (zero cloud LLM egress) |
 | jsDelivr & Cloudflare CDNs | Monaco, Pyodide v0.27.0, ONNX WASM | `wasm-runner.ts:2881`, `hardware.ts:189` | Single external SPOF for browser tools |
 | HuggingFace Hub & PyPI | Qwen3.5 weights; Pyodide `pip` | `hardware.ts:201`, `wasm-runner.ts:3125` | Blocked on restricted campus networks |
 | Google & GitHub OAuth / API | SSO & repository sync | `api/v1/auth/{google,github}/**` | GitHub unverified email link bug |
@@ -634,21 +625,20 @@ Core domain logic resides in `src/lib/`: `classroom/` (auth, db, DO, Node WS, re
 
 ## 17. API Architecture
 
-Total surface: **146 Next.js App Router `route.ts` handlers** under `src/app/api/**` (down from 152 after removing the 6 `/api/v1/ai/*` routes on 2027-01-01). *(Reconciliation note: `ARCHITECTURE.md` describes a universal `ApiSuccessResponse<T>` / `ApiErrorResponse` envelope; in practice, only wrapped routes like `/execute` follow it, while Classroom, Exam, Auth, Project, and Lockdown routes return ad-hoc JSON objects.)*
+Total surface: **146 Next.js App Router `route.ts` handlers** under `src/app/api/**`. *(In practice, wrapped routes like `/execute` follow `ApiSuccessResponse<T>` / `ApiErrorResponse`, while Classroom, Exam, Auth, Project, and Lockdown routes return ad-hoc JSON objects.)*
 
 | API Namespace | Route Count / Scope | Auth Enforcement | CSRF (`verifySameOriginRequest`) | Rate Limiting | Critical / High Exposure |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `/api/v1/auth/**` | 14 routes (login, register, OTP, check-username, OAuth, reset, me, private-data) | Public / session / OAuth `state` | Partial (missing on `logout`) | D1 on `check-username`; raw XFF on OAuth; none on OTP/register/forgot/reset | Unverified GitHub email link, no session revoke on reset, OTP race |
 | `/api/v1/classrooms/**` (core + teams) | CRUD, join, archive, restore, members, messages, announcements, resources, assignments, submissions, grades, teams | `ClassroomAuth.verifyAccess` / `verifyClassroomMembership` | Core yes; **missing on 5 team routes** | Submit only (1/5s); none on join | `GET /submissions` & WS leaks; `messages` DO auth omission; `teams/studio` email leak |
-| `/api/v1/classrooms/[id]/exams/**` & `/question-bank/**` | 27 exam + 3 question-bank routes | `ClassroomAuth` | **Missing** on `start`, `questions/**`, `sections/**`, `responses`, `submit`, `heartbeat`, `integrity-event`, all `question-bank/**` | **None** | `duplicate` IDOR, `branchingRules` leak, `extend-time` 403, pre-exam question read |
+| `/api/v1/classrooms/[id]/exams/**` & `/question-bank/**` | 27 exam + 3 question-bank routes | `ClassroomAuth` | **Missing** on `start`, `questions/**`, `sections/**`, `responses`, `submit`, `heartbeat`, `integrity-event`, most `question-bank/**` | **None** | `branchingRules` leak, `extend-time` 403, pre-exam question read (`duplicate` owner-checked) |
 | `/api/v1/classroom/**` | 3 legacy routes (`route.ts`, `[roomId]`, `events`, `file-download`) | **None** | **None** | **None** | Teacher impersonation (`existingId`), code/roster leak, unauth WS/SSE |
 | `/api/v1/lockdown/**` | 10 routes (`authorize-launch`, `devices/enroll`, `downloads`, `emergency-exit`, `pilot`, `policy`, `retention`, `submit`, `sync-answers`, `telemetry`) | **Broken/missing** on `retention`, `policy`, `telemetry`, `emergency-exit` | Partial | TOCTOU-raced D1 limiter | Session auto-provision, SEB raw-header bypass, cross-room `pilot` |
 | `/api/v1/projects/**` & `/files` | 12 routes (CRUD, files, upload, download, export, import, versions, github, sync) | Auth + owner check | **None** | `github/sync` only (spoofable IP) | ZIP import traversal/wipe, plaintext GitHub token, GitHub URL injection |
 | `/api/v1/sql/**` | 3 routes (`execute`, `reset`, `schema`) | Auth + owner check | **None** | **None** | Child inherits `process.env`; stateless Workers fallback |
-| `/api/v1/execute`, `/terminal`, `/visualize` | 3 execution/trace routes | Guest on `/execute`/`/visualize`; **`/terminal` zero auth** | **None** | Isolate-local `Map` (cookie/IP bypass); no slot in `/terminal` | Wildcard CORS on `/execute`/`/visualize`; `sql-adapter` race |
-| `/api/v1/ai/**` | **0 routes** (`analyze`, `autofix`, `chat`, `convert`, `suggest`, `verify-key` removed 2027-01-01) | Removed | Removed | Removed | Local Qwen3.5 only; no cloud Gemini surface |
+| `/api/v1/execute`, `/terminal`, `/visualize` | 3 execution/trace routes | Auth required in prod on `/terminal`; guest allowed on `/execute`/`/visualize` | `verifySameOriginRequest` on `/terminal` & `/visualize` | Isolate-local `Map` keyed on `cf-connecting-ip`/`x-real-ip` | Strict `gcc`/`g++` flag allowlist; no wildcard CORS on `/visualize` |
 | `/api/v1/arena/**` | 5 routes (`workspace`, `run`, `submit`, `submissions`, `leaderboard`) | Guest on `/run`; auth on `/submit` | **None** | **None** | Leaderboard `MIN(time)` spoofing; guest exec |
-| `/api/v1/benchmark/**` | 4 routes (`workspace`, `run`, `history`, `collab/[roomId]`) | Auth on `/run`/`/workspace`; **none on `/collab`** | **None** | **None** | Unauth DO collab, impersonation, unbounded sockets |
+| `/api/v1/benchmark/**` | 4 routes (`workspace`, `run`, `history`, `collab/[roomId]`) | Auth on `/run`/`/workspace`; roomId/Origin/clientId validated on `/collab` | WS `Origin` check on `/collab` | 32-socket cap on `/collab` | `/benchmark/run` lacks `validateProjectFiles` & rate limits |
 | `/api/v1/notifications`, `/feedback`, `/admin/analytics`, `/learn/progress` | 4 platform routes | Auth / admin (anon POST on `feedback`) | **None** | **None** | `POST /notifications` IDOR; feedback webhook injection |
 | `/api/v1/health`, `/health/internal`, `/version`, `/languages`, `/api/video` | 5 ops/public routes | Monitoring secret (fallback!) / public | N/A | **None** | Fallback monitoring secret; `version` leaks posture |
 
@@ -680,7 +670,7 @@ Total surface: **146 Next.js App Router `route.ts` handlers** under `src/app/api
 ```mermaid
 erDiagram
     users ||--o{ sessions : "authenticates"
-    users ||--o| user_private_data : "prefs (encrypted_secrets unused)"
+    users ||--o| user_private_data : "user preferences"
     users ||--o{ projects : "owns"
     projects ||--o{ project_files : "contains"
     project_files ||--o{ project_file_versions : "snapshots (max 20)"
@@ -722,7 +712,7 @@ erDiagram
 | Bot Protection | Cloudflare Turnstile enforced on prod non-localhost logins (`login/route.ts`) | Bypassable if `Host` contains `localhost`/`127.0.0.1`; **hardcoded secret fallback** (`turnstile.ts:14-16`, `[REDACTED]`) |
 | Live Username Check | `GET /api/v1/auth/check-username` (commit `bf1b592`), Upstash Redis REST cache (`600s`/`60s`), D1 60/min/IP limit | `redis.ts` places value in URL path & keeps stale `memoryCache` on Redis errors |
 | HMAC Domain Separation | `security.ts:30-80` derives subkeys (`live_session`, `team_preview`, `internal_rpc`) with `*_PREVIOUS` rotation | `sfu-adapter.ts:125` reuses `'internal_rpc'`; `private-data.ts` reuses `getLiveSessionSigningSecret()`; `security-policy.ts:84` reuses `LOCKDOWN_POLICY_SECRET` |
-| Legacy Secret Column | `user_private_data.encrypted_secrets` retained unused (non-destructive) | `geminiApiKey` removed 2027-01-01; `user-private-store.ts:33` keeps purge-only key name |
+| User Private Data | `user_private_data` stores per-user workspace/UI preferences | Authenticated via `/auth/me/private-data` |
 | Edge Route Guard | `worker.ts` & `middleware.ts` protect `/classroom`, `/dashboard`, `/admin` | Checks cookie **presence** only (not DB validity); bypassed on `?token`/`?launchToken`/`?sebToken` or `/live/` |
 
 ---
@@ -829,12 +819,12 @@ flowchart TB
 
 | Threat Category | Primary Verified Exposures at `bf1b592` |
 | :--- | :--- |
-| **Spoofing** | Legacy `existingId` teacher impersonation; raw `x-seb-client-*` header SEB impersonation; spoofable `clientId` in Benchmark DO; spoofable `actorRole`/`actorId` in Lockdown `retention`/`policy`/`telemetry`; unverified GitHub email linking; Turnstile localhost Host skip |
-| **Tampering** | Auto-provisioned `exam_sessions` resetting timers/attempts; hardcoded audit checkpoint keyring & omitted hash columns; Electron emergency-exit backdoor; ZIP import path traversal/wipe; unvalidated GitHub URL path injection; cross-exam `questionId` & uncapped manual grade override |
+| **Spoofing** | Raw `x-seb-client-*` header SEB impersonation; unverified GitHub email linking; Turnstile localhost Host skip |
+| **Tampering** | Auto-provisioned `exam_sessions` resetting timers/attempts; hardcoded audit checkpoint keyring & omitted hash columns; Electron emergency-exit backdoor; cross-exam `questionId` & uncapped manual grade override |
 | **Repudiation** | Single-isolate mutex / D1 `BEGIN IMMEDIATE` ineffective across isolates; non-durable in-memory revocation/replay/pilot registries; `lockdown_audit_log` omitting target columns; swallowed DB write errors in `messages`/`feedback` |
-| **Information Disclosure** | 241 hidden challenge test cases in client JS/RSC; `GET /submissions` hidden test leak; WS assignment & `ASSIGNMENT_SUBMITTED` leaks; `branchingRules` leak; SSE `/stream` unfiltered DM/grade replay; `node-ws-server` `'teacher'` DM leak; `teams/studio` raw email; `WebPreviewPanel` `blob:` XSS (can read same-origin drafts; guest Gemini key removed); `version` disclosure; public third-party code egress (Judge0/Wandbox) |
-| **Denial of Service** | Unbounded Benchmark DO creation & WS sockets; unauthenticated `/api/v1/terminal`; zero rate limits on exam/QB/arena/benchmark/join/feedback; isolate-local bypassable rate limiters; `integrity-event` unbounded JSON; zip-bomb in `/import` & `/upload`; main-thread Pyodide infinite-loop tab freeze (`verify-key` removed 2027-01-01) |
-| **Elevation of Privilege** | Cross-classroom teacher downgrade in `pilot/route.ts`; cross-teacher `question-bank/[id]/duplicate`; cross-user `POST /notifications`; student `recipientType: 'announcement'`; local Qwen3.5 `aiPolicy` gap (cloud `/ai/chat` removed); `TEACHER_INVITE_CODES` hardcoded fallback |
+| **Information Disclosure** | 241 hidden challenge test cases in client JS/RSC; `GET /submissions` hidden test leak; WS assignment & `ASSIGNMENT_SUBMITTED` leaks; `branchingRules` leak; `node-ws-server` `'teacher'` DM leak; `teams/studio` raw email; `version` disclosure; public third-party code egress (Judge0/Wandbox) |
+| **Denial of Service** | Zero rate limits on exam/QB/arena/benchmark/join/feedback; isolate-local bypassable rate limiters; `integrity-event` unbounded JSON; main-thread Pyodide infinite-loop tab freeze |
+| **Elevation of Privilege** | Cross-classroom teacher downgrade in `pilot/route.ts`; local Qwen3.5 `aiPolicy` gap; `TEACHER_INVITE_CODES` hardcoded fallback |
 
 ### 22.3 Redacted Secret & Fallback Exposure Locations
 
@@ -894,7 +884,7 @@ xychart-beta
 | Vinext Worker Build | `npm run build:vinext` | Cloudflare Workers artifact build | **No** |
 | Standalone Scripts | 16 `scripts/verify-*.{ts,mjs,cjs}`, 8 `scripts/audit-*.ts`, 30+ `scripts/test-*.{ts,cjs}` | CDP browser checks, Phase 3/4 exam, load, D1 recovery, SEB | **No** |
 
-*(Post-Gemini-removal verification on 2027-01-01: `npm run lint` exited 0 and `npm test` passed 61/61 tests / 3,691/3,691 assertions. No live staging/load tests were re-executed.)*
+*(Current-state verification on 2027-01-01: `npm run lint` exited 0 and `npm test` passed 61/61 tests / 3,691/3,691 assertions. No live staging/load tests were re-executed.)*
 
 ### 24.2 Historical Test Evidence Archive (Contextualized, Not Current Guarantees)
 
@@ -904,7 +894,7 @@ xychart-beta
 
 ### 24.3 Critical Test Blind Spots
 
-Zero route-level negative security tests cover: `lockdown/{retention,policy,telemetry,submit,pilot}`, `POST /notifications` IDOR, `question-bank/[id]/duplicate` IDOR, `benchmark-do-handler`, `/api/v1/terminal` auth, `WebPreviewPanel` `blob:` XSS, ZIP import traversal, GitHub path injection, `/stream` DM replay leak, `GET /submissions` hidden test leak, `extend-time` 403, `QuestionBankModal` grader mismatch, or `cloud-runner.ts` provider fallbacks. `scripts/test-execution-security.ts` has stale assertions (Test 20 targets 25 reqs vs 45/min limiter; dummy `GEMINI_API_KEY` retained strictly for env-scrubbing test), `scripts/test-seb-assessment-hardening.ts` mocks handlers rather than calling real routes, and `tests/teacher-account-preservation.test.ts:105-120` depends on the vulnerable unauthenticated `existingId` join path.
+Zero route-level negative security tests cover: `lockdown/submit`, `lockdown/pilot`, `benchmark-do-handler`, `/stream` DM replay filtering, `GET /submissions` hidden test leak, `extend-time` 403, `QuestionBankModal` grader mismatch, or `cloud-runner.ts` provider fallbacks. `scripts/test-execution-security.ts` has stale assertions (Test 20 targets 25 reqs vs 45/min limiter), `scripts/test-seb-assessment-hardening.ts` mocks handlers rather than calling real routes, and `tests/teacher-account-preservation.test.ts:105-120` depends on the legacy `existingId` join path.
 
 ---
 
@@ -932,15 +922,15 @@ Zero route-level negative security tests cover: `lockdown/{retention,policy,tele
 | Priority | Action Item | Primary Affected Components | Target Layer |
 | :--- | :--- | :--- | :--- |
 | **P0** | Purge all hardcoded secret/key/OTP fallbacks, rotate exposed values, extend `validateStartupSecrets()` to fail closed on all prod secrets | `prepare-production-wrangler.mjs`, `turnstile.ts`, `db/index.ts`, `wrangler.jsonc`, `security.ts`, `seb-security.ts`, `health/internal`, `email-otp.ts`, `config/env.ts`, `ipc-bridge.ts` | Backend / Infra |
-| **P0** | Enforce `ClassroomAuth` + server-derived RBAC on `lockdown/{retention,policy,telemetry,emergency-exit}` and scope `pilot`; remove auto-provisioning from `lockdown/{submit,sync-answers}` | `src/app/api/v1/lockdown/**` | Backend / DB |
-| **P0** | Disable/authenticate legacy `/api/v1/classroom/**` & PeerJS; add auth/CSRF to `/api/v1/terminal` & `benchmark-do-handler.ts`; gate `POST /notifications` & `question-bank/[id]/duplicate` | Legacy classroom, `terminal`, `benchmark-do-handler`, `notifications`, `duplicate` | Backend |
+| **P0** | Enforce `ClassroomAuth` + server-derived RBAC on `lockdown/emergency-exit` and scope `pilot`; remove auto-provisioning from `lockdown/{submit,sync-answers}` | `src/app/api/v1/lockdown/**` | Backend / DB |
+| **P0** | Disable/authenticate legacy PeerJS Cloud sync | `src/lib/classroom/collab-sync.ts` | Backend |
 | **P0** | Strip 241 hidden tests from `/challenges` JS/RSC; remove raw `x-seb-client-*` header acceptance & encrypt `.seb` BEK; fix `QuestionBankModal` grader key mismatch | `challenges/**`, `seb-security.ts`, `seb-config`, `QuestionBankModal.tsx` | Full-Stack |
-| **P0** | Move Pyodide into Web Worker with SRI; replace `WebPreviewPanel` new-tab `blob:` URL with sandboxed preview; harden `import/route.ts` | `wasm-runner.ts`, `WebPreviewPanel.tsx`, `import/route.ts` | Frontend / Backend |
+| **P0** | Move Pyodide into Web Worker with SRI | `wasm-runner.ts` | Frontend |
 | **P1** | Bind production R2 (`ASSETS_BUCKET`), remove `delete config.r2_buckets;`; author sequential migrations (`0016+`) for 18 runtime-only tables & missing columns; fix `0012_` collision | `wrangler.jsonc`, `prepare-*-wrangler.mjs`, `migrations/` | Infra / DB |
-| **P1** | Close data leaks: filter `/stream` replay & `node-ws-server` `'teacher'` DMs; redact `GET /submissions`, WS assignment broadcasts, `ASSIGNMENT_SUBMITTED`, `branchingRules`, `teams/studio` email | `stream`, `node-ws-server`, `submissions`, `assignments`, `exam-sanitizer`, `teams/studio` | Backend / WS |
-| **P1** | Gate local Qwen3.5 on Classroom/Exam `aiPolicy`; fix `messages/route.ts` DO auth & student `announcement` (cloud Gemini & `verify-key` removed 2027-01-01) | `messages/route.ts`, `AIAssistantPanel.tsx` | Full-Stack |
+| **P1** | Close remaining data leaks: filter `node-ws-server` `'teacher'` DMs; redact `GET /submissions`, WS assignment broadcasts, `ASSIGNMENT_SUBMITTED`, `branchingRules`, `teams/studio` email | `node-ws-server`, `submissions`, `assignments`, `exam-sanitizer`, `teams/studio` | Backend / WS |
+| **P1** | Gate local Qwen3.5 on Classroom/Exam `aiPolicy` | `AIAssistantPanel.tsx` | Full-Stack |
 | **P1** | Revoke sessions on password reset; enforce verified GitHub emails; add IP rate limit/Turnstile/atomic OTP updates; move rate/revocation/replay/pilot registries to D1 with atomic SQL | `auth/**`, `security-policy.ts`, `db/index.ts`, `rate-limiter.ts` | Backend / DB |
-| **P1** | Add `verifySameOriginRequest` CSRF across all non-Classroom mutations & `Origin` check on all WS upgrades; fix `sql-adapter.ts` globals, `local-sandbox` `sitecustomize.py`, Arena leaderboard, `extend-time`, IDE `PUT`->`PATCH` | Cross-cutting API, WS, IDE, Visualization, Arena | Full-Stack |
+| **P1** | Add `verifySameOriginRequest` CSRF across remaining non-Classroom mutations; fix `local-sandbox` `sitecustomize.py`, Arena leaderboard, and `extend-time` | Cross-cutting API, Sandbox, Arena, Exams | Full-Stack |
 | **P1** | Add `npm test`, `npm run build:vinext`, migration drift check, secret scanning, and route-level negative security tests to CI | `.github/workflows/classroom-ci.yml`, `tests/` | CI / QA |
 | **P2** | Rebuild Windows kiosk on WebView2 with nav allowlist, hard VM/display block, cancel close, real `sessionId`, `RandomNumberGenerator`, and code signing; keep Electron/macOS unpublished | `apps/cortex-lockdown-windows/` | Desktop / Infra |
 | **P2** | Add HSTS, tighten CSP (`connect-src`, `form-action`), test COOP/COEP for threaded WASM AI; integrate Sentry/Logpush/Analytics Engine & automated D1 backups with restore drills | `next.config.mjs`, `worker.ts`, Cloudflare Ops | Infra / Ops |
@@ -1015,7 +1005,7 @@ At commit `bf1b592`, however, the repository displays **classic rapid-iteration 
 | :--- | :--- | :--- | :--- |
 | ORM / Database | `ARCHITECTURE.md` (2026-11-20): Prisma ORM / SQLite / Postgres | Raw D1Wrapper & `node:sqlite` (`DatabaseSync`), zero Prisma | Update `ARCHITECTURE.md`; actual code uses raw SQL wrappers |
 | Language Count | `ARCHITECTURE.md`: 17; marketing copy: `16+`/`20`/`25+` | **30 configured** (23 executable, 7 non-exec; Haskell/Elixir plaintext) | Standardize copy to 30 configured (23 executable) |
-| API Envelope & Route Count | `ARCHITECTURE.md` / Sep 2026 audit: universal envelope, 40 routes | **146 API routes + 36 pages** (152 prior to 2027-01-01 Gemini removal); mixed JSON envelopes | Standardize envelopes incrementally |
+| API Envelope & Route Count | Mixed JSON envelopes across active routes | **146 API routes + 36 pages** | Standardize envelopes incrementally |
 | Attendance Tables | `CORTEX_CLASSROOM_FUNCTIONALITY_REPORT.md` (2026-11-18): removed | Re-created by `migrations/0015_*.sql` (zero API/CRUD) | Either implement API/CRUD or formally drop tables |
 | HSTS Header | Sep 2026 `CORTEX_PRODUCTION_SECURITY_AUDIT.md`: HSTS present | Zero `Strict-Transport-Security` header in `next.config.mjs`/`worker.ts` | Add HSTS explicitly |
 | Legacy Classroom Auth | Sep 2026 audit: `classroom/[roomId]/route.ts` hardened | Unauthenticated room create, `existingId` impersonation, WS/SSE leak | Disable/remove legacy `/api/v1/classroom/**` |
@@ -1063,7 +1053,7 @@ All 228 historical files are individually indexed in `documentation/final/CORTEX
 | Term | Definition |
 | :--- | :--- |
 | **BEK / CK** | Browser Exam Key / Config Key — Safe Exam Browser cryptographic keys expected in URL-bound `RequestHash` / `ConfigKeyHash` headers |
-| **BYOK (Removed)** | Former Bring Your Own Key Google Gemini flow — removed on 2027-01-01; `'cortex_gemini_api_key'` kept strictly as a legacy `localStorage` purge entry |
+| **Local AI** | Client-side in-browser `Qwen3.5-0.8B / 2B` ONNX models via `@huggingface/transformers` (WebGPU/WASM) with zero external LLM API calls |
 | **CAS** | Compare-And-Swap — atomic conditional SQL update (`WHERE id = ? AND status = 'in_progress'`) preventing duplicate submissions |
 | **COOP / COEP** | Cross-Origin-Opener-Policy / Cross-Origin-Embedder-Policy headers enabling `crossOriginIsolated` (`SharedArrayBuffer` / multi-threaded WASM) |
 | **CRDT** | Conflict-Free Replicated Data Type (implemented via `Yjs`) enabling concurrent collaborative Monaco editing |
@@ -1082,5 +1072,5 @@ All 228 historical files are individually indexed in `documentation/final/CORTEX
 
 - **Primary Consolidated Source Index**: `documentation/final/CORTEX_REPORT_SOURCE_INDEX.md` (all 269 workspace Markdown files)
 - **Tier 1 Audit Working Papers**: `docs/sas-audit/module-01-classroom.md` through `docs/sas-audit/module-08-system.md` and `CORTEX_COMPLETE_ARCHITECTURAL_ANALYSIS.md`
-- **Primary Verified Source Entrypoints**: `src/worker.ts`, `src/middleware.ts`, `wrangler.jsonc`, `next.config.mjs`, `vite.config.ts`, `.github/workflows/classroom-ci.yml`, `scripts/prepare-production-wrangler.mjs`, `src/lib/classroom/{durable-object,node-ws-server,auth,security,seb-security,exam-sanitizer,exam-grader}.ts`, `src/app/api/v1/classrooms/**`, `src/app/api/v1/lockdown/**`, `src/app/api/v1/projects/**`, `src/app/api/v1/execute/route.ts`, `src/app/api/v1/terminal/route.ts`, `src/app/api/v1/notifications/route.ts`, `src/app/api/v1/question-bank/[id]/duplicate/route.ts`, `src/lib/execution/{wasm-runner,local-sandbox,docker-sandbox,cloud-runner,path-sanitizer,rate-limiter}.ts`, `src/lib/ai/{model-registry,model-coordinator,assistant}.ts`, `src/lib/benchmark/benchmark-do-handler.ts`, `apps/cortex-lockdown-windows/src/UI/MainWindow.cs`, `apps/cortex-lockdown-desktop/src/main/ipc-bridge.ts`, `apps/cortex-lockdown-macos/Sources/CortexLockdown/AppDelegate.swift`, `migrations/0001`–`0015`. (All 6 `/api/v1/ai/*` routes removed 2027-01-01.)
+- **Primary Verified Source Entrypoints**: `src/worker.ts`, `src/middleware.ts`, `wrangler.jsonc`, `next.config.mjs`, `vite.config.ts`, `.github/workflows/classroom-ci.yml`, `scripts/prepare-production-wrangler.mjs`, `src/lib/classroom/{durable-object,node-ws-server,auth,security,seb-security,exam-sanitizer,exam-grader}.ts`, `src/app/api/v1/classrooms/**`, `src/app/api/v1/lockdown/**`, `src/app/api/v1/projects/**`, `src/app/api/v1/execute/route.ts`, `src/app/api/v1/terminal/route.ts`, `src/app/api/v1/notifications/route.ts`, `src/app/api/v1/question-bank/[id]/duplicate/route.ts`, `src/lib/execution/{wasm-runner,local-sandbox,docker-sandbox,cloud-runner,path-sanitizer,rate-limiter}.ts`, `src/lib/ai/{model-registry,model-coordinator,assistant}.ts`, `src/lib/benchmark/benchmark-do-handler.ts`, `apps/cortex-lockdown-windows/src/UI/MainWindow.cs`, `apps/cortex-lockdown-desktop/src/main/ipc-bridge.ts`, `apps/cortex-lockdown-macos/Sources/CortexLockdown/AppDelegate.swift`, `migrations/0001`–`0015`.
 - **Governance**: `AGENTS.md`, `docs/COLOR_SYSTEM.md`, `TEST_INFRA.md`.

@@ -317,15 +317,15 @@ export function verifySafeExamBrowserRequest(
     }
   }
 
-  // 3. Verify BEK via client options (direct API key evaluation)
-  if (clientBek && /^[a-f0-9]{64}$/i.test(clientBek.trim())) {
+  // 3. Verify BEK via client options (non-production / legacy test compatibility only)
+  if (process.env.NODE_ENV !== 'production' && clientBek && /^[a-f0-9]{64}$/i.test(clientBek.trim())) {
     if (safeTimingEqual(clientBek.trim().toLowerCase(), expectedBek)) {
       return { verified: true, matchType: 'bek' };
     }
   }
 
-  // 4. Verify CK via client options (direct API key evaluation)
-  if (clientCk && expectedCk && /^[a-f0-9]{64}$/i.test(clientCk.trim())) {
+  // 4. Verify CK via client options (non-production / legacy test compatibility only)
+  if (process.env.NODE_ENV !== 'production' && clientCk && expectedCk && /^[a-f0-9]{64}$/i.test(clientCk.trim())) {
     if (safeTimingEqual(clientCk.trim().toLowerCase(), expectedCk)) {
       return { verified: true, matchType: 'ck' };
     }

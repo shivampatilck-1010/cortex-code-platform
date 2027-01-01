@@ -2,6 +2,44 @@ import { DBInstance, getDbInstance } from '@/lib/db';
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
+import crypto from 'crypto';
+import { resolveMasterSigningSecret } from '@/lib/classroom/security';
+
+const GITHUB_TOKEN_ENC_PREFIX = 'enc:v1:';
+
+function deriveGitHubTokenKey(userId: string): Buffer {
+  return crypto
+    .createHash('sha256')
+    .update(`${resolveMasterSigningSecret()}:github_oauth_token:${userId}`)
+    .digest();
+}
+
+function encryptGitHubToken(token: string, userId: string): string {
+  if (!token || token.startsWith(GITHUB_TOKEN_ENC_PREFIX)) return token;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', deriveGitHubTokenKey(userId), iv);
+  cipher.setAAD(Buffer.from(userId, 'utf8'));
+  const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${GITHUB_TOKEN_ENC_PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+}
+
+function decryptGitHubToken(stored: string, userId: string): string {
+  if (!stored || !stored.startsWith(GITHUB_TOKEN_ENC_PREFIX)) return stored;
+  const parts = stored.slice(GITHUB_TOKEN_ENC_PREFIX.length).split(':');
+  if (parts.length !== 3) return '';
+  try {
+    const iv = Buffer.from(parts[0], 'base64');
+    const tag = Buffer.from(parts[1], 'base64');
+    const data = Buffer.from(parts[2], 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', deriveGitHubTokenKey(userId), iv);
+    decipher.setAAD(Buffer.from(userId, 'utf8'));
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  } catch {
+    return '';
+  }
+}
 
 export interface Project {
   id: string;
@@ -323,15 +361,21 @@ class ProjectDatabase {
   
   async getGitHubConnection(userId: string) {
     if (!(await this.getDb())) return null;
-    return await (await this.getDb()).prepare('SELECT * FROM github_connections WHERE user_id = ?').get(userId);
+    const row = await (await this.getDb()).prepare('SELECT * FROM github_connections WHERE user_id = ?').get(userId);
+    if (!row) return null;
+    return {
+      ...row,
+      access_token: decryptGitHubToken(String((row as any).access_token || ''), userId),
+    };
   }
 
   async saveGitHubConnection(userId: string, githubUserId: string, githubUsername: string, accessToken: string) {
     if (!(await this.getDb())) return;
     const now = Date.now();
+    const encryptedToken = encryptGitHubToken(accessToken, userId);
     await (await this.getDb()).prepare(
       'INSERT INTO github_connections (id, user_id, github_user_id, github_username, access_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET github_user_id=excluded.github_user_id, github_username=excluded.github_username, access_token=excluded.access_token, updated_at=excluded.updated_at'
-    ).run("ghc_" + now, userId, githubUserId, githubUsername, accessToken, now, now);
+    ).run("ghc_" + now, userId, githubUserId, githubUsername, encryptedToken, now, now);
   }
 
   async deleteGitHubConnection(userId: string) {

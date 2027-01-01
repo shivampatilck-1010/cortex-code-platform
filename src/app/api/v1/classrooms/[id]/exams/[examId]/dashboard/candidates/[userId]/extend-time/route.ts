@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { classroomDb } from '@/lib/classroom/db';
 import { ClassroomAuth } from '@/lib/classroom/auth';
 import { authorizeRbacRequest, AuditRole } from '@/lib/lockdown/privacy-governance';
-import { enforceTimeExtension } from '@/lib/lockdown/institutional-policy';
+import { enforceTimeExtension, institutionalPolicyRegistry, SYNTHETIC_INSTITUTION_APEX_TECH, SYNTHETIC_INSTITUTION_METRO_UNIV } from '@/lib/lockdown/institutional-policy';
 import { verifySameOriginRequest } from '@/lib/classroom/security';
 
 export async function POST(
@@ -68,6 +68,26 @@ export async function POST(
         error: rbac.message,
         errorCode: rbac.errorCode || 'FORBIDDEN',
       }, { status: 403 });
+    }
+
+    // Hydrate session policy binding from D1 (or exam baseline) across Worker isolates so valid extensions never falsely 403
+    if (!institutionalPolicyRegistry.getSessionBoundPolicy(activeSession.id)) {
+      const dbBinding = await classroomDb.getLockdownSessionBinding(activeSession.id).catch(() => null);
+      if (dbBinding?.policyJson) {
+        try {
+          const parsedPolicy = JSON.parse(dbBinding.policyJson);
+          institutionalPolicyRegistry.bindSessionToPolicy(activeSession.id, exam.id, parsedPolicy);
+        } catch {
+          // Fall through to exam baseline policy
+        }
+      }
+      if (!institutionalPolicyRegistry.getSessionBoundPolicy(activeSession.id)) {
+        const baseline =
+          exam.securityLevel === 'restricted'
+            ? SYNTHETIC_INSTITUTION_APEX_TECH
+            : SYNTHETIC_INSTITUTION_METRO_UNIV;
+        institutionalPolicyRegistry.bindSessionToPolicy(activeSession.id, exam.id, baseline);
+      }
     }
 
     // Check institutional policy time multiplier limits

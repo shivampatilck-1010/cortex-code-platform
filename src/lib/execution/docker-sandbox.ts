@@ -90,6 +90,7 @@ export async function executeInDockerSandbox(req: ExecutionRequest): Promise<Exe
       '--name', containerName,
       '--rm',
       '--network', 'none',                       // ZERO network access
+      '--ipc', 'none',                           // Isolated IPC namespace
       '--user', '1000:1000',                     // Non-root execution
       '--read-only',                             // Read-only container root
       '--tmpfs', '/tmp:rw,noexec,nosuid,size=64m', // Isolated writable tmpfs
@@ -100,6 +101,7 @@ export async function executeInDockerSandbox(req: ExecutionRequest): Promise<Exe
       '--memory-swap', `${EXECUTION_LIMITS.maxMemoryMb}m`,
       '--cpus', '1.0',                           // 1 CPU core limit
       '--pids-limit', `${EXECUTION_LIMITS.maxProcesses}`, // Fork bomb protection
+      '--ulimit', 'nofile=128:128',              // File descriptor cap
       '--cap-drop', 'ALL',                       // Drop all Linux capabilities
       '--security-opt', 'no-new-privileges:true', // Prevent privilege escalation
       image,

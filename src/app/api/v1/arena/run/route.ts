@@ -7,11 +7,21 @@ import { executeArenaTestCase } from '@/lib/arena/execute-test';
 import { TestCase } from '@/lib/execution/types';
 import { readJsonBody, RequestBodyError } from '@/lib/http/safe-json';
 import { ARENA_MAX_REQUEST_BYTES, validateArenaAutosaveFiles } from '@/lib/arena/request-validation';
+import { executionRateLimiter } from '@/lib/execution/rate-limiter';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
   try {
+    const clientIp =
+      req.headers.get('cf-connecting-ip')?.trim() ||
+      req.headers.get('x-real-ip')?.trim() ||
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'unknown';
+    const rl = executionRateLimiter.checkRateLimit(`arena_run:${clientIp}`);
+    if (!rl.allowed) {
+      return NextResponse.json({ error: 'Rate limit exceeded. Please wait before running again.' }, { status: 429 });
+    }
     const user = await ClassroomAuth.authenticateRequest(req);
 
     const body = await readJsonBody<any>(req, ARENA_MAX_REQUEST_BYTES);
