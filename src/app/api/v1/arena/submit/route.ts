@@ -3,6 +3,7 @@ import { ClassroomAuth } from '@/lib/classroom/auth';
 import { arenaDb } from '@/lib/arena/db';
 import { projectDb } from '@/lib/project/db';
 import { CHALLENGES } from '@/lib/challenges/challenges-data';
+import { getAllChallengeTestCases } from '@/lib/challenges/server-tests';
 import { executeArenaTestCase } from '@/lib/arena/execute-test';
 import { TestCase } from '@/lib/execution/types';
 import { readJsonBody, RequestBodyError } from '@/lib/http/safe-json';
@@ -73,8 +74,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Workspace files not found. Initialize workspace first.' }, { status: 404 });
     }
 
-    // Test against ALL tests for "Submit"
-    const allTests = challenge.testCases;
+    // Test against ALL tests (visible + server-only hidden tests) for "Submit"
+    const allTests = getAllChallengeTestCases(challenge);
     const results: TestCase[] = [];
     
     let allPassed = true;

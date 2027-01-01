@@ -63,14 +63,7 @@ int main() {
         stdin: '5',
         expectedStdout: '1\n2\nFizz\n4\nBuzz',
         isHidden: false,
-      },
-      {
-        id: 'fb-2',
-        name: 'Up to 15',
-        stdin: '15',
-        expectedStdout: '1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Check divisibility by 15 (both 3 and 5) before checking 3 or 5 individually.'],
     acceptanceRate: '78.4%',
@@ -152,14 +145,7 @@ int main() {
         stdin: '2',
         expectedStdout: '0',
         isHidden: false,
-      },
-      {
-        id: 'cp-3',
-        name: 'Primes Below 100',
-        stdin: '100',
-        expectedStdout: '25',
-        isHidden: true,
-      },
+      }
     ],
     hints: [
       'Create a boolean array `is_prime` of size `n` and mark multiples of each prime `p` starting from `p * p`.',
@@ -241,14 +227,7 @@ int main() {
         stdin: '10',
         expectedStdout: '55',
         isHidden: false,
-      },
-      {
-        id: 'fib-3',
-        name: 'F(0)',
-        stdin: '0',
-        expectedStdout: '0',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Naive recursion is O(2^n). Cache intermediate values or iterate with two variables in O(n).'],
     acceptanceRate: '72.9%',
@@ -416,14 +395,7 @@ int main() {
         stdin: 'abcd',
         expectedStdout: 'abcd',
         isHidden: false,
-      },
-      {
-        id: 'rle-3',
-        name: 'Double-Digit Run',
-        stdin: 'aaaaaaaaaaaa',
-        expectedStdout: 'a12',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Use two pointers `i` and `j` to count each contiguous run of equal characters.'],
     acceptanceRate: '56.4%',
@@ -599,14 +571,7 @@ int main() {
         stdin: '3 3\n1 2 3\n4 5 6\n7 8 9',
         expectedStdout: '1 2 3 6 9 8 7 4 5',
         isHidden: false,
-      },
-      {
-        id: 'sm-2',
-        name: '2x4 Matrix',
-        stdin: '2 4\n1 2 3 4\n5 6 7 8',
-        expectedStdout: '1 2 3 4 8 7 6 5',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Maintain `top`, `bottom`, `left`, `right` boundaries and shrink each boundary after traversing its edge.'],
     acceptanceRate: '51.5%',

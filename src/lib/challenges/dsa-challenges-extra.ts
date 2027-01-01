@@ -54,13 +54,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 4",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "contains-duplicate-check-3",
-        "name": "Negative Duplicate",
-        "stdin": "-5 0 3 -5 9",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -120,13 +113,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "rat\ncar",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "valid-anagram-check-3",
-        "name": "Different Lengths",
-        "stdin": "abc\nabcd",
-        "expectedStdout": "false",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -186,13 +172,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "move-zeroes-end-3",
-        "name": "No Zeroes",
-        "stdin": "4 -2 7 1",
-        "expectedStdout": "4 -2 7 1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -252,13 +231,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0 0 1 1 1 2 2 3 3 4",
         "expectedStdout": "0 1 2 3 4",
         "isHidden": false
-      },
-      {
-        "id": "remove-duplicates-sorted-array-3",
-        "name": "Negative Values",
-        "stdin": "-3 -3 -1 0 0 2",
-        "expectedStdout": "-3 -1 0 2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -317,13 +289,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 2 1 2",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "majority-element-vote-3",
-        "name": "Negative Majority",
-        "stdin": "4 -1 -1 2 -1",
-        "expectedStdout": "-1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -384,13 +349,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "9 6 4 2 3 5 7 0 1",
         "expectedStdout": "8",
         "isHidden": false
-      },
-      {
-        "id": "missing-number-range-3",
-        "name": "Missing Zero",
-        "stdin": "1 2 3",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -450,13 +408,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4 9 5\n9 4 9 8 4",
         "expectedStdout": "4 9",
         "isHidden": false
-      },
-      {
-        "id": "intersection-two-arrays-unique-3",
-        "name": "Disjoint",
-        "stdin": "1 3 5\n2 4 6",
-        "expectedStdout": "-1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -515,13 +466,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 1 2 10 1",
         "expectedStdout": "3 4 6 16 17",
         "isHidden": false
-      },
-      {
-        "id": "running-sum-prefix-3",
-        "name": "With Negatives",
-        "stdin": "5 -2 4 -7 3",
-        "expectedStdout": "5 3 7 0 3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -581,13 +525,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "pivot-equilibrium-index-3",
-        "name": "Zero Index Pivot",
-        "stdin": "2 1 -1",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -648,13 +585,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "-5 -3 -2 -1",
         "expectedStdout": "1 4 9 25",
         "isHidden": false
-      },
-      {
-        "id": "squares-sorted-array-3",
-        "name": "Duplicate Abs",
-        "stdin": "-3 0 3",
-        "expectedStdout": "0 9 9",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -713,13 +643,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 0 1 1 0 1",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "max-consecutive-ones-run-3",
-        "name": "All Zeroes",
-        "stdin": "0 0 0 0",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -779,13 +702,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "axc\nahbgdc",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "is-subsequence-check-3",
-        "name": "Empty Pattern",
-        "stdin": "\nabc",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -844,13 +760,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "aa\nab",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "ransom-note-construct-3",
-        "name": "Exact Match",
-        "stdin": "cortex\nxetroc",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -910,13 +819,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "dog racecar car",
         "expectedStdout": "NONE",
         "isHidden": false
-      },
-      {
-        "id": "longest-common-prefix-words-3",
-        "name": "Single Word",
-        "stdin": "algorithm",
-        "expectedStdout": "algorithm",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -976,13 +878,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "EMPTY\n1 4",
         "expectedStdout": "1 4",
         "isHidden": false
-      },
-      {
-        "id": "merge-sorted-arrays-pair-3",
-        "name": "Interleaved Negatives",
-        "stdin": "-5 0 7\n-3 2 10",
-        "expectedStdout": "-5 -3 0 2 7 10",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1038,13 +933,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5\n1",
         "expectedStdout": "5.00",
         "isHidden": false
-      },
-      {
-        "id": "max-average-subarray-k-3",
-        "name": "All Negative",
-        "stdin": "-10 -3 -7 -2\n2",
-        "expectedStdout": "-4.50",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1102,13 +990,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "a",
         "expectedStdout": "a",
         "isHidden": false
-      },
-      {
-        "id": "group-anagrams-buckets-3",
-        "name": "Two Groups",
-        "stdin": "cab tin pew duh may ill buy bar max doc",
-        "expectedStdout": "bar\nbuy\ncab\ndoc\nduh\nill\nmax\nmay\npew\ntin",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1170,13 +1051,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1\n1",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "top-k-frequent-nums-3",
-        "name": "Tie Break",
-        "stdin": "4 4 1 1 2 2 2\n2",
-        "expectedStdout": "1 2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1237,13 +1111,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "-1 1 0 -3 3",
         "expectedStdout": "0 0 9 0 0",
         "isHidden": false
-      },
-      {
-        "id": "product-except-self-3",
-        "name": "Two Zeroes",
-        "stdin": "0 4 0 2",
-        "expectedStdout": "0 0 0 0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1304,13 +1171,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0 3 7 2 5 8 4 6 0 1",
         "expectedStdout": "9",
         "isHidden": false
-      },
-      {
-        "id": "longest-consecutive-run-3",
-        "name": "Negative Sequence",
-        "stdin": "-2 -3 -1 10 11",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1371,13 +1231,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 1",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "container-with-most-water-3",
-        "name": "Symmetric Peaks",
-        "stdin": "4 3 2 1 4",
-        "expectedStdout": "16",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1438,13 +1291,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0 1 1",
         "expectedStdout": "NONE",
         "isHidden": false
-      },
-      {
-        "id": "three-sum-triplets-3",
-        "name": "All Zeroes",
-        "stdin": "0 0 0 0",
-        "expectedStdout": "0 0 0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1506,13 +1352,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3\n3",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "subarray-sum-equals-k-3",
-        "name": "Negative Zero Sum",
-        "stdin": "1 -1 0\n0",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1574,13 +1413,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 1 1 1 1\n11",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "minimum-size-subarray-sum-3",
-        "name": "Single Exact",
-        "stdin": "1 4 4\n4",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1640,13 +1472,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "AABABBA\n1",
         "expectedStdout": "4",
         "isHidden": false
-      },
-      {
-        "id": "longest-repeating-char-replace-3",
-        "name": "Zero Budget",
-        "stdin": "AAABBC\n0",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1707,13 +1532,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "ab\neidboaoo",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "permutation-in-string-window-3",
-        "name": "Pattern Longer",
-        "stdin": "abcd\nabc",
-        "expectedStdout": "false",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1773,13 +1591,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 0 1",
         "expectedStdout": "0 1 2",
         "isHidden": false
-      },
-      {
-        "id": "sort-colors-dutch-flag-3",
-        "name": "Already Sorted",
-        "stdin": "0 0 1 2 2",
-        "expectedStdout": "0 0 1 2 2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1835,13 +1646,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0 0 1 1 0 0 1 1 1 0 1 1 0 0 0 1 1 1 1\n3",
         "expectedStdout": "10",
         "isHidden": false
-      },
-      {
-        "id": "max-consecutive-ones-flips-3",
-        "name": "Zero Flips",
-        "stdin": "0 1 1 0 1\n0",
-        "expectedStdout": "2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1902,13 +1706,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 2 2",
         "expectedStdout": "4",
         "isHidden": false
-      },
-      {
-        "id": "fruit-into-baskets-window-3",
-        "name": "Single Type",
-        "stdin": "5 5 5 5",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -1965,13 +1762,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 3\n-1 4 2\n3 -5 6\n2\n0 0 1 2\n0 1 1 1",
         "expectedStdout": "9\n-1",
         "isHidden": false
-      },
-      {
-        "id": "range-sum-query-2d-matrix-3",
-        "name": "Single Cell",
-        "stdin": "1 1\n42\n1\n0 0 0 0",
-        "expectedStdout": "42",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2032,13 +1822,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "a\naa",
         "expectedStdout": "NONE",
         "isHidden": false
-      },
-      {
-        "id": "minimum-window-substring-3",
-        "name": "Exact Match",
-        "stdin": "a\na",
-        "expectedStdout": "a",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2095,13 +1878,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4 -2 9\n1",
         "expectedStdout": "4 -2 9",
         "isHidden": false
-      },
-      {
-        "id": "sliding-window-maximum-3",
-        "name": "Decreasing Array",
-        "stdin": "9 7 5 3 1\n3",
-        "expectedStdout": "9 7 5",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2161,13 +1937,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 4 -1 1",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "first-missing-positive-3",
-        "name": "Large Values",
-        "stdin": "7 8 9 11 12",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2227,13 +1996,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 1 3 4\n3",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "subarrays-k-distinct-ints-3",
-        "name": "One Distinct",
-        "stdin": "2 2 2\n1",
-        "expectedStdout": "6",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2289,13 +2051,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 1 1 1\n1 1",
         "expectedStdout": "10",
         "isHidden": false
-      },
-      {
-        "id": "count-subarrays-fixed-bounds-3",
-        "name": "No Valid",
-        "stdin": "2 3 4\n1 5",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2355,13 +2110,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 3 5 6\n2",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "search-insert-position-3",
-        "name": "Insert End",
-        "stdin": "1 3 5 6\n7",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2419,13 +2167,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0 0 0",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "first-bad-version-threshold-3",
-        "name": "Fails Immediately",
-        "stdin": "1 1 1",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2485,13 +2226,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "8",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "sqrt-floor-integer-3",
-        "name": "Large Input",
-        "stdin": "2147395599",
-        "expectedStdout": "46339",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2550,13 +2284,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "14",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "valid-perfect-square-3",
-        "name": "One",
-        "stdin": "1",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2615,13 +2342,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "c f j\nc",
         "expectedStdout": "f",
         "isHidden": false
-      },
-      {
-        "id": "next-greatest-letter-3",
-        "name": "Wrap Around",
-        "stdin": "c f j\nz",
-        "expectedStdout": "c",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2681,13 +2401,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2\n7 10\n2 4",
         "expectedStdout": "true",
         "isHidden": false
-      },
-      {
-        "id": "meeting-rooms-conflict-3",
-        "name": "Touching",
-        "stdin": "2\n1 5\n5 8",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2744,13 +2457,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 4\n2",
         "expectedStdout": "6",
         "isHidden": false
-      },
-      {
-        "id": "kth-missing-positive-num-3",
-        "name": "First Missing",
-        "stdin": "5 6 7\n1",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2806,13 +2512,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 2\n3 2\n1 0",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "count-negative-sorted-matrix-3",
-        "name": "All Negatives",
-        "stdin": "2 2\n-1 -2\n-3 -4",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2873,13 +2572,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4 5 6 7 0 1 2\n3",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "search-rotated-sorted-array-3",
-        "name": "Single Element",
-        "stdin": "1\n1",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -2938,13 +2630,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4 5 6 7 0 1 2",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "find-min-rotated-array-3",
-        "name": "Unrotated",
-        "stdin": "11 13 15 17",
-        "expectedStdout": "11",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3003,13 +2688,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 7 7 8 8 10\n6",
         "expectedStdout": "-1 -1",
         "isHidden": false
-      },
-      {
-        "id": "first-and-last-position-3",
-        "name": "Single Match",
-        "stdin": "1 2 3 4 5\n1",
-        "expectedStdout": "0 0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3069,13 +2747,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 4 13\n1 3 5 7\n10 11 16 20\n23 30 34 60",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "search-2d-sorted-matrix-3",
-        "name": "Last Element",
-        "stdin": "2 2 9\n1 3\n5 9",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3135,13 +2806,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "30 11 23 4 20\n5",
         "expectedStdout": "30",
         "isHidden": false
-      },
-      {
-        "id": "koko-eating-bananas-3",
-        "name": "Extra Hour",
-        "stdin": "30 11 23 4 20\n6",
-        "expectedStdout": "23",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3201,13 +2865,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 2 2 4 1 4\n3",
         "expectedStdout": "6",
         "isHidden": false
-      },
-      {
-        "id": "capacity-ship-packages-3",
-        "name": "Four Days",
-        "stdin": "1 2 3 1 1\n4",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3266,13 +2923,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 4 3 1",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "find-peak-element-index-3",
-        "name": "Descending",
-        "stdin": "9 5 2 1",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3327,13 +2977,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5\n1 2\n3 5\n6 7\n8 10\n12 16\n4 8",
         "expectedStdout": "1 2\n3 10\n12 16",
         "isHidden": false
-      },
-      {
-        "id": "insert-and-merge-interval-3",
-        "name": "Empty Base",
-        "stdin": "0\n5 7",
-        "expectedStdout": "5 7",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3394,13 +3037,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3\n1 2\n1 2\n1 2",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "non-overlapping-intervals-min-3",
-        "name": "Already Disjoint",
-        "stdin": "2\n1 2\n2 3",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3462,13 +3098,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2\n7 10\n2 4",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "meeting-rooms-min-count-3",
-        "name": "Three Concurrent",
-        "stdin": "3\n1 10\n2 7\n3 19",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3528,13 +3157,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 2 3 1 2 4 5 5 6\n4",
         "expectedStdout": "4",
         "isHidden": false
-      },
-      {
-        "id": "kth-largest-array-element-3",
-        "name": "K Equals One",
-        "stdin": "-5 -2 -9 -1\n1",
-        "expectedStdout": "-1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3595,13 +3217,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 30 34 5 9",
         "expectedStdout": "9534330",
         "isHidden": false
-      },
-      {
-        "id": "largest-number-concat-3",
-        "name": "All Zeroes",
-        "stdin": "0 0 0",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3662,13 +3277,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2\n3 4",
         "expectedStdout": "2.5",
         "isHidden": false
-      },
-      {
-        "id": "median-two-sorted-arrays-3",
-        "name": "One Empty",
-        "stdin": "EMPTY\n5 10",
-        "expectedStdout": "7.5",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3727,13 +3335,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 4 5\n2",
         "expectedStdout": "9",
         "isHidden": false
-      },
-      {
-        "id": "split-array-largest-sum-3",
-        "name": "Three Splits",
-        "stdin": "1 4 4\n3",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3794,13 +3395,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "-1 -1",
         "expectedStdout": "0 0",
         "isHidden": false
-      },
-      {
-        "id": "count-smaller-after-self-3",
-        "name": "Descending",
-        "stdin": "4 3 2 1",
-        "expectedStdout": "3 2 1 0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3861,13 +3455,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 4 3 5 1",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "reverse-pairs-count-3",
-        "name": "Negative Values",
-        "stdin": "-5 -5",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3925,13 +3512,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3\n2 1 3 6 7\n1 2 4\n2 2 5 9 12",
         "expectedStdout": "5 6\n7 9",
         "isHidden": false
-      },
-      {
-        "id": "employee-free-time-gaps-3",
-        "name": "No Gaps",
-        "stdin": "2\n1 1 5\n1 3 8",
-        "expectedStdout": "NONE",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -3987,13 +3567,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5\npush 5\npush 10\ngetMin\npush 2\ngetMin",
         "expectedStdout": "5\n2",
         "isHidden": false
-      },
-      {
-        "id": "min-stack-operations-3",
-        "name": "Pop Min",
-        "stdin": "6\npush 1\npush 1\npop\ngetMin\npop\npush 7",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4049,13 +3622,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3\nempty\npush 9\npeek",
         "expectedStdout": "true\n9",
         "isHidden": false
-      },
-      {
-        "id": "queue-using-two-stacks-3",
-        "name": "Interleaved",
-        "stdin": "7\npush 3\npush 4\npop\npush 5\npop\npop\nempty",
-        "expectedStdout": "3\n4\n5\ntrue",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4110,13 +3676,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 -2 4 C D 9 + +",
         "expectedStdout": "27",
         "isHidden": false
-      },
-      {
-        "id": "baseball-score-stack-3",
-        "name": "Single Cancel",
-        "stdin": "1 C",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4175,13 +3734,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "azxxzy",
         "expectedStdout": "ay",
         "isHidden": false
-      },
-      {
-        "id": "remove-adjacent-duplicates-3",
-        "name": "Fully Cancelled",
-        "stdin": "abba",
-        "expectedStdout": "EMPTY",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4241,13 +3793,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "a#c\nb",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "backspace-string-compare-3",
-        "name": "Both Empty",
-        "stdin": "ab##\nc#d#",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4303,13 +3848,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 4\n1 2 3 4",
         "expectedStdout": "3 -1",
         "isHidden": false
-      },
-      {
-        "id": "next-greater-element-subset-3",
-        "name": "Decreasing",
-        "stdin": "5 3 1\n5 3 1",
-        "expectedStdout": "-1 -1 -1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4369,13 +3907,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4 13 5 / +",
         "expectedStdout": "6",
         "isHidden": false
-      },
-      {
-        "id": "evaluate-reverse-polish-3",
-        "name": "Negative Truncate",
-        "stdin": "10 6 9 3 + -11 * / * 17 + 5 +",
-        "expectedStdout": "22",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4430,13 +3961,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "30 40 50 60",
         "expectedStdout": "1 1 1 0",
         "isHidden": false
-      },
-      {
-        "id": "daily-temperatures-wait-3",
-        "name": "Flat",
-        "stdin": "70 70 70",
-        "expectedStdout": "0 0 0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4496,13 +4020,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "8 -8",
         "expectedStdout": "EMPTY",
         "isHidden": false
-      },
-      {
-        "id": "asteroid-collision-sim-3",
-        "name": "Chain Reaction",
-        "stdin": "10 2 -5",
-        "expectedStdout": "10",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4562,13 +4079,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3[a2[c]]",
         "expectedStdout": "accaccacc",
         "isHidden": false
-      },
-      {
-        "id": "decode-nested-string-3",
-        "name": "Trailing Suffix",
-        "stdin": "2[abc]3[cd]ef",
-        "expectedStdout": "abcabccdcdcdef",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4627,13 +4137,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "))((",
         "expectedStdout": "EMPTY",
         "isHidden": false
-      },
-      {
-        "id": "min-remove-valid-parens-3",
-        "name": "Leading Close",
-        "stdin": "a)b(c)d",
-        "expectedStdout": "ab(c)d",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4692,13 +4195,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 4 3",
         "expectedStdout": "2 3 4 -1 4",
         "isHidden": false
-      },
-      {
-        "id": "next-greater-circular-3",
-        "name": "All Equal",
-        "stdin": "5 5 5",
-        "expectedStdout": "-1 -1 -1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4754,13 +4250,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "10 20 30 40",
         "expectedStdout": "1 2 3 4",
         "isHidden": false
-      },
-      {
-        "id": "online-stock-span-3",
-        "name": "Strictly Decreasing",
-        "stdin": "40 30 20 10",
-        "expectedStdout": "1 1 1 1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4820,13 +4309,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "10200\n1",
         "expectedStdout": "200",
         "isHidden": false
-      },
-      {
-        "id": "remove-k-digits-min-3",
-        "name": "Remove All",
-        "stdin": "10\n2",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4883,13 +4365,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "10\n3\n3",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "car-fleet-count-3",
-        "name": "Single Fleet",
-        "stdin": "100\n0 2 4\n4 2 1",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -4948,13 +4423,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "/a/./b/../../c/",
         "expectedStdout": "/c",
         "isHidden": false
-      },
-      {
-        "id": "simplify-unix-path-3",
-        "name": "Above Root",
-        "stdin": "/../",
-        "expectedStdout": "/",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5014,13 +4482,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 4",
         "expectedStdout": "4",
         "isHidden": false
-      },
-      {
-        "id": "largest-rectangle-histogram-3",
-        "name": "Equal Heights",
-        "stdin": "3 3 3 3",
-        "expectedStdout": "12",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5077,13 +4538,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 1\n0",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "maximal-rectangle-matrix-3",
-        "name": "All Ones",
-        "stdin": "2 3\n111\n111",
-        "expectedStdout": "6",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5143,13 +4597,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": " 2-1 + 2 ",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "basic-calculator-expr-3",
-        "name": "Unary Minus",
-        "stdin": "-(3+4)+10",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5210,13 +4657,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2\n4",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "shortest-subarray-sum-k-3",
-        "name": "Single Large",
-        "stdin": "84 -37 32 40 95\n167",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5275,13 +4715,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "EMPTY",
         "expectedStdout": "EMPTY",
         "isHidden": false
-      },
-      {
-        "id": "reverse-linked-list-vals-3",
-        "name": "Two Nodes",
-        "stdin": "10 20",
-        "expectedStdout": "20 10",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5340,13 +4773,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "EMPTY\n0",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "merge-two-sorted-lists-3",
-        "name": "Both Empty",
-        "stdin": "EMPTY\nEMPTY",
-        "expectedStdout": "EMPTY",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5405,13 +4831,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "palindrome-linked-list-vals-3",
-        "name": "Odd Palindrome",
-        "stdin": "1 3 5 3 1",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5468,13 +4887,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 null 2",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "max-depth-binary-tree-3",
-        "name": "Empty Tree",
-        "stdin": "EMPTY",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5531,13 +4943,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 1 3",
         "expectedStdout": "2 3 1",
         "isHidden": false
-      },
-      {
-        "id": "invert-binary-tree-level-3",
-        "name": "Asymmetric",
-        "stdin": "1 2",
-        "expectedStdout": "1 null 2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5597,13 +5002,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2\n1 null 2",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "same-binary-tree-check-3",
-        "name": "Both Empty",
-        "stdin": "EMPTY\nEMPTY",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5664,13 +5062,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 2 null 3 null 3",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "symmetric-binary-tree-3",
-        "name": "Single Node",
-        "stdin": "7",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5727,13 +5118,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "diameter-binary-tree-3",
-        "name": "Single Node",
-        "stdin": "1",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5793,13 +5177,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 2 3 3 null null 4 4",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "balanced-binary-tree-check-3",
-        "name": "Empty",
-        "stdin": "EMPTY",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5856,13 +5233,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 3 0 0 0\n0 0 0\n0 0 0",
         "expectedStdout": "0 0 0\n0 0 0",
         "isHidden": false
-      },
-      {
-        "id": "flood-fill-grid-3",
-        "name": "Isolated Cell",
-        "stdin": "2 2 0 0 5\n1 2\n2 1",
-        "expectedStdout": "5 2\n2 1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5921,13 +5291,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1\n1",
         "expectedStdout": "EMPTY",
         "isHidden": false
-      },
-      {
-        "id": "remove-nth-from-end-3",
-        "name": "Remove Head",
-        "stdin": "10 20 30\n3",
-        "expectedStdout": "20 30",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -5987,13 +5350,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 4 5",
         "expectedStdout": "1 5 2 4 3",
         "isHidden": false
-      },
-      {
-        "id": "reorder-linked-list-3",
-        "name": "Single Node",
-        "stdin": "7",
-        "expectedStdout": "7",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6050,13 +5406,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "binary-tree-level-order-3",
-        "name": "Empty Tree",
-        "stdin": "EMPTY",
-        "expectedStdout": "EMPTY",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6116,13 +5465,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 1 4 null null 3 6",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "validate-bst-level-order-3",
-        "name": "Invalid Grandchild",
-        "stdin": "5 4 6 null null 3 7",
-        "expectedStdout": "false",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6182,13 +5524,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 3 6 2 4 null null 1\n3",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "kth-smallest-bst-3",
-        "name": "Largest Element",
-        "stdin": "4 2 6 1 3 5 7\n7",
-        "expectedStdout": "7",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6244,13 +5579,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "6 2 8 0 4 7 9 null null 3 5\n2 4",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "lowest-common-ancestor-bst-3",
-        "name": "Deep Split",
-        "stdin": "6 2 8 0 4 7 9 null null 3 5\n3 5",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6306,13 +5634,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 5 1 6 2 0 8 null null 7 4\n5 4",
         "expectedStdout": "5",
         "isHidden": false
-      },
-      {
-        "id": "lowest-common-ancestor-bt-3",
-        "name": "Leaves",
-        "stdin": "3 5 1 6 2 0 8 null null 7 4\n6 4",
-        "expectedStdout": "5",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6369,13 +5690,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 null 4",
         "expectedStdout": "1 2 4",
         "isHidden": false
-      },
-      {
-        "id": "right-side-view-tree-3",
-        "name": "Empty",
-        "stdin": "EMPTY",
-        "expectedStdout": "EMPTY",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6433,13 +5747,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4 5\n11000\n11000\n00100\n00011",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "number-of-islands-grid-3",
-        "name": "No Land",
-        "stdin": "2 2\n00\n00",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6496,13 +5803,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 2\n0 0\n0 0",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "max-area-of-island-3",
-        "name": "Full Grid",
-        "stdin": "2 3\n1 1 1\n1 1 1",
-        "expectedStdout": "6",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6558,13 +5858,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 3\n2 1 1\n0 1 1\n1 0 1",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "rotting-oranges-bfs-3",
-        "name": "Already Zero Fresh",
-        "stdin": "1 2\n0 2",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6626,13 +5919,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 2\n1 0\n0 1",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "course-schedule-cycle-3",
-        "name": "No Edges",
-        "stdin": "4 0",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6688,13 +5974,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 2\n1 0\n0 1",
         "expectedStdout": "IMPOSSIBLE",
         "isHidden": false
-      },
-      {
-        "id": "course-schedule-order-3",
-        "name": "Lex Tie Break",
-        "stdin": "3 1\n2 1",
-        "expectedStdout": "0 1 2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6751,13 +6030,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 1\n5",
         "expectedStdout": "0 0",
         "isHidden": false
-      },
-      {
-        "id": "pacific-atlantic-water-flow-3",
-        "name": "Flat 2x2",
-        "stdin": "2 2\n1 1\n1 1",
-        "expectedStdout": "0 0\n0 1\n1 0\n1 1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6814,13 +6086,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 1 2\n1 2 1",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "network-delay-time-dijkstra-3",
-        "name": "Multiple Paths",
-        "stdin": "3 3 1\n1 2 5\n1 3 1\n3 2 2",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6876,13 +6141,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 4\n0 1\n1 2\n2 3\n3 4",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "connected-components-union-find-3",
-        "name": "Isolated Nodes",
-        "stdin": "4 0",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -6938,13 +6196,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5\n1 2\n2 3\n3 4\n1 4\n1 5",
         "expectedStdout": "1 4",
         "isHidden": false
-      },
-      {
-        "id": "redundant-connection-edge-3",
-        "name": "Four Cycle",
-        "stdin": "4\n1 2\n2 3\n3 4\n1 4",
-        "expectedStdout": "1 4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7003,13 +6254,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3",
         "expectedStdout": "6",
         "isHidden": false
-      },
-      {
-        "id": "binary-tree-max-path-sum-3",
-        "name": "All Negative",
-        "stdin": "-3 -5 -2",
-        "expectedStdout": "-2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7066,13 +6310,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "hit cog\nhot dot dog lot log",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "word-ladder-shortest-3",
-        "name": "One Step",
-        "stdin": "a c\na b c",
-        "expectedStdout": "2",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7133,13 +6370,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "z x z",
         "expectedStdout": "INVALID",
         "isHidden": false
-      },
-      {
-        "id": "alien-dictionary-order-3",
-        "name": "Prefix Conflict",
-        "stdin": "abc ab",
-        "expectedStdout": "INVALID",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7197,13 +6427,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 3 0 2 0\n0 1 100\n1 2 100\n0 2 500",
         "expectedStdout": "500",
         "isHidden": false
-      },
-      {
-        "id": "cheapest-flights-k-stops-3",
-        "name": "No Route",
-        "stdin": "3 1 0 2 1\n0 1 100",
-        "expectedStdout": "-1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7261,13 +6484,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5\n0 1 2 3 4\n24 23 22 21 5\n12 13 14 15 16\n11 17 18 19 20\n10 9 8 7 6",
         "expectedStdout": "16",
         "isHidden": false
-      },
-      {
-        "id": "swim-in-rising-water-3",
-        "name": "1x1 Grid",
-        "stdin": "1\n0",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7325,13 +6541,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 2\n5 5\n5 5",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "longest-increasing-path-matrix-3",
-        "name": "Snake Path",
-        "stdin": "3 3\n3 4 5\n3 2 6\n2 2 1",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7386,13 +6595,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 3\n0 1\n1 2\n2 0",
         "expectedStdout": "NONE",
         "isHidden": false
-      },
-      {
-        "id": "critical-connections-bridges-3",
-        "name": "Tree All Bridges",
-        "stdin": "4 3\n0 1\n1 2\n2 3",
-        "expectedStdout": "0 1\n1 2\n2 3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7449,13 +6651,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2\nEMPTY\nEMPTY",
         "expectedStdout": "EMPTY",
         "isHidden": false
-      },
-      {
-        "id": "merge-k-sorted-lists-3",
-        "name": "Zero Lists",
-        "stdin": "0",
-        "expectedStdout": "EMPTY",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7514,13 +6709,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "climbing-stairs-ways-3",
-        "name": "Ten Steps",
-        "stdin": "10",
-        "expectedStdout": "89",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7579,13 +6767,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 100 1 1 1 100 1 1 100 1",
         "expectedStdout": "6",
         "isHidden": false
-      },
-      {
-        "id": "min-cost-climbing-stairs-3",
-        "name": "Two Steps",
-        "stdin": "5 3",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7644,13 +6825,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "pascals-triangle-row-3",
-        "name": "Row Five",
-        "stdin": "5",
-        "expectedStdout": "1 5 10 10 5 1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7710,13 +6884,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2\n1 2 3",
         "expectedStdout": "2",
         "isHidden": false
-      },
-      {
-        "id": "assign-cookies-greedy-3",
-        "name": "No Cookies",
-        "stdin": "1 2\nEMPTY",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7775,13 +6942,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 5 10 10 20",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "lemonade-change-greedy-3",
-        "name": "Starts With Ten",
-        "stdin": "10 5",
-        "expectedStdout": "false",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7836,13 +6996,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5 5",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "last-stone-weight-heap-3",
-        "name": "Single Stone",
-        "stdin": "9",
-        "expectedStdout": "9",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7897,13 +7050,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "128",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "hamming-weight-bits-3",
-        "name": "Thirty Ones",
-        "stdin": "2147483647",
-        "expectedStdout": "31",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -7962,13 +7108,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "5",
         "expectedStdout": "0 1 1 2 1 2",
         "isHidden": false
-      },
-      {
-        "id": "counting-bits-array-3",
-        "name": "N Equals 0",
-        "stdin": "0",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8022,13 +7161,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1",
         "expectedStdout": "2147483648",
         "isHidden": false
-      },
-      {
-        "id": "reverse-bits-32-3",
-        "name": "Zero",
-        "stdin": "0",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8087,13 +7219,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "power-of-two-check-3",
-        "name": "Zero And Negative",
-        "stdin": "-8",
-        "expectedStdout": "false",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8153,13 +7278,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 7 9 3 1",
         "expectedStdout": "12",
         "isHidden": false
-      },
-      {
-        "id": "house-robber-linear-3",
-        "name": "Two Houses",
-        "stdin": "5 1",
-        "expectedStdout": "5",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8218,13 +7336,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 1",
         "expectedStdout": "4",
         "isHidden": false
-      },
-      {
-        "id": "house-robber-circular-3",
-        "name": "Single House",
-        "stdin": "9",
-        "expectedStdout": "9",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8287,13 +7398,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "226",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "decode-ways-count-3",
-        "name": "Leading Zero",
-        "stdin": "06",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8351,13 +7455,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "7 7 7 7",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "longest-increasing-subseq-3",
-        "name": "Mixed",
-        "stdin": "0 1 0 3 2 3",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8416,13 +7513,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 2 3 5",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "partition-equal-subset-sum-3",
-        "name": "Even Unsplittable",
-        "stdin": "2 2 3 5",
-        "expectedStdout": "false",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8482,13 +7572,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 2",
         "expectedStdout": "3",
         "isHidden": false
-      },
-      {
-        "id": "unique-grid-paths-3",
-        "name": "1x5 Grid",
-        "stdin": "1 5",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8547,13 +7630,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "abc\ndef",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "longest-common-subsequence-3",
-        "name": "Identical",
-        "stdin": "cortex\ncortex",
-        "expectedStdout": "6",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8609,13 +7685,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2\n3",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "coin-change-ways-count-3",
-        "name": "Zero Amount",
-        "stdin": "1 2\n0",
-        "expectedStdout": "1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8675,13 +7744,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "catsandog\ncats dog sand and cat",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "word-break-segmentation-3",
-        "name": "Reused Word",
-        "stdin": "abab\nab",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8737,13 +7799,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "0",
         "expectedStdout": "0",
         "isHidden": false
-      },
-      {
-        "id": "jump-game-min-jumps-3",
-        "name": "Four Jumps",
-        "stdin": "1 2 1 1 1",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8802,13 +7857,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 3 4\n3 4 3",
         "expectedStdout": "-1",
         "isHidden": false
-      },
-      {
-        "id": "gas-station-circuit-3",
-        "name": "Start Four",
-        "stdin": "5 1 2 3 4\n4 4 1 5 1",
-        "expectedStdout": "4",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8865,13 +7913,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "A A A B B B\n0",
         "expectedStdout": "6",
         "isHidden": false
-      },
-      {
-        "id": "task-scheduler-cooldown-3",
-        "name": "Extra Tasks",
-        "stdin": "A A A B B B C D E F\n2",
-        "expectedStdout": "10",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8927,13 +7968,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 3 5\n8",
         "expectedStdout": "2 2 2 2\n2 3 3\n3 5",
         "isHidden": false
-      },
-      {
-        "id": "combination-sum-targets-3",
-        "name": "Impossible",
-        "stdin": "2\n1",
-        "expectedStdout": "NONE",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -8988,13 +8022,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 1",
         "expectedStdout": "1 2\n2 1",
         "isHidden": false
-      },
-      {
-        "id": "permutations-lex-order-3",
-        "name": "Single Element",
-        "stdin": "7",
-        "expectedStdout": "7",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9052,13 +8079,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1",
         "expectedStdout": "1",
         "isHidden": false
-      },
-      {
-        "id": "n-queens-count-3",
-        "name": "Eight Queens",
-        "stdin": "8",
-        "expectedStdout": "92",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9114,13 +8134,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3 2\n3 3\n5 -1\n-2 4",
         "expectedStdout": "3 3\n-2 4",
         "isHidden": false
-      },
-      {
-        "id": "k-closest-points-origin-3",
-        "name": "Tie Break",
-        "stdin": "2 2\n1 1\n-1 -1",
-        "expectedStdout": "-1 -1\n1 1",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9178,13 +8191,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "3\ninsert cortex\nstartsWith cor\nstartsWith code",
         "expectedStdout": "true\nfalse",
         "isHidden": false
-      },
-      {
-        "id": "trie-prefix-queries-3",
-        "name": "Empty Search",
-        "stdin": "2\nsearch a\nstartsWith a",
-        "expectedStdout": "false\nfalse",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9244,13 +8250,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "intention\nexecution",
         "expectedStdout": "5",
         "isHidden": false
-      },
-      {
-        "id": "edit-distance-levenshtein-3",
-        "name": "Empty Source",
-        "stdin": "EMPTY\nabc",
-        "expectedStdout": "3",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9305,13 +8304,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "1 5",
         "expectedStdout": "10",
         "isHidden": false
-      },
-      {
-        "id": "burst-balloons-dp-3",
-        "name": "Single Balloon",
-        "stdin": "7",
-        "expectedStdout": "7",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9370,13 +8362,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "babgbag\nbag",
         "expectedStdout": "5",
         "isHidden": false
-      },
-      {
-        "id": "distinct-subsequences-count-3",
-        "name": "No Match",
-        "stdin": "abc\nd",
-        "expectedStdout": "0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9439,13 +8424,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "ab\n.*",
         "expectedStdout": "true",
         "isHidden": false
-      },
-      {
-        "id": "regular-expression-match-3",
-        "name": "Zero Prefix Star",
-        "stdin": "aab\nc*a*b",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9505,13 +8483,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": ")()())",
         "expectedStdout": "4",
         "isHidden": false
-      },
-      {
-        "id": "longest-valid-parentheses-3",
-        "name": "Nested",
-        "stdin": "()(())",
-        "expectedStdout": "6",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9569,13 +8540,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "2 2\nab\ncd\nabcd",
         "expectedStdout": "NONE",
         "isHidden": false
-      },
-      {
-        "id": "word-search-ii-trie-3",
-        "name": "Single Cell",
-        "stdin": "1 1\na\na b",
-        "expectedStdout": "a",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9633,13 +8597,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "4\nadd -5\nmedian\nadd -1\nmedian",
         "expectedStdout": "-5.0\n-3.0",
         "isHidden": false
-      },
-      {
-        "id": "median-data-stream-3",
-        "name": "Duplicates",
-        "stdin": "5\nadd 4\nadd 4\nadd 4\nadd 8\nmedian",
-        "expectedStdout": "4.0",
-        "isHidden": true
       }
     ],
     "hints": [
@@ -9699,13 +8656,6 @@ export const DSA_CHALLENGES_EXTRA: Challenge[] = [
         "stdin": "cb\n?a",
         "expectedStdout": "false",
         "isHidden": false
-      },
-      {
-        "id": "wildcard-pattern-matching-3",
-        "name": "Complex Star",
-        "stdin": "adceb\n*a*b",
-        "expectedStdout": "true",
-        "isHidden": true
       }
     ],
     "hints": [

@@ -116,21 +116,7 @@ if (lines.length >= 2) {
         stdin: '3 2 4\n6',
         expectedStdout: '[1, 2]',
         isHidden: false,
-      },
-      {
-        id: 'tc-3',
-        name: 'Hidden Case: Duplicates',
-        stdin: '3 3\n6',
-        expectedStdout: '[0, 1]',
-        isHidden: true,
-      },
-      {
-        id: 'tc-4',
-        name: 'Hidden Case: Negative Numbers',
-        stdin: '-1 -2 -3 -4 -5\n-8',
-        expectedStdout: '[2, 4]',
-        isHidden: true,
-      },
+      }
     ],
     hints: [
       'A brute force approach checks all pairs in O(n^2) time. Can we trade space for time?',
@@ -224,14 +210,7 @@ console.log(clean === reversed ? 'true' : 'false');
         stdin: 'race a car',
         expectedStdout: 'false',
         isHidden: false,
-      },
-      {
-        id: 'pal-3',
-        name: 'Single Character',
-        stdin: 'a',
-        expectedStdout: 'true',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Consider filtering the string first, or use two pointers moving inward.'],
     acceptanceRate: '46.8%',
@@ -316,14 +295,7 @@ if (line) {
         stdin: '-2 1 -3 4 -1 2 1 -5 4',
         expectedStdout: '6',
         isHidden: false,
-      },
-      {
-        id: 'sub-2',
-        name: 'All Negative',
-        stdin: '-5 -2 -8 -1',
-        expectedStdout: '-1',
-        isHidden: true,
-      },
+      }
     ],
     hints: ["Kadane's algorithm maintains current_sum = max(num, current_sum + num)."],
     acceptanceRate: '50.1%',
@@ -415,14 +387,7 @@ int main() {
         stdin: '7 6 4 3 1',
         expectedStdout: '0',
         isHidden: false,
-      },
-      {
-        id: 'stock-3',
-        name: 'Single Day',
-        stdin: '5',
-        expectedStdout: '0',
-        isHidden: true,
-      },
+      }
     ],
     hints: [
       'Scan from left to right while maintaining `min_price` seen before the current day.',
@@ -508,14 +473,7 @@ int main() {
         stdin: '([)]',
         expectedStdout: 'false',
         isHidden: false,
-      },
-      {
-        id: 'paren-3',
-        name: 'Nested Valid',
-        stdin: '{[()]}',
-        expectedStdout: 'true',
-        isHidden: true,
-      },
+      }
     ],
     hints: [
       'Push opening brackets onto a stack. When encountering a closing bracket, check if the stack top is its matching opening pair.',
@@ -619,14 +577,7 @@ int main() {
         stdin: '-1 0 3 5 9 12\n2',
         expectedStdout: '-1',
         isHidden: false,
-      },
-      {
-        id: 'bs-3',
-        name: 'Single Element Found',
-        stdin: '7\n7',
-        expectedStdout: '0',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Maintain `left = 0` and `right = len(nums) - 1`, computing `mid = left + (right - left) // 2`.'],
     acceptanceRate: '57.9%',
@@ -710,14 +661,7 @@ int main() {
         stdin: 'bbbbb',
         expectedStdout: '1',
         isHidden: false,
-      },
-      {
-        id: 'lswrc-3',
-        name: 'Mixed Window Shift',
-        stdin: 'pwwkew',
-        expectedStdout: '3',
-        isHidden: true,
-      },
+      }
     ],
     hints: [
       'Expand the right pointer one character at a time. When a duplicate appears inside the current window, advance the left pointer past its previous occurrence.',
@@ -914,14 +858,7 @@ int main() {
         stdin: '2\n3',
         expectedStdout: '-1',
         isHidden: false,
-      },
-      {
-        id: 'cc-3',
-        name: 'Zero Amount',
-        stdin: '1 5\n0',
-        expectedStdout: '0',
-        isHidden: true,
-      },
+      }
     ],
     hints: ['Define dp[a] as the minimum coins to reach amount a, initialized to amount + 1, with dp[0] = 0.'],
     acceptanceRate: '44.7%',

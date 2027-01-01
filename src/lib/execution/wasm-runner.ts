@@ -2906,7 +2906,147 @@ async function loadPyodideInstance(): Promise<PyodideInstance> {
 }
 
 /**
+ * Executes Python 3 code inside an isolated Blob Web Worker running Pyodide (WebAssembly).
+ * Isolates untrusted code from the main-thread DOM/storage and allows hard termination on timeout.
+ */
+async function executePythonInPyodideWorker(
+  code: string,
+  stdin: string = '',
+  timeoutMs: number = 10000
+): Promise<WasmExecutionResult> {
+  const startTime = performance.now();
+  const normalizedStdin = (stdin || '').replace(/\r\n/g, '\n');
+
+  return new Promise((resolve) => {
+    let resolved = false;
+    const workerScript = `
+      self.onmessage = async function(e) {
+        var userCode = e.data.code;
+        var stdinText = typeof e.data.stdin === 'string' ? e.data.stdin : '';
+        var stdoutBuffer = [];
+        var stderrBuffer = [];
+        var stdinConsumed = false;
+        try {
+          if (typeof self.loadPyodide !== 'function') {
+            importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.0/full/pyodide.js');
+          }
+          if (!self.__cortexPyodide) {
+            self.__cortexPyodide = await self.loadPyodide({
+              indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.0/full/',
+            });
+          }
+          var py = self.__cortexPyodide;
+          py.setStdout({ batched: function(t) { stdoutBuffer.push(t); } });
+          py.setStderr({ batched: function(t) { stderrBuffer.push(t); } });
+          py.setStdin({
+            stdin: function() {
+              if (!stdinConsumed && stdinText.length > 0) {
+                stdinConsumed = true;
+                return stdinText;
+              }
+              return '';
+            }
+          });
+          var result = await py.runPythonAsync(userCode);
+          var stdout = stdoutBuffer.join('\\n');
+          if (stdout.length > 0 && !stdout.endsWith('\\n')) stdout += '\\n';
+          if (result !== undefined && stdoutBuffer.length === 0) stdout = String(result) + '\\n';
+          var stderr = stderrBuffer.join('\\n');
+          if (stderr.length > 0 && !stderr.endsWith('\\n')) stderr += '\\n';
+          self.postMessage({
+            status: stderrBuffer.length > 0 ? 'error' : 'success',
+            stdout: stdout,
+            stderr: stderr,
+            exitCode: stderrBuffer.length > 0 ? 1 : 0,
+          });
+        } catch (err) {
+          var msg = err && err.message ? err.message : String(err);
+          self.postMessage({
+            status: 'error',
+            stdout: stdoutBuffer.join('\\n'),
+            stderr: msg.endsWith('\\n') ? msg : msg + '\\n',
+            exitCode: 1,
+          });
+        }
+      };
+    `;
+
+    const blob = new Blob([workerScript], { type: 'application/javascript' });
+    const workerUrl = URL.createObjectURL(blob);
+    let worker: Worker;
+
+    try {
+      worker = new Worker(workerUrl);
+    } catch (err) {
+      URL.revokeObjectURL(workerUrl);
+      resolve({
+        status: 'error',
+        stdout: '',
+        stderr: `Failed to initialize isolated Python worker: ${err instanceof Error ? err.message : String(err)}\n`,
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 1,
+        engine: 'client-wasm',
+      });
+      return;
+    }
+
+    const cleanup = () => {
+      try { worker.terminate(); } catch {}
+      try { URL.revokeObjectURL(workerUrl); } catch {}
+    };
+
+    const timer = setTimeout(() => {
+      if (resolved) return;
+      resolved = true;
+      cleanup();
+      resolve({
+        status: 'error',
+        stdout: '',
+        stderr: `Execution timed out after ${timeoutMs}ms (isolated worker terminated).\n`,
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 124,
+        engine: 'client-wasm',
+      });
+    }, timeoutMs);
+
+    worker.onmessage = (ev: MessageEvent) => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(timer);
+      cleanup();
+      const data = ev.data || {};
+      resolve({
+        status: data.status === 'success' ? 'success' : 'error',
+        stdout: String(data.stdout || ''),
+        stderr: String(data.stderr || ''),
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: typeof data.exitCode === 'number' ? data.exitCode : (data.status === 'success' ? 0 : 1),
+        engine: 'client-wasm',
+      });
+    };
+
+    worker.onerror = (ev: ErrorEvent) => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve({
+        status: 'error',
+        stdout: '',
+        stderr: `${ev.message || 'Pyodide worker execution error'}\n`,
+        executionTimeMs: Math.round(performance.now() - startTime),
+        exitCode: 1,
+        engine: 'client-wasm',
+      });
+    };
+
+    worker.postMessage({ code, stdin: normalizedStdin });
+  });
+}
+
+/**
  * Executes Python 3 code directly in the browser via Pyodide (WebAssembly).
+ * Prefers an isolated Web Worker when available so untrusted code cannot access DOM/storage or freeze the tab.
  */
 export async function executePythonInPyodide(
   code: string,
@@ -2924,6 +3064,11 @@ export async function executePythonInPyodide(
       exitCode: 1,
       engine: 'client-wasm',
     };
+  }
+
+  const hasMockPyodide = Boolean((window as Window & { pyodideInstance?: PyodideInstance }).pyodideInstance);
+  if (!hasMockPyodide && typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    return executePythonInPyodideWorker(code, stdin, timeoutMs);
   }
 
   const runTask = async (): Promise<WasmExecutionResult> => {
